@@ -6,6 +6,7 @@ import {
   rollD20,
   rollCheck,
   rollDamage,
+  roll4d6DropLowest,
   DiceNotationError,
 } from "./dice.js";
 
@@ -82,4 +83,14 @@ test("rollDamage vulnerable and resistant cancel out to normal damage", () => {
   const result = rollDamage("2d6+3", false, true, true);
   const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier;
   assert.equal(result.total, base);
+});
+
+test("roll4d6DropLowest drops the lowest die and does not mutate the reported rolls", () => {
+  const result = roll4d6DropLowest();
+  assert.equal(result.rolls.length, 4);
+  for (const r of result.rolls) assert.ok(r >= 1 && r <= 6);
+  assert.equal(result.dropped, Math.min(...result.rolls));
+  assert.equal(result.kept.length, 3);
+  assert.equal(result.total, result.kept.reduce((a, b) => a + b, 0));
+  assert.equal(result.total + result.dropped, result.rolls.reduce((a, b) => a + b, 0));
 });

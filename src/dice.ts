@@ -152,3 +152,20 @@ export function rollDamage(
   }
   return { notation, rolls, modifier, critical, total }
 }
+
+export interface AbilityScoreRollResult {
+  rolls: number[]
+  dropped: number
+  kept: number[]
+  total: number
+}
+
+/** Rolls 4d6 and drops the lowest die, the standard 5e ability score method. */
+export function roll4d6DropLowest(): AbilityScoreRollResult {
+  const { rolls } = rollNotation("4d6")
+  const sorted = [...rolls].sort((a, b) => a - b)
+  const [dropped, ...kept] = sorted
+  const total = kept.reduce((sum, r) => sum + r, 0)
+
+  return { rolls, dropped, kept, total }
+}

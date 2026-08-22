@@ -2,7 +2,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
-import { rollCheck, rollD20, rollDamage, rollNotation } from "./dice.js"
+import {
+  roll4d6DropLowest,
+  rollCheck,
+  rollD20,
+  rollDamage,
+  rollNotation,
+} from "./dice.js"
 
 const server = new McpServer({
   name: "dnd-mcp",
@@ -126,7 +132,10 @@ server.registerTool(
     inputSchema: {},
   },
   async () => {
-    return { rolls }
+    const result = roll4d6DropLowest()
+    return {
+      content: [{ type: "text", text: JSON.stringify(result) }],
+    }
   },
 )
 
