@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseNotation, rollNotation, rollD20, rollCheck, DiceNotationError } from "./dice.js";
+import {
+  parseNotation,
+  rollNotation,
+  rollD20,
+  rollCheck,
+  rollDamage,
+  DiceNotationError,
+} from "./dice.js";
 
 test("parseNotation handles implicit count and modifier", () => {
   assert.deepEqual(parseNotation("d20"), { count: 1, sides: 20, modifier: 0 });
@@ -44,4 +51,17 @@ test("rollCheck succeeds only when total meets or beats the DC", () => {
   assert.equal(failing.success, false);
   const passing = rollCheck(-999, { modifier: 0 });
   assert.equal(passing.success, true);
+});
+
+test("rollDamage totals match individual rolls plus modifier", () => {
+  const result = rollDamage("2d6+3");
+  assert.equal(result.rolls.length, 2);
+  assert.equal(result.total, result.rolls.reduce((a, b) => a + b, 0) + 3);
+});
+
+test("rollDamage on a critical hit doubles the dice, not the modifier", () => {
+  const result = rollDamage("2d6+3", true);
+  assert.equal(result.rolls.length, 4);
+  for (const r of result.rolls) assert.ok(r >= 1 && r <= 6);
+  assert.equal(result.total, result.rolls.reduce((a, b) => a + b, 0) + 3);
 });
