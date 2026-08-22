@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import {
+  generateInitiativeList,
   roll4d6DropLowest,
   rollCheck,
   rollD20,
@@ -136,6 +137,33 @@ server.registerTool(
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],
     }
+  },
+)
+
+server.registerTool(
+  "initiative_list",
+  {
+    title: "Generate an initiative list",
+    description:
+      "Generate an initiative list for a group of combatants, rolling a d20 for each and sorting by initiative order.",
+    inputSchema: {
+      combatants: z
+        .array(
+          z.object({
+            name: z.string().describe("Name of the combatant"),
+            dexterity: z
+              .number()
+              .int()
+              .default(0)
+              .describe("Flat modifier to add to the initiative roll"),
+          }),
+        )
+        .describe("List of combatants with their initiative modifiers"),
+    },
+  },
+  async ({ combatants }) => {
+    const result = generateInitiativeList(combatants)
+    return { content: [{ type: "text", text: JSON.stringify(result) }] }
   },
 )
 
