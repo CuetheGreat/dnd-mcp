@@ -9,6 +9,7 @@ An MCP (Model Context Protocol) server exposing D&D dice-rolling and mechanics t
 - `roll_check` — roll a d20-based check/save/attack and compare the result against a target DC/AC
 - `roll_damage` — roll attack damage using standard dice notation, with optional critical hit (doubles the dice, not the modifier), resistance, and vulnerability
 - `ability_score_generator` — generate an ability score using the standard method (4d6, drop the lowest)
+- `initiative_list` — roll initiative for a group of combatants and return them sorted highest-first
 
 ## Development
 
