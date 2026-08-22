@@ -99,13 +99,34 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Critical hit: roll the damage dice twice"),
+      vulnerable: z
+        .boolean()
+        .default(false)
+        .describe("Target is vulnerable: double the damage"),
+      resistant: z
+        .boolean()
+        .default(false)
+        .describe("Target is resistant: halve the damage"),
     },
   },
-  async ({ notation, critical }) => {
-    const result = rollDamage(notation, critical)
+  async ({ notation, critical, vulnerable, resistant }) => {
+    const result = rollDamage(notation, critical, vulnerable, resistant)
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],
     }
+  },
+)
+
+server.registerTool(
+  "ability_score_generator",
+  {
+    title: "Generate ability scores",
+    description:
+      "Generate a set of ability scores for a D&D character using the standard method (4d6 drop lowest).",
+    inputSchema: {},
+  },
+  async () => {
+    return { rolls }
   },
 )
 

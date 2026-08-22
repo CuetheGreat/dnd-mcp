@@ -135,11 +135,20 @@ export interface DamageRollResult {
 export function rollDamage(
   notation: string,
   critical: boolean = false,
+  vulnerable: boolean = false,
+  resistant: boolean = false,
 ): DamageRollResult {
   const { count, sides, modifier } = parseNotation(notation)
   const rolls = Array.from({ length: critical ? count * 2 : count }, () =>
     rollDie(sides),
   )
   const total = rolls.reduce((sum, r) => sum + r, 0) + modifier
+  if (vulnerable && resistant) {
+    return { notation, rolls, modifier, critical, total }
+  } else if (vulnerable) {
+    return { notation, rolls, modifier, critical, total: total * 2 }
+  } else if (resistant) {
+    return { notation, rolls, modifier, critical, total: Math.floor(total / 2) }
+  }
   return { notation, rolls, modifier, critical, total }
 }

@@ -65,3 +65,21 @@ test("rollDamage on a critical hit doubles the dice, not the modifier", () => {
   for (const r of result.rolls) assert.ok(r >= 1 && r <= 6);
   assert.equal(result.total, result.rolls.reduce((a, b) => a + b, 0) + 3);
 });
+
+test("rollDamage vulnerable doubles the total", () => {
+  const result = rollDamage("2d6+3", false, true, false);
+  const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier;
+  assert.equal(result.total, base * 2);
+});
+
+test("rollDamage resistant halves the total, rounded down", () => {
+  const result = rollDamage("2d6+3", false, false, true);
+  const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier;
+  assert.equal(result.total, Math.floor(base / 2));
+});
+
+test("rollDamage vulnerable and resistant cancel out to normal damage", () => {
+  const result = rollDamage("2d6+3", false, true, true);
+  const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier;
+  assert.equal(result.total, base);
+});
