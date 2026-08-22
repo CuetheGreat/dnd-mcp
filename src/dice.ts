@@ -1,0 +1,107 @@
+/** Core dice-rolling mechanics, kept free of MCP/transport concerns so it can be unit-tested directly. */
+
+export class DiceNotationError extends Error {}
+
+export interface ParsedNotation {
+  count: number;
+  sides: number;
+  modifier: number;
+}
+
+const NOTATION_RE = /^(\d*)d(\d+)([+-]\d+)?$/i;
+
+/** Parses standard dice notation, e.g. "2d6+3", "d20", "4d8-1". */
+export function parseNotation(notation: string): ParsedNotation {
+  const match = NOTATION_RE.exec(notation.trim());
+  if (!match) {
+    throw new DiceNotationError(`Invalid dice notation: "${notation}"`);
+  }
+  const [, countStr, sidesStr, modifierStr] = match;
+  const count = countStr ? parseInt(countStr, 10) : 1;
+  const sides = parseInt(sidesStr, 10);
+  const modifier = modifierStr ? parseInt(modifierStr, 10) : 0;
+
+  if (count < 1 || count > 100) {
+    throw new DiceNotationError(`Dice count must be between 1 and 100, got ${count}`);
+  }
+  if (sides < 2 || sides > 1000) {
+    throw new DiceNotationError(`Die sides must be between 2 and 1000, got ${sides}`);
+  }
+  return { count, sides, modifier };
+}
+
+/** Rolls a single die with the given number of sides. */
+export function rollDie(sides: number): number {
+  return Math.floor(Math.random() * sides) + 1;
+}
+
+export interface RollResult {
+  notation: string;
+  rolls: number[];
+  modifier: number;
+  total: number;
+}
+
+/** Rolls dice notation (e.g. "3d6+2") and returns the individual rolls plus the total. */
+export function rollNotation(notation: string): RollResult {
+  const { count, sides, modifier } = parseNotation(notation);
+  const rolls = Array.from({ length: count }, () => rollDie(sides));
+  const total = rolls.reduce((sum, r) => sum + r, 0) + modifier;
+  return { notation, rolls, modifier, total };
+}
+
+export interface D20RollResult {
+  rolls: number[];
+  chosen: number;
+  modifier: number;
+  total: number;
+  mode: "normal" | "advantage" | "disadvantage";
+  isCriticalHit: boolean;
+  isCriticalMiss: boolean;
+}
+
+/** Rolls a d20-based check/attack, honoring advantage/disadvantage (roll twice, keep best/worst). */
+export function rollD20({
+  modifier = 0,
+  advantage = false,
+  disadvantage = false,
+}: {
+  modifier?: number;
+  advantage?: boolean;
+  disadvantage?: boolean;
+}): D20RollResult {
+  if (advantage && disadvantage) {
+    // They cancel per the 5e rules; treat as a normal roll.
+    advantage = false;
+    disadvantage = false;
+  }
+
+  const mode = advantage ? "advantage" : disadvantage ? "disadvantage" : "normal";
+  const rolls = mode === "normal" ? [rollDie(20)] : [rollDie(20), rollDie(20)];
+  const chosen = mode === "advantage" ? Math.max(...rolls) : mode === "disadvantage" ? Math.min(...rolls) : rolls[0];
+
+  return {
+    rolls,
+    chosen,
+    modifier,
+    total: chosen + modifier,
+    mode,
+    isCriticalHit: chosen === 20,
+    isCriticalMiss: chosen === 1,
+  };
+}
+
+export interface CheckResult {
+  roll: D20RollResult;
+  dc: number;
+  success: boolean;
+}
+
+/** Rolls a d20 check against a target DC (ability check, saving throw, or attack vs. AC). */
+export function rollCheck(
+  dc: number,
+  options: { modifier?: number; advantage?: boolean; disadvantage?: boolean } = {},
+): CheckResult {
+  const roll = rollD20(options);
+  return { roll, dc, success: roll.total >= dc };
+}
