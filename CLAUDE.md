@@ -22,12 +22,13 @@ node --import tsx --test src/dice.test.ts
 
 ## Architecture
 
-This is an MCP (Model Context Protocol) server built on `@modelcontextprotocol/sdk`, communicating over stdio. It has two files by design, split along a hard boundary:
+This is an MCP (Model Context Protocol) server built on `@modelcontextprotocol/sdk`, communicating over stdio. Pure game logic and MCP wiring are split along a hard boundary — logic files never import MCP/transport code, and `index.ts` holds no rolling or rules logic of its own:
 
 - **`src/dice.ts`** — pure dice mechanics (notation parsing, rolling, advantage/disadvantage, DC checks). No MCP/transport imports. This is what `dice.test.ts` exercises directly, without spinning up a server.
+- **`src/character.ts`** — a stateful `Character` class (ability scores, HP/AC/proficiency bonus) whose methods (`rollAbilityCheck`, `attack`, `takeDamage`, `heal`, ...) wrap `dice.ts`'s functions using the character's own stored modifiers, so callers don't pass a flat modifier by hand every time. No MCP/transport imports; exercised directly by `character.test.ts`. Not yet wired up as MCP tools in `index.ts` — that's a deliberate later step alongside a persistence/campaign layer.
 - **`src/index.ts`** — the MCP wiring layer only. Registers each dice function as an `McpServer` tool via `registerTool` (name, Zod `inputSchema`, handler returning `{ content: [{ type: "text", ... }] }`), then connects a `StdioServerTransport`. Holds no rolling logic itself.
 
-When adding a new mechanic (e.g. saving throws with conditions, damage rolls with resistance), implement and test it in `dice.ts` first, then expose it as a thin tool registration in `index.ts`. Keep that separation — it's what makes the logic testable without an MCP client.
+When adding a new mechanic (e.g. saving throws with conditions, damage rolls with resistance), implement and test it in `dice.ts` (or `character.ts`, for anything that depends on a character's persistent state) first, then expose it as a thin tool registration in `index.ts`. Keep that separation — it's what makes the logic testable without an MCP client.
 
 ### Module resolution
 
