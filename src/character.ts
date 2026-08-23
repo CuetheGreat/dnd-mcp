@@ -30,6 +30,8 @@ export interface CharacterOptions {
   hp?: number
   ac: number
   proficiencyBonus?: number
+  deathSaveSuccesses?: number
+  deathSaveFailures?: number
 }
 
 interface AttackResult {
@@ -46,6 +48,8 @@ export class Character {
   hp: number
   ac: number
   proficiencyBonus: number
+  deathSaveSuccesses: number
+  deathSaveFailures: number
 
   constructor(params: CharacterOptions) {
     this.name = params.name
@@ -54,7 +58,42 @@ export class Character {
     this.hp = params.hp ?? params.maxHP
     this.ac = params.ac
     this.proficiencyBonus = params.proficiencyBonus ?? 2
+    this.deathSaveSuccesses = params.deathSaveSuccesses ?? 0
+    this.deathSaveFailures = params.deathSaveFailures ?? 0
   }
+
+  /* -- status getters -- */
+  isDead(): boolean {
+    return this.hp <= 0 && this.deathSaveFailures >= 3
+  }
+
+  isUnconscious(): boolean {
+    return this.hp <= 0 && this.deathSaveFailures < 3
+  }
+
+  rollDeathSave(): void {
+    if (this.isDead()) {
+      throw new Error(`${this.name} is dead and cannot make death saves.`)
+    }
+    if (!this.isUnconscious()) {
+      throw new Error(
+        `${this.name} is not unconscious and cannot make death saves.`,
+      )
+    }
+    const result = rollCheck(10)
+    if (result.roll.isCriticalHit) {
+      this.hp = 1
+      this.deathSaveSuccesses = 0
+      this.deathSaveFailures = 0
+    } else if (result.roll.isCriticalMiss) {
+      this.deathSaveFailures = Math.min(this.deathSaveFailures + 2, 3)
+    } else if (result.success) {
+      this.deathSaveSuccesses = Math.min(this.deathSaveSuccesses + 1, 3)
+    } else {
+      this.deathSaveFailures = Math.min(this.deathSaveFailures + 1, 3)
+    }
+  }
+
   abilityModifier(ability: Ability): number {
     return abilityModifier(this.abilityScores[ability])
   }
@@ -115,6 +154,8 @@ export class Character {
 
   heal(amount: number): number {
     this.hp = Math.min(this.hp + amount, this.maxHP)
+    this.deathSaveSuccesses = 0
+    this.deathSaveFailures = 0
     return this.hp
   }
 
@@ -144,6 +185,8 @@ export class Character {
       hp: this.hp,
       ac: this.ac,
       proficiencyBonus: this.proficiencyBonus,
+      deathSaveSuccesses: this.deathSaveSuccesses,
+      deathSaveFailures: this.deathSaveFailures,
     }
   }
 }
