@@ -1,3 +1,5 @@
+/** A stateful player character built on dice.ts's pure mechanics. No MCP/transport imports. */
+
 import {
   roll4d6DropLowest,
   rollCheck,
@@ -8,6 +10,7 @@ import {
   type DamageRollResult,
 } from "./dice.js"
 
+/** The six 5e ability score keys. */
 export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha"
 
 export interface AbilityScores {
@@ -19,6 +22,7 @@ export interface AbilityScores {
   cha: number
 }
 
+/** Standard 5e ability modifier: floor((score - 10) / 2). */
 export function abilityModifier(score: number): number {
   return Math.floor((score - 10) / 2)
 }
@@ -27,17 +31,23 @@ export interface CharacterOptions {
   name: string
   abilityScores: AbilityScores
   maxHP: number
+  /** Defaults to maxHP when omitted (a freshly created character starts at full health). */
   hp?: number
   ac: number
+  /** Defaults to 2 (the 5e level-1 default) when omitted. */
   proficiencyBonus?: number
+  /** Defaults to 0. Only meaningful when restoring an unconscious character from saved data. */
   deathSaveSuccesses?: number
+  /** Defaults to 0. Only meaningful when restoring an unconscious character from saved data. */
   deathSaveFailures?: number
 }
 
+/** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
 interface AttackResult {
   roll: D20RollResult
   targetAC: number
   hit: boolean
+  /** null on a miss -- damage is only rolled when the attack actually hits. */
   damage: DamageRollResult | null
 }
 
@@ -63,14 +73,23 @@ export class Character {
   }
 
   /* -- status getters -- */
+
+  /** True once death save failures reach 3. A dead character can no longer roll death saves. */
   isDead(): boolean {
     return this.hp <= 0 && this.deathSaveFailures >= 3
   }
 
+  /** True at 0 hp, as long as the character hasn't accumulated 3 death save failures yet. */
   isUnconscious(): boolean {
     return this.hp <= 0 && this.deathSaveFailures < 3
   }
 
+  /**
+   * Rolls a flat d20 death saving throw (DC 10, no modifiers -- 5e death saves never get one).
+   * A nat 20 revives the character to 1 hp and resets both counters, rather than just
+   * counting as an extra success. A nat 1 counts as two failures. Both counters cap at 3.
+   * Throws if the character isn't currently unconscious, or is already dead.
+   */
   rollDeathSave(): void {
     if (this.isDead()) {
       throw new Error(`${this.name} is dead and cannot make death saves.`)
@@ -94,10 +113,15 @@ export class Character {
     }
   }
 
+  /** The modifier for one of this character's stored ability scores. */
   abilityModifier(ability: Ability): number {
     return abilityModifier(this.abilityScores[ability])
   }
 
+  /**
+   * Rolls a d20 ability check or saving throw (the same underlying mechanic in 5e) using this
+   * character's stored modifier, adding the proficiency bonus only when `proficient` is set.
+   */
   rollAbilityCheck(
     ability: Ability,
     dc: number,
@@ -116,6 +140,12 @@ export class Character {
     return result
   }
 
+  /**
+   * Rolls an attack against a target AC using this character's stored modifier. Unlike
+   * rollAbilityCheck, this applies 5e's hit-override rule: a natural 20 always hits and a
+   * natural 1 always misses, regardless of the numeric total vs. AC. Damage is only rolled
+   * on a hit, with the crit flag passed through so a crit doubles the dice (not the modifier).
+   */
   attack(
     ability: Ability,
     damageNotation: string,
@@ -147,11 +177,16 @@ export class Character {
     return { roll: check.roll, targetAC, hit, damage }
   }
 
+  /** Reduces hp, clamped at 0. Returns the resulting hp. */
   takeDamage(amount: number): number {
     this.hp = Math.max(this.hp - amount, 0)
     return this.hp
   }
 
+  /**
+   * Increases hp, clamped at maxHP. Also clears both death save counters, since regaining
+   * any hp -- even 1 -- ends the dying state in 5e. Returns the resulting hp.
+   */
   heal(amount: number): number {
     this.hp = Math.min(this.hp + amount, this.maxHP)
     this.deathSaveSuccesses = 0
@@ -159,6 +194,7 @@ export class Character {
     return this.hp
   }
 
+  /** Rolls a full set of 4d6-drop-lowest ability scores, one per ability. */
   static rollAbilityScores(): Record<Ability, AbilityScoreRollResult> {
     const abilities: Ability[] = ["str", "dex", "con", "int", "wis", "cha"]
     const scores: Record<Ability, AbilityScoreRollResult> = {} as Record<
@@ -172,11 +208,13 @@ export class Character {
     return scores
   }
 
+  /** Reconstructs a Character from the plain data produced by toJSON(). */
   static fromJSON(json: CharacterOptions): Character {
     let c = new Character(json)
     return c
   }
 
+  /** Plain-data snapshot of this character, suitable for JSON.stringify and characterStore.ts. */
   toJSON(): CharacterOptions {
     return {
       name: this.name,

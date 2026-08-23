@@ -131,6 +131,99 @@ describe("Character", () => {
       assert.equal(c.heal(100), 10);
       assert.equal(c.hp, 10);
     });
+
+    test("clears death save counters", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveSuccesses = 1;
+      c.deathSaveFailures = 2;
+      c.heal(4);
+      assert.equal(c.deathSaveSuccesses, 0);
+      assert.equal(c.deathSaveFailures, 0);
+    });
+  });
+
+  describe("isDead / isUnconscious", () => {
+    test("both false while conscious", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.isUnconscious(), false);
+      assert.equal(c.isDead(), false);
+    });
+
+    test("isUnconscious true, isDead false at 0 hp with fewer than 3 failures", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveFailures = 2;
+      assert.equal(c.isUnconscious(), true);
+      assert.equal(c.isDead(), false);
+    });
+
+    test("isDead true and isUnconscious false once failures reach 3", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveFailures = 3;
+      assert.equal(c.isDead(), true);
+      assert.equal(c.isUnconscious(), false);
+    });
+  });
+
+  describe("rollDeathSave", () => {
+    test("throws if the character is conscious", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.throws(() => c.rollDeathSave());
+    });
+
+    test("throws if the character is already dead", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveFailures = 3;
+      assert.throws(() => c.rollDeathSave());
+    });
+
+    test("produces one of the four valid 5e outcomes on every roll", () => {
+      for (let i = 0; i < 500; i++) {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.takeDamage(10);
+        c.rollDeathSave();
+
+        if (c.hp > 0) {
+          // nat 20: revives to 1 hp, both counters reset
+          assert.equal(c.hp, 1);
+          assert.equal(c.deathSaveSuccesses, 0);
+          assert.equal(c.deathSaveFailures, 0);
+        } else {
+          // starting from (0, 0), exactly one of: +1 success, +1 failure, or +2 failures (nat 1)
+          const validOutcome =
+            (c.deathSaveSuccesses === 1 && c.deathSaveFailures === 0) ||
+            (c.deathSaveSuccesses === 0 && c.deathSaveFailures === 1) ||
+            (c.deathSaveSuccesses === 0 && c.deathSaveFailures === 2);
+          assert.ok(
+            validOutcome,
+            `unexpected outcome: successes=${c.deathSaveSuccesses} failures=${c.deathSaveFailures}`,
+          );
+        }
+      }
+    });
+
+    test("deathSaveFailures never exceeds 3, even from a nat 1 at 2 failures", () => {
+      for (let i = 0; i < 300; i++) {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.takeDamage(10);
+        c.deathSaveFailures = 2;
+        c.rollDeathSave();
+        assert.ok(c.deathSaveFailures <= 3);
+      }
+    });
+
+    test("deathSaveSuccesses never exceeds 3", () => {
+      for (let i = 0; i < 300; i++) {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.takeDamage(10);
+        c.deathSaveSuccesses = 2;
+        c.rollDeathSave();
+        assert.ok(c.deathSaveSuccesses <= 3);
+      }
+    });
   });
 
   describe("rollAbilityScores", () => {
@@ -158,6 +251,18 @@ describe("Character", () => {
       assert.ok(restored instanceof Character);
       assert.deepEqual(restored.toJSON(), c.toJSON());
       assert.equal(restored.hp, 7);
+    });
+
+    test("death save progress survives the round trip", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveSuccesses = 1;
+      c.deathSaveFailures = 2;
+
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+
+      assert.equal(restored.deathSaveSuccesses, 1);
+      assert.equal(restored.deathSaveFailures, 2);
     });
   });
 });

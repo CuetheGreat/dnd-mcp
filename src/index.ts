@@ -153,7 +153,7 @@ server.registerTool(
         .array(
           z.object({
             name: z.string().describe("Name of the combatant"),
-            dexterity: z
+            modifier: z
               .number()
               .int()
               .default(0)
@@ -164,7 +164,14 @@ server.registerTool(
     },
   },
   async ({ combatants }) => {
-    const result = generateInitiativeList(combatants)
+    const resolved = combatants.map(({ name, modifier }) => {
+      if (exists(name)) {
+        const character = loadOrThrow(name)
+        return { name, modifier: character.abilityModifier("dex") }
+      }
+      return { name, modifier }
+    })
+    const result = generateInitiativeList(resolved)
     return { content: [{ type: "text", text: JSON.stringify(result) }] }
   },
 )
@@ -368,6 +375,38 @@ server.registerTool(
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "character_death_save",
+  {
+    title: "Roll a death saving throw for a character",
+    description:
+      "Load a saved character and roll a d20 death saving throw against DC 10.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+    },
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    character.rollDeathSave()
+    save(character)
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            name: character.name,
+            hp: character.hp,
+            deathSaveSuccesses: character.deathSaveSuccesses,
+            deathSaveFailures: character.deathSaveFailures,
+            isUnconscious: character.isUnconscious(),
+            isDead: character.isDead(),
+          }),
+        },
       ],
     }
   },
