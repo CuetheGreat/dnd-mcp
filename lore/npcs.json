@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Mira Ashworth",
+    "description": "Innkeeper who runs the Rusty Anchor tavern. Knows every rumor that passes through town before anyone else does.",
+    "disposition": "Friendly and talkative, quick to trust travelers who buy a round.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Lord Varnas Kell",
+    "description": "A minor noble who owns Blackthorn Manor on the edge of town. Wealthy, secretive, rarely seen in daylight.",
+    "disposition": "Cold and suspicious of outsiders; hostile if crossed.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Brother Aldric",
+    "description": "An elderly priest tending the town's small shrine. Has lived here his whole life and remembers old stories others have forgotten.",
+    "disposition": "Warm, patient, and willing to help anyone in genuine need.",
+    "statBlock": "priest"
+  },
+  {
+    "name": "Kessa Vane",
+    "description": "An information broker who deals in secrets, favors, and things people would rather stayed buried.",
+    "disposition": "Neutral and transactional -- helpful for a price, dangerous to cross.",
+    "statBlock": "spy"
+  },
+  {
+    "name": "Grum Ironhide",
+    "description": "The town blacksmith. Gruff, direct, and deeply in debt to someone he won't name.",
+    "disposition": "Honest but guarded; warms up once trust is earned.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Captain Rhea Dorn",
+    "description": "Commands the town guard. Takes her duty seriously and has little patience for troublemakers, adventurers included.",
+    "disposition": "Lawful and dutiful; respectful to those who respect the law.",
+    "statBlock": "veteran"
+  }
+]

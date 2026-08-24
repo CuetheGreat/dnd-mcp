@@ -1,0 +1,27 @@
+[
+  {
+    "name": "The Missing Shipment",
+    "description": "A merchant caravan bound for town vanished on the north road a week ago. Nothing but an overturned cart was found.",
+    "notes": "Good low-level hook; something is guarding the pass."
+  },
+  {
+    "name": "Blackthorn's Secret",
+    "description": "Townsfolk whisper that Lord Varnas Kell is hiding something in his manor's cellar -- and that his guards have gotten more aggressive lately.",
+    "notes": "Ties into Lord Varnas Kell and Blackthorn Manor."
+  },
+  {
+    "name": "The Chapel's Bell",
+    "description": "The bell in the long-abandoned Sunken Chapel has started ringing at midnight. No one has gone to check why.",
+    "notes": "Ties into the Sunken Chapel; good horror/mystery hook."
+  },
+  {
+    "name": "Debt of Iron",
+    "description": "Grum Ironhide owes a debt to someone he refuses to name, and the deadline to pay is approaching fast.",
+    "notes": "Ties into Grum Ironhide; can escalate into a confrontation with a creditor."
+  },
+  {
+    "name": "Silence in the Hollow",
+    "description": "No word has come from the mining village of Ember Hollow in over a week. Messengers sent to check haven't returned either.",
+    "notes": "Ties into Ember Hollow; good hook for a short travel arc."
+  }
+]

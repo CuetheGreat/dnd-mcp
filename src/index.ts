@@ -13,6 +13,14 @@ import {
   rollNotation,
 } from "./dice.js"
 import { Encounter } from "./encounter.js"
+import {
+  findLocation,
+  findNPC,
+  findQuestHook,
+  listLocations,
+  listNPCs,
+  listQuestHooks,
+} from "./lore.js"
 import { findEquipment, findMagicItem, findMonster } from "./srd.js"
 
 const server = new McpServer({
@@ -733,6 +741,101 @@ server.registerTool(
     const magicItem = findMagicItem(name)
     return {
       content: [{ type: "text", text: JSON.stringify(magicItem) }],
+    }
+  },
+)
+
+/* -- Lore Library Tooling -- */
+
+server.registerTool(
+  "list_npcs",
+  {
+    title: "List NPCs",
+    description:
+      "List the authored NPC roster available to draw from when the story needs one.",
+    inputSchema: {},
+  },
+  async () => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(listNPCs()) }],
+    }
+  },
+)
+
+server.registerTool(
+  "find_npc",
+  {
+    title: "Find an NPC",
+    description: "Look up a single authored NPC by name.",
+    inputSchema: {
+      name: z.string().describe("Name of the NPC"),
+    },
+  },
+  async ({ name }) => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(findNPC(name)) }],
+    }
+  },
+)
+
+server.registerTool(
+  "list_locations",
+  {
+    title: "List locations",
+    description:
+      "List the authored location roster available to draw from when the story needs one.",
+    inputSchema: {},
+  },
+  async () => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(listLocations()) }],
+    }
+  },
+)
+
+server.registerTool(
+  "find_location",
+  {
+    title: "Find a location",
+    description: "Look up a single authored location by name.",
+    inputSchema: {
+      name: z.string().describe("Name of the location"),
+    },
+  },
+  async ({ name }) => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(findLocation(name)) }],
+    }
+  },
+)
+
+server.registerTool(
+  "list_quest_hooks",
+  {
+    title: "List quest hooks",
+    description:
+      "List the authored quest hook roster available to draw from when the story needs one.",
+    inputSchema: {},
+  },
+  async () => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(listQuestHooks()) }],
+    }
+  },
+)
+
+server.registerTool(
+  "find_quest_hook",
+  {
+    title: "Find a quest hook",
+    description: "Look up a single authored quest hook by name.",
+    inputSchema: {
+      name: z.string().describe("Name of the quest hook"),
+    },
+  },
+  async ({ name }) => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(findQuestHook(name)) }],
     }
   },
 )

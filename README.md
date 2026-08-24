@@ -36,6 +36,14 @@ An MCP (Model Context Protocol) server exposing D&D dice-rolling and mechanics t
 - `lookup_equipment` — look up a D&D 5e SRD weapon or piece of equipment by name
 - `lookup_magic_item` — look up a D&D 5e SRD magic item by name
 
+### Lore library
+
+A hand-authored roster (`lore/`) of NPCs, locations, and quest hooks to draw from when the story needs one — distinct from the SRD (rules reference) and from a live campaign's record of what's actually happened.
+
+- `list_npcs` / `find_npc` — browse or look up an authored NPC by name
+- `list_locations` / `find_location` — browse or look up an authored location by name
+- `list_quest_hooks` / `find_quest_hook` — browse or look up an authored quest hook by name
+
 ## Development
 
 ```bash

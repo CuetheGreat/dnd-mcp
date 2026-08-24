@@ -1,0 +1,27 @@
+[
+  {
+    "name": "The Rusty Anchor",
+    "description": "A warm, lively tavern at the center of town, run by Mira Ashworth. The unofficial hub for local gossip.",
+    "notes": "Good place to pick up rumors or a first quest hook."
+  },
+  {
+    "name": "Blackthorn Manor",
+    "description": "A dark, imposing estate on the town's edge, home to Lord Varnas Kell. Iron gates, overgrown gardens, guarded at all hours.",
+    "notes": "Rumored to hide something in its cellar."
+  },
+  {
+    "name": "The Sunken Chapel",
+    "description": "A half-flooded ruin of an old temple outside town, abandoned for decades. Locals avoid it after dark.",
+    "notes": "Its bell has reportedly started ringing again at midnight."
+  },
+  {
+    "name": "Ember Hollow",
+    "description": "A smoky mining village a half-day's travel away, built around a network of iron mines.",
+    "notes": "Recent silence from the mines has worried nearby villages."
+  },
+  {
+    "name": "The Whispering Wood",
+    "description": "A dense forest bordering the region, known for strange sounds at night and travelers who don't come back the way they went in.",
+    "notes": "Possible fey activity."
+  }
+]
