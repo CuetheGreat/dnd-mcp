@@ -23,6 +23,80 @@ export interface AbilityScores {
   cha: number
 }
 
+/**
+ * An active condition on a Character. `level` is only meaningful for "Exhaustion" (1-6, the 2024
+ * PHB's cumulative model). `roundsRemaining` is an optional duration, decremented by
+ * `tickConditions()`; omitted means indefinite (until explicitly removed).
+ */
+export interface Condition {
+  name: string
+  level?: number
+  roundsRemaining?: number
+}
+
+/** Per-condition self-side effects on ability checks/attacks/saves, keyed by condition name. */
+interface ConditionEffect {
+  disadvantageOnAbilityChecks?: boolean
+  disadvantageOnAttacks?: boolean
+  advantageOnAttacks?: boolean
+  disadvantageOnDexSaves?: boolean
+  autoFailStrDexSaves?: boolean
+  incapacitated?: boolean
+}
+
+/**
+ * Built from `srd/conditions/*.json`'s cached 2014 SRD text (the mechanical text -- advantage/
+ * disadvantage roles, auto-fail saves -- is materially unchanged from the 2024 rules). Frightened
+ * is deliberately absent: its only effects are conditioned on the fear source being within line of
+ * sight, which this class can't evaluate, so it stays tracked-only. Charmed and Deafened are
+ * likewise tracked-only (see `character_add_condition`'s description).
+ */
+const CONDITION_EFFECTS: Record<string, ConditionEffect> = {
+  Poisoned: { disadvantageOnAbilityChecks: true, disadvantageOnAttacks: true },
+  Restrained: { disadvantageOnAttacks: true, disadvantageOnDexSaves: true },
+  Prone: { disadvantageOnAttacks: true },
+  Blinded: { disadvantageOnAttacks: true },
+  Invisible: { advantageOnAttacks: true },
+  Incapacitated: { incapacitated: true },
+  Paralyzed: { autoFailStrDexSaves: true, incapacitated: true },
+  Petrified: { autoFailStrDexSaves: true, incapacitated: true },
+  Stunned: { autoFailStrDexSaves: true, incapacitated: true },
+  Unconscious: { autoFailStrDexSaves: true, incapacitated: true },
+}
+
+/** Per-condition effects on an attacker targeting a creature with this condition. */
+interface TargetConditionEffect {
+  attackerAdvantage?: boolean
+  attackerDisadvantage?: boolean
+  /** Only Paralyzed/Unconscious carry this per the cached SRD text -- Petrified/Stunned grant advantage only. */
+  autoCritWithinFiveFeet?: boolean
+}
+
+/** Prone isn't listed here -- its advantage/disadvantage depends on range, handled directly in attack(). */
+const TARGET_CONDITION_EFFECTS: Record<string, TargetConditionEffect> = {
+  Blinded: { attackerAdvantage: true },
+  Restrained: { attackerAdvantage: true },
+  Petrified: { attackerAdvantage: true },
+  Stunned: { attackerAdvantage: true },
+  Paralyzed: { attackerAdvantage: true, autoCritWithinFiveFeet: true },
+  Unconscious: { attackerAdvantage: true, autoCritWithinFiveFeet: true },
+  Invisible: { attackerDisadvantage: true },
+}
+
+/** A bare legacy condition string (pre-`Condition[]` saved data) normalizes to a nameless-effect entry; a bare "Exhaustion" string gets level 1 so its stacking arithmetic has a number to work with. */
+function normalizeCondition(raw: string | Condition): Condition {
+  if (typeof raw === "string") {
+    return raw === "Exhaustion" ? { name: raw, level: 1 } : { name: raw }
+  }
+  return raw
+}
+
+function activeConditionEffects(conditions: Condition[]): ConditionEffect[] {
+  return conditions
+    .map(c => CONDITION_EFFECTS[c.name])
+    .filter((e): e is ConditionEffect => e !== undefined)
+}
+
 /** Standard 5e ability modifier: floor((score - 10) / 2). */
 export function abilityModifier(score: number): number {
   return Math.floor((score - 10) / 2)
@@ -98,8 +172,8 @@ export interface CharacterOptions {
   proficiencies?: string[]
   savingThrowProficiencies?: Ability[]
   equipment?: string[]
-  /** Active condition names (e.g. "Prone", "Poisoned") -- tracked, not mechanically enforced. Defaults to []. */
-  conditions?: string[]
+  /** Active conditions (e.g. "Prone", "Poisoned", a leveled "Exhaustion") -- mechanically enforced by rollAbilityCheck/attack/takeDamage/heal. Defaults to []. */
+  conditions?: Condition[]
   /** Feats gained via level-up (e.g. repeated "Ability Score Improvement" picks, "Alert", a Boon at 19). Defaults to []. */
   feats?: string[]
 }
@@ -133,7 +207,7 @@ export class Character {
   proficiencies?: string[]
   savingThrowProficiencies?: Ability[]
   equipment?: string[]
-  conditions: string[]
+  conditions: Condition[]
   feats: string[]
 
   constructor(params: CharacterOptions) {
@@ -162,9 +236,12 @@ export class Character {
 
   /* -- status getters -- */
 
-  /** True once death save failures reach 3. A dead character can no longer roll death saves. */
+  /**
+   * True once death save failures reach 3, or independently once Exhaustion reaches level 6
+   * (the 2024 rule's exhaustion-death path). A dead character can no longer roll death saves.
+   */
   isDead(): boolean {
-    return this.hp <= 0 && this.deathSaveFailures >= 3
+    return (this.hp <= 0 && this.deathSaveFailures >= 3) || this.exhaustionLevel() >= 6
   }
 
   /** True at 0 hp, as long as the character hasn't accumulated 3 death save failures yet. */
@@ -192,6 +269,7 @@ export class Character {
       this.hp = 1
       this.deathSaveSuccesses = 0
       this.deathSaveFailures = 0
+      this.removeCondition("Unconscious")
     } else if (result.roll.isCriticalMiss) {
       this.deathSaveFailures = Math.min(this.deathSaveFailures + 2, 3)
     } else if (result.success) {
@@ -209,6 +287,10 @@ export class Character {
   /**
    * Rolls a d20 ability check or saving throw (the same underlying mechanic in 5e) using this
    * character's stored modifier, adding the proficiency bonus only when `proficient` is set.
+   * `isSavingThrow` disambiguates the two: several conditions (Restrained, the incapacitating
+   * conditions) treat checks and saves differently -- an incapacitated character throws on an
+   * ability-check call but not a saving-throw call, and Restrained/auto-fail effects only apply
+   * to saves. Exhaustion's cumulative -2-per-level penalty applies to both.
    */
   rollAbilityCheck(
     ability: Ability,
@@ -217,14 +299,42 @@ export class Character {
       proficient?: boolean
       advantage?: boolean
       disadvantage?: boolean
+      isSavingThrow?: boolean
     },
   ): CheckResult {
-    const { proficient, advantage, disadvantage } = options ?? {}
+    const { proficient, advantage, disadvantage, isSavingThrow } = options ?? {}
+    if (this.isIncapacitated() && !isSavingThrow) {
+      throw new Error(`${this.name} is incapacitated and cannot make ability checks.`)
+    }
+
+    const effects = activeConditionEffects(this.conditions)
+    let conditionDisadvantage = false
+    let autoFail = false
+    if (isSavingThrow) {
+      if ((ability === "str" || ability === "dex") && effects.some(e => e.autoFailStrDexSaves)) {
+        autoFail = true
+      }
+      if (ability === "dex" && effects.some(e => e.disadvantageOnDexSaves)) {
+        conditionDisadvantage = true
+      }
+    } else if (effects.some(e => e.disadvantageOnAbilityChecks)) {
+      conditionDisadvantage = true
+    }
+
     let modifier = this.abilityModifier(ability)
     if (proficient) {
       modifier += this.proficiencyBonus
     }
-    const result = rollCheck(dc, { modifier, advantage, disadvantage })
+    modifier -= 2 * this.exhaustionLevel()
+
+    const result = rollCheck(dc, {
+      modifier,
+      advantage,
+      disadvantage: disadvantage || conditionDisadvantage,
+    })
+    if (autoFail) {
+      result.success = false
+    }
     return result
   }
 
@@ -236,6 +346,12 @@ export class Character {
    * `immune` is a third, distinct state from vulnerable/resistant (per the 2024 SRD's own
    * rules text: immunity means no damage of that type at all, not "extra resistant") -- dice
    * are still rolled for narration/transparency, but the total is zeroed afterward.
+   *
+   * `targetConditions`/`withinFiveFeet` carry the target's condition snapshot rather than a
+   * `Character` reference -- attack() has never needed to know about another Character instance.
+   * `withinFiveFeet` defaults to false: there's no other range signal available, so the
+   * conservative default requires the caller to affirmatively state melee range rather than
+   * silently upgrading every unspecified-range attack into an auto-crit/advantage.
    */
   attack(
     ability: Ability,
@@ -248,22 +364,63 @@ export class Character {
       vulnerable?: boolean
       resistant?: boolean
       immune?: boolean
+      targetConditions?: Condition[]
+      withinFiveFeet?: boolean
     },
   ): AttackResult {
-    const { proficient, advantage, disadvantage, vulnerable, resistant, immune } =
-      options ?? {}
+    const {
+      proficient,
+      advantage,
+      disadvantage,
+      vulnerable,
+      resistant,
+      immune,
+      targetConditions,
+      withinFiveFeet = false,
+    } = options ?? {}
+
+    if (this.isIncapacitated()) {
+      throw new Error(`${this.name} is incapacitated and cannot attack.`)
+    }
+
+    const selfEffects = activeConditionEffects(this.conditions)
+    const selfAdvantage = selfEffects.some(e => e.advantageOnAttacks)
+    const selfDisadvantage = selfEffects.some(e => e.disadvantageOnAttacks)
+
+    let targetAdvantage = false
+    let targetDisadvantage = false
+    let autoCrit = false
+    for (const condition of targetConditions ?? []) {
+      if (condition.name === "Prone") {
+        if (withinFiveFeet) {
+          targetAdvantage = true
+        } else {
+          targetDisadvantage = true
+        }
+        continue
+      }
+      const effect = TARGET_CONDITION_EFFECTS[condition.name]
+      if (!effect) continue
+      if (effect.attackerAdvantage) targetAdvantage = true
+      if (effect.attackerDisadvantage) targetDisadvantage = true
+      if (effect.autoCritWithinFiveFeet) autoCrit = true
+    }
+
     let modifier =
       this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0)
-    const check = rollCheck(targetAC, { modifier, advantage, disadvantage })
+    modifier -= 2 * this.exhaustionLevel()
+
+    const check = rollCheck(targetAC, {
+      modifier,
+      advantage: advantage || selfAdvantage || targetAdvantage,
+      disadvantage: disadvantage || selfDisadvantage || targetDisadvantage,
+    })
     const hit =
       check.roll.isCriticalHit || (check.success && !check.roll.isCriticalMiss)
+    const isCrit =
+      check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
     const damage = hit
-      ? rollDamage(
-          damageNotation,
-          check.roll.isCriticalHit,
-          vulnerable,
-          resistant,
-        )
+      ? rollDamage(damageNotation, isCrit, vulnerable, resistant)
       : null
     if (damage && immune) {
       damage.total = 0
@@ -272,20 +429,32 @@ export class Character {
     return { roll: check.roll, targetAC, hit, damage }
   }
 
-  /** Reduces hp, clamped at 0. Returns the resulting hp. */
+  /**
+   * Reduces hp, clamped at 0. Also adds the "Unconscious" condition once hp reaches 0, unless
+   * the character is already dead (e.g. from Exhaustion 6) -- keeps the conditions list in sync
+   * with isUnconscious()/isDead() rather than letting the two "is this character down"
+   * representations disagree. Returns the resulting hp.
+   */
   takeDamage(amount: number): number {
     this.hp = Math.max(this.hp - amount, 0)
+    if (this.hp === 0 && !this.isDead()) {
+      this.addCondition("Unconscious")
+    }
     return this.hp
   }
 
   /**
    * Increases hp, clamped at maxHP. Also clears both death save counters, since regaining
-   * any hp -- even 1 -- ends the dying state in 5e. Returns the resulting hp.
+   * any hp -- even 1 -- ends the dying state in 5e, and removes "Unconscious" once hp rises
+   * above 0. Returns the resulting hp.
    */
   heal(amount: number): number {
     this.hp = Math.min(this.hp + amount, this.maxHP)
     this.deathSaveSuccesses = 0
     this.deathSaveFailures = 0
+    if (this.hp > 0) {
+      this.removeCondition("Unconscious")
+    }
     return this.hp
   }
 
@@ -328,16 +497,88 @@ export class Character {
     }
   }
 
-  /** Adds an active condition by name. A no-op if the condition is already present. */
-  addCondition(name: string): void {
-    if (!this.conditions.includes(name)) {
-      this.conditions.push(name)
+  /**
+   * Adds an active condition by name. "Exhaustion" stacks per 5e's rule: re-adding it increases
+   * the existing level by `options.level` (default 1), capped at 6, rather than duplicating.
+   * Any other condition dedupes by name like before; re-adding one refreshes `roundsRemaining`
+   * when passed, otherwise no-ops.
+   */
+  addCondition(
+    name: string,
+    options?: { level?: number; roundsRemaining?: number },
+  ): void {
+    const existing = this.conditions.find(c => c.name === name)
+    if (name === "Exhaustion") {
+      const increase = options?.level ?? 1
+      if (existing) {
+        existing.level = Math.min((existing.level ?? 0) + increase, 6)
+      } else {
+        this.conditions.push({ name, level: Math.min(increase, 6) })
+      }
+      return
     }
+    if (existing) {
+      if (options?.roundsRemaining !== undefined) {
+        existing.roundsRemaining = options.roundsRemaining
+      }
+      return
+    }
+    this.conditions.push(
+      options?.roundsRemaining !== undefined
+        ? { name, roundsRemaining: options.roundsRemaining }
+        : { name },
+    )
   }
 
-  /** Removes an active condition by name. A no-op if the condition isn't present. */
-  removeCondition(name: string): void {
-    this.conditions = this.conditions.filter(c => c !== name)
+  /**
+   * Removes an active condition by name. "Exhaustion" with `options.levels` set reduces the
+   * level by that amount instead, dropping the condition entirely once it falls below 1 (per
+   * 5e's rule). A no-op if the condition isn't present.
+   */
+  removeCondition(name: string, options?: { levels?: number }): void {
+    if (name === "Exhaustion" && options?.levels !== undefined) {
+      const existing = this.conditions.find(c => c.name === "Exhaustion")
+      if (!existing) return
+      const newLevel = (existing.level ?? 0) - options.levels
+      if (newLevel < 1) {
+        this.conditions = this.conditions.filter(c => c.name !== "Exhaustion")
+      } else {
+        existing.level = newLevel
+      }
+      return
+    }
+    this.conditions = this.conditions.filter(c => c.name !== name)
+  }
+
+  /** True if a condition with this name is active. */
+  hasCondition(name: string): boolean {
+    return this.conditions.some(c => c.name === name)
+  }
+
+  /** Current Exhaustion level, or 0 if not active. */
+  exhaustionLevel(): number {
+    return this.conditions.find(c => c.name === "Exhaustion")?.level ?? 0
+  }
+
+  /** True if any active condition blocks taking actions (Incapacitated, Paralyzed, Stunned, Unconscious, Petrified). */
+  isIncapacitated(): boolean {
+    return activeConditionEffects(this.conditions).some(e => e.incapacitated)
+  }
+
+  /**
+   * Advances all timed conditions by one round: decrements `roundsRemaining` for each condition
+   * that has one, removing any that reach 0. Exhaustion's level (which uses `level`, not
+   * `roundsRemaining`) is untouched -- it only changes via addCondition/removeCondition. Callers
+   * (e.g. a per-turn tool handler) invoke this explicitly; Character stays turn-agnostic.
+   */
+  tickConditions(): void {
+    this.conditions = this.conditions
+      .map(c =>
+        c.roundsRemaining !== undefined
+          ? { ...c, roundsRemaining: c.roundsRemaining - 1 }
+          : c,
+      )
+      .filter(c => c.roundsRemaining === undefined || c.roundsRemaining > 0)
   }
 
   /** Records a gained feat by name. Unlike addCondition, this never dedupes -- 5e explicitly allows retaking "Ability Score Improvement" multiple times. */
@@ -359,10 +600,16 @@ export class Character {
     return scores
   }
 
-  /** Reconstructs a Character from the plain data produced by toJSON(). */
+  /**
+   * Reconstructs a Character from the plain data produced by toJSON(). Also accepts
+   * pre-existing saved data whose `conditions` is still a plain `string[]` (this class's
+   * conditions shape used to be a bare name) -- each entry normalizes through
+   * `normalizeCondition` rather than crashing on load.
+   */
   static fromJSON(json: CharacterOptions): Character {
-    let c = new Character(json)
-    return c
+    const rawConditions = json.conditions as unknown as (string | Condition)[] | undefined
+    const conditions = rawConditions?.map(normalizeCondition)
+    return new Character({ ...json, conditions })
   }
 
   /** Plain-data snapshot of this character, suitable for JSON.stringify and characterStore.ts. */

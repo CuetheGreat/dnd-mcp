@@ -107,6 +107,76 @@ describe("Character", () => {
       const result = c.rollAbilityCheck("str", 10, { proficient: true });
       assert.equal(result.roll.modifier, 3 + c.proficiencyBonus);
     });
+
+    describe("condition effects", () => {
+      test("a Poisoned character's ability check rolls with disadvantage even if the caller passes advantage (condition/caller conflict cancels per dice.ts)", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Poisoned");
+        const result = c.rollAbilityCheck("str", 10, { advantage: true });
+        assert.equal(result.roll.mode, "normal");
+      });
+
+      test("a Poisoned character's saving throw is unaffected -- Poisoned doesn't touch saves", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Poisoned");
+        const result = c.rollAbilityCheck("str", 10, { isSavingThrow: true });
+        assert.equal(result.roll.mode, "normal");
+      });
+
+      test("a Restrained character's Dexterity save rolls with disadvantage; their Constitution save does not", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Restrained");
+        const dexSave = c.rollAbilityCheck("dex", 10, { isSavingThrow: true });
+        assert.equal(dexSave.roll.mode, "disadvantage");
+        const conSave = c.rollAbilityCheck("con", 10, { isSavingThrow: true });
+        assert.equal(conSave.roll.mode, "normal");
+      });
+
+      test("a Paralyzed character's Strength/Dexterity saves report success: false regardless of the rolled total", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Paralyzed");
+        for (let i = 0; i < 50; i++) {
+          assert.equal(c.rollAbilityCheck("str", 1, { isSavingThrow: true }).success, false);
+          assert.equal(c.rollAbilityCheck("dex", 1, { isSavingThrow: true }).success, false);
+        }
+      });
+
+      test("a Paralyzed character's Wisdom save is unaffected by the Str/Dex auto-fail", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Paralyzed");
+        // dc -100 -- effectively guarantees success absent the (wrongly applied) auto-fail
+        const result = c.rollAbilityCheck("wis", -100, { isSavingThrow: true });
+        assert.equal(result.success, true);
+      });
+
+      test("calling rollAbilityCheck as an ability check on an incapacitated character throws", () => {
+        for (const name of ["Paralyzed", "Stunned", "Unconscious", "Petrified", "Incapacitated"]) {
+          const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+          c.addCondition(name);
+          assert.throws(() => c.rollAbilityCheck("str", 10), /incapacitated/);
+        }
+      });
+
+      test("calling rollAbilityCheck as a saving throw on the same character does not throw", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Paralyzed");
+        assert.doesNotThrow(() => c.rollAbilityCheck("wis", 10, { isSavingThrow: true }));
+      });
+
+      test("Exhaustion applies a cumulative -2-per-level modifier to the check total", () => {
+        const exhausted = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        exhausted.addCondition("Exhaustion", { level: 3 });
+        const fresh = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.equal(exhausted.rollAbilityCheck("str", 10).roll.modifier, fresh.rollAbilityCheck("str", 10).roll.modifier - 6);
+      });
+
+      test("a character with no active conditions behaves exactly as before", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        const result = c.rollAbilityCheck("str", 10);
+        assert.equal(result.roll.mode, "normal");
+        assert.equal(result.roll.modifier, 3);
+      });
+    });
   });
 
   describe("attack", () => {
@@ -170,6 +240,123 @@ describe("Character", () => {
       }
       assert.ok(sawMiss, "expected at least one non-crit (miss) in 100 attacks");
     });
+
+    describe("condition effects", () => {
+      test("attacking a Paralyzed target with withinFiveFeet: true always upgrades a hit to a critical", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        let sawNonCritHitTotal = false;
+        for (let i = 0; i < 200; i++) {
+          const result = c.attack("str", "1d6", 1, {
+            targetConditions: [{ name: "Paralyzed" }],
+            withinFiveFeet: true,
+          });
+          if (result.hit && !result.roll.isCriticalHit) sawNonCritHitTotal = true;
+          if (result.hit) {
+            assert.ok(result.damage);
+            assert.equal(result.damage!.critical, true);
+          }
+        }
+        assert.ok(sawNonCritHitTotal, "expected at least one hit that wasn't a natural 20, to prove the upgrade isn't just natural crits");
+      });
+
+      test("attacking a Paralyzed target with withinFiveFeet: false grants advantage but no auto-crit", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        for (let i = 0; i < 100; i++) {
+          const result = c.attack("str", "1d6", 1, {
+            targetConditions: [{ name: "Paralyzed" }],
+            withinFiveFeet: false,
+          });
+          if (result.hit && !result.roll.isCriticalHit) {
+            assert.equal(result.damage!.critical, false);
+          }
+        }
+      });
+
+      test("omitting withinFiveFeet against a Paralyzed target defaults to no auto-crit", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        for (let i = 0; i < 100; i++) {
+          const result = c.attack("str", "1d6", 1, { targetConditions: [{ name: "Paralyzed" }] });
+          if (result.hit && !result.roll.isCriticalHit) {
+            assert.equal(result.damage!.critical, false);
+          }
+        }
+      });
+
+      test("attacking a Petrified or Stunned target with withinFiveFeet: true gets advantage but no auto-crit", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        for (const name of ["Petrified", "Stunned"]) {
+          for (let i = 0; i < 50; i++) {
+            const result = c.attack("str", "1d6", 1, {
+              targetConditions: [{ name }],
+              withinFiveFeet: true,
+            });
+            if (result.hit && !result.roll.isCriticalHit) {
+              assert.equal(result.damage!.critical, false, `${name} should not auto-crit`);
+            }
+          }
+        }
+      });
+
+      test("attacking a Prone target within 5 feet grants advantage; beyond 5 feet gives disadvantage", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        const near = c.attack("str", "1d6", 15, { targetConditions: [{ name: "Prone" }], withinFiveFeet: true });
+        assert.equal(near.roll.mode, "advantage");
+        const far = c.attack("str", "1d6", 15, { targetConditions: [{ name: "Prone" }], withinFiveFeet: false });
+        assert.equal(far.roll.mode, "disadvantage");
+      });
+
+      test("attacking an Invisible target gives the attacker disadvantage", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        const result = c.attack("str", "1d6", 15, { targetConditions: [{ name: "Invisible" }] });
+        assert.equal(result.roll.mode, "disadvantage");
+      });
+
+      test("an Invisible attacker's own attack rolls with advantage", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Invisible");
+        const result = c.attack("str", "1d6", 15);
+        assert.equal(result.roll.mode, "advantage");
+      });
+
+      test("a Poisoned attacker's own attack rolls with disadvantage", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Poisoned");
+        const result = c.attack("str", "1d6", 15);
+        assert.equal(result.roll.mode, "disadvantage");
+      });
+
+      test("an attacker with Exhaustion level 2 has a -4 modifier applied to their attack roll", () => {
+        const exhausted = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        exhausted.addCondition("Exhaustion", { level: 2 });
+        const fresh = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.equal(exhausted.attack("str", "1d6", 15).roll.modifier, fresh.attack("str", "1d6", 15).roll.modifier - 4);
+      });
+
+      test("an incapacitated attacker throws when attack() is called", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Stunned");
+        assert.throws(() => c.attack("str", "1d6", 15), /incapacitated/);
+      });
+
+      test("auto-crit has no effect on a miss", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        for (let i = 0; i < 100; i++) {
+          const result = c.attack("str", "1d6", 999, {
+            targetConditions: [{ name: "Paralyzed" }],
+            withinFiveFeet: true,
+          });
+          if (!result.hit) {
+            assert.equal(result.damage, null);
+          }
+        }
+      });
+
+      test("a character with no conditions and no targetConditions behaves exactly as before", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        const result = c.attack("str", "1d6", 15);
+        assert.equal(result.roll.mode, "normal");
+      });
+    });
   });
 
   describe("takeDamage", () => {
@@ -183,6 +370,32 @@ describe("Character", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
       assert.equal(c.takeDamage(100), 0);
       assert.equal(c.hp, 0);
+    });
+
+    test("adds Unconscious once hp reaches exactly 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      assert.equal(c.hasCondition("Unconscious"), true);
+    });
+
+    test("adds Unconscious when damage overkills past 0 (clamped)", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(100);
+      assert.equal(c.hasCondition("Unconscious"), true);
+    });
+
+    test("does not add Unconscious while hp stays above 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(4);
+      assert.equal(c.hasCondition("Unconscious"), false);
+    });
+
+    test("does not re-add Unconscious once the character is already dead", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 6 });
+      assert.equal(c.isDead(), true);
+      c.takeDamage(10);
+      assert.equal(c.hasCondition("Unconscious"), false);
     });
   });
 
@@ -208,6 +421,21 @@ describe("Character", () => {
       assert.equal(c.deathSaveSuccesses, 0);
       assert.equal(c.deathSaveFailures, 0);
     });
+
+    test("removes Unconscious once hp rises above 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      assert.equal(c.hasCondition("Unconscious"), true);
+      c.heal(4);
+      assert.equal(c.hasCondition("Unconscious"), false);
+    });
+
+    test("healing by 0 (still at 0 hp) leaves Unconscious present", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.heal(0);
+      assert.equal(c.hasCondition("Unconscious"), true);
+    });
   });
 
   describe("isDead / isUnconscious", () => {
@@ -231,6 +459,18 @@ describe("Character", () => {
       c.deathSaveFailures = 3;
       assert.equal(c.isDead(), true);
       assert.equal(c.isUnconscious(), false);
+    });
+
+    test("isDead is true once Exhaustion reaches level 6, even at full hp", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 6 });
+      assert.equal(c.isDead(), true);
+    });
+
+    test("isDead stays false at Exhaustion level 5", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 5 });
+      assert.equal(c.isDead(), false);
     });
   });
 
@@ -290,6 +530,36 @@ describe("Character", () => {
         c.rollDeathSave();
         assert.ok(c.deathSaveSuccesses <= 3);
       }
+    });
+
+    test("a Paralyzed/Stunned/Unconscious character can still roll a death save without throwing (not blocked by the ability-check incapacitation throw)", () => {
+      for (const name of ["Paralyzed", "Stunned", "Unconscious"]) {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition(name);
+        c.takeDamage(10);
+        assert.doesNotThrow(() => c.rollDeathSave());
+      }
+    });
+
+    test("a nat-20 revival removes Unconscious from conditions", () => {
+      for (let i = 0; i < 500; i++) {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.takeDamage(10);
+        c.rollDeathSave();
+        if (c.hp > 0) {
+          assert.equal(c.hasCondition("Unconscious"), false);
+          return;
+        }
+      }
+      assert.fail("expected at least one nat-20 revival in 500 rolls");
+    });
+
+    test("a character who reaches 3 death-save failures is isDead() and still shows Unconscious (no separate Dead condition)", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveFailures = 3;
+      assert.equal(c.isDead(), true);
+      assert.equal(c.hasCondition("Unconscious"), true);
     });
   });
 
@@ -360,16 +630,102 @@ describe("Character", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
       c.addCondition("Prone");
       c.addCondition("Prone");
-      assert.deepEqual(c.conditions, ["Prone"]);
+      assert.deepEqual(c.conditions, [{ name: "Prone" }]);
+      assert.equal(c.hasCondition("Prone"), true);
     });
 
     test("removeCondition removes by name and no-ops if not present", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
       c.addCondition("Prone");
       c.removeCondition("Poisoned");
-      assert.deepEqual(c.conditions, ["Prone"]);
+      assert.deepEqual(c.conditions, [{ name: "Prone" }]);
       c.removeCondition("Prone");
       assert.deepEqual(c.conditions, []);
+    });
+
+    test("addCondition stacks Exhaustion's level instead of duplicating", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 2 });
+      assert.equal(c.exhaustionLevel(), 2);
+      c.addCondition("Exhaustion", { level: 1 });
+      assert.equal(c.exhaustionLevel(), 3);
+      assert.equal(c.conditions.length, 1);
+    });
+
+    test("addCondition caps Exhaustion's level at 6", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 5 });
+      c.addCondition("Exhaustion", { level: 4 });
+      assert.equal(c.exhaustionLevel(), 6);
+    });
+
+    test("removeCondition reduces Exhaustion by levels, dropping it entirely below 1", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 3 });
+      c.removeCondition("Exhaustion", { levels: 2 });
+      assert.equal(c.exhaustionLevel(), 1);
+      c.removeCondition("Exhaustion", { levels: 1 });
+      assert.equal(c.exhaustionLevel(), 0);
+      assert.equal(c.hasCondition("Exhaustion"), false);
+    });
+
+    test("addCondition with roundsRemaining sets duration; re-adding without one leaves it untouched", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Poisoned", { roundsRemaining: 3 });
+      c.addCondition("Poisoned");
+      assert.deepEqual(c.conditions, [{ name: "Poisoned", roundsRemaining: 3 }]);
+    });
+
+    test("isIncapacitated is true for the agency-removing conditions, false otherwise", () => {
+      const incapacitated = ["Incapacitated", "Paralyzed", "Stunned", "Unconscious", "Petrified"];
+      for (const name of incapacitated) {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition(name);
+        assert.equal(c.isIncapacitated(), true, `expected ${name} to incapacitate`);
+      }
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Poisoned");
+      c.addCondition("Prone");
+      assert.equal(c.isIncapacitated(), false);
+    });
+  });
+
+  describe("tickConditions", () => {
+    test("removes a condition whose roundsRemaining reaches 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Poisoned", { roundsRemaining: 1 });
+      c.tickConditions();
+      assert.equal(c.hasCondition("Poisoned"), false);
+    });
+
+    test("decrements roundsRemaining without removing when still positive", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Poisoned", { roundsRemaining: 3 });
+      c.tickConditions();
+      assert.deepEqual(c.conditions, [{ name: "Poisoned", roundsRemaining: 2 }]);
+    });
+
+    test("leaves an indefinite condition (no roundsRemaining) untouched across many ticks", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Prone");
+      for (let i = 0; i < 10; i++) c.tickConditions();
+      assert.equal(c.hasCondition("Prone"), true);
+    });
+
+    test("leaves Exhaustion's level untouched, even after many ticks", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 3 });
+      for (let i = 0; i < 10; i++) c.tickConditions();
+      assert.equal(c.exhaustionLevel(), 3);
+    });
+
+    test("multiple timed conditions tick and expire independently", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Poisoned", { roundsRemaining: 1 });
+      c.addCondition("Restrained", { roundsRemaining: 2 });
+      c.tickConditions();
+      assert.equal(c.hasCondition("Poisoned"), false);
+      assert.deepEqual(c.conditions, [{ name: "Restrained", roundsRemaining: 1 }]);
     });
   });
 
@@ -404,8 +760,47 @@ describe("Character", () => {
 
       const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
 
-      assert.deepEqual(restored.conditions, ["Prone"]);
+      assert.deepEqual(restored.conditions, [{ name: "Prone" }]);
       assert.equal(restored.backgroundFeat, "Magic Initiate");
+    });
+
+    test("Condition objects with level and roundsRemaining round-trip", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 3 });
+      c.addCondition("Poisoned", { roundsRemaining: 2 });
+
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+
+      assert.deepEqual(restored.conditions, [
+        { name: "Exhaustion", level: 3 },
+        { name: "Poisoned", roundsRemaining: 2 },
+      ]);
+    });
+
+    test("fromJSON accepts a legacy conditions: string[] array and normalizes each entry", () => {
+      const restored = Character.fromJSON({
+        name: "T",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+        conditions: ["Prone", "Poisoned"] as unknown as Character["conditions"],
+      });
+
+      assert.deepEqual(restored.conditions, [{ name: "Prone" }, { name: "Poisoned" }]);
+    });
+
+    test("fromJSON normalizes a legacy bare 'Exhaustion' string to level 1, not a level-less entry", () => {
+      const restored = Character.fromJSON({
+        name: "T",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+        conditions: ["Exhaustion"] as unknown as Character["conditions"],
+      });
+
+      assert.equal(restored.exhaustionLevel(), 1);
+      restored.addCondition("Exhaustion", { level: 2 });
+      assert.equal(restored.exhaustionLevel(), 3);
     });
   });
 });
