@@ -370,7 +370,7 @@ server.registerTool(
   {
     title: "Roll an ability check or saving throw for a character",
     description:
-      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier.",
+      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier. Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
     inputSchema: {
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
@@ -387,15 +387,22 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Roll twice and keep the lower"),
+      isSavingThrow: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Whether this is a saving throw rather than an ability check. Saving throws are exempt from the incapacitation throw and instead auto-fail Str/Dex for Paralyzed/Stunned/Unconscious/Petrified.",
+        ),
     },
   },
-  async ({ name, ability, dc, proficient, advantage, disadvantage }) => {
+  async ({ name, ability, dc, proficient, advantage, disadvantage, isSavingThrow }) => {
     // No save() needed here -- rollAbilityCheck doesn't mutate stored state.
     const character = loadOrThrow(name)
     const result = character.rollAbilityCheck(ability, dc, {
       proficient,
       advantage,
       disadvantage,
+      isSavingThrow,
     })
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],
@@ -438,6 +445,18 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Target is immune to this damage type: no damage at all"),
+      targetConditions: z
+        .array(z.string())
+        .default([])
+        .describe(
+          'The target\'s active condition names, e.g. ["Paralyzed", "Prone"] -- drives target-side advantage/disadvantage and the Paralyzed/Unconscious auto-crit-within-5-feet rule.',
+        ),
+      withinFiveFeet: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Whether this attack is within 5 feet of the target (melee range). Defaults to false since nothing else here tracks range -- pass true explicitly for melee attacks against a Prone/Paralyzed/Unconscious target to get their range-dependent effects.",
+        ),
     },
   },
   async ({
@@ -451,6 +470,8 @@ server.registerTool(
     vulnerable,
     resistant,
     immune,
+    targetConditions,
+    withinFiveFeet,
   }) => {
     // No save() needed here -- attack() doesn't mutate the attacker's stored state
     // (applying resulting damage to whoever got hit is a separate take_damage call).
@@ -462,6 +483,10 @@ server.registerTool(
       vulnerable,
       resistant,
       immune,
+      targetConditions: targetConditions.map(
+        c => findCondition(c) as { name: string },
+      ),
+      withinFiveFeet,
     })
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],
@@ -552,16 +577,28 @@ server.registerTool(
   {
     title: "Add a condition to a character",
     description:
-      "Load a saved character, add an active condition (e.g. \"Prone\", \"Poisoned\") by name, and save. Tracked for reference only -- not mechanically enforced by other tools.",
+      "Load a saved character, add an active condition (e.g. \"Prone\", \"Poisoned\") by name, and save. Mechanically enforced by character_ability_check/character_attack/character_take_damage/character_heal (advantage/disadvantage, auto-fail saves, auto-crit, Exhaustion's cumulative penalty).",
     inputSchema: {
       name: z.string().describe("Name of the character"),
       condition: z.string().describe('Condition name, e.g. "Poisoned"'),
+      level: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Only meaningful for "Exhaustion": the level to add (default 1). Stacks onto an existing Exhaustion level, capped at 6.',
+        ),
+      roundsRemaining: z
+        .number()
+        .int()
+        .optional()
+        .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
     },
   },
-  async ({ name, condition }) => {
+  async ({ name, condition, level, roundsRemaining }) => {
     const conditionData = findCondition(condition) as { name: string }
     const character = loadOrThrow(name)
-    character.addCondition(conditionData.name)
+    character.addCondition(conditionData.name, { level, roundsRemaining })
     save(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
@@ -577,11 +614,38 @@ server.registerTool(
     inputSchema: {
       name: z.string().describe("Name of the character"),
       condition: z.string().describe('Condition name, e.g. "Poisoned"'),
+      levels: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
+        ),
     },
   },
-  async ({ name, condition }) => {
+  async ({ name, condition, levels }) => {
     const character = loadOrThrow(name)
-    character.removeCondition(condition)
+    character.removeCondition(condition, { levels })
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_tick_conditions",
+  {
+    title: "Advance a character's timed conditions by one round",
+    description:
+      "Load a saved character, decrement every condition's remaining duration by one round (removing any that expire), and save. Exhaustion's level is untouched -- it only changes via character_add_condition/character_remove_condition.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+    },
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    character.tickConditions()
     save(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
