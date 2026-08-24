@@ -20,6 +20,8 @@ node --import tsx --test src/dice.test.ts
 
 **Never run `node --test src` (directory form) or `node --test` with no args.** Node's test runner directory discovery in this environment also picks up `index.ts`, which calls `server.connect(transport)` on a `StdioServerTransport` — that opens stdin and hangs forever with no output, since it's waiting for MCP protocol messages, not test input. Always target test files explicitly (a specific file path or the `src/**/*.test.ts` glob used by `npm test`).
 
+`npm test` runs with `--test-concurrency=1`. Several test files (`characterStore.test.ts`, `encounterCharacterSync.test.ts`) exercise real file I/O against the same `data/characters/` directory `characterStore.ts` writes to; Node's test runner otherwise runs test *files* in parallel by default, which caused real, intermittent cross-file races (one file's cleanup deleting another's in-progress data). If you add another test file that touches `data/characters/`, keep character names unique across files rather than relying on concurrency alone.
+
 ## Architecture
 
 This is an MCP (Model Context Protocol) server built on `@modelcontextprotocol/sdk`, communicating over stdio. Pure game logic and MCP wiring are split along a hard boundary — logic files never import MCP/transport code, and `index.ts` holds no rolling or rules logic of its own:

@@ -591,6 +591,12 @@ server.registerTool(
 
     const updatedCombatant = currentEncounter.applyDamage(name, amount)
 
+    if (updatedCombatant.isPersistedCharacter) {
+      const character = loadOrThrow(name)
+      character.takeDamage(amount)
+      save(character)
+    }
+
     return {
       content: [
         {
@@ -619,6 +625,12 @@ server.registerTool(
     }
 
     const updatedCombatant = currentEncounter.heal(name, amount)
+
+    if (updatedCombatant.isPersistedCharacter) {
+      const character = loadOrThrow(name)
+      character.heal(amount)
+      save(character)
+    }
 
     return {
       content: [

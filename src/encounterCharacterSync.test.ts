@@ -1,0 +1,130 @@
+/**
+ * Covers the sync behavior index.ts's encounter_apply_damage/encounter_heal handlers
+ * implement: when a combatant is a persisted character, damage/healing applied inside
+ * an Encounter must also be applied to the real Character and saved. index.ts itself
+ * can't be imported in tests (it calls server.connect(transport) at module load and
+ * hangs on stdin, per CLAUDE.md), so this replicates the handlers' logic directly
+ * against the same Character/characterStore/Encounter primitives they call.
+ */
+import { describe, test, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { Character } from "./character.js";
+import { save, loadOrThrow } from "./characterStore.js";
+import { Encounter, type Combatant } from "./encounter.js";
+
+const charactersDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../data/characters",
+);
+
+afterEach(() => {
+  fs.rmSync(charactersDir, { recursive: true, force: true });
+});
+
+function makePersistedCharacter(name: string): Character {
+  const character = new Character({
+    name,
+    abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    maxHP: 10,
+    ac: 10,
+  });
+  save(character);
+  return character;
+}
+
+function asCombatant(character: Character, overrides: Partial<Combatant> = {}): Combatant {
+  return {
+    name: character.name,
+    hp: character.hp,
+    maxHp: character.maxHP,
+    ac: character.ac,
+    initiative: 10,
+    isPersistedCharacter: true,
+    xp: 0,
+    ...overrides,
+  };
+}
+
+// Mirrors index.ts's encounter_apply_damage handler.
+function applyDamage(encounter: Encounter, name: string, amount: number) {
+  const updated = encounter.applyDamage(name, amount);
+  if (updated.isPersistedCharacter) {
+    const character = loadOrThrow(name);
+    character.takeDamage(amount);
+    save(character);
+  }
+  return updated;
+}
+
+// Mirrors index.ts's encounter_heal handler.
+function heal(encounter: Encounter, name: string, amount: number) {
+  const updated = encounter.heal(name, amount);
+  if (updated.isPersistedCharacter) {
+    const character = loadOrThrow(name);
+    character.heal(amount);
+    save(character);
+  }
+  return updated;
+}
+
+describe("encounter damage/heal syncing to a persisted character", () => {
+  test("damage during an encounter updates the character's real, saved hp", () => {
+    const character = makePersistedCharacter("Nott");
+    const encounter = new Encounter([asCombatant(character)]);
+
+    applyDamage(encounter, "Nott", 7);
+
+    assert.equal(loadOrThrow("Nott").hp, 3);
+    assert.equal(encounter.combatants[0].hp, 3);
+  });
+
+  test("healing during an encounter updates the character's real, saved hp", () => {
+    const character = makePersistedCharacter("Nott");
+    character.takeDamage(8);
+    save(character);
+    const encounter = new Encounter([asCombatant(character, { hp: character.hp })]);
+
+    heal(encounter, "Nott", 3);
+
+    assert.equal(loadOrThrow("Nott").hp, 5);
+  });
+
+  test("healing a downed character mid-encounter revives them and clears death saves", () => {
+    const character = makePersistedCharacter("Pike");
+    character.takeDamage(10);
+    character.deathSaveFailures = 2;
+    save(character);
+    const encounter = new Encounter([
+      asCombatant(character, { hp: 0 }),
+    ]);
+
+    heal(encounter, "Pike", 5);
+
+    const reloaded = loadOrThrow("Pike");
+    assert.equal(reloaded.hp, 5);
+    assert.equal(reloaded.deathSaveFailures, 0);
+    assert.equal(reloaded.isUnconscious(), false);
+  });
+
+  test("does not touch characterStore for a non-persisted (ad-hoc) combatant", () => {
+    const encounter = new Encounter([
+      {
+        name: "Goblin",
+        hp: 7,
+        maxHp: 7,
+        ac: 12,
+        initiative: 5,
+        isPersistedCharacter: false,
+        xp: 50,
+      },
+    ]);
+
+    applyDamage(encounter, "Goblin", 3);
+
+    assert.equal(encounter.combatants[0].hp, 4);
+    assert.throws(() => loadOrThrow("Goblin"));
+  });
+});
