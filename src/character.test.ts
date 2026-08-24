@@ -138,6 +138,38 @@ describe("Character", () => {
       }
       assert.ok(sawCrit, "expected at least one critical hit in 300 attacks");
     });
+
+    test("immune zeroes damage on a hit, regardless of the roll", () => {
+      // AC 1 -- any hit except the nat-1-always-misses override, so loop for a real hit.
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      let sawHit = false;
+      for (let i = 0; i < 100 && !sawHit; i++) {
+        const result = c.attack("str", "2d6+3", 1, { immune: true });
+        if (!result.roll.isCriticalMiss) {
+          sawHit = true;
+          assert.equal(result.hit, true);
+          assert.ok(result.damage);
+          assert.equal(result.damage!.total, 0);
+          assert.ok(result.damage!.rolls.length > 0); // dice still rolled, just zeroed
+        }
+      }
+      assert.ok(sawHit, "expected at least one non-crit-miss (hit) in 100 attacks");
+    });
+
+    test("immune has no effect on a miss (damage stays null)", () => {
+      // AC 999 -- unreachable except by the nat-20-always-hits override, so loop for a real miss.
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      let sawMiss = false;
+      for (let i = 0; i < 100 && !sawMiss; i++) {
+        const result = c.attack("str", "2d6+3", 999, { immune: true });
+        if (!result.roll.isCriticalHit) {
+          sawMiss = true;
+          assert.equal(result.hit, false);
+          assert.equal(result.damage, null);
+        }
+      }
+      assert.ok(sawMiss, "expected at least one non-crit (miss) in 100 attacks");
+    });
   });
 
   describe("takeDamage", () => {

@@ -240,6 +240,23 @@ export function parseEquipmentChoice(desc: string): Record<string, string> {
   return options
 }
 
+/**
+ * Parses a class's "Unarmored Defense" feature desc (e.g. Barbarian's "10 plus your Dexterity
+ * and Constitution modifiers", Monk's "...Dexterity and Wisdom modifiers") into the ability
+ * keys added on top of the base 10.
+ */
+export function parseUnarmoredDefenseAbilities(desc: string): Ability[] {
+  const match = /10 plus your (.+?) modifiers?/i.exec(desc)
+  if (!match) {
+    throw new Error(`Could not parse Unarmored Defense abilities from: "${desc}"`)
+  }
+  return match[1]
+    .split(/,|\band\b/i)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(abilityKeyFromName)
+}
+
 export interface ParsedArmorClass {
   base: number
   dexBonus: boolean

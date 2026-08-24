@@ -9,7 +9,7 @@ import {
   load as loadCampaign,
   save as saveCampaign,
 } from "./campaignStore.js"
-import { Character } from "./character.js"
+import { Character, abilityModifier } from "./character.js"
 import { buildCharacterFromSRD, resolveLevelUp } from "./characterBuilder.js"
 import { exists, loadOrThrow, save } from "./characterStore.js"
 import {
@@ -20,7 +20,7 @@ import {
   rollDamage,
   rollNotation,
 } from "./dice.js"
-import { Encounter } from "./encounter.js"
+import { Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
   findLocation,
   findNPC,
@@ -434,6 +434,10 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Target is resistant: halve the damage"),
+      immune: z
+        .boolean()
+        .default(false)
+        .describe("Target is immune to this damage type: no damage at all"),
     },
   },
   async ({
@@ -446,6 +450,7 @@ server.registerTool(
     disadvantage,
     vulnerable,
     resistant,
+    immune,
   }) => {
     // No save() needed here -- attack() doesn't mutate the attacker's stored state
     // (applying resulting damage to whoever got hit is a separate take_damage call).
@@ -456,6 +461,7 @@ server.registerTool(
       disadvantage,
       vulnerable,
       resistant,
+      immune,
     })
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],
@@ -662,28 +668,40 @@ server.registerTool(
               .int()
               .optional()
               .describe(
-                "Current hp. Ignored for a persisted character (their real hp is used); required for an ad-hoc combatant.",
+                "Current hp. Ignored for a persisted character or a monster (resolved automatically); required for a fully ad-hoc combatant.",
               ),
             maxHp: z
               .number()
               .int()
               .optional()
               .describe(
-                "Max hp. Ignored for a persisted character; required for an ad-hoc combatant.",
+                "Max hp. Ignored for a persisted character or a monster; required for a fully ad-hoc combatant.",
               ),
             ac: z
               .number()
               .int()
               .optional()
               .describe(
-                "Armor Class. Ignored for a persisted character; required for an ad-hoc combatant.",
+                "Armor Class. Ignored for a persisted character or a monster; required for a fully ad-hoc combatant.",
               ),
             xp: z
               .number()
               .int()
               .default(0)
               .describe(
-                "XP awarded if this combatant is defeated (0 for player characters).",
+                "XP awarded if this combatant is defeated (0 for player characters). Ignored for a monster -- its SRD xp is used instead.",
+              ),
+            monster: z
+              .string()
+              .optional()
+              .describe(
+                "SRD monster name (see lookup_monster), e.g. \"Goblin\" -- resolves hp/ac/xp/initiative automatically instead of supplying them by hand. `name` stays the unique combat label (e.g. \"Goblin 1\") for multiple instances of the same monster.",
+              ),
+            team: z
+              .string()
+              .optional()
+              .describe(
+                "Free-text allegiance label, e.g. \"party\"/\"enemies\" -- drives combat-over detection (get_encounter/next_turn's combatOver).",
               ),
           }),
         )
@@ -706,11 +724,34 @@ server.registerTool(
           initiative: initiativeRoll.total,
           isPersistedCharacter: true,
           xp: 0,
+          team: c.team,
+        }
+      } else if (c.monster) {
+        const monster = findMonster(c.monster) as {
+          name: string
+          hit_points: number
+          armor_class: Array<{ value: number }>
+          xp: number
+          dexterity: number
+        }
+        const initiativeRoll = rollD20({
+          modifier: abilityModifier(monster.dexterity),
+        })
+        return {
+          name: c.name,
+          hp: monster.hit_points,
+          maxHp: monster.hit_points,
+          ac: monster.armor_class[0].value,
+          initiative: initiativeRoll.total,
+          isPersistedCharacter: false,
+          xp: monster.xp,
+          monsterName: monster.name,
+          team: c.team,
         }
       } else {
         if (c.hp === undefined || c.maxHp === undefined || c.ac === undefined) {
           throw new Error(
-            `Ad-hoc combatant "${c.name}" must have hp, maxHp, and ac defined.`,
+            `Ad-hoc combatant "${c.name}" must have hp, maxHp, and ac defined (or a monster name).`,
           )
         }
         const { name, hp, maxHp, ac } = c
@@ -723,6 +764,7 @@ server.registerTool(
           initiative: initiativeRoll.total,
           isPersistedCharacter: false,
           xp: c.xp ?? 0,
+          team: c.team,
         }
       }
     })
@@ -759,7 +801,10 @@ server.registerTool(
       content: [
         {
           type: "text",
-          text: JSON.stringify(currentEncounter),
+          text: JSON.stringify({
+            ...currentEncounter,
+            combatOver: currentEncounter.isCombatOver(),
+          }),
         },
       ],
     }
@@ -788,6 +833,7 @@ server.registerTool(
             round: currentEncounter.round,
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
+            combatOver: currentEncounter.isCombatOver(),
           }),
         },
       ],
@@ -823,7 +869,10 @@ server.registerTool(
       content: [
         {
           type: "text",
-          text: JSON.stringify(updatedCombatant),
+          text: JSON.stringify({
+            ...updatedCombatant,
+            combatOver: currentEncounter.isCombatOver(),
+          }),
         },
       ],
     }
@@ -858,7 +907,61 @@ server.registerTool(
       content: [
         {
           type: "text",
-          text: JSON.stringify(updatedCombatant),
+          text: JSON.stringify({
+            ...updatedCombatant,
+            combatOver: currentEncounter.isCombatOver(),
+          }),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "check_damage_type",
+  {
+    title: "Check a target's resistance to a damage type",
+    description:
+      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
+    inputSchema: {
+      targetName: z.string().describe("Name of the combatant to check"),
+      damageType: z.string().describe('Damage type, e.g. "fire"'),
+    },
+  },
+  async ({ targetName, damageType }) => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+    const target = currentEncounter.combatants.find(c => c.name === targetName)
+    if (!target) {
+      throw new Error(`Combatant "${targetName}" not found.`)
+    }
+    if (!target.monsterName) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ resistant: false, vulnerable: false, immune: false }),
+          },
+        ],
+      }
+    }
+    const monster = findMonster(target.monsterName) as {
+      damage_resistances: string[]
+      damage_vulnerabilities: string[]
+      damage_immunities: string[]
+    }
+    const matches = (entries: string[]) =>
+      entries.some(e => e.toLowerCase().includes(damageType.toLowerCase()))
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            resistant: matches(monster.damage_resistances),
+            vulnerable: matches(monster.damage_vulnerabilities),
+            immune: matches(monster.damage_immunities),
+          }),
         },
       ],
     }
@@ -902,6 +1005,36 @@ server.registerTool(
         },
       ],
     }
+  },
+)
+
+server.registerTool(
+  "suggest_encounter_difficulty",
+  {
+    title: "Suggest an encounter's difficulty",
+    description:
+      "Estimate an encounter's difficulty (trivial/easy/medium/hard/deadly) for a party against a set of monsters, using the standard D&D 5e (2014 DMG) XP-budget tables. Standalone -- doesn't require an active encounter, so it's usable before calling start_encounter.",
+    inputSchema: {
+      partyLevels: z
+        .array(z.number().int())
+        .describe("Each party member's level, e.g. [3, 3, 3, 4]"),
+      monsters: z
+        .array(
+          z.object({
+            name: z.string().describe('SRD monster name, e.g. "Goblin"'),
+            count: z.number().int().describe("How many of this monster"),
+          }),
+        )
+        .describe("Monsters in the encounter"),
+    },
+  },
+  async ({ partyLevels, monsters }) => {
+    const monsterXPs = monsters.flatMap(({ name, count }) => {
+      const monster = findMonster(name) as { xp: number }
+      return Array(count).fill(monster.xp)
+    })
+    const result = suggestEncounterDifficulty(partyLevels, monsterXPs)
+    return { content: [{ type: "text", text: JSON.stringify(result) }] }
   },
 )
 

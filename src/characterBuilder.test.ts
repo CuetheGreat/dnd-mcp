@@ -55,6 +55,17 @@ describe("buildCharacterFromSRD", () => {
     assert.equal(built.ac, 12);
   });
 
+  test("computes unarmored AC using a class's Unarmored Defense abilities (e.g. Barbarian's dex + con)", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Barbarian",
+      skillProficiencies: ["Athletics", "Perception"],
+      classEquipmentChoice: "A",
+    });
+    // dex 14 -> modifier +2, con 13 -> modifier +1
+    assert.equal(built.ac, 13);
+  });
+
   test("computes AC with armor", () => {
     const built = buildCharacterFromSRD({ ...baseOptions, armor: "Leather Armor" });
     // Leather Armor: 11 + Dex modifier (unlimited) -> 11 + 2

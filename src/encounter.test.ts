@@ -1,6 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Encounter, type Combatant } from "./encounter.js";
+import {
+  Encounter,
+  encounterMultiplier,
+  suggestEncounterDifficulty,
+  type Combatant,
+} from "./encounter.js";
 
 function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
   return {
@@ -87,6 +92,90 @@ describe("Encounter", () => {
       assert.deepEqual(order, ["A", "B", "C", "A", "B"]);
       assert.equal(e.round, 2);
     });
+
+    test("skips a single downed combatant", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", initiative: 20 }),
+        makeCombatant({ name: "B", initiative: 10, hp: 0 }),
+        makeCombatant({ name: "C", initiative: 5 }),
+      ]);
+      assert.equal(e.nextTurn().name, "C"); // B is downed, skipped
+    });
+
+    test("skips multiple consecutive downed combatants", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", initiative: 20 }),
+        makeCombatant({ name: "B", initiative: 15, hp: 0 }),
+        makeCombatant({ name: "C", initiative: 10, hp: 0 }),
+        makeCombatant({ name: "D", initiative: 5 }),
+      ]);
+      assert.equal(e.nextTurn().name, "D");
+    });
+
+    test("still increments round correctly while skipping through a wrap", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", initiative: 20 }),
+        makeCombatant({ name: "B", initiative: 10, hp: 0 }),
+      ]);
+      // Starts on A; B is downed, so the only path forward wraps straight back to A, round 2.
+      const next = e.nextTurn();
+      assert.equal(next.name, "A");
+      assert.equal(e.round, 2);
+    });
+
+    test("returns wherever the scan lands, without looping forever, when everyone is downed", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", initiative: 20, hp: 0 }),
+        makeCombatant({ name: "B", initiative: 10, hp: 0 }),
+      ]);
+      const next = e.nextTurn();
+      assert.ok(["A", "B"].includes(next.name));
+    });
+  });
+
+  describe("isCombatOver", () => {
+    test("false while more than one team has a conscious combatant", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "PC", team: "party" }),
+        makeCombatant({ name: "Goblin", team: "enemies" }),
+      ]);
+      assert.equal(e.isCombatOver(), false);
+    });
+
+    test("true once one side is entirely downed", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "PC", team: "party" }),
+        makeCombatant({ name: "Goblin", team: "enemies" }),
+      ]);
+      e.applyDamage("Goblin", 100);
+      assert.equal(e.isCombatOver(), true);
+    });
+
+    test("true when at most one combatant is left conscious", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", team: "enemies" }),
+        makeCombatant({ name: "B", team: "enemies" }),
+      ]);
+      e.applyDamage("B", 100);
+      assert.equal(e.isCombatOver(), true); // only A conscious, trivially one team
+    });
+
+    test("true for an encounter that never used teams and is down to the last combatant", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A" }),
+        makeCombatant({ name: "B" }),
+      ]);
+      e.applyDamage("B", 100);
+      assert.equal(e.isCombatOver(), true);
+    });
+
+    test("false at the start of an encounter with everyone conscious and no teams set", () => {
+      const e = new Encounter([makeCombatant({ name: "A" }), makeCombatant({ name: "B" })]);
+      // Teams aren't differentiated (both share the undefined default), so this falls back to
+      // "at most one combatant conscious" rather than naively matching on team value -- otherwise
+      // every teamless encounter would report combatOver from its very first turn.
+      assert.equal(e.isCombatOver(), false);
+    });
   });
 
   describe("applyDamage", () => {
@@ -150,5 +239,72 @@ describe("Encounter", () => {
       const e = new Encounter([makeCombatant({ hp: 10, xp: 50 })]);
       assert.equal(e.totalXPEarned(), 0);
     });
+  });
+
+  describe("monsterName / team fields", () => {
+    test("are carried through on a combatant, defaulting to undefined", () => {
+      const withoutThem = makeCombatant({ name: "A" });
+      assert.equal(withoutThem.monsterName, undefined);
+      assert.equal(withoutThem.team, undefined);
+
+      const withThem = makeCombatant({ name: "B", monsterName: "Goblin", team: "enemies" });
+      const e = new Encounter([withThem]);
+      assert.equal(e.combatants[0].monsterName, "Goblin");
+      assert.equal(e.combatants[0].team, "enemies");
+    });
+  });
+});
+
+describe("encounterMultiplier", () => {
+  test("standard party (3-5) tiers", () => {
+    assert.equal(encounterMultiplier(1, 4), 1);
+    assert.equal(encounterMultiplier(2, 4), 1.5);
+    assert.equal(encounterMultiplier(3, 4), 2);
+    assert.equal(encounterMultiplier(6, 4), 2);
+    assert.equal(encounterMultiplier(7, 4), 2.5);
+    assert.equal(encounterMultiplier(10, 4), 2.5);
+    assert.equal(encounterMultiplier(11, 4), 3);
+    assert.equal(encounterMultiplier(14, 4), 3);
+    assert.equal(encounterMultiplier(15, 4), 4);
+  });
+
+  test("shifts up a tier for a small party (1-2)", () => {
+    assert.equal(encounterMultiplier(1, 2), 1.5);
+    assert.equal(encounterMultiplier(2, 1), 2);
+    assert.equal(encounterMultiplier(15, 2), 4);
+  });
+
+  test("shifts down a tier for a large party (6+)", () => {
+    assert.equal(encounterMultiplier(1, 6), 0.5);
+    assert.equal(encounterMultiplier(3, 8), 1.5);
+    assert.equal(encounterMultiplier(15, 6), 3);
+  });
+});
+
+describe("suggestEncounterDifficulty", () => {
+  test("a lone weak monster against a higher-level party is trivial", () => {
+    const result = suggestEncounterDifficulty([5, 5, 5, 5], [10]);
+    assert.equal(result.totalMonsterXP, 10);
+    assert.equal(result.adjustedXP, 10); // 1 monster, party of 4 -> x1
+    assert.equal(result.difficulty, "trivial");
+  });
+
+  test("several monsters against a low-level party is deadly", () => {
+    const result = suggestEncounterDifficulty([1, 1, 1, 1], [100, 100, 100, 100, 100]);
+    assert.equal(result.totalMonsterXP, 500);
+    assert.equal(result.adjustedXP, 1000); // 5 monsters, party of 4 -> x2
+    assert.equal(result.partyThresholds.deadly, 400); // 100 * 4
+    assert.equal(result.difficulty, "deadly");
+  });
+
+  test("classifies exactly at a threshold boundary as that tier", () => {
+    // Party of 4 level 1: medium threshold is 200 (50 * 4). 1 monster -> x1 multiplier.
+    const result = suggestEncounterDifficulty([1, 1, 1, 1], [200]);
+    assert.equal(result.adjustedXP, 200);
+    assert.equal(result.difficulty, "medium");
+  });
+
+  test("throws for a party level outside 1-20", () => {
+    assert.throws(() => suggestEncounterDifficulty([21], [10]), /No XP threshold/);
   });
 });

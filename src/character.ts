@@ -233,6 +233,9 @@ export class Character {
    * rollAbilityCheck, this applies 5e's hit-override rule: a natural 20 always hits and a
    * natural 1 always misses, regardless of the numeric total vs. AC. Damage is only rolled
    * on a hit, with the crit flag passed through so a crit doubles the dice (not the modifier).
+   * `immune` is a third, distinct state from vulnerable/resistant (per the 2024 SRD's own
+   * rules text: immunity means no damage of that type at all, not "extra resistant") -- dice
+   * are still rolled for narration/transparency, but the total is zeroed afterward.
    */
   attack(
     ability: Ability,
@@ -244,9 +247,10 @@ export class Character {
       disadvantage?: boolean
       vulnerable?: boolean
       resistant?: boolean
+      immune?: boolean
     },
   ): AttackResult {
-    const { proficient, advantage, disadvantage, vulnerable, resistant } =
+    const { proficient, advantage, disadvantage, vulnerable, resistant, immune } =
       options ?? {}
     let modifier =
       this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0)
@@ -261,6 +265,9 @@ export class Character {
           resistant,
         )
       : null
+    if (damage && immune) {
+      damage.total = 0
+    }
 
     return { roll: check.roll, targetAC, hit, damage }
   }

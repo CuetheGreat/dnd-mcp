@@ -6,6 +6,10 @@ export interface Combatant {
   initiative: number
   isPersistedCharacter: boolean
   xp: number
+  /** The SRD monster this combatant resolves to, if any -- lets other tools (e.g. resistance lookups) trace back to its cached stat block. */
+  monsterName?: string
+  /** Free-text allegiance label (e.g. "party"/"enemies"). Drives isCombatOver(); otherwise purely informational. */
+  team?: string
 }
 
 export class Encounter {
@@ -31,10 +35,22 @@ export class Encounter {
     return this.combatants[turn]
   }
 
+  /**
+   * Advances to the next turn, skipping any combatant at 0 hp -- bounded to one full lap so an
+   * all-downed encounter can't loop forever. `round` still increments correctly on every wrap
+   * even while skipping. If nobody conscious is found within one lap, just returns wherever the
+   * scan lands rather than throwing -- isCombatOver() is the signal to call end_encounter, not a
+   * hard block here.
+   */
   nextTurn(): Combatant {
-    this.turnIndex++
-    if (this.turnIndex % this.combatants.length === 0) {
-      this.round++
+    for (let i = 0; i < this.combatants.length; i++) {
+      this.turnIndex++
+      if (this.turnIndex % this.combatants.length === 0) {
+        this.round++
+      }
+      if (this.getCurrentTurn().hp > 0) {
+        return this.getCurrentTurn()
+      }
     }
     return this.getCurrentTurn()
   }
@@ -63,4 +79,127 @@ export class Encounter {
       .filter(c => c.hp <= 0)
       .reduce((total, c) => total + c.xp, 0)
   }
+
+  /**
+   * True once there's no meaningful conflict left. When teams are actually in use (2+ distinct
+   * `team` values anywhere in the roster), that means one side wiped out: at most one distinct
+   * team remains among conscious (hp > 0) combatants. When teams were never differentiated
+   * (everyone shares one team value, including nobody setting one at all), team membership can't
+   * signal anything, so this falls back to "at most one combatant left conscious" instead --
+   * otherwise a fresh, teamless encounter with everyone still standing would trivially count as
+   * "over" from the first turn, since they'd all share the same (undefined) team value. Purely
+   * informational either way: never auto-ends the encounter.
+   */
+  isCombatOver(): boolean {
+    const conscious = this.combatants.filter(c => c.hp > 0)
+    const teamsInUse = new Set(this.combatants.map(c => c.team)).size > 1
+    return teamsInUse
+      ? new Set(conscious.map(c => c.team)).size <= 1
+      : conscious.length <= 1
+  }
+}
+
+export interface XPThresholds {
+  easy: number
+  medium: number
+  hard: number
+  deadly: number
+}
+
+/**
+ * Standard D&D 5e (2014 DMG) "XP Thresholds by Character Level" table. Not sourced from any
+ * cached SRD file -- this is Dungeon Master's Guide content, never released as open SRD/Basic
+ * Rules text in either edition (checked both dnd5eapi.co and Open5e's srd-2024 rules). Hardcoded
+ * from well-established, widely published reference values; unlike every other data table in
+ * this codebase, it hasn't been independently verified against a cached source this session.
+ */
+export const XP_THRESHOLDS_BY_LEVEL: Record<number, XPThresholds> = {
+  1: { easy: 25, medium: 50, hard: 75, deadly: 100 },
+  2: { easy: 50, medium: 100, hard: 150, deadly: 200 },
+  3: { easy: 75, medium: 150, hard: 225, deadly: 400 },
+  4: { easy: 125, medium: 250, hard: 375, deadly: 500 },
+  5: { easy: 250, medium: 500, hard: 750, deadly: 1100 },
+  6: { easy: 300, medium: 600, hard: 900, deadly: 1400 },
+  7: { easy: 350, medium: 750, hard: 1100, deadly: 1700 },
+  8: { easy: 450, medium: 900, hard: 1400, deadly: 2100 },
+  9: { easy: 550, medium: 1100, hard: 1600, deadly: 2400 },
+  10: { easy: 600, medium: 1200, hard: 1900, deadly: 2800 },
+  11: { easy: 800, medium: 1600, hard: 2400, deadly: 3600 },
+  12: { easy: 1000, medium: 2000, hard: 3000, deadly: 4500 },
+  13: { easy: 1100, medium: 2200, hard: 3400, deadly: 5100 },
+  14: { easy: 1250, medium: 2500, hard: 3800, deadly: 5700 },
+  15: { easy: 1400, medium: 2800, hard: 4300, deadly: 6400 },
+  16: { easy: 1600, medium: 3200, hard: 4800, deadly: 7200 },
+  17: { easy: 2000, medium: 3900, hard: 5900, deadly: 8800 },
+  18: { easy: 2100, medium: 4200, hard: 6300, deadly: 9500 },
+  19: { easy: 2400, medium: 4900, hard: 7300, deadly: 10900 },
+  20: { easy: 2800, medium: 5700, hard: 8500, deadly: 12700 },
+}
+
+/**
+ * The DMG's encounter multiplier: more simultaneous monsters means more actions per round than
+ * their raw XP total suggests, so total monster XP gets scaled up before comparing it against
+ * the party's thresholds. The whole tier shifts up one column for a small party (1-2) and down
+ * one column for a large party (6+), per the DMG's own adjustment rule.
+ */
+export function encounterMultiplier(monsterCount: number, partySize: number): number {
+  const tiers = [
+    { max: 1, base: 1 },
+    { max: 2, base: 1.5 },
+    { max: 6, base: 2 },
+    { max: 10, base: 2.5 },
+    { max: 14, base: 3 },
+    { max: Infinity, base: 4 },
+  ]
+  const shiftedTiers =
+    partySize <= 2
+      ? [1.5, 2, 2.5, 3, 4, 4]
+      : partySize >= 6
+        ? [0.5, 1, 1.5, 2, 2.5, 3]
+        : tiers.map(t => t.base)
+
+  const index = tiers.findIndex(t => monsterCount <= t.max)
+  return shiftedTiers[index === -1 ? shiftedTiers.length - 1 : index]
+}
+
+export type EncounterDifficulty = "trivial" | "easy" | "medium" | "hard" | "deadly"
+
+export interface EncounterDifficultyResult {
+  totalMonsterXP: number
+  adjustedXP: number
+  partyThresholds: XPThresholds
+  difficulty: EncounterDifficulty
+}
+
+/** Sums the party's per-level thresholds and compares the monsters' multiplier-adjusted XP against them. */
+export function suggestEncounterDifficulty(
+  partyLevels: number[],
+  monsterXPs: number[],
+): EncounterDifficultyResult {
+  const partyThresholds = partyLevels.reduce<XPThresholds>(
+    (totals, level) => {
+      const t = XP_THRESHOLDS_BY_LEVEL[level]
+      if (!t) {
+        throw new Error(`No XP threshold for party level ${level} (valid range: 1-20)`)
+      }
+      return {
+        easy: totals.easy + t.easy,
+        medium: totals.medium + t.medium,
+        hard: totals.hard + t.hard,
+        deadly: totals.deadly + t.deadly,
+      }
+    },
+    { easy: 0, medium: 0, hard: 0, deadly: 0 },
+  )
+
+  const totalMonsterXP = monsterXPs.reduce((sum, xp) => sum + xp, 0)
+  const adjustedXP = totalMonsterXP * encounterMultiplier(monsterXPs.length, partyLevels.length)
+
+  let difficulty: EncounterDifficulty = "trivial"
+  if (adjustedXP >= partyThresholds.deadly) difficulty = "deadly"
+  else if (adjustedXP >= partyThresholds.hard) difficulty = "hard"
+  else if (adjustedXP >= partyThresholds.medium) difficulty = "medium"
+  else if (adjustedXP >= partyThresholds.easy) difficulty = "easy"
+
+  return { totalMonsterXP, adjustedXP, partyThresholds, difficulty }
 }

@@ -11,11 +11,8 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 
 ## Encounters
 
-- `start_encounter` accepting a monster name directly (auto-resolving via `lookup_monster`) instead of the AI hand-copying hp/ac/xp.
-- Damage resistance/vulnerability derived from a monster's actual cached `damage_resistances`/`immunities` fields, instead of manual booleans on `attack()`.
-- Allegiance/teams + auto-detecting "combat is over" — no side concept exists yet.
-- Auto-skipping downed/dead combatants' turns in `nextTurn()`.
-- Encounter-difficulty/XP-budget suggestions for building a balanced fight.
+- `check_damage_type` can rule a target resistant/immune to a damage type it isn't actually immune to in a specific situation — some SRD entries are conditional (e.g. "bludgeoning, piercing, and slashing from nonmagical weapons"), and matching just does a substring check on the damage type name, with no tracked concept of a weapon's magic/silver status to evaluate the condition itself.
+- `suggestEncounterDifficulty`'s XP-budget table is hardcoded DMG content, not derivable from any cached SRD source (checked both editions' open rules) — unlike every other reference table in this codebase, it hasn't been independently verified against a source this session.
 - More than one active encounter at a time.
 
 ## SRD / Lore

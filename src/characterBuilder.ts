@@ -27,6 +27,7 @@ import {
   parseHitDieSize,
   parseSkillChoice,
   parseSpeedFeet,
+  parseUnarmoredDefenseAbilities,
 } from "./srd2024.js"
 
 export interface BuildCharacterOptions {
@@ -169,13 +170,21 @@ function resolveBackgroundFeat(background: Open5eBackground): string | undefined
   }
 }
 
+/** A class's Unarmored Defense abilities (e.g. Barbarian's [dex, con]), or undefined if it has none. */
+function unarmoredDefenseAbilities(classData: Open5eClass): Ability[] | undefined {
+  const feature = classData.features.find(f => f.name === "Unarmored Defense")
+  return feature ? parseUnarmoredDefenseAbilities(feature.desc) : undefined
+}
+
 function computeArmorClass(
-  dexModifier: number,
+  classData: Open5eClass,
+  scores: AbilityScores,
   armor?: Open5eArmor,
   shield?: Open5eArmor,
 ): number {
   let ac: number
   if (armor) {
+    const dexModifier = abilityModifier(scores.dex)
     const parsed = parseArmorClassDisplay(armor.ac_display)
     const appliedDex = parsed.dexBonus
       ? parsed.maxBonus !== undefined
@@ -184,7 +193,11 @@ function computeArmorClass(
       : 0
     ac = parsed.base + appliedDex
   } else {
-    ac = 10 + dexModifier
+    const unarmoredAbilities = unarmoredDefenseAbilities(classData)
+    ac = unarmoredAbilities
+      ? 10 +
+        unarmoredAbilities.reduce((sum, a) => sum + abilityModifier(scores[a]), 0)
+      : 10 + abilityModifier(scores.dex)
   }
   if (shield) {
     ac += parseArmorClassDisplay(shield.ac_display).base
@@ -275,11 +288,7 @@ export function buildCharacterFromSRD(
   const shieldData = options.shield
     ? (findArmor2024("Shield") as Open5eArmor)
     : undefined
-  const ac = computeArmorClass(
-    abilityModifier(finalScores.dex),
-    armorData,
-    shieldData,
-  )
+  const ac = computeArmorClass(classData, finalScores, armorData, shieldData)
 
   const speciesData = findSpecies2024(options.species) as Open5eSpecies
   const speedTrait = speciesData.traits.find(t => t.name === "Speed")

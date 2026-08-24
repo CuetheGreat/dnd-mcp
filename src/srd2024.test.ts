@@ -12,6 +12,7 @@ import {
   abilityKeyFromName,
   parseSpeedFeet,
   parseArmorClassDisplay,
+  parseUnarmoredDefenseAbilities,
   parseCoreTraitsTable,
   parseSkillChoice,
   parseEquipmentChoice,
@@ -241,6 +242,33 @@ function coreTraitsDescs(): Array<{ name: string; desc: string }> {
       return { name: data.name, desc: table.desc };
     });
 }
+
+describe("parseUnarmoredDefenseAbilities", () => {
+  test("parses Barbarian's dex + con", () => {
+    assert.deepEqual(
+      parseUnarmoredDefenseAbilities(
+        "While you aren't wearing any armor, your base Armor Class equals 10 plus your Dexterity and Constitution modifiers. You can use a Shield and still gain this benefit.",
+      ),
+      ["dex", "con"],
+    );
+  });
+
+  test("parses Monk's dex + wis", () => {
+    assert.deepEqual(
+      parseUnarmoredDefenseAbilities(
+        "While you aren't wearing armor or wielding a Shield, your base Armor Class equals 10 plus your Dexterity and Wisdom modifiers.",
+      ),
+      ["dex", "wis"],
+    );
+  });
+
+  test("throws for an unparseable desc", () => {
+    assert.throws(
+      () => parseUnarmoredDefenseAbilities("something unrelated"),
+      /Could not parse Unarmored Defense abilities/,
+    );
+  });
+});
 
 describe("parseCoreTraitsTable", () => {
   test("parses every real cached class's table into the expected rows", () => {
