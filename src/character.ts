@@ -40,6 +40,8 @@ export interface CharacterOptions {
   deathSaveSuccesses?: number
   /** Defaults to 0. Only meaningful when restoring an unconscious character from saved data. */
   deathSaveFailures?: number
+  /** Defaults to 0. Only meaningful when restoring a character from saved data. */
+  xp?: number
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
@@ -60,6 +62,7 @@ export class Character {
   proficiencyBonus: number
   deathSaveSuccesses: number
   deathSaveFailures: number
+  xp: number
 
   constructor(params: CharacterOptions) {
     this.name = params.name
@@ -70,6 +73,7 @@ export class Character {
     this.proficiencyBonus = params.proficiencyBonus ?? 2
     this.deathSaveSuccesses = params.deathSaveSuccesses ?? 0
     this.deathSaveFailures = params.deathSaveFailures ?? 0
+    this.xp = params.xp ?? 0
   }
 
   /* -- status getters -- */
@@ -225,6 +229,7 @@ export class Character {
       proficiencyBonus: this.proficiencyBonus,
       deathSaveSuccesses: this.deathSaveSuccesses,
       deathSaveFailures: this.deathSaveFailures,
+      xp: this.xp,
     }
   }
 }

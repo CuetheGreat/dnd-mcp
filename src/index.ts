@@ -12,6 +12,7 @@ import {
   rollDamage,
   rollNotation,
 } from "./dice.js"
+import { Encounter } from "./encounter.js"
 
 const server = new McpServer({
   name: "dnd-mcp",
@@ -405,6 +406,264 @@ server.registerTool(
             deathSaveFailures: character.deathSaveFailures,
             isUnconscious: character.isUnconscious(),
             isDead: character.isDead(),
+          }),
+        },
+      ],
+    }
+  },
+)
+
+/* -- Encounter Tooling -- */
+
+let currentEncounter: Encounter | null = null
+
+server.registerTool(
+  "start_encounter",
+  {
+    title: "Start a combat encounter",
+    description:
+      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter.",
+    inputSchema: {
+      combatants: z
+        .array(
+          z.object({
+            name: z.string().describe("Name of the combatant"),
+            modifier: z
+              .number()
+              .int()
+              .default(0)
+              .describe(
+                "Flat modifier for the initiative roll. Ignored if this name matches a persisted character -- their dex modifier is used instead.",
+              ),
+            hp: z
+              .number()
+              .int()
+              .optional()
+              .describe(
+                "Current hp. Ignored for a persisted character (their real hp is used); required for an ad-hoc combatant.",
+              ),
+            maxHp: z
+              .number()
+              .int()
+              .optional()
+              .describe(
+                "Max hp. Ignored for a persisted character; required for an ad-hoc combatant.",
+              ),
+            ac: z
+              .number()
+              .int()
+              .optional()
+              .describe(
+                "Armor Class. Ignored for a persisted character; required for an ad-hoc combatant.",
+              ),
+            xp: z
+              .number()
+              .int()
+              .default(0)
+              .describe(
+                "XP awarded if this combatant is defeated (0 for player characters).",
+              ),
+          }),
+        )
+        .describe("Combatants entering the encounter"),
+    },
+  },
+  async ({ combatants }) => {
+    const mappedCombatants = combatants.map(c => {
+      if (exists(c.name)) {
+        const char = loadOrThrow(c.name)
+        const { name, hp, maxHP: maxHp, ac } = char
+        const initiativeRoll = rollD20({
+          modifier: char.abilityModifier("dex"),
+        })
+        return {
+          name,
+          hp,
+          maxHp,
+          ac,
+          initiative: initiativeRoll.total,
+          isPersistedCharacter: true,
+          xp: 0,
+        }
+      } else {
+        if (c.hp === undefined || c.maxHp === undefined || c.ac === undefined) {
+          throw new Error(
+            `Ad-hoc combatant "${c.name}" must have hp, maxHp, and ac defined.`,
+          )
+        }
+        const { name, hp, maxHp, ac } = c
+        const initiativeRoll = rollD20({ modifier: c.modifier })
+        return {
+          name,
+          hp,
+          maxHp,
+          ac,
+          initiative: initiativeRoll.total,
+          isPersistedCharacter: false,
+          xp: c.xp ?? 0,
+        }
+      }
+    })
+
+    currentEncounter = new Encounter(mappedCombatants)
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            round: currentEncounter.round,
+            combatants: currentEncounter.combatants,
+            currentTurn: currentEncounter.getCurrentTurn(),
+          }),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "get_encounter",
+  {
+    title: "Get the current encounter state",
+    description: "Return the current combat encounter's turn order and state.",
+    inputSchema: {},
+  },
+  async () => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(currentEncounter),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "next_turn",
+  {
+    title: "Advance to the next turn",
+    description: "Advance the current encounter to the next combatant's turn.",
+    inputSchema: {},
+  },
+  async () => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+
+    currentEncounter.nextTurn()
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            round: currentEncounter.round,
+            turnIndex: currentEncounter.turnIndex,
+            currentTurn: currentEncounter.getCurrentTurn(),
+          }),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "encounter_apply_damage",
+  {
+    title: "Apply damage to a combatant in the current encounter",
+    description:
+      "Reduce a combatant's hp in the current encounter (clamped at 0).",
+    inputSchema: {
+      name: z.string().describe("Name of the combatant"),
+      amount: z.number().int().describe("Amount of damage to apply"),
+    },
+  },
+  async ({ name, amount }) => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+
+    const updatedCombatant = currentEncounter.applyDamage(name, amount)
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(updatedCombatant),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "encounter_heal",
+  {
+    title: "Heal a combatant in the current encounter",
+    description:
+      "Increase a combatant's hp in the current encounter (clamped at maxHp).",
+    inputSchema: {
+      name: z.string().describe("Name of the combatant"),
+      amount: z.number().int().describe("Amount to heal"),
+    },
+  },
+  async ({ name, amount }) => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+
+    const updatedCombatant = currentEncounter.heal(name, amount)
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify(updatedCombatant),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "end_encounter",
+  {
+    title: "End the current encounter",
+    description:
+      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters.",
+    inputSchema: {},
+  },
+  async () => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+    const encounter = currentEncounter
+    const total = encounter.totalXPEarned()
+    encounter.combatants.forEach(combatant => {
+      if (combatant.isPersistedCharacter && combatant.hp > 0) {
+        const character = loadOrThrow(combatant.name)
+        character.xp += total
+        save(character)
+      }
+    })
+
+    currentEncounter = null
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            totalXPEarned: total,
+            survivingCharacters: encounter.combatants
+              .filter(c => c.isPersistedCharacter && c.hp > 0)
+              .map(c => c.name),
           }),
         },
       ],
