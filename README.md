@@ -4,19 +4,45 @@ An MCP (Model Context Protocol) server exposing D&D dice-rolling and mechanics t
 
 ## Tools
 
+### Dice
+
 - `roll` — roll dice using standard notation (e.g. `2d6+3`, `1d20`, `4d8-1`)
 - `roll_d20` — roll a d20 for an attack or ability check, with optional advantage/disadvantage
 - `roll_check` — roll a d20-based check/save/attack and compare the result against a target DC/AC
 - `roll_damage` — roll attack damage using standard dice notation, with optional critical hit (doubles the dice, not the modifier), resistance, and vulnerability
 - `ability_score_generator` — generate an ability score using the standard method (4d6, drop the lowest)
-- `initiative_list` — roll initiative for a group of combatants and return them sorted highest-first
+- `initiative_list` — roll initiative for a group of combatants and return them sorted highest-first; a name matching a saved character uses their real dex modifier automatically
+
+### Characters
+
+- `create_character` — create and save a new character (name, ability scores, HP, AC)
+- `get_character` — load and return a saved character's sheet
+- `character_ability_check` — roll an ability check or saving throw using a saved character's stored modifier
+- `character_attack` — roll an attack (with damage on a hit) using a saved character's stored modifier
+- `character_take_damage` / `character_heal` — apply damage or healing to a saved character, clamped at 0/max HP
+- `character_death_save` — roll a death saving throw for an unconscious character
+
+### Encounters
+
+- `start_encounter` — roll initiative and start tracking turn order/HP/XP for a group of combatants (a mix of saved characters and ad-hoc monsters/NPCs)
+- `get_encounter` — return the current encounter's state
+- `next_turn` — advance to the next combatant's turn
+- `encounter_apply_damage` / `encounter_heal` — apply damage or healing to a combatant in the current encounter (syncs to the real character sheet if they're a saved character)
+- `end_encounter` — end the encounter, awarding XP from defeated combatants to surviving saved characters
+
+### SRD lookups
+
+- `lookup_monster` — look up a D&D 5e SRD monster's stat block by name
+- `lookup_equipment` — look up a D&D 5e SRD weapon or piece of equipment by name
+- `lookup_magic_item` — look up a D&D 5e SRD magic item by name
 
 ## Development
 
 ```bash
 npm install
-npm run dev     # run the server directly against source via tsx
-npm test        # run the dice mechanics test suite
-npm run build   # compile to dist/
-npm start        # run the compiled server
+npm run dev        # run the server directly against source via tsx
+npm test           # run the test suite
+npm run build      # compile to dist/
+npm start          # run the compiled server
+npm run fetch-srd  # resync the local SRD data cache from dnd5eapi.co
 ```

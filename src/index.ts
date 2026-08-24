@@ -13,6 +13,7 @@ import {
   rollNotation,
 } from "./dice.js"
 import { Encounter } from "./encounter.js"
+import { findEquipment, findMagicItem, findMonster } from "./srd.js"
 
 const server = new McpServer({
   name: "dnd-mcp",
@@ -679,6 +680,59 @@ server.registerTool(
           }),
         },
       ],
+    }
+  },
+)
+
+/* -- SRD Reference Lookup Tooling -- */
+
+server.registerTool(
+  "lookup_monster",
+  {
+    title: "Look up a monster",
+    description: "Look up a D&D 5e SRD monster's stat block by name.",
+    inputSchema: {
+      name: z.string().describe("Name of the monster, e.g. \"Goblin\""),
+    },
+  },
+  async ({ name }) => {
+    const monster = findMonster(name)
+    return {
+      content: [{ type: "text", text: JSON.stringify(monster) }],
+    }
+  },
+)
+
+server.registerTool(
+  "lookup_equipment",
+  {
+    title: "Look up equipment",
+    description: "Look up a D&D 5e SRD weapon or piece of equipment by name.",
+    inputSchema: {
+      name: z.string().describe("Name of the equipment, e.g. \"Longsword\""),
+    },
+  },
+  async ({ name }) => {
+    const equipment = findEquipment(name)
+    return {
+      content: [{ type: "text", text: JSON.stringify(equipment) }],
+    }
+  },
+)
+
+server.registerTool(
+  "lookup_magic_item",
+  {
+    title: "Look up a magic item",
+    description: "Look up a D&D 5e SRD magic item by name.",
+    inputSchema: {
+      name: z.string().describe("Name of the magic item, e.g. \"Adamantine Armor\""),
+    },
+  },
+  async ({ name }) => {
+    const magicItem = findMagicItem(name)
+    return {
+      content: [{ type: "text", text: JSON.stringify(magicItem) }],
     }
   },
 )
