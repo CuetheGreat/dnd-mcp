@@ -8,12 +8,14 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 - Only one subclass per base class is in the SRD cache (e.g. Fighter only has Champion, not Battle Master/Eldritch Knight) — `lookup_subclass`/`level_up_character` work fine, but a player's real options are limited to whatever WotC included in the free 2024 SRD.
 - Spellcasting — spell slots, known/prepared spells; the SRD's `spells` category isn't used at all yet.
 - Real party support — multiple characters can technically be saved, but there's no "roster" concept; encounter/campaign tooling still implicitly assumes one PC in places.
+- Blinded/Deafened/Charmed/Frightened's context-dependent condition effects (sight/hearing check classification, charmer identity, line-of-sight) aren't modeled — `addCondition`/`removeCondition` still track them, but `rollAbilityCheck`/`attack` have no way to evaluate the missing context, so those nuances stay manual (see `character.ts`'s `CONDITION_EFFECTS` table).
 
 ## Encounters
 
 - `check_damage_type` can rule a target resistant/immune to a damage type it isn't actually immune to in a specific situation — some SRD entries are conditional (e.g. "bludgeoning, piercing, and slashing from nonmagical weapons"), and matching just does a substring check on the damage type name, with no tracked concept of a weapon's magic/silver status to evaluate the condition itself.
 - `suggestEncounterDifficulty`'s XP-budget table is hardcoded DMG content, not derivable from any cached SRD source (checked both editions' open rules) — unlike every other reference table in this codebase, it hasn't been independently verified against a source this session.
 - More than one active encounter at a time.
+- `Combatant` (in `encounter.ts`) has no `conditions` field, so `character_attack`'s `targetConditions` must be supplied by the caller each time rather than auto-resolved from the active encounter; `Character.tickConditions()` likewise isn't wired into `next_turn`.
 
 ## SRD / Lore
 
@@ -21,7 +23,8 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 - Wire `lookup_weapon`'s 2024 damage dice into `character_attack` more directly, or otherwise nudge callers toward it over the 2014 `lookup_equipment` cache for an SRD-2024-built character's weapon (right now both exist and nothing steers which one gets used).
 - Fuzzy/partial-name matching for lookups (currently exact-name-or-throw).
 - A resync/versioning strategy for the cache — now two one-time snapshots from two different providers (`dnd5eapi.co` for `srd/`'s 2014 data, Open5e's v2 API for `srd2024/`'s 2024 data), with no shared refresh story between them.
-- A way to grow `lore/` through tools during play (e.g. "save this improvised NPC into the reusable library") rather than only hand-editing JSON.
+- A way to grow `lore/` (including `lore/bbegs.json`) and `campaign-seeds.json` through tools during play (e.g. "save this improvised NPC into the reusable library") rather than only hand-editing JSON.
+- Exhaustion's redesigned 2024 rule (`character.ts`) is applied from memory, not a fetched/cached source — no `srd2024/` category covers conditions yet. Worth fetching and cross-checking once one does.
 
 ## Campaign
 
