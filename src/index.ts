@@ -624,8 +624,9 @@ server.registerTool(
     },
   },
   async ({ name, condition, levels }) => {
+    const conditionData = findCondition(condition) as { name: string }
     const character = loadOrThrow(name)
-    character.removeCondition(condition, { levels })
+    character.removeCondition(conditionData.name, { levels })
     save(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
