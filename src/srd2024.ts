@@ -1,0 +1,267 @@
+/**
+ * Read-only lookups against the locally cached 2024 D&D 5e SRD data (see scripts/fetchSrd.ts),
+ * sourced from Open5e's v2 API rather than dnd5eapi.co -- distinct from srd.ts's 2014-ruleset
+ * cache both in source and in shape (this data leans on free-text fields -- markdown tables,
+ * "N + Dex modifier" strings -- rather than typed numeric ones), so it gets its own module
+ * rather than being folded into srd.ts. No MCP/transport imports, no network access.
+ */
+
+import fs from "fs"
+import path from "path"
+import { fileURLToPath } from "url"
+import type { Ability } from "./character.js"
+import { srdSlugify } from "./srd.js"
+
+const srd2024Dir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../srd2024",
+)
+
+function findResource(category: string, label: string, name: string): unknown {
+  const slug = srdSlugify(name)
+  const filePath = path.join(srd2024Dir, category, `${slug}.json`)
+  if (!fs.existsSync(filePath)) {
+    throw new Error(`SRD 2024 ${label} "${name}" not found`)
+  }
+  return JSON.parse(fs.readFileSync(filePath, "utf-8"))
+}
+
+function listResourceNames(category: string): string[] {
+  const categoryDir = path.join(srd2024Dir, category)
+  return fs
+    .readdirSync(categoryDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
+      ) as { name: string }
+      return data.name
+    })
+    .sort()
+}
+
+export function findClass2024(name: string): unknown {
+  return findResource("classes", "class", name)
+}
+
+export function findSpecies2024(name: string): unknown {
+  return findResource("species", "species", name)
+}
+
+export function findFeat2024(name: string): unknown {
+  return findResource("feats", "feat", name)
+}
+
+export function findBackground2024(name: string): unknown {
+  return findResource("backgrounds", "background", name)
+}
+
+export function findArmor2024(name: string): unknown {
+  return findResource("armor", "armor", name)
+}
+
+export function findWeapon2024(name: string): unknown {
+  return findResource("weapons", "weapon", name)
+}
+
+export function findSubclass2024(name: string): unknown {
+  return findResource("subclasses", "subclass", name)
+}
+
+/** General adventuring gear (tools, potions, wondrous items, etc.) -- no list helper: 440 entries, too many to usefully enumerate (same call the 2014 srd/equipment and srd/monsters caches already made). */
+export function findEquipment2024(name: string): unknown {
+  return findResource("equipment", "equipment", name)
+}
+
+export function listClasses2024(): string[] {
+  return listResourceNames("classes")
+}
+
+export function listSpecies2024(): string[] {
+  return listResourceNames("species")
+}
+
+export function listFeats2024(): string[] {
+  return listResourceNames("feats")
+}
+
+export function listBackgrounds2024(): string[] {
+  return listResourceNames("backgrounds")
+}
+
+export function listWeapons2024(): string[] {
+  return listResourceNames("weapons")
+}
+
+export function listSubclasses2024(): string[] {
+  return listResourceNames("subclasses")
+}
+
+const ABILITY_NAME_TO_KEY: Record<string, Ability> = {
+  strength: "str",
+  dexterity: "dex",
+  constitution: "con",
+  intelligence: "int",
+  wisdom: "wis",
+  charisma: "cha",
+}
+
+/** Maps a full ability name (e.g. "Strength", as used throughout the 2024 SRD data) to its Ability key. */
+export function abilityKeyFromName(name: string): Ability {
+  const key = ABILITY_NAME_TO_KEY[name.trim().toLowerCase()]
+  if (!key) {
+    throw new Error(`Unknown ability name: "${name}"`)
+  }
+  return key
+}
+
+/** Extracts the leading integer from a species' Speed trait desc, e.g. "30 feet" -> 30. */
+export function parseSpeedFeet(desc: string): number {
+  const match = /^(\d+)\s*feet/.exec(desc.trim())
+  if (!match) {
+    throw new Error(`Could not parse speed from: "${desc}"`)
+  }
+  return parseInt(match[1], 10)
+}
+
+/** Parses a class's hit_dice field (e.g. "D10") into its numeric die size (10). */
+export function parseHitDieSize(hitDice: string): number {
+  const match = /^D(\d+)$/i.exec(hitDice.trim())
+  if (!match) {
+    throw new Error(`Could not parse hit die size from: "${hitDice}"`)
+  }
+  return parseInt(match[1], 10)
+}
+
+/** Parses a class's CORE_TRAITS_TABLE markdown (e.g. "|Hit Point Die|D10 per Fighter level|...") into a row-label -> row-text map. */
+export function parseCoreTraitsTable(desc: string): Record<string, string> {
+  const table: Record<string, string> = {}
+  for (const line of desc.split("\n")) {
+    const match = /^\|([^|]*)\|([^|]*)\|$/.exec(line.trim())
+    if (!match) {
+      continue
+    }
+    const [, label, value] = match
+    if (!label.trim() || label.trim() === "---") {
+      continue
+    }
+    table[label.trim()] = value.trim()
+  }
+  return table
+}
+
+/** The 18 canonical 5e skill names. */
+export const SKILL_NAMES = [
+  "Acrobatics",
+  "Animal Handling",
+  "Arcana",
+  "Athletics",
+  "Deception",
+  "History",
+  "Insight",
+  "Intimidation",
+  "Investigation",
+  "Medicine",
+  "Nature",
+  "Perception",
+  "Performance",
+  "Persuasion",
+  "Religion",
+  "Sleight of Hand",
+  "Stealth",
+  "Survival",
+] as const
+
+function normalizeSkillKey(name: string): string {
+  return name.replace(/\s+/g, "").toLowerCase()
+}
+
+const SKILL_BY_NORMALIZED_KEY: Record<string, string> = Object.fromEntries(
+  SKILL_NAMES.map(name => [normalizeSkillKey(name), name]),
+)
+
+/**
+ * Parses a "Skill Proficiencies" choice, e.g. "Choose 2: Acrobatics, Animal Handling, ..."
+ * or Bard's "Choose any 3 skills", into a count plus the eligible skill names. Tolerant of
+ * this data's whitespace-corruption artifacts (e.g. "Na ture", "In sight") by normalizing
+ * whitespace before matching against the canonical skill list, then returning the clean name.
+ */
+export function parseSkillChoice(desc: string): { count: number; options: string[] } {
+  const match = /^Choose\s+(any\s+)?(\d+)\s*:?\s*(.*)$/i.exec(desc.trim())
+  if (!match) {
+    throw new Error(`Could not parse skill choice from: "${desc}"`)
+  }
+  const [, isAny, countStr, rest] = match
+  const count = parseInt(countStr, 10)
+  if (isAny) {
+    return { count, options: [...SKILL_NAMES] }
+  }
+  const candidates = rest
+    .replace(/\bor\b/gi, ",")
+    .split(",")
+    .map(c => c.trim().replace(/\.+$/, ""))
+    .filter(Boolean)
+  const options = candidates.map(candidate => {
+    const resolved = SKILL_BY_NORMALIZED_KEY[normalizeSkillKey(candidate)]
+    if (!resolved) {
+      throw new Error(`Unknown skill in choice text: "${candidate}"`)
+    }
+    return resolved
+  })
+  return { count, options }
+}
+
+/**
+ * Parses a lettered equipment choice, e.g. "Choose A, B, or C: (A) Chain Mail, ...; (B) ...;
+ * or (C) 155 GP" (class data) or "*Choose A or B:* (A) ...; or (B) 50 GP" (background data,
+ * markdown-bold-wrapped), into a letter -> resolved-text map. Kept as one descriptive string
+ * per letter rather than itemized -- that's what a GM narrates anyway, and item text has
+ * enough irregular shape (parenthetical sub-choices, quantities) to make itemizing fragile.
+ */
+export function parseEquipmentChoice(desc: string): Record<string, string> {
+  const cleaned = desc.replace(/\*/g, "")
+  const prefixMatch = /^\s*Choose\s+[A-Z](?:,\s*[A-Z])*(?:,?\s*or\s*[A-Z])?\s*:\s*/i.exec(
+    cleaned,
+  )
+  if (!prefixMatch) {
+    throw new Error(`Could not parse equipment choice from: "${desc}"`)
+  }
+  const rest = cleaned.slice(prefixMatch[0].length)
+  const options: Record<string, string> = {}
+  const optionRe = /\(([A-Z])\)\s*(.*?)(?=;\s*(?:or\s+)?\([A-Z]\)|$)/g
+  let match: RegExpExecArray | null
+  while ((match = optionRe.exec(rest)) !== null) {
+    const [, letter, text] = match
+    options[letter] = text.trim().replace(/;\s*$/, "").trim()
+  }
+  if (Object.keys(options).length === 0) {
+    throw new Error(`No equipment options found in: "${desc}"`)
+  }
+  return options
+}
+
+export interface ParsedArmorClass {
+  base: number
+  dexBonus: boolean
+  maxBonus?: number
+}
+
+/**
+ * Parses a 2024 SRD armor's ac_display field, which comes in exactly three shapes:
+ * "18", "11 + Dex modifier", and "14 + Dex modifier (max 2)".
+ */
+export function parseArmorClassDisplay(acDisplay: string): ParsedArmorClass {
+  const match =
+    /^(\d+)(?:\s*\+\s*Dex modifier(?:\s*\(max\s*(\d+)\))?)?$/.exec(
+      acDisplay.trim(),
+    )
+  if (!match) {
+    throw new Error(`Could not parse armor class from: "${acDisplay}"`)
+  }
+  const [, baseStr, maxBonusStr] = match
+  const base = parseInt(baseStr, 10)
+  const dexBonus = acDisplay.includes("Dex modifier")
+  return maxBonusStr
+    ? { base, dexBonus, maxBonus: parseInt(maxBonusStr, 10) }
+    : { base, dexBonus }
+}

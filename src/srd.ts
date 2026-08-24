@@ -42,3 +42,22 @@ export function findEquipment(name: string): unknown {
 export function findMagicItem(name: string): unknown {
   return findResource("magic-items", name)
 }
+
+export function findCondition(name: string): unknown {
+  return findResource("conditions", name)
+}
+
+/** 15 entries -- small enough to enumerate, unlike monsters/equipment/magic-items. */
+export function listConditions(): string[] {
+  const conditionsDir = path.join(srdDir, "conditions")
+  return fs
+    .readdirSync(conditionsDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(conditionsDir, file), "utf-8"),
+      ) as { name: string }
+      return data.name
+    })
+    .sort()
+}

@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { srdSlugify, findMonster, findEquipment, findMagicItem } from "./srd.js";
+import { srdSlugify, findMonster, findEquipment, findMagicItem, findCondition, listConditions } from "./srd.js";
 
 describe("srdSlugify", () => {
   test("lowercases and hyphenates", () => {
@@ -54,5 +54,31 @@ describe("findMagicItem", () => {
 
   test("throws for an unknown magic item", () => {
     assert.throws(() => findMagicItem("Nonexistent Artifact"), /not found/);
+  });
+});
+
+describe("findCondition", () => {
+  test("returns the cached condition data", () => {
+    const prone = findCondition("Prone") as { index: string; desc: string[] };
+    assert.equal(prone.index, "prone");
+    assert.ok(prone.desc.length > 0);
+  });
+
+  test("is case-insensitive", () => {
+    const prone = findCondition("pRONE") as { index: string };
+    assert.equal(prone.index, "prone");
+  });
+
+  test("throws for an unknown condition", () => {
+    assert.throws(() => findCondition("Nonexistent Condition"), /not found/);
+  });
+});
+
+describe("listConditions", () => {
+  test("returns all 15 SRD conditions", () => {
+    const conditions = listConditions();
+    assert.equal(conditions.length, 15);
+    assert.ok(conditions.includes("Prone"));
+    assert.ok(conditions.includes("Poisoned"));
   });
 });

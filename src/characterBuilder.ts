@@ -1,0 +1,496 @@
+/**
+ * Pure logic that turns SRD 2024 choices (species/class/background) plus caller-resolved
+ * base ability scores into a ready-to-save CharacterOptions, and that resolves a level-up
+ * against a character's stored SRD class/subclass. No MCP/transport imports.
+ * See srd2024.ts for what's typed vs. text-shaped in the underlying data, and CLAUDE.md's
+ * character.ts notes for why the derived fields here are descriptive, not mechanic-driving.
+ */
+
+import {
+  abilityModifier,
+  type Ability,
+  type AbilityScores,
+  type Character,
+  type CharacterOptions,
+} from "./character.js"
+import {
+  abilityKeyFromName,
+  findArmor2024,
+  findBackground2024,
+  findClass2024,
+  findFeat2024,
+  findSpecies2024,
+  findSubclass2024,
+  parseArmorClassDisplay,
+  parseCoreTraitsTable,
+  parseEquipmentChoice,
+  parseHitDieSize,
+  parseSkillChoice,
+  parseSpeedFeet,
+} from "./srd2024.js"
+
+export interface BuildCharacterOptions {
+  name: string
+  species: string
+  class: string
+  background: string
+  /** Base ability scores, before the background's ability score increase is applied. */
+  abilityScores: AbilityScores
+  /**
+   * The caller-resolved split of the background's ability score increase, e.g. { int: 2, wis: 1 }
+   * or { int: 1, wis: 1, cha: 1 } -- 2024 rules give no fixed bonus, only a named set of
+   * eligible abilities to choose from (validated against the background's own data below).
+   */
+  abilityScoreIncrease: Partial<Record<Ability, number>>
+  /** SRD 2024 armor name, e.g. "Leather Armor". Omit for unarmored (10 + dex modifier). */
+  armor?: string
+  shield?: boolean
+  /** Skill names chosen from the class's eligible list -- must match its required count exactly. */
+  skillProficiencies: string[]
+  /** Tool proficiency picks -- informational only, not validated (no small closed set to check against). */
+  toolProficiencies?: string[]
+  /** Letter (e.g. "A") chosen from the class's Starting Equipment options. */
+  classEquipmentChoice: string
+  /** Letter (e.g. "A") chosen from the background's Equipment options. */
+  backgroundEquipmentChoice: string
+}
+
+interface Open5eFeature {
+  name: string
+  feature_type: string
+  desc: string
+  gained_at: Array<{ level: number }>
+}
+
+interface Open5eClass {
+  name: string
+  hit_dice: string
+  saving_throws: Array<{ name: string }>
+  features: Open5eFeature[]
+}
+
+interface Open5eSubclass {
+  name: string
+  subclass_of: { name: string }
+  features: Open5eFeature[]
+}
+
+interface Open5eSpecies {
+  name: string
+  traits: Array<{ name: string; desc: string }>
+}
+
+interface Open5eBackground {
+  name: string
+  benefits: Array<{ name: string; desc: string; type: string }>
+}
+
+interface Open5eArmor {
+  name: string
+  ac_display: string
+}
+
+interface Open5eFeat {
+  name: string
+}
+
+/** Parses a background's "Ability Scores" benefit desc (e.g. "Intelligence, Wisdom, Charisma") into Ability keys. */
+function eligibleAbilities(background: Open5eBackground): Set<Ability> {
+  const benefit = background.benefits.find(b => b.type === "ability_score")
+  if (!benefit) {
+    throw new Error(
+      `Background "${background.name}" has no ability score benefit`,
+    )
+  }
+  return new Set(benefit.desc.split(",").map(name => abilityKeyFromName(name)))
+}
+
+/**
+ * Validates the caller-resolved ability score increase against 2024 rules: every chosen
+ * ability must be one the background allows, no single ability gets more than +2, and the
+ * total is exactly +3 (the only two legal splits: one +2/one +1, or three +1s).
+ */
+function validateAbilityScoreIncrease(
+  increase: Partial<Record<Ability, number>>,
+  eligible: Set<Ability>,
+): void {
+  const entries = Object.entries(increase) as [Ability, number][]
+  let total = 0
+  for (const [ability, amount] of entries) {
+    if (!eligible.has(ability)) {
+      throw new Error(
+        `"${ability}" is not an eligible ability for this background (eligible: ${[...eligible].join(", ")})`,
+      )
+    }
+    if (amount > 2) {
+      throw new Error(
+        `Ability score increase for "${ability}" cannot exceed +2, got +${amount}`,
+      )
+    }
+    total += amount
+  }
+  if (total !== 3) {
+    throw new Error(
+      `Ability score increases must total +3 (one +2/one +1, or three +1s), got +${total}`,
+    )
+  }
+}
+
+function applyAbilityScoreIncrease(
+  base: AbilityScores,
+  increase: Partial<Record<Ability, number>>,
+): AbilityScores {
+  const result = { ...base }
+  for (const [ability, amount] of Object.entries(increase) as [
+    Ability,
+    number,
+  ][]) {
+    result[ability] += amount
+  }
+  return result
+}
+
+/**
+ * Resolves a background's granted feat (its "Feat" benefit, e.g. "Magic Initiate (Cleric)")
+ * to a canonical SRD feat name by stripping a trailing parenthetical and looking it up.
+ * Falls back to the raw benefit text if the lookup fails (e.g. a future background granting
+ * a feat outside the cached 2024 feat list) or if the background grants no feat at all.
+ */
+function resolveBackgroundFeat(background: Open5eBackground): string | undefined {
+  const benefit = background.benefits.find(b => b.type === "feat")
+  if (!benefit) {
+    return undefined
+  }
+  const candidateName = benefit.desc.replace(/\s*\(.*\)\s*$/, "").trim()
+  try {
+    return (findFeat2024(candidateName) as Open5eFeat).name
+  } catch {
+    return benefit.desc
+  }
+}
+
+function computeArmorClass(
+  dexModifier: number,
+  armor?: Open5eArmor,
+  shield?: Open5eArmor,
+): number {
+  let ac: number
+  if (armor) {
+    const parsed = parseArmorClassDisplay(armor.ac_display)
+    const appliedDex = parsed.dexBonus
+      ? parsed.maxBonus !== undefined
+        ? Math.min(dexModifier, parsed.maxBonus)
+        : dexModifier
+      : 0
+    ac = parsed.base + appliedDex
+  } else {
+    ac = 10 + dexModifier
+  }
+  if (shield) {
+    ac += parseArmorClassDisplay(shield.ac_display).base
+  }
+  return ac
+}
+
+function coreTraitsTable(classData: Open5eClass): Record<string, string> {
+  const feature = classData.features.find(f => f.feature_type === "CORE_TRAITS_TABLE")
+  if (!feature) {
+    throw new Error(`Class "${classData.name}" has no Core Traits table`)
+  }
+  return parseCoreTraitsTable(feature.desc)
+}
+
+/** Matches caller input against a small set of valid options, case/whitespace-tolerant. */
+function matchOption(input: string, options: string[]): string {
+  const found = options.find(o => o.trim().toLowerCase() === input.trim().toLowerCase())
+  if (!found) {
+    throw new Error(`"${input}" is not one of the eligible options: ${options.join(", ")}`)
+  }
+  return found
+}
+
+function resolveSkillProficiencies(
+  chosen: string[],
+  choice: { count: number; options: string[] },
+): string[] {
+  if (chosen.length !== choice.count) {
+    throw new Error(
+      `Expected exactly ${choice.count} skill proficiencies, got ${chosen.length}`,
+    )
+  }
+  const resolved = chosen.map(c => matchOption(c, choice.options))
+  if (new Set(resolved).size !== resolved.length) {
+    throw new Error(`Duplicate skill proficiency chosen: ${chosen.join(", ")}`)
+  }
+  return resolved
+}
+
+function resolveEquipmentChoice(letter: string, options: Record<string, string>): string {
+  const key = letter.trim().toUpperCase()
+  const text = options[key]
+  if (!text) {
+    throw new Error(
+      `"${letter}" is not a valid equipment option (valid: ${Object.keys(options).join(", ")})`,
+    )
+  }
+  return text
+}
+
+/** A background's fixed (non-choice) skill proficiencies, e.g. "Insight and Religion" -> ["Insight", "Religion"]. */
+function backgroundFixedSkills(background: Open5eBackground): string[] {
+  const benefit = background.benefits.find(b => b.type === "skill_proficiency")
+  if (!benefit) {
+    return []
+  }
+  return benefit.desc
+    .split(/\s+and\s+/i)
+    .map(s => s.trim())
+    .filter(Boolean)
+}
+
+/** Builds a CharacterOptions from SRD 2024 species/class/background choices. Level 1 only. */
+export function buildCharacterFromSRD(
+  options: BuildCharacterOptions,
+): CharacterOptions {
+  const background = findBackground2024(options.background) as Open5eBackground
+  validateAbilityScoreIncrease(
+    options.abilityScoreIncrease,
+    eligibleAbilities(background),
+  )
+  const finalScores = applyAbilityScoreIncrease(
+    options.abilityScores,
+    options.abilityScoreIncrease,
+  )
+
+  const classData = findClass2024(options.class) as Open5eClass
+  const hitDie = parseHitDieSize(classData.hit_dice)
+  const maxHP = hitDie + abilityModifier(finalScores.con)
+  const savingThrowProficiencies = classData.saving_throws.map(s =>
+    abilityKeyFromName(s.name),
+  )
+
+  const armorData = options.armor
+    ? (findArmor2024(options.armor) as Open5eArmor)
+    : undefined
+  const shieldData = options.shield
+    ? (findArmor2024("Shield") as Open5eArmor)
+    : undefined
+  const ac = computeArmorClass(
+    abilityModifier(finalScores.dex),
+    armorData,
+    shieldData,
+  )
+
+  const speciesData = findSpecies2024(options.species) as Open5eSpecies
+  const speedTrait = speciesData.traits.find(t => t.name === "Speed")
+  if (!speedTrait) {
+    throw new Error(`Species "${options.species}" has no Speed trait`)
+  }
+  const speed = parseSpeedFeet(speedTrait.desc)
+
+  const traits = coreTraitsTable(classData)
+  const skillChoice = parseSkillChoice(traits["Skill Proficiencies"])
+  const chosenSkills = resolveSkillProficiencies(options.skillProficiencies, skillChoice)
+  const fixedSkills = backgroundFixedSkills(background).filter(
+    s => !chosenSkills.includes(s),
+  )
+  const fixedProficiencyRows = ["Weapon Proficiencies", "Armor Training", "Tool Proficiencies"]
+    .filter(label => traits[label])
+    .map(label => `${label}: ${traits[label]}`)
+  const backgroundTool = background.benefits.find(b => b.type === "tool_proficiency")
+  const proficiencies = [
+    ...chosenSkills,
+    ...fixedSkills,
+    ...fixedProficiencyRows,
+    ...(backgroundTool ? [backgroundTool.desc] : []),
+    ...(options.toolProficiencies ?? []),
+  ]
+
+  const classEquipment = resolveEquipmentChoice(
+    options.classEquipmentChoice,
+    parseEquipmentChoice(traits["Starting Equipment"]),
+  )
+  const backgroundEquipmentBenefit = background.benefits.find(b => b.type === "equipment")
+  if (!backgroundEquipmentBenefit) {
+    throw new Error(`Background "${background.name}" has no equipment benefit`)
+  }
+  const backgroundEquipment = resolveEquipmentChoice(
+    options.backgroundEquipmentChoice,
+    parseEquipmentChoice(backgroundEquipmentBenefit.desc),
+  )
+
+  return {
+    name: options.name,
+    abilityScores: finalScores,
+    maxHP,
+    ac,
+    race: speciesData.name,
+    characterClass: classData.name,
+    background: background.name,
+    backgroundFeat: resolveBackgroundFeat(background),
+    level: 1,
+    speed,
+    proficiencies,
+    savingThrowProficiencies,
+    equipment: [classEquipment, backgroundEquipment],
+  }
+}
+
+/** The level a class grants its subclass choice at. Falls back to 3 (2024 rules' near-universal
+ * value, and every cached class that has this data at all uses it) when the source data's
+ * `gained_at` is empty -- a known Open5e gap for Bard specifically. */
+function subclassGrantLevel(classData: Open5eClass): number {
+  const feature = classData.features.find(f => /subclass/i.test(f.name))
+  return feature?.gained_at[0]?.level ?? 3
+}
+
+function featuresAtLevel(features: Open5eFeature[], level: number): string[] {
+  return features.filter(f => f.gained_at.some(g => g.level === level)).map(f => f.name)
+}
+
+/**
+ * Whether a class grants a feat choice at this level -- every cached class has a feature named
+ * "Ability Score Improvement" (levels 4/8/12/16, plus 6/14 for Fighter) and "Epic Boon" (level
+ * 19); both represent "pick a feat," just from different pools (the general feat list vs. the
+ * Boon-of-* feats specifically -- not enforced here, same light-touch trust as everywhere else
+ * in this builder).
+ */
+function featGrantedAtLevel(classData: Open5eClass, level: number): boolean {
+  return classData.features.some(
+    f => /ability score improvement|epic boon/i.test(f.name) && f.gained_at.some(g => g.level === level),
+  )
+}
+
+/**
+ * Validates an ability score increase against the "Ability Score Improvement" feat's own rule
+ * (distinct from a background's +3-total rule): exactly one ability +2, or exactly two abilities
+ * +1 each, and no resulting score may exceed 20.
+ */
+function validateFeatAbilityScoreIncrease(
+  character: Character,
+  increase: Partial<Record<Ability, number>>,
+): void {
+  const entries = Object.entries(increase) as [Ability, number][]
+  if (entries.length === 1) {
+    if (entries[0][1] !== 2) {
+      throw new Error(
+        `A single ability score increase from this feat must be exactly +2, got +${entries[0][1]}`,
+      )
+    }
+  } else if (entries.length === 2) {
+    const bad = entries.find(([, amount]) => amount !== 1)
+    if (bad) {
+      throw new Error(
+        `A two-ability split from this feat must be +1 each, got "${bad[0]}": +${bad[1]}`,
+      )
+    }
+  } else {
+    throw new Error(
+      `This feat's ability score increase must be one ability +2, or two abilities +1 each -- got ${entries.length} entries`,
+    )
+  }
+  for (const [ability, amount] of entries) {
+    const resulting = character.abilityScores[ability] + amount
+    if (resulting > 20) {
+      throw new Error(
+        `"${ability}" would exceed 20 (currently ${character.abilityScores[ability]}, +${amount})`,
+      )
+    }
+  }
+}
+
+export interface LevelUpResult {
+  newLevel: number
+  hpGained: number
+  newProficiencyBonus: number
+  xpForNextLevel: number | null
+  newLevelFeatures: string[]
+}
+
+/**
+ * Resolves a level-up against a character's stored SRD class (and, once chosen, subclass).
+ * `hitDieSize` is only needed as a fallback when the character has no `characterClass` set
+ * (e.g. a freeform-created character); when it does, the hit die is resolved from SRD data
+ * and any caller-supplied `hitDieSize` is ignored.
+ */
+export function resolveLevelUp(
+  character: Character,
+  options: {
+    hitDieSize?: number
+    roll?: boolean
+    subclass?: string
+    featChoice?: string
+    abilityScoreIncrease?: Partial<Record<Ability, number>>
+  },
+): LevelUpResult {
+  if (!character.characterClass) {
+    if (options.hitDieSize === undefined) {
+      throw new Error(
+        `"${character.name}" has no characterClass set -- pass hitDieSize explicitly.`,
+      )
+    }
+    const summary = character.levelUp(options.hitDieSize, { roll: options.roll })
+    return { ...summary, newLevelFeatures: [] }
+  }
+
+  const classData = findClass2024(character.characterClass) as Open5eClass
+  const summary = character.levelUp(parseHitDieSize(classData.hit_dice), {
+    roll: options.roll,
+  })
+
+  if (options.subclass) {
+    const subclassData = findSubclass2024(options.subclass) as Open5eSubclass
+    if (subclassData.subclass_of.name !== character.characterClass) {
+      throw new Error(
+        `"${options.subclass}" is a subclass of "${subclassData.subclass_of.name}", not "${character.characterClass}"`,
+      )
+    }
+    const grantLevel = subclassGrantLevel(classData)
+    if (summary.newLevel !== grantLevel) {
+      throw new Error(
+        `"${character.characterClass}" grants its subclass at level ${grantLevel}, not ${summary.newLevel}`,
+      )
+    }
+    character.subclass = subclassData.name
+  }
+
+  if (options.featChoice) {
+    if (!featGrantedAtLevel(classData, summary.newLevel)) {
+      throw new Error(
+        `"${character.characterClass}" doesn't grant a feat choice at level ${summary.newLevel}`,
+      )
+    }
+    const resolvedFeatName = (findFeat2024(options.featChoice) as Open5eFeat).name
+    if (resolvedFeatName === "Ability Score Improvement") {
+      if (!options.abilityScoreIncrease) {
+        throw new Error(
+          `"Ability Score Improvement" requires an abilityScoreIncrease`,
+        )
+      }
+      validateFeatAbilityScoreIncrease(character, options.abilityScoreIncrease)
+      for (const [ability, amount] of Object.entries(options.abilityScoreIncrease) as [
+        Ability,
+        number,
+      ][]) {
+        character.abilityScores[ability] += amount
+      }
+    } else if (options.abilityScoreIncrease) {
+      throw new Error(
+        `abilityScoreIncrease only applies to the "Ability Score Improvement" feat, not "${resolvedFeatName}"`,
+      )
+    }
+    character.addFeat(resolvedFeatName)
+  }
+
+  const newLevelFeatures = [
+    ...featuresAtLevel(classData.features, summary.newLevel),
+    ...(character.subclass
+      ? featuresAtLevel(
+          (findSubclass2024(character.subclass) as Open5eSubclass).features,
+          summary.newLevel,
+        )
+      : []),
+  ]
+
+  return { ...summary, newLevelFeatures }
+}

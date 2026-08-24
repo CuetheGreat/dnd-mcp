@@ -1,0 +1,331 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  findClass2024,
+  findSpecies2024,
+  findFeat2024,
+  findBackground2024,
+  findArmor2024,
+  findWeapon2024,
+  findEquipment2024,
+  findSubclass2024,
+  abilityKeyFromName,
+  parseSpeedFeet,
+  parseArmorClassDisplay,
+  parseCoreTraitsTable,
+  parseSkillChoice,
+  parseEquipmentChoice,
+  SKILL_NAMES,
+  listClasses2024,
+  listSpecies2024,
+  listFeats2024,
+  listBackgrounds2024,
+  listWeapons2024,
+  listSubclasses2024,
+} from "./srd2024.js";
+import { parseNotation } from "./dice.js";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const srd2024Dir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../srd2024",
+);
+
+describe("findClass2024", () => {
+  test("returns the cached class data", () => {
+    const fighter = findClass2024("Fighter") as { name: string; hit_dice: string };
+    assert.equal(fighter.name, "Fighter");
+    assert.equal(fighter.hit_dice, "D10");
+  });
+
+  test("is case-insensitive", () => {
+    const fighter = findClass2024("fIGHTER") as { name: string };
+    assert.equal(fighter.name, "Fighter");
+  });
+
+  test("throws for an unknown class", () => {
+    assert.throws(() => findClass2024("Nonexistent Class"), /not found/);
+  });
+});
+
+describe("findSpecies2024", () => {
+  test("returns the cached species data", () => {
+    const elf = findSpecies2024("Elf") as { name: string };
+    assert.equal(elf.name, "Elf");
+  });
+
+  test("throws for an unknown species", () => {
+    assert.throws(() => findSpecies2024("Nonexistent Species"), /not found/);
+  });
+});
+
+describe("findFeat2024", () => {
+  test("returns the cached feat data", () => {
+    const feat = findFeat2024("Alert") as { name: string };
+    assert.equal(feat.name, "Alert");
+  });
+
+  test("throws for an unknown feat", () => {
+    assert.throws(() => findFeat2024("Nonexistent Feat"), /not found/);
+  });
+});
+
+describe("findBackground2024", () => {
+  test("returns the cached background data", () => {
+    const background = findBackground2024("Acolyte") as { name: string };
+    assert.equal(background.name, "Acolyte");
+  });
+
+  test("throws for an unknown background", () => {
+    assert.throws(() => findBackground2024("Nonexistent Background"), /not found/);
+  });
+});
+
+describe("findArmor2024", () => {
+  test("returns the cached armor data", () => {
+    const armor = findArmor2024("Leather Armor") as { name: string };
+    assert.equal(armor.name, "Leather Armor");
+  });
+
+  test("throws for unknown armor", () => {
+    assert.throws(() => findArmor2024("Nonexistent Armor"), /not found/);
+  });
+});
+
+describe("findWeapon2024", () => {
+  test("returns the cached weapon data with usable damage dice notation", () => {
+    const dagger = findWeapon2024("Dagger") as { name: string; damage_dice: string };
+    assert.equal(dagger.name, "Dagger");
+    assert.equal(dagger.damage_dice, "1d4");
+    // Confirms the field is directly usable as dice.ts notation, not just dice-shaped text.
+    assert.doesNotThrow(() => parseNotation(dagger.damage_dice));
+  });
+
+  test("throws for an unknown weapon", () => {
+    assert.throws(() => findWeapon2024("Nonexistent Weapon"), /not found/);
+  });
+});
+
+describe("findEquipment2024", () => {
+  test("returns the cached general equipment data", () => {
+    // 2024 tool names embed their cost tier, e.g. "Calligrapher's Supplies (10 GP)".
+    const item = findEquipment2024("Calligrapher's Supplies (10 GP)") as { name: string };
+    assert.equal(item.name, "Calligrapher's Supplies (10 GP)");
+  });
+
+  test("throws for unknown equipment", () => {
+    assert.throws(() => findEquipment2024("Nonexistent Gear"), /not found/);
+  });
+});
+
+describe("findSubclass2024", () => {
+  test("returns the cached subclass data", () => {
+    const champion = findSubclass2024("Champion") as {
+      name: string;
+      subclass_of: { name: string };
+    };
+    assert.equal(champion.name, "Champion");
+    assert.equal(champion.subclass_of.name, "Fighter");
+  });
+
+  test("throws for an unknown subclass", () => {
+    assert.throws(() => findSubclass2024("Nonexistent Subclass"), /not found/);
+  });
+});
+
+describe("list helpers", () => {
+  test("listClasses2024 returns 12 base classes", () => {
+    assert.equal(listClasses2024().length, 12);
+  });
+
+  test("listSpecies2024 returns 9 species", () => {
+    assert.equal(listSpecies2024().length, 9);
+  });
+
+  test("listFeats2024 returns 17 feats", () => {
+    assert.equal(listFeats2024().length, 17);
+  });
+
+  test("listBackgrounds2024 returns 4 backgrounds", () => {
+    assert.equal(listBackgrounds2024().length, 4);
+  });
+
+  test("listWeapons2024 returns 38 weapons", () => {
+    assert.equal(listWeapons2024().length, 38);
+  });
+
+  test("listSubclasses2024 returns 12 subclasses", () => {
+    assert.equal(listSubclasses2024().length, 12);
+  });
+});
+
+describe("abilityKeyFromName", () => {
+  test("maps full ability names to keys", () => {
+    assert.equal(abilityKeyFromName("Strength"), "str");
+    assert.equal(abilityKeyFromName("Dexterity"), "dex");
+    assert.equal(abilityKeyFromName("Constitution"), "con");
+    assert.equal(abilityKeyFromName("Intelligence"), "int");
+    assert.equal(abilityKeyFromName("Wisdom"), "wis");
+    assert.equal(abilityKeyFromName("Charisma"), "cha");
+  });
+
+  test("is case-insensitive and trims whitespace", () => {
+    assert.equal(abilityKeyFromName(" strength "), "str");
+  });
+
+  test("throws for an unknown ability name", () => {
+    assert.throws(() => abilityKeyFromName("Luck"), /Unknown ability name/);
+  });
+});
+
+describe("parseSpeedFeet", () => {
+  test("extracts the leading integer", () => {
+    assert.equal(parseSpeedFeet("30 feet"), 30);
+    assert.equal(parseSpeedFeet("25 feet"), 25);
+  });
+
+  test("throws for an unparseable desc", () => {
+    assert.throws(() => parseSpeedFeet("fast"), /Could not parse speed/);
+  });
+});
+
+describe("parseArmorClassDisplay", () => {
+  test("parses a flat AC with no dex bonus", () => {
+    assert.deepEqual(parseArmorClassDisplay("18"), { base: 18, dexBonus: false });
+  });
+
+  test("parses an unlimited dex bonus", () => {
+    assert.deepEqual(parseArmorClassDisplay("11 + Dex modifier"), {
+      base: 11,
+      dexBonus: true,
+    });
+  });
+
+  test("parses a capped dex bonus", () => {
+    assert.deepEqual(parseArmorClassDisplay("14 + Dex modifier (max 2)"), {
+      base: 14,
+      dexBonus: true,
+      maxBonus: 2,
+    });
+  });
+
+  test("parses every real cached armor entry without throwing", () => {
+    const armorDir = path.join(srd2024Dir, "armor");
+    const files = fs.readdirSync(armorDir).filter(f => f.endsWith(".json"));
+    assert.equal(files.length, 13);
+    for (const file of files) {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(armorDir, file), "utf-8"),
+      ) as { ac_display: string };
+      const parsed = parseArmorClassDisplay(data.ac_display);
+      assert.ok(parsed.base > 0, `${file}: expected a positive base AC`);
+    }
+  });
+});
+
+function coreTraitsDescs(): Array<{ name: string; desc: string }> {
+  const classesDir = path.join(srd2024Dir, "classes");
+  return fs
+    .readdirSync(classesDir)
+    .filter(f => f.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(classesDir, file), "utf-8"),
+      ) as { name: string; features: Array<{ feature_type: string; desc: string }> };
+      const table = data.features.find(f => f.feature_type === "CORE_TRAITS_TABLE");
+      if (!table) {
+        throw new Error(`${file}: no CORE_TRAITS_TABLE feature`);
+      }
+      return { name: data.name, desc: table.desc };
+    });
+}
+
+describe("parseCoreTraitsTable", () => {
+  test("parses every real cached class's table into the expected rows", () => {
+    const tables = coreTraitsDescs();
+    assert.equal(tables.length, 12);
+    for (const { name, desc } of tables) {
+      const table = parseCoreTraitsTable(desc);
+      assert.ok(table["Hit Point Die"], `${name}: expected a Hit Point Die row`);
+      assert.ok(table["Saving Throw Proficiencies"], `${name}: expected saving throws`);
+      assert.ok(table["Skill Proficiencies"], `${name}: expected skill proficiencies`);
+      assert.ok(table["Starting Equipment"], `${name}: expected starting equipment`);
+    }
+  });
+});
+
+describe("parseSkillChoice", () => {
+  test("parses every real cached class's skill choice without an unmatched skill", () => {
+    for (const { name, desc } of coreTraitsDescs()) {
+      const table = parseCoreTraitsTable(desc);
+      const choice = parseSkillChoice(table["Skill Proficiencies"]);
+      assert.ok(choice.count >= 1, `${name}: expected a positive count`);
+      assert.ok(choice.options.length >= choice.count, `${name}: not enough options`);
+      for (const option of choice.options) {
+        assert.ok(
+          (SKILL_NAMES as readonly string[]).includes(option),
+          `${name}: "${option}" is not a canonical skill name`,
+        );
+      }
+    }
+  });
+
+  test('parses "Choose any N skills" (Bard) as all 18 canonical skills', () => {
+    const choice = parseSkillChoice("Choose any 3 skills");
+    assert.equal(choice.count, 3);
+    assert.equal(choice.options.length, 18);
+  });
+
+  test("tolerates whitespace-corrupted skill names (e.g. Wizard's cached \"In sight\")", () => {
+    const choice = parseSkillChoice("Choose 2: Arcana, History, In sight, Nature");
+    assert.deepEqual(choice.options, ["Arcana", "History", "Insight", "Nature"]);
+  });
+
+  test("throws for an unrecognized skill", () => {
+    assert.throws(() => parseSkillChoice("Choose 1: Juggling"), /Unknown skill/);
+  });
+});
+
+describe("parseEquipmentChoice", () => {
+  test("parses every real cached class's and background's equipment choice", () => {
+    for (const { name, desc } of coreTraitsDescs()) {
+      const table = parseCoreTraitsTable(desc);
+      const options = parseEquipmentChoice(table["Starting Equipment"]);
+      assert.ok(Object.keys(options).length >= 2, `${name}: expected at least 2 options`);
+    }
+
+    const backgroundsDir = path.join(srd2024Dir, "backgrounds");
+    for (const file of fs.readdirSync(backgroundsDir).filter(f => f.endsWith(".json"))) {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(backgroundsDir, file), "utf-8"),
+      ) as { name: string; benefits: Array<{ type: string; desc: string }> };
+      const benefit = data.benefits.find(b => b.type === "equipment")!;
+      const options = parseEquipmentChoice(benefit.desc);
+      assert.deepEqual(Object.keys(options), ["A", "B"], `${data.name}: expected A/B options`);
+    }
+  });
+
+  test("parses a three-way class equipment choice (Fighter)", () => {
+    const options = parseEquipmentChoice(
+      "Choose A, B, or C: (A) Chain Mail, Greatsword, Flail, 8 Javelins, Dungeoneer's Pack, and 4 GP; (B) Studded Leather Armor, Scimitar, Shortsword, Longbow, 20 Arrows, Quiver, Dungeoneer's Pack, and 11 GP; or (C) 155 GP",
+    );
+    assert.deepEqual(Object.keys(options), ["A", "B", "C"]);
+    assert.equal(options.C, "155 GP");
+  });
+
+  test("parses a markdown-bold-wrapped background choice", () => {
+    const options = parseEquipmentChoice(
+      "*Choose A or B:* (A) Calligrapher's Supplies, Book (prayers), Holy Symbol, Parchment (10 sheets), Robe, 8 GP; or (B) 50 GP",
+    );
+    assert.deepEqual(options, {
+      A: "Calligrapher's Supplies, Book (prayers), Holy Symbol, Parchment (10 sheets), Robe, 8 GP",
+      B: "50 GP",
+    });
+  });
+
+  test("throws for unparseable text", () => {
+    assert.throws(() => parseEquipmentChoice("nothing to see here"), /Could not parse/);
+  });
+});

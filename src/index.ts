@@ -10,6 +10,7 @@ import {
   save as saveCampaign,
 } from "./campaignStore.js"
 import { Character } from "./character.js"
+import { buildCharacterFromSRD, resolveLevelUp } from "./characterBuilder.js"
 import { exists, loadOrThrow, save } from "./characterStore.js"
 import {
   generateInitiativeList,
@@ -28,7 +29,22 @@ import {
   listNPCs,
   listQuestHooks,
 } from "./lore.js"
-import { findEquipment, findMagicItem, findMonster } from "./srd.js"
+import { findCondition, findEquipment, findMagicItem, findMonster, listConditions } from "./srd.js"
+import {
+  findBackground2024,
+  findClass2024,
+  findEquipment2024,
+  findFeat2024,
+  findSpecies2024,
+  findSubclass2024,
+  findWeapon2024,
+  listBackgrounds2024,
+  listClasses2024,
+  listFeats2024,
+  listSpecies2024,
+  listSubclasses2024,
+  listWeapons2024,
+} from "./srd2024.js"
 
 const server = new McpServer({
   name: "dnd-mcp",
@@ -232,6 +248,102 @@ server.registerTool(
   },
 )
 
+const abilityIncreaseSchema = z
+  .object({
+    str: z.number().int().optional(),
+    dex: z.number().int().optional(),
+    con: z.number().int().optional(),
+    int: z.number().int().optional(),
+    wis: z.number().int().optional(),
+    cha: z.number().int().optional(),
+  })
+  .describe(
+    "The chosen split of the background's ability score increase, e.g. { int: 2, wis: 1 } or { int: 1, wis: 1, cha: 1 } -- must total +3 across abilities the background allows.",
+  )
+
+server.registerTool(
+  "create_character_from_srd",
+  {
+    title: "Create a character from SRD 2024 data",
+    description:
+      "Create a new level-1 character from real 2024 SRD species/class/background data -- ability score increase, hit points, and armor class are derived rather than freeform.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      species: z.string().describe('SRD species name, e.g. "Elf"'),
+      class: z.string().describe('SRD base class name, e.g. "Fighter"'),
+      background: z.string().describe('SRD background name, e.g. "Acolyte"'),
+      abilityScores: z
+        .object({
+          str: z.number().int().describe("Strength score"),
+          dex: z.number().int().describe("Dexterity score"),
+          con: z.number().int().describe("Constitution score"),
+          int: z.number().int().describe("Intelligence score"),
+          wis: z.number().int().describe("Wisdom score"),
+          cha: z.number().int().describe("Charisma score"),
+        })
+        .describe("Base ability scores, before the background's increase is applied"),
+      abilityScoreIncrease: abilityIncreaseSchema,
+      armor: z
+        .string()
+        .optional()
+        .describe('SRD 2024 armor name, e.g. "Leather Armor". Omit for unarmored.'),
+      shield: z.boolean().default(false).describe("Whether a shield is equipped"),
+      skillProficiencies: z
+        .array(z.string())
+        .describe(
+          "Skill names chosen from the class's eligible list (see lookup_class) -- must match its required count exactly, e.g. Fighter needs 2.",
+        ),
+      toolProficiencies: z
+        .array(z.string())
+        .default([])
+        .describe("Chosen tool proficiencies (informational, not validated)"),
+      classEquipmentChoice: z
+        .string()
+        .describe('Letter chosen from the class\'s Starting Equipment options, e.g. "A"'),
+      backgroundEquipmentChoice: z
+        .string()
+        .describe('Letter chosen from the background\'s Equipment options, e.g. "A"'),
+    },
+  },
+  async ({
+    name,
+    species,
+    class: characterClass,
+    background,
+    abilityScores,
+    abilityScoreIncrease,
+    armor,
+    shield,
+    skillProficiencies,
+    toolProficiencies,
+    classEquipmentChoice,
+    backgroundEquipmentChoice,
+  }) => {
+    if (exists(name)) {
+      throw new Error(`Character "${name}" already exists. Use a different name.`)
+    }
+    const built = buildCharacterFromSRD({
+      name,
+      species,
+      class: characterClass,
+      background,
+      abilityScores,
+      abilityScoreIncrease,
+      armor,
+      shield,
+      skillProficiencies,
+      toolProficiencies,
+      classEquipmentChoice,
+      backgroundEquipmentChoice,
+    })
+    const character = new Character(built)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify(character) }],
+    }
+  },
+)
+
 const abilitySchema = z
   .enum(["str", "dex", "con", "int", "wis", "cha"])
   .describe("Which ability score to use")
@@ -426,6 +538,100 @@ server.registerTool(
         },
       ],
     }
+  },
+)
+
+server.registerTool(
+  "character_add_condition",
+  {
+    title: "Add a condition to a character",
+    description:
+      "Load a saved character, add an active condition (e.g. \"Prone\", \"Poisoned\") by name, and save. Tracked for reference only -- not mechanically enforced by other tools.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      condition: z.string().describe('Condition name, e.g. "Poisoned"'),
+    },
+  },
+  async ({ name, condition }) => {
+    const conditionData = findCondition(condition) as { name: string }
+    const character = loadOrThrow(name)
+    character.addCondition(conditionData.name)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_remove_condition",
+  {
+    title: "Remove a condition from a character",
+    description: "Load a saved character, remove an active condition by name, and save.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      condition: z.string().describe('Condition name, e.g. "Poisoned"'),
+    },
+  },
+  async ({ name, condition }) => {
+    const character = loadOrThrow(name)
+    character.removeCondition(condition)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "level_up_character",
+  {
+    title: "Level up a character",
+    description:
+      "Load a saved character, increase their level by 1, roll (or average) hit points for the new level, recompute their proficiency bonus, and save. GM-triggered (milestone-style) -- not gated on accumulated xp. Optionally records a subclass choice once the class's subclass-grant level is reached.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      hitDieSize: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          "Hit die size (e.g. 10 for a d10). Required unless the character has a characterClass set, in which case it's resolved from SRD 2024 class data automatically.",
+        ),
+      roll: z
+        .boolean()
+        .default(true)
+        .describe("Roll the hit die for hp gain (default) instead of taking the fixed average"),
+      subclass: z
+        .string()
+        .optional()
+        .describe(
+          "SRD 2024 subclass name (see lookup_subclass), e.g. \"Champion\" -- only valid at the class's subclass-grant level (3 for every cached class).",
+        ),
+      featChoice: z
+        .string()
+        .optional()
+        .describe(
+          "SRD 2024 feat name (see lookup_feat) -- only valid at a level the class grants a feat choice (4/8/12/16, plus 6/14 for Fighter; 19 for an Epic Boon feat).",
+        ),
+      abilityScoreIncrease: abilityIncreaseSchema
+        .optional()
+        .describe(
+          "Required only when featChoice is \"Ability Score Improvement\": one ability +2, or two abilities +1 each (that feat's own rule -- distinct from a background's +3-total split).",
+        ),
+    },
+  },
+  async ({ name, hitDieSize, roll, subclass, featChoice, abilityScoreIncrease }) => {
+    const character = loadOrThrow(name)
+    const result = resolveLevelUp(character, {
+      hitDieSize,
+      roll,
+      subclass,
+      featChoice,
+      abilityScoreIncrease,
+    })
+    save(character)
+    return { content: [{ type: "text", text: JSON.stringify(result) }] }
   },
 )
 
@@ -749,6 +955,206 @@ server.registerTool(
     return {
       content: [{ type: "text", text: JSON.stringify(magicItem) }],
     }
+  },
+)
+
+server.registerTool(
+  "lookup_condition",
+  {
+    title: "Look up a condition",
+    description: "Look up a D&D 5e SRD condition by name, e.g. \"Prone\".",
+    inputSchema: {
+      name: z.string().describe('Name of the condition, e.g. "Prone"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findCondition(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_conditions",
+  {
+    title: "List conditions",
+    description: "List the D&D 5e SRD condition names.",
+    inputSchema: {},
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listConditions()) }] }
+  },
+)
+
+/* -- SRD 2024 Reference Lookup Tooling (character creation: species/classes/backgrounds/feats) -- */
+
+server.registerTool(
+  "lookup_class",
+  {
+    title: "Look up a class",
+    description: "Look up a D&D 5e (2024) SRD base class by name, e.g. \"Fighter\".",
+    inputSchema: {
+      name: z.string().describe('Name of the class, e.g. "Fighter"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findClass2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_classes",
+  {
+    title: "List classes",
+    description: "List the D&D 5e (2024) SRD base class names.",
+    inputSchema: {},
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listClasses2024()) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_subclass",
+  {
+    title: "Look up a subclass",
+    description: "Look up a D&D 5e (2024) SRD subclass by name, e.g. \"Champion\".",
+    inputSchema: {
+      name: z.string().describe('Name of the subclass, e.g. "Champion"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findSubclass2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_subclasses",
+  {
+    title: "List subclasses",
+    description: "List the D&D 5e (2024) SRD subclass names.",
+    inputSchema: {},
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listSubclasses2024()) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_species",
+  {
+    title: "Look up a species",
+    description: "Look up a D&D 5e (2024) SRD species by name, e.g. \"Elf\".",
+    inputSchema: {
+      name: z.string().describe('Name of the species, e.g. "Elf"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findSpecies2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_species",
+  {
+    title: "List species",
+    description: "List the D&D 5e (2024) SRD species names.",
+    inputSchema: {},
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listSpecies2024()) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_background",
+  {
+    title: "Look up a background",
+    description: "Look up a D&D 5e (2024) SRD background by name, e.g. \"Acolyte\".",
+    inputSchema: {
+      name: z.string().describe('Name of the background, e.g. "Acolyte"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findBackground2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_backgrounds",
+  {
+    title: "List backgrounds",
+    description: "List the D&D 5e (2024) SRD background names.",
+    inputSchema: {},
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listBackgrounds2024()) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_feat",
+  {
+    title: "Look up a feat",
+    description: "Look up a D&D 5e (2024) SRD feat by name, e.g. \"Alert\".",
+    inputSchema: {
+      name: z.string().describe('Name of the feat, e.g. "Alert"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findFeat2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_feats",
+  {
+    title: "List feats",
+    description: "List the D&D 5e (2024) SRD feat names.",
+    inputSchema: {},
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listFeats2024()) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_weapon",
+  {
+    title: "Look up a weapon",
+    description:
+      "Look up a D&D 5e (2024) SRD weapon by name, e.g. \"Dagger\" -- includes ready-to-use damage dice notation.",
+    inputSchema: {
+      name: z.string().describe('Name of the weapon, e.g. "Dagger"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findWeapon2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_weapons",
+  {
+    title: "List weapons",
+    description: "List the D&D 5e (2024) SRD weapon names.",
+    inputSchema: {},
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listWeapons2024()) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_gear",
+  {
+    title: "Look up adventuring gear",
+    description:
+      "Look up a D&D 5e (2024) SRD piece of general equipment by name (tools, packs, potions, wondrous items, etc.), e.g. \"Calligrapher's Supplies\".",
+    inputSchema: {
+      name: z.string().describe('Name of the item, e.g. "Calligrapher\'s Supplies"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findEquipment2024(name)) }] }
   },
 )
 

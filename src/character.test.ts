@@ -1,6 +1,12 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Character, abilityModifier, type AbilityScores } from "./character.js";
+import {
+  Character,
+  abilityModifier,
+  proficiencyBonusForLevel,
+  xpThresholdForLevel,
+  type AbilityScores,
+} from "./character.js";
 
 const baseAbilityScores: AbilityScores = {
   str: 16,
@@ -22,6 +28,35 @@ describe("abilityModifier", () => {
     assert.equal(abilityModifier(15), 2);
     assert.equal(abilityModifier(16), 3);
     assert.equal(abilityModifier(20), 5);
+  });
+});
+
+describe("proficiencyBonusForLevel", () => {
+  test("matches the standard 5e table", () => {
+    assert.equal(proficiencyBonusForLevel(1), 2);
+    assert.equal(proficiencyBonusForLevel(4), 2);
+    assert.equal(proficiencyBonusForLevel(5), 3);
+    assert.equal(proficiencyBonusForLevel(8), 3);
+    assert.equal(proficiencyBonusForLevel(9), 4);
+    assert.equal(proficiencyBonusForLevel(12), 4);
+    assert.equal(proficiencyBonusForLevel(13), 5);
+    assert.equal(proficiencyBonusForLevel(16), 5);
+    assert.equal(proficiencyBonusForLevel(17), 6);
+    assert.equal(proficiencyBonusForLevel(20), 6);
+  });
+});
+
+describe("xpThresholdForLevel", () => {
+  test("matches the standard 5e XP table", () => {
+    assert.equal(xpThresholdForLevel(1), 0);
+    assert.equal(xpThresholdForLevel(2), 300);
+    assert.equal(xpThresholdForLevel(5), 6500);
+    assert.equal(xpThresholdForLevel(20), 355000);
+  });
+
+  test("throws outside the 1-20 range", () => {
+    assert.throws(() => xpThresholdForLevel(21), /No XP threshold/);
+    assert.throws(() => xpThresholdForLevel(0), /No XP threshold/);
   });
 });
 
@@ -241,6 +276,71 @@ describe("Character", () => {
     });
   });
 
+  describe("levelUp", () => {
+    test("increases level, maxHP, and hp by the same rolled amount, and recomputes proficiencyBonus", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 4 });
+      const before = { maxHP: c.maxHP, hp: c.hp };
+      const result = c.levelUp(10); // con 14 -> modifier +2
+      assert.equal(result.newLevel, 5);
+      assert.equal(c.level, 5);
+      assert.ok(result.hpGained >= 1 + 2 && result.hpGained <= 10 + 2);
+      assert.equal(c.maxHP, before.maxHP + result.hpGained);
+      assert.equal(c.hp, before.hp + result.hpGained);
+      assert.equal(c.proficiencyBonus, 3);
+      assert.equal(result.newProficiencyBonus, 3);
+      assert.equal(result.xpForNextLevel, xpThresholdForLevel(6));
+    });
+
+    test("backfills an undefined starting level to 1, then levels to 2", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      const result = c.levelUp(8, { roll: false });
+      assert.equal(result.newLevel, 2);
+      assert.equal(c.level, 2);
+    });
+
+    test("uses the fixed average, not a roll, when roll: false", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 1 });
+      // d10 average per 5e's official alternative: floor(10/2)+1 = 6, plus con modifier +2
+      const result = c.levelUp(10, { roll: false });
+      assert.equal(result.hpGained, 8);
+    });
+
+    test("throws once already at the level 20 cap", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 20 });
+      assert.throws(() => c.levelUp(10), /level cap/);
+    });
+
+    test("xpForNextLevel is null once the new level is 20", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 19 });
+      const result = c.levelUp(10);
+      assert.equal(result.newLevel, 20);
+      assert.equal(result.xpForNextLevel, null);
+    });
+  });
+
+  describe("addCondition / removeCondition", () => {
+    test("conditions defaults to an empty array", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.deepEqual(c.conditions, []);
+    });
+
+    test("addCondition adds by name and dedupes", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Prone");
+      c.addCondition("Prone");
+      assert.deepEqual(c.conditions, ["Prone"]);
+    });
+
+    test("removeCondition removes by name and no-ops if not present", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Prone");
+      c.removeCondition("Poisoned");
+      assert.deepEqual(c.conditions, ["Prone"]);
+      c.removeCondition("Prone");
+      assert.deepEqual(c.conditions, []);
+    });
+  });
+
   describe("toJSON / fromJSON", () => {
     test("round-trips through JSON.stringify and JSON.parse", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
@@ -263,6 +363,17 @@ describe("Character", () => {
 
       assert.equal(restored.deathSaveSuccesses, 1);
       assert.equal(restored.deathSaveFailures, 2);
+    });
+
+    test("conditions and backgroundFeat survive the round trip", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Prone");
+      c.backgroundFeat = "Magic Initiate";
+
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+
+      assert.deepEqual(restored.conditions, ["Prone"]);
+      assert.equal(restored.backgroundFeat, "Magic Initiate");
     });
   });
 });

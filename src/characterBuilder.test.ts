@@ -1,0 +1,397 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { buildCharacterFromSRD, resolveLevelUp, type BuildCharacterOptions } from "./characterBuilder.js";
+import { Character, type AbilityScores } from "./character.js";
+
+const baseOptions: BuildCharacterOptions = {
+  name: "Test Elf Fighter",
+  species: "Elf",
+  class: "Fighter",
+  background: "Acolyte",
+  abilityScores: { str: 10, dex: 14, con: 13, int: 10, wis: 12, cha: 8 },
+  abilityScoreIncrease: { int: 2, wis: 1 },
+  skillProficiencies: ["Athletics", "Perception"],
+  classEquipmentChoice: "B",
+  backgroundEquipmentChoice: "A",
+};
+
+describe("buildCharacterFromSRD", () => {
+  test("applies the background's ability score increase", () => {
+    const built = buildCharacterFromSRD(baseOptions);
+    assert.deepEqual(built.abilityScores, {
+      str: 10,
+      dex: 14,
+      con: 13,
+      int: 12,
+      wis: 13,
+      cha: 8,
+    });
+  });
+
+  test("accepts a three-way +1/+1/+1 split", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      abilityScoreIncrease: { int: 1, wis: 1, cha: 1 },
+    });
+    assert.deepEqual(built.abilityScores, {
+      str: 10,
+      dex: 14,
+      con: 13,
+      int: 11,
+      wis: 13,
+      cha: 9,
+    });
+  });
+
+  test("computes max HP from the class hit die plus the final con modifier", () => {
+    const built = buildCharacterFromSRD(baseOptions);
+    // Fighter hit_dice "D10" -> 10, con 13 -> modifier +1
+    assert.equal(built.maxHP, 11);
+  });
+
+  test("computes unarmored AC as 10 + dex modifier", () => {
+    const built = buildCharacterFromSRD(baseOptions);
+    // dex 14 -> modifier +2
+    assert.equal(built.ac, 12);
+  });
+
+  test("computes AC with armor", () => {
+    const built = buildCharacterFromSRD({ ...baseOptions, armor: "Leather Armor" });
+    // Leather Armor: 11 + Dex modifier (unlimited) -> 11 + 2
+    assert.equal(built.ac, 13);
+  });
+
+  test("computes AC with armor and a shield", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      armor: "Leather Armor",
+      shield: true,
+    });
+    assert.equal(built.ac, 15);
+  });
+
+  test("caps the dex bonus for medium armor", () => {
+    const highDexOptions: BuildCharacterOptions = {
+      ...baseOptions,
+      abilityScores: { ...baseOptions.abilityScores, dex: 20 }, // modifier +5
+    };
+    const built = buildCharacterFromSRD({ ...highDexOptions, armor: "Scale Mail" });
+    // Scale Mail: 14 + Dex modifier (max 2) -> 14 + 2, not 14 + 5
+    assert.equal(built.ac, 16);
+  });
+
+  test("resolves the background's granted feat to its canonical SRD name", () => {
+    const built = buildCharacterFromSRD(baseOptions); // Acolyte -> "Magic Initiate (Cleric)"
+    assert.equal(built.backgroundFeat, "Magic Initiate");
+  });
+
+  test("records species/class/background and derived speed/saving throws", () => {
+    const built = buildCharacterFromSRD(baseOptions);
+    assert.equal(built.race, "Elf");
+    assert.equal(built.characterClass, "Fighter");
+    assert.equal(built.background, "Acolyte");
+    assert.equal(built.level, 1);
+    assert.equal(built.speed, 30);
+    assert.deepEqual(built.savingThrowProficiencies, ["dex", "str"]);
+  });
+
+  test("throws when an ability outside the background's eligible set is chosen", () => {
+    assert.throws(
+      () =>
+        buildCharacterFromSRD({
+          ...baseOptions,
+          abilityScoreIncrease: { str: 2, wis: 1 },
+        }),
+      /not an eligible ability/,
+    );
+  });
+
+  test("throws when a single ability increase exceeds +2", () => {
+    assert.throws(
+      () =>
+        buildCharacterFromSRD({
+          ...baseOptions,
+          abilityScoreIncrease: { int: 3 },
+        }),
+      /cannot exceed \+2/,
+    );
+  });
+
+  test("throws when the increases don't total +3", () => {
+    assert.throws(
+      () =>
+        buildCharacterFromSRD({
+          ...baseOptions,
+          abilityScoreIncrease: { int: 2 },
+        }),
+      /must total \+3/,
+    );
+  });
+
+  describe("skill proficiencies", () => {
+    test("resolves chosen skills plus the background's fixed skills and fixed proficiency rows", () => {
+      const built = buildCharacterFromSRD(baseOptions);
+      assert.deepEqual(built.proficiencies, [
+        "Athletics",
+        "Perception",
+        "Insight",
+        "Religion",
+        "Weapon Proficiencies: Simple and Martial weapons",
+        "Armor Training: Light, Medium, and Heavy armor and Shields",
+        "Calligrapher's Supplies",
+      ]);
+    });
+
+    test("dedupes a chosen skill that overlaps with the background's fixed skills", () => {
+      const built = buildCharacterFromSRD({
+        ...baseOptions,
+        skillProficiencies: ["Insight", "Perception"],
+      });
+      const insightCount = built.proficiencies!.filter(p => p === "Insight").length;
+      assert.equal(insightCount, 1);
+    });
+
+    test("includes caller-supplied tool proficiencies verbatim", () => {
+      const built = buildCharacterFromSRD({
+        ...baseOptions,
+        toolProficiencies: ["Thieves' Tools"],
+      });
+      assert.ok(built.proficiencies!.includes("Thieves' Tools"));
+    });
+
+    test("throws when the chosen skill count doesn't match the class's requirement", () => {
+      assert.throws(
+        () => buildCharacterFromSRD({ ...baseOptions, skillProficiencies: ["Athletics"] }),
+        /Expected exactly 2/,
+      );
+    });
+
+    test("throws for a skill outside the class's eligible list", () => {
+      assert.throws(
+        () =>
+          buildCharacterFromSRD({
+            ...baseOptions,
+            skillProficiencies: ["Athletics", "Stealth"], // Stealth isn't a Fighter option
+          }),
+        /not one of the eligible options/,
+      );
+    });
+
+    test("throws for a duplicate skill choice", () => {
+      assert.throws(
+        () =>
+          buildCharacterFromSRD({
+            ...baseOptions,
+            skillProficiencies: ["Athletics", "Athletics"],
+          }),
+        /Duplicate skill/,
+      );
+    });
+  });
+
+  describe("equipment choices", () => {
+    test("resolves the class and background equipment letters to their SRD text", () => {
+      const built = buildCharacterFromSRD(baseOptions);
+      assert.deepEqual(built.equipment, [
+        "Studded Leather Armor, Scimitar, Shortsword, Longbow, 20 Arrows, Quiver, Dungeoneer's Pack, and 11 GP",
+        "Calligrapher's Supplies, Book (prayers), Holy Symbol, Parchment (10 sheets), Robe, 8 GP",
+      ]);
+    });
+
+    test("throws for an invalid class equipment letter", () => {
+      assert.throws(
+        () => buildCharacterFromSRD({ ...baseOptions, classEquipmentChoice: "Z" }),
+        /not a valid equipment option/,
+      );
+    });
+
+    test("throws for an invalid background equipment letter", () => {
+      assert.throws(
+        () => buildCharacterFromSRD({ ...baseOptions, backgroundEquipmentChoice: "Z" }),
+        /not a valid equipment option/,
+      );
+    });
+  });
+});
+
+const fighterAbilityScores: AbilityScores = { str: 16, dex: 12, con: 14, int: 8, wis: 10, cha: 8 };
+
+function newFighterCharacter(level: number): Character {
+  return new Character({
+    name: "Test Level-Up Fighter",
+    abilityScores: { ...fighterAbilityScores }, // fresh copy -- Character doesn't clone this itself
+    maxHP: 20,
+    ac: 15,
+    characterClass: "Fighter",
+    level,
+  });
+}
+
+describe("resolveLevelUp", () => {
+  test("resolves the hit die from the character's stored class", () => {
+    const c = newFighterCharacter(1);
+    const result = resolveLevelUp(c, { roll: false });
+    // Fighter hit_dice "D10" -> average floor(10/2)+1=6, con 14 -> modifier +2
+    assert.equal(result.hpGained, 8);
+    assert.equal(result.newLevel, 2);
+  });
+
+  test("includes the base class's own features gained at the new level", () => {
+    const c = newFighterCharacter(2);
+    const result = resolveLevelUp(c, { roll: false });
+    assert.equal(result.newLevel, 3);
+    assert.ok(result.newLevelFeatures.includes("Fighter Subclass"));
+  });
+
+  test("accepts and stores a subclass at the class's subclass-grant level (3)", () => {
+    const c = newFighterCharacter(2);
+    const result = resolveLevelUp(c, { roll: false, subclass: "Champion" });
+    assert.equal(c.subclass, "Champion");
+    assert.ok(result.newLevelFeatures.includes("Improved Critical"));
+    assert.ok(result.newLevelFeatures.includes("Remarkable Athlete"));
+  });
+
+  test("throws when a subclass is offered at the wrong level", () => {
+    const c = newFighterCharacter(1);
+    assert.throws(
+      () => resolveLevelUp(c, { roll: false, subclass: "Champion" }),
+      /grants its subclass at level 3, not 2/,
+    );
+  });
+
+  test("throws when the subclass doesn't belong to the character's class", () => {
+    const c = newFighterCharacter(2);
+    assert.throws(
+      () => resolveLevelUp(c, { roll: false, subclass: "College of Lore" }),
+      /is a subclass of "Bard", not "Fighter"/,
+    );
+  });
+
+  test("a previously chosen subclass's features keep appearing on later level-ups", () => {
+    const c = newFighterCharacter(2);
+    resolveLevelUp(c, { roll: false, subclass: "Champion" }); // -> level 3
+    const result = resolveLevelUp(c, { roll: false }); // -> level 4, no subclass passed this time
+    assert.equal(result.newLevel, 4);
+    assert.equal(c.subclass, "Champion");
+  });
+
+  test("requires an explicit hitDieSize when the character has no characterClass", () => {
+    const c = new Character({
+      name: "Freeform Test",
+      abilityScores: fighterAbilityScores,
+      maxHP: 10,
+      ac: 12,
+    });
+    assert.throws(() => resolveLevelUp(c, {}), /has no characterClass set/);
+
+    const result = resolveLevelUp(c, { hitDieSize: 8, roll: false });
+    assert.equal(result.newLevel, 2);
+    assert.deepEqual(result.newLevelFeatures, []);
+  });
+
+  describe("featChoice / abilityScoreIncrease", () => {
+    test("applies a one-ability +2 Ability Score Improvement and records the feat", () => {
+      const c = newFighterCharacter(3); // -> level 4, a feat-granting level
+      const result = resolveLevelUp(c, {
+        roll: false,
+        featChoice: "Ability Score Improvement",
+        abilityScoreIncrease: { str: 2 },
+      });
+      assert.equal(result.newLevel, 4);
+      assert.equal(c.abilityScores.str, 18); // 16 + 2
+      assert.deepEqual(c.feats, ["Ability Score Improvement"]);
+    });
+
+    test("applies a two-ability +1/+1 Ability Score Improvement split", () => {
+      const c = newFighterCharacter(3);
+      resolveLevelUp(c, {
+        roll: false,
+        featChoice: "Ability Score Improvement",
+        abilityScoreIncrease: { str: 1, dex: 1 },
+      });
+      assert.equal(c.abilityScores.str, 17);
+      assert.equal(c.abilityScores.dex, 13);
+    });
+
+    test("records a non-ASI feat without touching ability scores", () => {
+      const c = newFighterCharacter(3);
+      const before = { ...c.abilityScores };
+      resolveLevelUp(c, { roll: false, featChoice: "Alert" });
+      assert.deepEqual(c.abilityScores, before);
+      assert.deepEqual(c.feats, ["Alert"]);
+    });
+
+    test("addFeat never dedupes -- Ability Score Improvement can be retaken", () => {
+      const c = newFighterCharacter(7); // -> level 8, another feat-granting level
+      resolveLevelUp(c, {
+        roll: false,
+        featChoice: "Ability Score Improvement",
+        abilityScoreIncrease: { con: 2 },
+      });
+      const c2 = newFighterCharacter(11); // -> level 12
+      resolveLevelUp(c2, {
+        roll: false,
+        featChoice: "Ability Score Improvement",
+        abilityScoreIncrease: { con: 2 },
+      });
+      assert.deepEqual(c.feats, ["Ability Score Improvement"]);
+      assert.deepEqual(c2.feats, ["Ability Score Improvement"]);
+    });
+
+    test("throws when featChoice is offered at a non-feat-granting level", () => {
+      const c = newFighterCharacter(1); // -> level 2, not a feat-granting level
+      assert.throws(
+        () => resolveLevelUp(c, { roll: false, featChoice: "Alert" }),
+        /doesn't grant a feat choice at level 2/,
+      );
+    });
+
+    test("throws when Ability Score Improvement is chosen without an abilityScoreIncrease", () => {
+      const c = newFighterCharacter(3);
+      assert.throws(
+        () => resolveLevelUp(c, { roll: false, featChoice: "Ability Score Improvement" }),
+        /requires an abilityScoreIncrease/,
+      );
+    });
+
+    test("throws when abilityScoreIncrease is passed alongside a non-ASI feat", () => {
+      const c = newFighterCharacter(3);
+      assert.throws(
+        () =>
+          resolveLevelUp(c, {
+            roll: false,
+            featChoice: "Alert",
+            abilityScoreIncrease: { str: 2 },
+          }),
+        /only applies to the "Ability Score Improvement" feat/,
+      );
+    });
+
+    test("throws for a malformed three-ability split", () => {
+      const c = newFighterCharacter(3);
+      assert.throws(
+        () =>
+          resolveLevelUp(c, {
+            roll: false,
+            featChoice: "Ability Score Improvement",
+            abilityScoreIncrease: { str: 1, dex: 1, con: 1 },
+          }),
+        /one ability \+2, or two abilities \+1 each/,
+      );
+    });
+
+    test("throws when a +2 increase would push an ability above 20", () => {
+      const c = newFighterCharacter(3);
+      c.abilityScores.str = 19;
+      assert.throws(
+        () =>
+          resolveLevelUp(c, {
+            roll: false,
+            featChoice: "Ability Score Improvement",
+            abilityScoreIncrease: { str: 2 },
+          }),
+        /would exceed 20/,
+      );
+    });
+  });
+});
