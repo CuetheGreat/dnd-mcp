@@ -472,6 +472,15 @@ describe("Character", () => {
       c.addCondition("Exhaustion", { level: 5 });
       assert.equal(c.isDead(), false);
     });
+
+    test("isUnconscious is false once Exhaustion reaches level 6, even at 0 hp with fewer than 3 death-save failures", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveFailures = 1;
+      c.addCondition("Exhaustion", { level: 6 });
+      assert.equal(c.isDead(), true);
+      assert.equal(c.isUnconscious(), false);
+    });
   });
 
   describe("rollDeathSave", () => {

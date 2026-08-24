@@ -244,9 +244,12 @@ export class Character {
     return (this.hp <= 0 && this.deathSaveFailures >= 3) || this.exhaustionLevel() >= 6
   }
 
-  /** True at 0 hp, as long as the character hasn't accumulated 3 death save failures yet. */
+  /**
+   * True at 0 hp, as long as the character isn't dead -- via either death-save path (3 failures)
+   * or independently via Exhaustion reaching level 6, so the two getters never both report true.
+   */
   isUnconscious(): boolean {
-    return this.hp <= 0 && this.deathSaveFailures < 3
+    return this.hp <= 0 && !this.isDead()
   }
 
   /**
