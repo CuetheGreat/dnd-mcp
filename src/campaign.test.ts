@@ -1,0 +1,166 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { Campaign } from "./campaign.js";
+
+function makeCampaign(): Campaign {
+  return new Campaign({ name: "The Ember Hollow Saga" });
+}
+
+describe("constructor", () => {
+  test("defaults currentSummary and the lists to empty", () => {
+    const c = makeCampaign();
+    assert.equal(c.currentSummary, "");
+    assert.deepEqual(c.quests, []);
+    assert.deepEqual(c.npcs, []);
+    assert.deepEqual(c.locations, []);
+    assert.deepEqual(c.log, []);
+  });
+
+  test("respects explicit initial values", () => {
+    const c = new Campaign({
+      name: "T",
+      currentSummary: "The party arrives in town.",
+      quests: [{ name: "Q1", status: "active", notes: "" }],
+    });
+    assert.equal(c.currentSummary, "The party arrives in town.");
+    assert.equal(c.quests.length, 1);
+  });
+});
+
+describe("setSummary", () => {
+  test("overwrites, rather than accumulates, the summary", () => {
+    const c = makeCampaign();
+    c.setSummary("First.");
+    c.setSummary("Second.");
+    assert.equal(c.currentSummary, "Second.");
+  });
+});
+
+describe("addLogEntry", () => {
+  test("appends an entry with its own timestamp", () => {
+    const c = makeCampaign();
+    const entry = c.addLogEntry("The party met Mira at the Rusty Anchor.");
+    assert.equal(c.log.length, 1);
+    assert.equal(c.log[0], entry);
+    assert.equal(entry.text, "The party met Mira at the Rusty Anchor.");
+    assert.ok(!Number.isNaN(Date.parse(entry.timestamp)));
+  });
+});
+
+describe("quests", () => {
+  test("addQuest adds a new quest", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "The Missing Shipment", status: "active", notes: "" });
+    assert.equal(c.quests.length, 1);
+  });
+
+  test("addQuest throws on a duplicate name", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "Q", status: "active", notes: "" });
+    assert.throws(() => c.addQuest({ name: "Q", status: "active", notes: "" }));
+  });
+
+  test("updateQuestStatus updates and returns the quest", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "Q", status: "active", notes: "" });
+    const updated = c.updateQuestStatus("Q", "completed");
+    assert.equal(updated.status, "completed");
+    assert.equal(c.quests[0].status, "completed");
+  });
+
+  test("updateQuestStatus throws for an unknown quest", () => {
+    const c = makeCampaign();
+    assert.throws(() => c.updateQuestStatus("Nonexistent", "completed"));
+  });
+});
+
+describe("NPCs", () => {
+  test("addNPC adds a new NPC", () => {
+    const c = makeCampaign();
+    c.addNPC({ name: "Mira", description: "Innkeeper", disposition: "Friendly" });
+    assert.equal(c.npcs.length, 1);
+  });
+
+  test("addNPC throws on a duplicate name", () => {
+    const c = makeCampaign();
+    c.addNPC({ name: "Mira", description: "Innkeeper", disposition: "Friendly" });
+    assert.throws(() =>
+      c.addNPC({ name: "Mira", description: "Innkeeper", disposition: "Friendly" }),
+    );
+  });
+
+  test("updateNPC merges updates and returns the NPC", () => {
+    const c = makeCampaign();
+    c.addNPC({ name: "Mira", description: "Innkeeper", disposition: "Friendly" });
+    const updated = c.updateNPC("Mira", { disposition: "Wary of the party" });
+    assert.equal(updated.disposition, "Wary of the party");
+    assert.equal(updated.description, "Innkeeper");
+  });
+
+  test("updateNPC throws for an unknown NPC", () => {
+    const c = makeCampaign();
+    assert.throws(() => c.updateNPC("Nobody", { disposition: "x" }));
+  });
+
+  test("updateNPC does not blank out fields explicitly passed as undefined", () => {
+    const c = makeCampaign();
+    c.addNPC({
+      name: "Mira",
+      description: "Innkeeper",
+      disposition: "Friendly",
+      lastSeen: "The Rusty Anchor",
+    });
+    // Mirrors what a tool call's untouched optional Zod fields look like.
+    const updated = c.updateNPC("Mira", {
+      disposition: "Wary",
+      description: undefined,
+      lastSeen: undefined,
+    });
+    assert.equal(updated.disposition, "Wary");
+    assert.equal(updated.description, "Innkeeper");
+    assert.equal(updated.lastSeen, "The Rusty Anchor");
+  });
+});
+
+describe("locations", () => {
+  test("addLocation adds a new location", () => {
+    const c = makeCampaign();
+    c.addLocation({ name: "The Rusty Anchor", description: "A tavern" });
+    assert.equal(c.locations.length, 1);
+  });
+
+  test("addLocation throws on a duplicate name", () => {
+    const c = makeCampaign();
+    c.addLocation({ name: "The Rusty Anchor", description: "A tavern" });
+    assert.throws(() => c.addLocation({ name: "The Rusty Anchor", description: "A tavern" }));
+  });
+
+  test("updateLocation merges updates and returns the location", () => {
+    const c = makeCampaign();
+    c.addLocation({ name: "The Rusty Anchor", description: "A tavern" });
+    const updated = c.updateLocation("The Rusty Anchor", { notes: "Burned down." });
+    assert.equal(updated.notes, "Burned down.");
+    assert.equal(updated.description, "A tavern");
+  });
+
+  test("updateLocation throws for an unknown location", () => {
+    const c = makeCampaign();
+    assert.throws(() => c.updateLocation("Nowhere", { notes: "x" }));
+  });
+});
+
+describe("toJSON / fromJSON", () => {
+  test("round-trips through JSON.stringify and JSON.parse", () => {
+    const c = makeCampaign();
+    c.setSummary("The party is investigating Ember Hollow.");
+    c.addQuest({ name: "Silence in the Hollow", status: "active", notes: "" });
+    c.addNPC({ name: "Mira", description: "Innkeeper", disposition: "Friendly", statBlock: "commoner" });
+    c.addLocation({ name: "Ember Hollow", description: "A mining village" });
+    c.addLogEntry("The party arrived in Ember Hollow.");
+
+    const restored = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
+
+    assert.ok(restored instanceof Campaign);
+    assert.deepEqual(restored.toJSON(), c.toJSON());
+  });
+});

@@ -1,0 +1,139 @@
+/** A stateful record of a single, ongoing campaign's narrative state. No MCP/transport imports. */
+
+export interface Quest {
+  name: string
+  status: "active" | "completed" | "failed"
+  notes: string
+}
+
+export interface NPC {
+  name: string
+  description: string
+  disposition: string
+  lastSeen?: string
+  /** An SRD monster index (see srd.ts), carried over if this NPC came from lore.ts. */
+  statBlock?: string
+}
+
+export interface Location {
+  name: string
+  description: string
+  notes?: string
+}
+
+export interface LogEntry {
+  /** Set by addLogEntry itself -- never caller-supplied, so log ordering stays trustworthy. */
+  timestamp: string
+  text: string
+}
+
+export interface CampaignOptions {
+  name: string
+  /** Defaults to "". The one thing worth reading first when picking a session back up. */
+  currentSummary?: string
+  quests?: Quest[]
+  npcs?: NPC[]
+  locations?: Location[]
+  log?: LogEntry[]
+}
+
+export class Campaign {
+  name: string
+  currentSummary: string
+  quests: Quest[]
+  npcs: NPC[]
+  locations: Location[]
+  log: LogEntry[]
+
+  constructor(options: CampaignOptions) {
+    this.name = options.name
+    this.currentSummary = options.currentSummary ?? ""
+    this.quests = options.quests ?? []
+    this.npcs = options.npcs ?? []
+    this.locations = options.locations ?? []
+    this.log = options.log ?? []
+  }
+
+  /** Overwrites the current "where we are" summary -- not accumulated, replaced each time. */
+  setSummary(text: string): void {
+    this.currentSummary = text
+  }
+
+  /** Appends a timestamped entry to the campaign's history. */
+  addLogEntry(text: string): LogEntry {
+    const entry: LogEntry = { timestamp: new Date().toISOString(), text }
+    this.log.push(entry)
+    return entry
+  }
+
+  addQuest(quest: Quest): void {
+    if (this.quests.some(q => q.name === quest.name)) {
+      throw new Error(`Quest "${quest.name}" already exists. Use updateQuestStatus instead.`)
+    }
+    this.quests.push(quest)
+  }
+
+  updateQuestStatus(name: string, status: Quest["status"]): Quest {
+    const quest = this.quests.find(q => q.name === name)
+    if (!quest) {
+      throw new Error(`Quest "${name}" not found.`)
+    }
+    quest.status = status
+    return quest
+  }
+
+  addNPC(npc: NPC): void {
+    if (this.npcs.some(n => n.name === npc.name)) {
+      throw new Error(`NPC "${npc.name}" already exists. Use updateNPC instead.`)
+    }
+    this.npcs.push(npc)
+  }
+
+  updateNPC(name: string, updates: Partial<Omit<NPC, "name">>): NPC {
+    const npc = this.npcs.find(n => n.name === name)
+    if (!npc) {
+      throw new Error(`NPC "${name}" not found.`)
+    }
+    // Only apply keys with defined values -- an explicit `undefined` (e.g. an
+    // untouched optional field from a tool call) must not blank out an existing value.
+    const defined = Object.fromEntries(
+      Object.entries(updates).filter(([, value]) => value !== undefined),
+    )
+    Object.assign(npc, defined)
+    return npc
+  }
+
+  addLocation(location: Location): void {
+    if (this.locations.some(l => l.name === location.name)) {
+      throw new Error(`Location "${location.name}" already exists. Use updateLocation instead.`)
+    }
+    this.locations.push(location)
+  }
+
+  updateLocation(name: string, updates: Partial<Omit<Location, "name">>): Location {
+    const location = this.locations.find(l => l.name === name)
+    if (!location) {
+      throw new Error(`Location "${name}" not found.`)
+    }
+    const defined = Object.fromEntries(
+      Object.entries(updates).filter(([, value]) => value !== undefined),
+    )
+    Object.assign(location, defined)
+    return location
+  }
+
+  static fromJSON(json: CampaignOptions): Campaign {
+    return new Campaign(json)
+  }
+
+  toJSON(): CampaignOptions {
+    return {
+      name: this.name,
+      currentSummary: this.currentSummary,
+      quests: this.quests,
+      npcs: this.npcs,
+      locations: this.locations,
+      log: this.log,
+    }
+  }
+}

@@ -44,6 +44,18 @@ A hand-authored roster (`lore/`) of NPCs, locations, and quest hooks to draw fro
 - `list_locations` / `find_location` — browse or look up an authored location by name
 - `list_quest_hooks` / `find_quest_hook` — browse or look up an authored quest hook by name
 
+### Campaign
+
+The live, evolving record of one specific playthrough — persisted to `data/campaign.json`, surviving across sessions and server restarts. Optionally seeded from a hand-authored premise (`campaign-seed.json` — BBEG, setting, central conflict).
+
+- `start_campaign` — start a new campaign, seeded from `campaign-seed.json` by default
+- `get_campaign` — load the current campaign state; call this first at the start of every session
+- `update_campaign_summary` — overwrite the current "where we are" summary
+- `add_log_entry` — append a timestamped entry to the campaign's history
+- `add_quest` / `update_quest_status` — track a quest and its status (active/completed/failed)
+- `add_npc` / `update_npc` — track an NPC's live state (can carry an SRD `statBlock` for mechanics)
+- `add_location` / `update_location` — track a location's live state
+
 ## Development
 
 ```bash

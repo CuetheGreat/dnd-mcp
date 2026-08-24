@@ -1,0 +1,25 @@
+{
+  "currentSummary": "The party has just arrived in a quiet town built around trade and travel. Rumors are stirring about strange happenings at the edge of town and a noble who keeps too many secrets.",
+  "quests": [
+    {
+      "name": "Blackthorn's Secret",
+      "status": "active",
+      "notes": "The central conflict of this campaign: Lord Varnas Kell is hiding something in Blackthorn Manor's cellar. Uncovering it should lead toward the campaign's true antagonist."
+    }
+  ],
+  "npcs": [
+    {
+      "name": "Lord Varnas Kell",
+      "description": "A minor noble who owns Blackthorn Manor on the edge of town. Wealthy, secretive, rarely seen in daylight. The campaign's primary antagonist (BBEG).",
+      "disposition": "Cold and suspicious of outsiders; hostile if crossed.",
+      "statBlock": "noble"
+    }
+  ],
+  "locations": [
+    {
+      "name": "The Rusty Anchor",
+      "description": "A warm, lively tavern at the center of town. The natural starting point for the campaign.",
+      "notes": "Good place to pick up rumors or a first quest hook."
+    }
+  ]
+}

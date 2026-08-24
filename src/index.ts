@@ -2,6 +2,13 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
+import { Campaign } from "./campaign.js"
+import { loadCampaignSeed } from "./campaignSeed.js"
+import {
+  exists as campaignExists,
+  load as loadCampaign,
+  save as saveCampaign,
+} from "./campaignStore.js"
 import { Character } from "./character.js"
 import { exists, loadOrThrow, save } from "./characterStore.js"
 import {
@@ -836,6 +843,226 @@ server.registerTool(
   async ({ name }) => {
     return {
       content: [{ type: "text", text: JSON.stringify(findQuestHook(name)) }],
+    }
+  },
+)
+
+/* -- Campaign Tooling -- */
+
+const questStatusSchema = z.enum(["active", "completed", "failed"])
+
+server.registerTool(
+  "start_campaign",
+  {
+    title: "Start a campaign",
+    description:
+      "Start a new campaign. Refuses if one already exists. By default seeds it from campaign-seed.json (the authored premise -- BBEG, setting, central conflict); pass useSeed: false to start blank.",
+    inputSchema: {
+      name: z.string().describe("Title of this campaign/playthrough"),
+      useSeed: z
+        .boolean()
+        .default(true)
+        .describe("Seed the campaign from campaign-seed.json"),
+    },
+  },
+  async ({ name, useSeed }) => {
+    if (campaignExists()) {
+      throw new Error("A campaign already exists.")
+    }
+    const seed = useSeed ? loadCampaignSeed() : {}
+    const campaign = new Campaign({ name, ...seed })
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify(campaign) }],
+    }
+  },
+)
+
+server.registerTool(
+  "get_campaign",
+  {
+    title: "Get the current campaign state",
+    description:
+      "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, recent log) and pick up where the story left off.",
+    inputSchema: {},
+  },
+  async () => {
+    const campaign = loadCampaign()
+    return {
+      content: [{ type: "text", text: JSON.stringify(campaign) }],
+    }
+  },
+)
+
+server.registerTool(
+  "update_campaign_summary",
+  {
+    title: "Update the campaign summary",
+    description:
+      "Overwrite the campaign's current \"where we are\" summary. Call this after anything narratively significant happens.",
+    inputSchema: {
+      summary: z.string().describe("The new current-state summary"),
+    },
+  },
+  async ({ summary }) => {
+    const campaign = loadCampaign()
+    campaign.setSummary(summary)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ currentSummary: campaign.currentSummary }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "add_log_entry",
+  {
+    title: "Add a campaign log entry",
+    description: "Append a timestamped entry to the campaign's history.",
+    inputSchema: {
+      text: z.string().describe("What happened"),
+    },
+  },
+  async ({ text }) => {
+    const campaign = loadCampaign()
+    const entry = campaign.addLogEntry(text)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify(entry) }],
+    }
+  },
+)
+
+server.registerTool(
+  "add_quest",
+  {
+    title: "Add a quest",
+    description: "Add a new quest to the campaign.",
+    inputSchema: {
+      name: z.string().describe("Name of the quest"),
+      status: questStatusSchema.default("active"),
+      notes: z.string().default("").describe("Any notes about the quest"),
+    },
+  },
+  async ({ name, status, notes }) => {
+    const campaign = loadCampaign()
+    campaign.addQuest({ name, status, notes })
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, status, notes }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "update_quest_status",
+  {
+    title: "Update a quest's status",
+    description: "Update an existing quest's status (active/completed/failed).",
+    inputSchema: {
+      name: z.string().describe("Name of the quest"),
+      status: questStatusSchema,
+    },
+  },
+  async ({ name, status }) => {
+    const campaign = loadCampaign()
+    const quest = campaign.updateQuestStatus(name, status)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify(quest) }],
+    }
+  },
+)
+
+server.registerTool(
+  "add_npc",
+  {
+    title: "Add an NPC",
+    description: "Add a new NPC to the campaign's live record.",
+    inputSchema: {
+      name: z.string().describe("Name of the NPC"),
+      description: z.string().describe("Who they are"),
+      disposition: z.string().describe("How they feel about the party"),
+      lastSeen: z.string().optional().describe("Where/when they were last seen"),
+      statBlock: z
+        .string()
+        .optional()
+        .describe("An SRD monster index for their mechanics, if relevant"),
+    },
+  },
+  async ({ name, description, disposition, lastSeen, statBlock }) => {
+    const campaign = loadCampaign()
+    campaign.addNPC({ name, description, disposition, lastSeen, statBlock })
+    saveCampaign(campaign)
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ name, description, disposition, lastSeen, statBlock }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "update_npc",
+  {
+    title: "Update an NPC",
+    description: "Update fields on an existing NPC in the campaign's live record.",
+    inputSchema: {
+      name: z.string().describe("Name of the NPC"),
+      description: z.string().optional(),
+      disposition: z.string().optional(),
+      lastSeen: z.string().optional(),
+      statBlock: z.string().optional(),
+    },
+  },
+  async ({ name, description, disposition, lastSeen, statBlock }) => {
+    const campaign = loadCampaign()
+    const npc = campaign.updateNPC(name, { description, disposition, lastSeen, statBlock })
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify(npc) }],
+    }
+  },
+)
+
+server.registerTool(
+  "add_location",
+  {
+    title: "Add a location",
+    description: "Add a new location to the campaign's live record.",
+    inputSchema: {
+      name: z.string().describe("Name of the location"),
+      description: z.string().describe("What it's like"),
+      notes: z.string().optional().describe("Anything worth remembering about it"),
+    },
+  },
+  async ({ name, description, notes }) => {
+    const campaign = loadCampaign()
+    campaign.addLocation({ name, description, notes })
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, description, notes }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "update_location",
+  {
+    title: "Update a location",
+    description: "Update fields on an existing location in the campaign's live record.",
+    inputSchema: {
+      name: z.string().describe("Name of the location"),
+      description: z.string().optional(),
+      notes: z.string().optional(),
+    },
+  },
+  async ({ name, description, notes }) => {
+    const campaign = loadCampaign()
+    const location = campaign.updateLocation(name, { description, notes })
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify(location) }],
     }
   },
 )
