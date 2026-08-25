@@ -528,5 +528,60 @@
     "name": "Silence from the Deep",
     "description": "Prospectors near the ruins of Karth Molun have stopped sending word. The old watch-wards over the site, quietly tended for generations, have gone dark for the first time in living memory.",
     "notes": "Ties into the Ruins of Karth Molun; good hook for an ancient, impersonal calamity waking rather than a schemer."
+  },
+  {
+    "name": "The Last Rite of Var'nesh",
+    "description": "Offerings keep disappearing from the ruined Cracked Altar outside town, and no priest has claimed responsibility for them in decades.",
+    "notes": "Ties into Prelate Ashur Vane and Ashen Sanctum; good slow-burn hook building from petty theft to full resurrection horror."
+  },
+  {
+    "name": "The Missing Monarch",
+    "description": "The king has been missing for two weeks, and the chancellor governing in his absence has just proposed making the arrangement permanent.",
+    "notes": "Ties into Chancellor Petra Voss and Concord Spire; good hook for a court-intrigue campaign where the 'villain' has a genuinely defensible case."
+  },
+  {
+    "name": "Blood and Banners",
+    "description": "A generations-old rivalry between two noble houses has stopped being about pride and started leaving bodies.",
+    "notes": "Ties into Baroness Vesper Thorne; good long-arc hook for a political campaign with real stakes."
+  },
+  {
+    "name": "Where the Trees Turn",
+    "description": "Patrols report patches of forest floor rearranged overnight near Greenspire's sealed lower boughs -- roots pulled up, trees subtly repositioned, as if something is slowly reclaiming the ground.",
+    "notes": "Ties into The Rootbound One and The Bonewood; good escalating wilderness-horror hook."
+  },
+  {
+    "name": "Taken to the Pit",
+    "description": "A traveler pulled through the Rift of Aeth's unstable tear returned days later, alive but changed, and won't say what happened to them on the other side.",
+    "notes": "Ties into Xaphrenne the Six-Bladed and The Rift of Aeth; good hook for a planar dungeon-crawl campaign."
+  },
+  {
+    "name": "The Falling City",
+    "description": "One of Skyreach Bazaar's four ancient levitation rings has begun to fail, and the only sky-captain offering to fix it wants the city's trust as payment, not coin.",
+    "notes": "Ties into Captain Ysolt Windrazor and Skyreach Bazaar; good hook for an airship-heavy exploration campaign."
+  },
+  {
+    "name": "The Rigged Bracket",
+    "description": "A promising student vanished mid-tournament, and the faculty running Verdant Spire Academy's magical competition have quietly stopped discussing it.",
+    "notes": "Ties into Magus Corvindale Ashthorn and Verdant Spire Academy; good hook for a competition-format campaign."
+  },
+  {
+    "name": "Silence in the Gearworks",
+    "description": "One district of the Clockwork Undercity has stopped answering its maintenance bell, its constructs still moving -- just no longer to any pattern the gnomes recognize.",
+    "notes": "Ties into The Undercity's Warden and The Clockwork Undercity; good hook for a construct-heavy dungeon crawl."
+  },
+  {
+    "name": "A Star That Shouldn't Be",
+    "description": "Astronomers at Starwatch Temple have recorded the same impossible star appearing in the sky three nights running, in exactly the same place each time.",
+    "notes": "Ties into The Star-Fallen Mind and Starwatch Temple; good hook for a slow-build cosmic horror campaign."
+  },
+  {
+    "name": "A Very Small Catastrophe",
+    "description": "This year's Festival of Fools has tipped from harmless mischief into real chaos -- swapped stalls, vanished goods, and a prankster clearly in over her head.",
+    "notes": "Ties into Wisp; good lighthearted, low-stakes hook that can still teach a lesson about knowing when to stop."
+  },
+  {
+    "name": "The Sealed Hold",
+    "description": "The Astral Wreck's cargo hold has stayed sealed for generations, its wards weakening every year -- and a notorious pirate captain has just started openly hunting for what's inside.",
+    "notes": "Ties into Captain Blackmoor Reyes and The Astral Wreck; good hook for a race-against-a-rival dungeon delve."
   }
 ]

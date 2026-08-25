@@ -1,6 +1,29 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { listCampaignSeeds, loadCampaignSeed } from "./campaignSeed.js";
+import { dedupeByName, listCampaignSeeds, loadCampaignSeed } from "./campaignSeed.js";
+
+describe("dedupeByName", () => {
+  test("keeps the first occurrence and drops later items with the same name", () => {
+    const result = dedupeByName([
+      { name: "A", tag: 1 },
+      { name: "B", tag: 2 },
+      { name: "A", tag: 3 },
+    ]);
+    assert.deepEqual(result, [
+      { name: "A", tag: 1 },
+      { name: "B", tag: 2 },
+    ]);
+  });
+
+  test("leaves a list with no duplicate names untouched", () => {
+    const result = dedupeByName([{ name: "A" }, { name: "B" }]);
+    assert.deepEqual(result, [{ name: "A" }, { name: "B" }]);
+  });
+
+  test("handles an empty list", () => {
+    assert.deepEqual(dedupeByName([]), []);
+  });
+});
 
 describe("listCampaignSeeds", () => {
   test("returns the full seeded gallery as id + teaser", () => {

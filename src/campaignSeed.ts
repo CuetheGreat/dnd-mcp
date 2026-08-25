@@ -3,7 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
-import type { CampaignOptions, Location, NPC, Quest } from "./campaign.js"
+import type { CampaignOptions, NPC, Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook } from "./lore.js"
 
 const seedFile = path.join(
@@ -42,11 +42,12 @@ export function listCampaignSeeds(): { id: string; teaser: string }[] {
   return readSeeds().map(({ id, teaser }) => ({ id, teaser }))
 }
 
-function dedupeLocations(locations: Location[]): Location[] {
+/** De-duplicates a list by exact `name`, keeping the first occurrence -- used for both locations and NPCs per KTD4. */
+export function dedupeByName<T extends { name: string }>(items: T[]): T[] {
   const seen = new Set<string>()
-  return locations.filter(location => {
-    if (seen.has(location.name)) return false
-    seen.add(location.name)
+  return items.filter(item => {
+    if (seen.has(item.name)) return false
+    seen.add(item.name)
     return true
   })
 }
@@ -81,7 +82,7 @@ export function loadCampaignSeed(
     }
   })
 
-  const locations = dedupeLocations([
+  const locations = dedupeByName([
     ...seed.startingLocations.map(findLocation),
     ...bbeg.tiedLocations.map(findLocation),
   ])
@@ -99,7 +100,7 @@ export function loadCampaignSeed(
   return {
     currentSummary: seed.currentSummary,
     quests: [quest],
-    npcs: [bbegNPC, ...minionNPCs],
+    npcs: dedupeByName([bbegNPC, ...minionNPCs]),
     locations,
   }
 }

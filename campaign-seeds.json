@@ -68,5 +68,215 @@
     "currentSummary": "The party arrives at a prospecting camp near the ruins of a lost dwarven capital, where recent disappearances and unexplained tremors have brought work to a halt.",
     "startingLocations": ["Ruins of Karth Molun"],
     "bbeg": "The Deep That Waits"
+  },
+  {
+    "id": "the-waking-god",
+    "teaser": "A defrocked priest is trying to finish a resurrection ritual his church buried centuries ago.",
+    "currentSummary": "The party arrives in a town built around a temple rebuilt from its own ashes, where offerings keep vanishing from a ruined altar outside town and a respected church official has grown strangely evasive about temple finances.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Prelate Ashur Vane"
+  },
+  {
+    "id": "crown-of-eternity",
+    "teaser": "A master thief stole an immortality-granting crown and has no intention of selling it.",
+    "currentSummary": "The party arrives at a crossroads inn buzzing with news of a stolen royal heirloom, its theft already spawning a small crowd of bounty hunters, fences, and at least one increasingly desperate royal courier.",
+    "startingLocations": ["The Weary Wanderer"],
+    "bbeg": "Corvane Ashlight"
+  },
+  {
+    "id": "the-dragons-bargain",
+    "teaser": "A dragon wants the logging town's forest -- and is willing to negotiate instead of simply taking it.",
+    "currentSummary": "The party arrives in a logging town that's lost two crews to the woods this month, just as a message arrives, written in surprisingly good handwriting, proposing a trade the town council is afraid to refuse and afraid to accept.",
+    "startingLocations": ["Wolfden"],
+    "bbeg": "Ashcaller"
+  },
+  {
+    "id": "the-missing-monarch",
+    "teaser": "The king vanished without a trace, and the woman running the kingdom in his absence is in no hurry to find him.",
+    "currentSummary": "The party arrives at Concord Spire during an emergency council session -- the king has been missing for two weeks, and the chancellor governing in his stead has just proposed making the arrangement \"temporarily\" permanent.",
+    "startingLocations": ["Concord Spire"],
+    "bbeg": "Chancellor Petra Voss"
+  },
+  {
+    "id": "houses-at-war",
+    "teaser": "Two noble houses have feuded for generations -- and one of them just decided to end it for good.",
+    "currentSummary": "The party arrives in a town caught between two rival noble houses, where minor sabotage and public insults have started giving way to something with real blood in it.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Baroness Vesper Thorne"
+  },
+  {
+    "id": "revolution-in-the-streets",
+    "teaser": "A regent's grip on power is slipping, and the streets are deciding whether to help him lose it faster.",
+    "currentSummary": "The party arrives in a town simmering under a regent's increasingly heavy-handed rule, where whispered talk of rebellion in the town guard has started sounding less like talk.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "High Regent Corvin Ashe"
+  },
+  {
+    "id": "the-vanishing-village",
+    "teaser": "An entire village disappeared overnight -- but something is still dreaming about it.",
+    "currentSummary": "The party arrives in a farming village near where a neighboring settlement stood just last week -- now an empty field, its buildings gone without a mark, while the survivors nearby all report the exact same nightmare.",
+    "startingLocations": ["Millbrook Crossing"],
+    "bbeg": "Morvath the Collector"
+  },
+  {
+    "id": "the-haunted-manor",
+    "teaser": "A ruined keep's newest visitors keep hearing footsteps from a wing that's supposed to be empty.",
+    "currentSummary": "The party arrives in a town overshadowed by a long-abandoned, once-besieged keep, where a woman who by all records died there generations ago has reportedly been seen pacing its walls every night since.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "The Lady in the Glass"
+  },
+  {
+    "id": "murder-in-the-marketplace",
+    "teaser": "A merchant was murdered in broad daylight, and the magistrate investigating is the one who ordered it.",
+    "currentSummary": "The party arrives just after a respected merchant was stabbed to death in the crowded marketplace in full view of dozens of witnesses, none of whom agree on a single detail about the killer.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Magistrate Elric Vance"
+  },
+  {
+    "id": "zombie-apocalypse",
+    "teaser": "The dead in a quiet mining village didn't stay buried, and they're not staying quiet either.",
+    "currentSummary": "The party arrives to find the road to Ember Hollow littered with abandoned carts, and the few survivors fleeing the other way insist the village's own graveyard is the reason no one else is coming out.",
+    "startingLocations": ["Ember Hollow"],
+    "bbeg": "The Rot That Walks"
+  },
+  {
+    "id": "the-cursed-forest",
+    "teaser": "The forest bordering an elven city has stopped being just a forest.",
+    "currentSummary": "The party arrives in an elven city that has sealed off its lower boughs after something began climbing up from the forest floor at night -- and the elders won't say what, only that it used to be one of their own trees.",
+    "startingLocations": ["Greenspire"],
+    "bbeg": "The Rootbound One"
+  },
+  {
+    "id": "escape-from-the-abyss",
+    "teaser": "The party fell through a tear between planes -- and something down there doesn't want to let them leave.",
+    "currentSummary": "The party arrives at a town built around a permanent, unstable tear between planes, just as the tear widens enough to pull something through that very much noticed them doing it.",
+    "startingLocations": ["The Rift of Aeth"],
+    "bbeg": "Xaphrenne the Six-Bladed"
+  },
+  {
+    "id": "the-lost-city-of-gold",
+    "teaser": "A desert city of gold is real -- and whatever still guards it hasn't stopped working in centuries.",
+    "currentSummary": "The party arrives at a desert oasis town crowded with glassrunners selling maps to ruins that surface after every storm, one of which -- if the newest map is right -- finally points to the lost city itself.",
+    "startingLocations": ["Sandhaven"],
+    "bbeg": "The Sleepless Warden"
+  },
+  {
+    "id": "journey-to-the-underworld",
+    "teaser": "The dead of this region don't rest easy -- they wait at a toll booth, and someone still owes.",
+    "currentSummary": "The party arrives in a hillside town where singing has been heard drifting from the cemetery on certain nights, always the same mournful hymn, and the local priest admits the town has an old, unpaid debt to something that isn't remotely alive.",
+    "startingLocations": ["Amberfall"],
+    "bbeg": "Ashgrave, Warden of the Threshold"
+  },
+  {
+    "id": "the-skyship-voyage",
+    "teaser": "A floating merchant city is losing altitude, and someone's making sure the fix costs everything it's worth.",
+    "currentSummary": "The party arrives at Skyreach Bazaar just as the council announces one of its four ancient levitation rings has begun to fail -- and the only sky-captain who claims she can fix it wants the city's trust, not its coin, as payment.",
+    "startingLocations": ["Skyreach Bazaar"],
+    "bbeg": "Captain Ysolt Windrazor"
+  },
+  {
+    "id": "the-wizards-tournament",
+    "teaser": "A prestigious magical tournament has a body count its organizers are calling \"accidents.\"",
+    "currentSummary": "The party arrives at a college of magic mid-tournament, where a promising student vanished during an earlier round and the faculty have quietly stopped discussing it -- right as the semifinal bracket is announced.",
+    "startingLocations": ["Verdant Spire Academy"],
+    "bbeg": "Magus Corvindale Ashthorn"
+  },
+  {
+    "id": "the-enchanted-forest",
+    "teaser": "A fey piper has been luring travelers into an endless revel, and this year a child went with them.",
+    "currentSummary": "The party arrives in a town in an uproar after a child vanished from their bed overnight, the window left open with no sign of forced entry -- and an old local legend about a piper who wanders the forest's edge is suddenly being taken very seriously.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Fenwick"
+  },
+  {
+    "id": "the-elemental-planes",
+    "teaser": "An efreeti sultan's demands at the fire-plane gate are getting less reasonable by the week.",
+    "currentSummary": "The party arrives at Threshold just as its planar gate flickers dangerously wide, and the efreeti sultan on the other side sends yet another \"ambassador\" with demands the town council is running out of ways to politely refuse.",
+    "startingLocations": ["Threshold"],
+    "bbeg": "Sultan Kharzul of the Ember Court"
+  },
+  {
+    "id": "the-fractured-hourglass",
+    "teaser": "The same week keeps happening in this valley, and only one person seems to remember why.",
+    "currentSummary": "The party arrives in a terraced vineyard town where this season's wine has started causing strange, vivid dreams -- dreams that everyone but the party seems to be having about a night that hasn't happened yet.",
+    "startingLocations": ["Suncrest Vale"],
+    "bbeg": "Archivist Nyx Temperance"
+  },
+  {
+    "id": "parallel-worlds",
+    "teaser": "A well-known local has been seen in two places at once -- and neither of them may be the original.",
+    "currentSummary": "The party arrives in a town unsettled by reports of a well-liked local seen in two places simultaneously by multiple credible witnesses, right as a forest at the town's edge starts looking subtly, wrongly doubled.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "\"Whoever You Need\""
+  },
+  {
+    "id": "the-temporal-war",
+    "teaser": "An army that never reached this town keeps almost arriving, over and over, and it's dragging bystanders in with it.",
+    "currentSummary": "The party arrives at a town split by a broken stone bridge, where travelers on opposite sides swear they've seen figures crossing the missing middle span at night -- soldiers, marching in formation, toward a siege the town's own histories say never happened.",
+    "startingLocations": ["The Sundered Bridge"],
+    "bbeg": "General Kest Duvalier, the Unmade"
+  },
+  {
+    "id": "void-pirates",
+    "teaser": "A pirate captain is hunting a still-sealed cargo hold in a crashed astral ship -- and she's not the only one.",
+    "currentSummary": "The party arrives at the half-buried hull of a crashed astral ship, its cargo hold still sealed after generations, just as a notorious pirate crew starts making no secret of wanting it opened first.",
+    "startingLocations": ["The Astral Wreck"],
+    "bbeg": "Captain Blackmoor Reyes"
+  },
+  {
+    "id": "the-clockwork-heist",
+    "teaser": "One district of the gnomish undercity has gone dark, and its constructs are still moving -- just not for anyone anymore.",
+    "currentSummary": "The party arrives in the Clockwork Undercity just as one of its brass-and-gearwork districts stops answering the maintenance bell, its constructs still audibly running despite no living gnome directing them anymore.",
+    "startingLocations": ["The Clockwork Undercity"],
+    "bbeg": "The Undercity's Warden"
+  },
+  {
+    "id": "the-star-touched-swarm",
+    "teaser": "A star that shouldn't exist has appeared in the sky three nights running, and something crashed with it.",
+    "currentSummary": "The party arrives at a mountaintop observatory-temple where astronomers have recorded an impossible star three nights in a row, right as reports start trickling in of villagers near an old crater acting like strangers in their own skin.",
+    "startingLocations": ["Starwatch Temple"],
+    "bbeg": "The Star-Fallen Mind"
+  },
+  {
+    "id": "the-goblin-carnival",
+    "teaser": "A traveling goblin carnival rolled into a sleepy halfling town -- and half the wallets in town rolled out with it.",
+    "currentSummary": "The party arrives in a halfling orchard town mid-festival, where a garishly colorful goblin carnival has set up in the square, its rigged games somehow always paying out to the house and at least one visitor already reporting a missing coin purse.",
+    "startingLocations": ["Thornwick"],
+    "bbeg": "Ringmaster Cragspittle"
+  },
+  {
+    "id": "the-great-heist",
+    "teaser": "A rival crew's heist plans keep colliding with the party's -- and neither side is very good at this.",
+    "currentSummary": "The party arrives just in time to hear about a noble's gala with a specific item worth lifting, only to find a rival con artist has had the exact same idea and is already three overlapping schemes deep.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "\"Two-Coin\" Nadia"
+  },
+  {
+    "id": "festival-of-fools",
+    "teaser": "A sprite's harmless pranks at the annual festival have gotten a little less harmless this year.",
+    "currentSummary": "The party arrives just as the town's beloved annual Festival of Fools kicks off, its usual run of harmless mischief -- swapped signs, itching powder, a stolen hat or two -- suddenly escalating into something with real, if still mostly bloodless, chaos.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Wisp"
+  },
+  {
+    "id": "the-ronins-quest",
+    "teaser": "A disgraced lord has spent centuries slowly corrupting an honor-bound order from within.",
+    "currentSummary": "The party arrives at an isolated mountain monastery that has gone silent on its usual signal-fire schedule, its monks trained to never need crossing the single narrow bridge to the mainland twice.",
+    "startingLocations": ["Highspire Monastery"],
+    "bbeg": "Lord Kuroga, the Iron Oni"
+  },
+  {
+    "id": "the-frostreavers-saga",
+    "teaser": "A frost giant chieftain is uniting the raiding clans under a prophecy of a coming, world-ending winter.",
+    "currentSummary": "The party arrives at a glacier settlement where the retreating ice has exposed something the elders would rather stayed buried, just as word spreads of scattered raiding clans suddenly banding together under a single frost giant banner.",
+    "startingLocations": ["Frostmere Reach"],
+    "bbeg": "Skarde Frostreaver"
+  },
+  {
+    "id": "the-pharaohs-tomb",
+    "teaser": "Grave-robbers woke a buried god-king, and he has every intention of ruling again.",
+    "currentSummary": "The party arrives on a vast grey plain of packed volcanic ash, where nomads report the ash occasionally shifting in patterns too deliberate to be natural -- right after a party of grave-robbers went looking for a buried arena's treasure and never came back.",
+    "startingLocations": ["Ashen Steppe"],
+    "bbeg": "Pharaoh Sethrenkhar, the Undying Sovereign"
   }
 ]

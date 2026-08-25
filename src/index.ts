@@ -1755,6 +1755,11 @@ server.registerTool(
     if (campaignExists()) {
       throw new Error("A campaign already exists.")
     }
+    if (bbegOverride && !seedId) {
+      throw new Error(
+        "bbegOverride requires seedId -- pass a seedId from list_campaign_seeds, or omit bbegOverride to start blank.",
+      )
+    }
     const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
     const campaign = new Campaign({ name, ...seed })
     saveCampaign(campaign)
