@@ -675,6 +675,206 @@ server.registerTool(
 )
 
 server.registerTool(
+  "character_add_temp_hp",
+  {
+    title: "Grant temporary hit points to a character",
+    description:
+      "Load a saved character, grant temporary hit points, and save. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Absorbed by character_take_damage/character_attack damage before real hp.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      amount: z.number().int().describe("Amount of temporary hit points to grant"),
+    },
+  },
+  async ({ name, amount }) => {
+    const character = loadOrThrow(name)
+    const tempHP = character.addTempHP(amount)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, tempHP }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_spend_hit_dice",
+  {
+    title: "Spend hit dice to heal on a short rest",
+    description:
+      "Load a saved character, spend count hit dice (rolling hitDieSize + Constitution modifier per die, floored at 0 each), heal the total, decrement remaining hit dice, and save.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      count: z.number().int().describe("Number of hit dice to spend"),
+      hitDieSize: z.number().int().describe('Hit die size (e.g. 10 for a d10)'),
+      roll: z
+        .boolean()
+        .default(true)
+        .describe("Roll each hit die (default) instead of taking the fixed average"),
+    },
+  },
+  async ({ name, count, hitDieSize, roll }) => {
+    const character = loadOrThrow(name)
+    const result = character.spendHitDice(count, hitDieSize, { roll })
+    save(character)
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining }),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "character_short_rest",
+  {
+    title: "Take a short rest",
+    description:
+      "Load a saved character, restore every resource pool whose recharge is \"shortRest\" or \"both\" to max, and save. Doesn't restore hp or hit dice -- spend hit dice separately via character_spend_hit_dice.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+    },
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    character.shortRest()
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, resources: character.resources }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_long_rest",
+  {
+    title: "Take a long rest",
+    description:
+      "Load a saved character, restore hp to max, restore half their total hit dice (rounded down, minimum 1), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+    },
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    character.longRest()
+    save(character)
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            name,
+            hp: character.hp,
+            hitDiceRemaining: character.hitDiceRemaining,
+            exhaustionLevel: character.exhaustionLevel(),
+            resources: character.resources,
+          }),
+        },
+      ],
+    }
+  },
+)
+
+const rechargeSchema = z
+  .enum(["shortRest", "longRest", "both"])
+  .describe("When this resource pool recharges")
+
+server.registerTool(
+  "character_add_resource",
+  {
+    title: "Add or update a character's resource pool",
+    description:
+      "Load a saved character, add a named limited-use resource pool (e.g. \"Rage\", \"Ki\") at full, or update an existing one's max/recharge, and save.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      resourceName: z.string().describe('Resource name, e.g. "Rage"'),
+      max: z.number().int().describe("Maximum uses"),
+      recharge: rechargeSchema,
+    },
+  },
+  async ({ name, resourceName, max, recharge }) => {
+    const character = loadOrThrow(name)
+    character.addResource(resourceName, max, recharge)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, resources: character.resources }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_use_resource",
+  {
+    title: "Spend from a character's resource pool",
+    description:
+      "Load a saved character and spend amount (default 1) from a named resource pool, saving on success. Returns success: false without mutating state if the pool doesn't exist or doesn't have enough remaining.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      resourceName: z.string().describe('Resource name, e.g. "Rage"'),
+      amount: z.number().int().default(1).describe("Amount to spend"),
+    },
+  },
+  async ({ name, resourceName, amount }) => {
+    const character = loadOrThrow(name)
+    const success = character.useResource(resourceName, amount)
+    if (success) {
+      save(character)
+    }
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ name, success, resource: character.getResource(resourceName) }),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "character_grant_inspiration",
+  {
+    title: "Grant Heroic Inspiration to a character",
+    description: "Load a saved character, set Heroic Inspiration, and save.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+    },
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    character.grantInspiration()
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, hasInspiration: character.hasInspiration }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_use_inspiration",
+  {
+    title: "Spend a character's Heroic Inspiration",
+    description:
+      "Load a saved character and spend Heroic Inspiration if available, saving on success. Per the 2024 rules this is a reroll, not advantage: a success: true result means the caller should re-invoke whichever roll it just made a second time and keep the new result, discarding the first.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+    },
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    const success = character.useInspiration()
+    if (success) {
+      save(character)
+    }
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, success }) }],
+    }
+  },
+)
+
+server.registerTool(
   "level_up_character",
   {
     title: "Level up a character",
