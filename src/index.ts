@@ -942,12 +942,22 @@ server.registerTool(
       throw new Error("No encounter is currently active.")
     }
 
-    const updatedCombatant = currentEncounter.applyDamage(name, amount)
+    const combatant = currentEncounter.combatants.find(c => c.name === name)
+    if (!combatant) {
+      throw new Error(`Combatant "${name}" not found.`)
+    }
 
-    if (updatedCombatant.isPersistedCharacter) {
+    // For a persisted character, Character.takeDamage() is the source of truth for the
+    // resulting hp (it absorbs tempHP first) -- setHp() syncs the in-combat Combatant to that
+    // value rather than letting applyDamage()'s independent raw subtraction diverge from it.
+    let updatedCombatant
+    if (combatant.isPersistedCharacter) {
       const character = loadOrThrow(name)
       character.takeDamage(amount)
       save(character)
+      updatedCombatant = currentEncounter.setHp(name, character.hp)
+    } else {
+      updatedCombatant = currentEncounter.applyDamage(name, amount)
     }
 
     return {
