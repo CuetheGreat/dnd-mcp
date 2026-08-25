@@ -409,6 +409,59 @@ describe("Character", () => {
       c.takeDamage(10);
       assert.equal(c.hasCondition("Unconscious"), false);
     });
+
+    test("tempHP fully absorbs damage, leaving hp unchanged", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10);
+      c.takeDamage(6);
+      assert.equal(c.tempHP, 4);
+      assert.equal(c.hp, 10);
+    });
+
+    test("tempHP partially absorbs damage; the remainder reduces hp", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5);
+      c.takeDamage(8);
+      assert.equal(c.tempHP, 0);
+      assert.equal(c.hp, 7);
+    });
+
+    test("behaves exactly as before when tempHP is 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(4);
+      assert.equal(c.tempHP, 0);
+      assert.equal(c.hp, 6);
+    });
+
+    test("takeDamage(0) with tempHP > 0 leaves both hp and tempHP unchanged", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5);
+      c.takeDamage(0);
+      assert.equal(c.tempHP, 5);
+      assert.equal(c.hp, 10);
+    });
+  });
+
+  describe("addTempHP", () => {
+    test("sets tempHP on a fresh character (0 -> amount)", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.addTempHP(5), 5);
+      assert.equal(c.tempHP, 5);
+    });
+
+    test("does not stack additively -- a lower grant leaves the higher value", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5);
+      c.addTempHP(3);
+      assert.equal(c.tempHP, 5);
+    });
+
+    test("a higher grant raises tempHP", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5);
+      c.addTempHP(10);
+      assert.equal(c.tempHP, 10);
+    });
   });
 
   describe("heal", () => {
@@ -440,6 +493,13 @@ describe("Character", () => {
       assert.equal(c.hasCondition("Unconscious"), true);
       c.heal(4);
       assert.equal(c.hasCondition("Unconscious"), false);
+    });
+
+    test("does not change tempHP", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 3, ac: 15 });
+      c.addTempHP(5);
+      c.heal(4);
+      assert.equal(c.tempHP, 5);
     });
 
     test("healing by 0 (still at 0 hp) leaves Unconscious present", () => {
@@ -682,6 +742,76 @@ describe("Character", () => {
       assert.equal(result.newLevel, 20);
       assert.equal(result.xpForNextLevel, null);
     });
+
+    test("increments hitDiceRemaining by 1 alongside the level increase", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 4 });
+      assert.equal(c.hitDiceRemaining, 4);
+      c.levelUp(10);
+      assert.equal(c.hitDiceRemaining, 5);
+    });
+  });
+
+  describe("spendHitDice", () => {
+    test("hitDiceRemaining defaults to level (or 1 if level is unset)", () => {
+      const withLevel = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 3 });
+      assert.equal(withLevel.hitDiceRemaining, 3);
+      const withoutLevel = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(withoutLevel.hitDiceRemaining, 1);
+    });
+
+    test("rolls 1 die + Con modifier, heals that amount, decrements hitDiceRemaining by 1", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 100, hp: 50, ac: 15, level: 3 });
+      const before = c.hitDiceRemaining;
+      const result = c.spendHitDice(1, 10); // con 14 -> modifier +2
+      assert.equal(result.rolls.length, 1);
+      assert.ok(result.rolls[0] >= 1 && result.rolls[0] <= 10);
+      assert.equal(result.hpGained, result.rolls[0] + 2);
+      assert.equal(c.hp, 50 + result.hpGained);
+      assert.equal(c.hitDiceRemaining, before - 1);
+    });
+
+    test("rolls multiple independent dice, each + Con modifier, and sums for the total", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 100, hp: 50, ac: 15, level: 3 });
+      const result = c.spendHitDice(2, 8);
+      assert.equal(result.rolls.length, 2);
+      const expected = result.rolls.reduce((sum, r) => sum + r + 2, 0);
+      assert.equal(result.hpGained, expected);
+      assert.equal(c.hitDiceRemaining, 1);
+    });
+
+    test("throws when count exceeds hitDiceRemaining", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 1 });
+      assert.throws(() => c.spendHitDice(2, 10));
+    });
+
+    test("throws when count is 0 or negative", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 3 });
+      assert.throws(() => c.spendHitDice(0, 10));
+      assert.throws(() => c.spendHitDice(-1, 10));
+      assert.equal(c.hitDiceRemaining, 3, "a rejected spend must not mutate hitDiceRemaining");
+    });
+
+    test("roll: false uses the fixed per-die average, still + Con modifier", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 100, hp: 50, ac: 15, level: 3 });
+      // d10 average: floor(10/2)+1 = 6, plus con modifier +2
+      const result = c.spendHitDice(1, 10, { roll: false });
+      assert.equal(result.rolls[0], 6);
+      assert.equal(result.hpGained, 8);
+    });
+
+    test("respects heal()'s maxHP clamp", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 9, ac: 15, level: 3 });
+      c.spendHitDice(1, 10);
+      assert.equal(c.hp, 10);
+    });
+
+    test("a very negative Con modifier never reduces hp -- each die floors at 0", () => {
+      const lowCon: AbilityScores = { ...baseAbilityScores, con: 1 }; // modifier -5
+      const c = new Character({ name: "T", abilityScores: lowCon, maxHP: 100, hp: 50, ac: 15, level: 3 });
+      const result = c.spendHitDice(3, 4, { roll: false }); // d4 average 3, +(-5) floored at 0
+      assert.equal(result.hpGained, 0);
+      assert.equal(c.hp, 50);
+    });
   });
 
   describe("addCondition / removeCondition", () => {
@@ -793,6 +923,193 @@ describe("Character", () => {
     });
   });
 
+  describe("resources (addResource / useResource / getResource)", () => {
+    test("addResource creates a pool at full", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Rage", 3, "longRest");
+      assert.deepEqual(c.getResource("Rage"), { name: "Rage", current: 3, max: 3, recharge: "longRest" });
+    });
+
+    test("useResource decrements current and returns true", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Rage", 3, "longRest");
+      assert.equal(c.useResource("Rage"), true);
+      assert.equal(c.getResource("Rage")!.current, 2);
+    });
+
+    test("useResource with an explicit amount decrements by that amount", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Ki", 5, "shortRest");
+      assert.equal(c.useResource("Ki", 2), true);
+      assert.equal(c.getResource("Ki")!.current, 3);
+    });
+
+    test("useResource on a pool at 0 current returns false and leaves state unchanged", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Rage", 1, "longRest");
+      c.useResource("Rage");
+      assert.equal(c.useResource("Rage"), false);
+      assert.equal(c.getResource("Rage")!.current, 0);
+    });
+
+    test("useResource for a nonexistent pool returns false", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.useResource("Rage"), false);
+    });
+
+    test("useResource with amount 0 or negative returns false and does not increase current", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Rage", 3, "longRest");
+      assert.equal(c.useResource("Rage", 0), false);
+      assert.equal(c.useResource("Rage", -1), false);
+      assert.equal(c.getResource("Rage")!.current, 3);
+    });
+
+    test("addResource on an existing name updates max/recharge and clamps current down", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Rage", 3, "longRest");
+      c.addResource("Rage", 2, "both");
+      const rage = c.getResource("Rage")!;
+      assert.equal(rage.max, 2);
+      assert.equal(rage.recharge, "both");
+      assert.equal(rage.current, 2);
+    });
+
+    test("getResource returns undefined for an absent pool", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.getResource("Rage"), undefined);
+    });
+  });
+
+  describe("shortRest / longRest", () => {
+    test("shortRest restores a shortRest-recharge resource, leaves a longRest-only one untouched", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Ki", 3, "shortRest");
+      c.addResource("Rage", 2, "longRest");
+      c.useResource("Ki", 2);
+      c.useResource("Rage");
+      c.shortRest();
+      assert.equal(c.getResource("Ki")!.current, 3);
+      assert.equal(c.getResource("Rage")!.current, 1);
+    });
+
+    test("shortRest restores a both-recharge resource", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Second Wind", 1, "both");
+      c.useResource("Second Wind");
+      c.shortRest();
+      assert.equal(c.getResource("Second Wind")!.current, 1);
+    });
+
+    test("shortRest does not change hp, hitDiceRemaining, or tempHP", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 4, ac: 15, level: 3 });
+      c.addTempHP(2);
+      c.shortRest();
+      assert.equal(c.hp, 4);
+      assert.equal(c.hitDiceRemaining, 3);
+      assert.equal(c.tempHP, 2);
+    });
+
+    test("longRest restores hp to maxHP from a partial-hp state", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 3, ac: 15 });
+      c.longRest();
+      assert.equal(c.hp, 10);
+    });
+
+    test("longRest on an unconscious character removes Unconscious and clears death-save counters", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      c.deathSaveFailures = 2;
+      c.longRest();
+      assert.equal(c.hasCondition("Unconscious"), false);
+      assert.equal(c.deathSaveFailures, 0);
+    });
+
+    test("longRest restores floor(level / 2) (minimum 1) hit dice, capped at the total", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 100, ac: 15, level: 7 });
+      c.spendHitDice(4, 10, { roll: false }); // 7 - 4 = 3 remaining
+      c.longRest();
+      assert.equal(c.hitDiceRemaining, 6); // 3 + floor(7/2)=3, capped at 7
+    });
+
+    test("longRest at level 1 restores exactly 1 hit die, not 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 1 });
+      c.spendHitDice(1, 10, { roll: false });
+      assert.equal(c.hitDiceRemaining, 0);
+      c.longRest();
+      assert.equal(c.hitDiceRemaining, 1);
+    });
+
+    test("longRest restores longRest- and both-recharge resources, leaves shortRest-only untouched", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addResource("Rage", 2, "longRest");
+      c.addResource("Second Wind", 1, "both");
+      c.addResource("Ki", 3, "shortRest");
+      c.useResource("Rage");
+      c.useResource("Second Wind");
+      c.useResource("Ki", 2);
+      c.longRest();
+      assert.equal(c.getResource("Rage")!.current, 2);
+      assert.equal(c.getResource("Second Wind")!.current, 1);
+      assert.equal(c.getResource("Ki")!.current, 1);
+    });
+
+    test("longRest reduces Exhaustion by exactly 1 level", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 3 });
+      c.longRest();
+      assert.equal(c.exhaustionLevel(), 2);
+    });
+
+    test("longRest at Exhaustion 1 removes it entirely", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 1 });
+      c.longRest();
+      assert.equal(c.hasCondition("Exhaustion"), false);
+    });
+
+    test("longRest with no Exhaustion active is a no-op for that condition", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.doesNotThrow(() => c.longRest());
+      assert.equal(c.hasCondition("Exhaustion"), false);
+    });
+  });
+
+  describe("inspiration", () => {
+    test("hasInspiration defaults to false", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.hasInspiration, false);
+    });
+
+    test("grantInspiration sets hasInspiration to true", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.grantInspiration();
+      assert.equal(c.hasInspiration, true);
+    });
+
+    test("useInspiration when true clears it and returns true", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.grantInspiration();
+      assert.equal(c.useInspiration(), true);
+      assert.equal(c.hasInspiration, false);
+    });
+
+    test("useInspiration when false returns false and leaves state unchanged", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.useInspiration(), false);
+      assert.equal(c.hasInspiration, false);
+    });
+
+    test("grantInspiration is idempotent -- no stacking/count", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.grantInspiration();
+      c.grantInspiration();
+      assert.equal(c.hasInspiration, true);
+      assert.equal(c.useInspiration(), true);
+      assert.equal(c.useInspiration(), false);
+    });
+  });
+
   describe("toJSON / fromJSON", () => {
     test("round-trips through JSON.stringify and JSON.parse", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
@@ -826,6 +1143,21 @@ describe("Character", () => {
 
       assert.deepEqual(restored.conditions, [{ name: "Prone" }]);
       assert.equal(restored.backgroundFeat, "Magic Initiate");
+    });
+
+    test("tempHP, hitDiceRemaining, resources, and hasInspiration survive the round trip", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 3 });
+      c.addTempHP(5);
+      c.spendHitDice(1, 10, { roll: false });
+      c.addResource("Rage", 3, "longRest");
+      c.grantInspiration();
+
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+
+      assert.equal(restored.tempHP, 5);
+      assert.equal(restored.hitDiceRemaining, 2);
+      assert.deepEqual(restored.resources, [{ name: "Rage", current: 3, max: 3, recharge: "longRest" }]);
+      assert.equal(restored.hasInspiration, true);
     });
 
     test("Condition objects with level and roundsRemaining round-trip", () => {

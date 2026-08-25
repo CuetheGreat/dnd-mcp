@@ -83,6 +83,18 @@ const TARGET_CONDITION_EFFECTS: Record<string, TargetConditionEffect> = {
   Invisible: { attackerDisadvantage: true },
 }
 
+/**
+ * A named limited-use resource pool (Rage, Ki, Sorcery Points, Superiority Dice, Channel
+ * Divinity, Second Wind, Action Surge, ...). Generic and SRD-agnostic -- `Character` doesn't
+ * know what any given resource means, just how many uses remain and when it recharges.
+ */
+export interface Resource {
+  name: string
+  current: number
+  max: number
+  recharge: "shortRest" | "longRest" | "both"
+}
+
 /** A bare legacy condition string (pre-`Condition[]` saved data) normalizes to a nameless-effect entry; a bare "Exhaustion" string gets level 1 so its stacking arithmetic has a number to work with. */
 function normalizeCondition(raw: string | Condition): Condition {
   if (typeof raw === "string") {
@@ -176,6 +188,14 @@ export interface CharacterOptions {
   conditions?: Condition[]
   /** Feats gained via level-up (e.g. repeated "Ability Score Improvement" picks, "Alert", a Boon at 19). Defaults to []. */
   feats?: string[]
+  /** Absorbs damage before hp; doesn't stack additively (a new grant takes the higher value). Defaults to 0. */
+  tempHP?: number
+  /** Hit dice available to spend on a short rest. Defaults to the current level (one hit die per level; no multiclassing support). */
+  hitDiceRemaining?: number
+  /** Named limited-use resource pools (Rage, Ki, Sorcery Points, ...). Defaults to []. */
+  resources?: Resource[]
+  /** Heroic Inspiration (2024 rules: a reroll, not advantage -- see useInspiration()). Defaults to false. */
+  hasInspiration?: boolean
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
@@ -209,6 +229,10 @@ export class Character {
   equipment?: string[]
   conditions: Condition[]
   feats: string[]
+  tempHP: number
+  hitDiceRemaining: number
+  resources: Resource[]
+  hasInspiration: boolean
 
   constructor(params: CharacterOptions) {
     this.name = params.name
@@ -232,6 +256,10 @@ export class Character {
     this.equipment = params.equipment
     this.conditions = params.conditions ?? []
     this.feats = params.feats ?? []
+    this.tempHP = params.tempHP ?? 0
+    this.hitDiceRemaining = params.hitDiceRemaining ?? (params.level ?? 1)
+    this.resources = params.resources ?? []
+    this.hasInspiration = params.hasInspiration ?? false
   }
 
   /* -- status getters -- */
@@ -440,17 +468,26 @@ export class Character {
   }
 
   /**
-   * Reduces hp, clamped at 0. Also adds the "Unconscious" condition once hp reaches 0, unless
-   * the character is already dead (e.g. from Exhaustion 6) -- keeps the conditions list in sync
-   * with isUnconscious()/isDead() rather than letting the two "is this character down"
+   * Reduces hp, clamped at 0. `tempHP` absorbs damage first -- only the remainder reduces hp.
+   * Also adds the "Unconscious" condition once hp reaches 0, unless the character is already
+   * dead (e.g. from Exhaustion 6) -- keeps the conditions list in sync with
+   * isUnconscious()/isDead() rather than letting the two "is this character down"
    * representations disagree. Returns the resulting hp.
    */
   takeDamage(amount: number): number {
-    this.hp = Math.max(this.hp - amount, 0)
+    const absorbed = Math.min(this.tempHP, amount)
+    this.tempHP -= absorbed
+    this.hp = Math.max(this.hp - (amount - absorbed), 0)
     if (this.hp === 0 && !this.isDead()) {
       this.addCondition("Unconscious")
     }
     return this.hp
+  }
+
+  /** Grants temporary hit points. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Returns the resulting tempHP. */
+  addTempHP(amount: number): number {
+    this.tempHP = Math.max(this.tempHP, amount)
+    return this.tempHP
   }
 
   /**
@@ -498,6 +535,7 @@ export class Character {
     this.maxHP += hpGained
     this.hp += hpGained
     this.proficiencyBonus = proficiencyBonusForLevel(newLevel)
+    this.hitDiceRemaining += 1
 
     return {
       newLevel,
@@ -505,6 +543,38 @@ export class Character {
       newProficiencyBonus: this.proficiencyBonus,
       xpForNextLevel: newLevel < 20 ? xpThresholdForLevel(newLevel + 1) : null,
     }
+  }
+
+  /**
+   * Spends `count` hit dice on a short rest to heal: rolls (or averages, matching `levelUp`'s
+   * `roll: false` convention) `count` independent `hitDieSize` dice, adds the Constitution
+   * modifier to each and floors each individual die's contribution at 0 (so a low-Constitution
+   * character never loses hp from spending a hit die), heals the total via `heal()`, and
+   * decrements `hitDiceRemaining` by `count`. Throws if `count` is less than 1 or exceeds
+   * `hitDiceRemaining`.
+   */
+  spendHitDice(
+    count: number,
+    hitDieSize: number,
+    options?: { roll?: boolean },
+  ): { rolls: number[]; hpGained: number } {
+    if (count < 1) {
+      throw new Error(`count must be at least 1, got ${count}.`)
+    }
+    if (count > this.hitDiceRemaining) {
+      throw new Error(
+        `${this.name} only has ${this.hitDiceRemaining} hit dice remaining, cannot spend ${count}.`,
+      )
+    }
+    const roll = options?.roll ?? true
+    const conMod = this.abilityModifier("con")
+    const rolls = Array.from({ length: count }, () =>
+      roll ? rollDie(hitDieSize) : Math.floor(hitDieSize / 2) + 1,
+    )
+    const hpGained = rolls.reduce((sum, r) => sum + Math.max(r + conMod, 0), 0)
+    this.hitDiceRemaining -= count
+    this.heal(hpGained)
+    return { rolls, hpGained }
   }
 
   /**
@@ -588,6 +658,38 @@ export class Character {
     return Math.max(0, this.speed - 5 * this.exhaustionLevel())
   }
 
+  /** Adds a new named resource pool at full, or updates an existing one's max/recharge (clamping current down if max shrank below it). */
+  addResource(name: string, max: number, recharge: Resource["recharge"]): void {
+    const existing = this.resources.find(r => r.name === name)
+    if (existing) {
+      existing.max = max
+      existing.recharge = recharge
+      existing.current = Math.min(existing.current, max)
+      return
+    }
+    this.resources.push({ name, current: max, max, recharge })
+  }
+
+  /**
+   * Spends `amount` (default 1) from a named resource pool. Returns false without mutating
+   * state if `amount` is less than 1, the pool doesn't exist, or it doesn't have enough
+   * remaining -- running out of a class resource is normal gameplay state to branch on, not a
+   * rule violation, so this reports failure rather than throwing.
+   */
+  useResource(name: string, amount = 1): boolean {
+    const resource = this.resources.find(r => r.name === name)
+    if (amount < 1 || !resource || resource.current < amount) {
+      return false
+    }
+    resource.current -= amount
+    return true
+  }
+
+  /** Looks up a named resource pool, or undefined if it doesn't exist. */
+  getResource(name: string): Resource | undefined {
+    return this.resources.find(r => r.name === name)
+  }
+
   /**
    * Advances all timed conditions by one round: decrements `roundsRemaining` for each condition
    * that has one, removing any that reach 0. Exhaustion's level (which uses `level`, not
@@ -602,6 +704,52 @@ export class Character {
           : c,
       )
       .filter(c => c.roundsRemaining === undefined || c.roundsRemaining > 0)
+  }
+
+  /** Restores every resource pool whose recharge is "shortRest" or "both" to max. Doesn't touch hp, hitDiceRemaining, or tempHP -- spending hit dice on a short rest is a separate, optional spendHitDice() call. */
+  shortRest(): void {
+    for (const r of this.resources) {
+      if (r.recharge === "shortRest" || r.recharge === "both") {
+        r.current = r.max
+      }
+    }
+  }
+
+  /**
+   * Restores hp to maxHP (via heal(), which also clears death saves and removes Unconscious),
+   * restores hit dice equal to half the character's total (current level) rounded down
+   * (minimum 1), restores every "longRest"/"both" resource pool to max, and reduces Exhaustion
+   * by 1 level.
+   */
+  longRest(): void {
+    this.heal(this.maxHP)
+    const totalHitDice = this.level ?? 1
+    const restored = Math.max(1, Math.floor(totalHitDice / 2))
+    this.hitDiceRemaining = Math.min(totalHitDice, this.hitDiceRemaining + restored)
+    for (const r of this.resources) {
+      if (r.recharge === "longRest" || r.recharge === "both") {
+        r.current = r.max
+      }
+    }
+    this.removeCondition("Exhaustion", { levels: 1 })
+  }
+
+  /** Sets Heroic Inspiration. Doesn't stack/count -- 2024's Heroic Inspiration is a single yes/no flag. */
+  grantInspiration(): void {
+    this.hasInspiration = true
+  }
+
+  /**
+   * Spends Heroic Inspiration, returning true if it was available. Per the 2024 rules,
+   * Heroic Inspiration is a reroll (see a die's result, then reroll and keep the new result --
+   * not advantage granted before rolling), and applies to any die roll, not just d20s. This
+   * method only tracks whether the resource was available to spend; the caller re-invokes
+   * whichever roll it wants to redo and keeps the new result.
+   */
+  useInspiration(): boolean {
+    if (!this.hasInspiration) return false
+    this.hasInspiration = false
+    return true
   }
 
   /** Records a gained feat by name. Unlike addCondition, this never dedupes -- 5e explicitly allows retaking "Ability Score Improvement" multiple times. */
@@ -659,6 +807,10 @@ export class Character {
       equipment: this.equipment,
       conditions: this.conditions,
       feats: this.feats,
+      tempHP: this.tempHP,
+      hitDiceRemaining: this.hitDiceRemaining,
+      resources: this.resources,
+      hasInspiration: this.hasInspiration,
     }
   }
 }
