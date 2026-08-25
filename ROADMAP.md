@@ -9,6 +9,9 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 - Spellcasting — spell slots, known/prepared spells; the SRD's `spells` category isn't used at all yet.
 - Real party support — multiple characters can technically be saved, but there's no "roster" concept; encounter/campaign tooling still implicitly assumes one PC in places.
 - Blinded/Deafened/Charmed/Frightened's context-dependent condition effects (sight/hearing check classification, charmer identity, line-of-sight) aren't modeled — `addCondition`/`removeCondition` still track them, but `rollAbilityCheck`/`attack` have no way to evaluate the missing context, so those nuances stay manual (see `character.ts`'s `CONDITION_EFFECTS` table).
+- `tempHP` is a flat, source-agnostic number — a spell's own duration on its granted temp HP (e.g. "until you finish a long rest") isn't modeled.
+- Resource pools (`addResource`/`useResource`) aren't auto-seeded from SRD class data at character creation or level-up — a caller has to add each one (Rage, Ki, etc.) itself.
+- Interrupted or partial long/short rests aren't modeled — `shortRest()`/`longRest()` always apply their full effect regardless of whether the rest was actually completed uninterrupted.
 
 ## Encounters
 
