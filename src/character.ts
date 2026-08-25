@@ -294,6 +294,11 @@ export class Character {
    * conditions) treat checks and saves differently -- an incapacitated character throws on an
    * ability-check call but not a saving-throw call, and Restrained/auto-fail effects only apply
    * to saves. Exhaustion's cumulative -2-per-level penalty applies to both.
+   *
+   * `requiresAction` (default true) narrows the incapacitation throw to match the SRD's actual
+   * text -- "can't take actions or reactions" -- rather than blocking every ability check. Pass
+   * `requiresAction: false` for a check that isn't part of taking an action (e.g. a reactive
+   * Perception check), which an incapacitated character can still legally make.
    */
   rollAbilityCheck(
     ability: Ability,
@@ -303,11 +308,13 @@ export class Character {
       advantage?: boolean
       disadvantage?: boolean
       isSavingThrow?: boolean
+      requiresAction?: boolean
     },
   ): CheckResult {
-    const { proficient, advantage, disadvantage, isSavingThrow } = options ?? {}
-    if (this.isIncapacitated() && !isSavingThrow) {
-      throw new Error(`${this.name} is incapacitated and cannot make ability checks.`)
+    const { proficient, advantage, disadvantage, isSavingThrow, requiresAction = true } =
+      options ?? {}
+    if (this.isIncapacitated() && !isSavingThrow && requiresAction) {
+      throw new Error(`${this.name} is incapacitated and cannot take actions.`)
     }
 
     const effects = activeConditionEffects(this.conditions)
@@ -566,6 +573,19 @@ export class Character {
   /** True if any active condition blocks taking actions (Incapacitated, Paralyzed, Stunned, Unconscious, Petrified). */
   isIncapacitated(): boolean {
     return activeConditionEffects(this.conditions).some(e => e.incapacitated)
+  }
+
+  /**
+   * `speed` adjusted for active conditions: Grappled/Restrained reduce it to 0 per the SRD;
+   * otherwise Exhaustion reduces it by 5 ft per level (2024 rule), floored at 0. Returns
+   * undefined when `speed` was never set -- there's nothing to reduce.
+   */
+  effectiveSpeed(): number | undefined {
+    if (this.speed === undefined) return undefined
+    if (this.hasCondition("Grappled") || this.hasCondition("Restrained")) {
+      return 0
+    }
+    return Math.max(0, this.speed - 5 * this.exhaustionLevel())
   }
 
   /**

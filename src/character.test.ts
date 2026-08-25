@@ -163,6 +163,18 @@ describe("Character", () => {
         assert.doesNotThrow(() => c.rollAbilityCheck("wis", 10, { isSavingThrow: true }));
       });
 
+      test("requiresAction: false lets an incapacitated character make a non-action check without throwing", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Paralyzed");
+        assert.doesNotThrow(() => c.rollAbilityCheck("wis", 10, { requiresAction: false }));
+      });
+
+      test("requiresAction defaults to true, so an incapacitated character still throws by default", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Stunned");
+        assert.throws(() => c.rollAbilityCheck("wis", 10), /incapacitated/);
+      });
+
       test("Exhaustion applies a cumulative -2-per-level modifier to the check total", () => {
         const exhausted = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         exhausted.addCondition("Exhaustion", { level: 3 });
@@ -480,6 +492,49 @@ describe("Character", () => {
       c.addCondition("Exhaustion", { level: 6 });
       assert.equal(c.isDead(), true);
       assert.equal(c.isUnconscious(), false);
+    });
+  });
+
+  describe("effectiveSpeed", () => {
+    test("returns undefined when speed was never set", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.effectiveSpeed(), undefined);
+    });
+
+    test("returns the flat speed when no relevant conditions are active", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, speed: 30 });
+      assert.equal(c.effectiveSpeed(), 30);
+    });
+
+    test("Grappled reduces speed to 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, speed: 30 });
+      c.addCondition("Grappled");
+      assert.equal(c.effectiveSpeed(), 0);
+    });
+
+    test("Restrained reduces speed to 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, speed: 30 });
+      c.addCondition("Restrained");
+      assert.equal(c.effectiveSpeed(), 0);
+    });
+
+    test("Exhaustion reduces speed by 5 ft per level", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, speed: 30 });
+      c.addCondition("Exhaustion", { level: 2 });
+      assert.equal(c.effectiveSpeed(), 20);
+    });
+
+    test("Exhaustion's speed reduction floors at 0, not negative", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, speed: 10 });
+      c.addCondition("Exhaustion", { level: 6 });
+      assert.equal(c.effectiveSpeed(), 0);
+    });
+
+    test("Grappled + Exhaustion still floors at 0 (Grappled's speed-0 wins, doesn't go negative)", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, speed: 30 });
+      c.addCondition("Grappled");
+      c.addCondition("Exhaustion", { level: 3 });
+      assert.equal(c.effectiveSpeed(), 0);
     });
   });
 
