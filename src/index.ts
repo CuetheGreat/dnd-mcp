@@ -352,7 +352,8 @@ server.registerTool(
   "get_character",
   {
     title: "Get a character's sheet",
-    description: "Load and return a saved character by name.",
+    description:
+      "Load and return a saved character by name, including computed status (isDead, isUnconscious, isIncapacitated, exhaustionLevel, effectiveSpeed) alongside the stored sheet fields.",
     inputSchema: {
       name: z.string().describe("Name of the character"),
     },
@@ -360,7 +361,19 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     return {
-      content: [{ type: "text", text: JSON.stringify(character) }],
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            ...character.toJSON(),
+            isDead: character.isDead(),
+            isUnconscious: character.isUnconscious(),
+            isIncapacitated: character.isIncapacitated(),
+            exhaustionLevel: character.exhaustionLevel(),
+            effectiveSpeed: character.effectiveSpeed(),
+          }),
+        },
+      ],
     }
   },
 )
@@ -393,9 +406,15 @@ server.registerTool(
         .describe(
           "Whether this is a saving throw rather than an ability check. Saving throws are exempt from the incapacitation throw and instead auto-fail Str/Dex for Paralyzed/Stunned/Unconscious/Petrified.",
         ),
+      requiresAction: z
+        .boolean()
+        .default(true)
+        .describe(
+          "Whether this check is part of taking an action. Incapacitated characters (per the SRD, \"can't take actions or reactions\") throw when true (the default); pass false for a reactive/passive check (e.g. a passive Perception check) that isn't an action, which an incapacitated character can still make.",
+        ),
     },
   },
-  async ({ name, ability, dc, proficient, advantage, disadvantage, isSavingThrow }) => {
+  async ({ name, ability, dc, proficient, advantage, disadvantage, isSavingThrow, requiresAction }) => {
     // No save() needed here -- rollAbilityCheck doesn't mutate stored state.
     const character = loadOrThrow(name)
     const result = character.rollAbilityCheck(ability, dc, {
@@ -403,6 +422,7 @@ server.registerTool(
       advantage,
       disadvantage,
       isSavingThrow,
+      requiresAction,
     })
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],
