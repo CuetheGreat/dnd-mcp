@@ -23,6 +23,7 @@ const OPEN5E_CATEGORIES = [
   { category: "weapons", endpoint: "weapons" },
   { category: "equipment", endpoint: "items" },
   { category: "subclasses", endpoint: "classes" },
+  { category: "spells", endpoint: "spells" },
 ] as const
 
 const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")

@@ -8,6 +8,7 @@ import {
   findArmor2024,
   findWeapon2024,
   findEquipment2024,
+  findSpell2024,
   findSubclass2024,
   abilityKeyFromName,
   parseSpeedFeet,
@@ -118,6 +119,24 @@ describe("findEquipment2024", () => {
 
   test("throws for unknown equipment", () => {
     assert.throws(() => findEquipment2024("Nonexistent Gear"), /not found/);
+  });
+});
+
+describe("findSpell2024", () => {
+  test("returns the cached spell data", () => {
+    const fireball = findSpell2024("Fireball") as { name: string; level: number; school: { name: string } };
+    assert.equal(fireball.name, "Fireball");
+    assert.equal(fireball.level, 3);
+    assert.equal(fireball.school.name, "Evocation");
+  });
+
+  test("is case-insensitive", () => {
+    const fireball = findSpell2024("fireball") as { name: string };
+    assert.equal(fireball.name, "Fireball");
+  });
+
+  test("throws for an unknown spell", () => {
+    assert.throws(() => findSpell2024("Nonexistent Spell"), /not found/);
   });
 });
 

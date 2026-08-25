@@ -6,7 +6,7 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 
 - Tracked inventory — items actually persisted on `Character`, fed by `lookup_equipment`/`lookup_magic_item` (currently lookup-only, nothing writes back).
 - Only one subclass per base class is in the SRD cache (e.g. Fighter only has Champion, not Battle Master/Eldritch Knight) — `lookup_subclass`/`level_up_character` work fine, but a player's real options are limited to whatever WotC included in the free 2024 SRD.
-- Spellcasting — spell slots, known/prepared spells; the SRD's `spells` category isn't used at all yet.
+- Spellcasting — spell slots, spellcasting ability, save DC, known/prepared spells, and concentration tracking on `Character`. The SRD's `spells` category is now cached and lookup-only (`lookup_spell`), same as `lookup_equipment`/`lookup_magic_item` -- nothing writes a spell list back onto a character yet.
 - Real party support — multiple characters can technically be saved, but there's no "roster" concept; encounter/campaign tooling still implicitly assumes one PC in places.
 - Blinded/Deafened/Charmed/Frightened's context-dependent condition effects (sight/hearing check classification, charmer identity, line-of-sight) aren't modeled — `addCondition`/`removeCondition` still track them, but `rollAbilityCheck`/`attack` have no way to evaluate the missing context, so those nuances stay manual (see `character.ts`'s `CONDITION_EFFECTS` table).
 - `tempHP` is a flat, source-agnostic number — a spell's own duration on its granted temp HP (e.g. "until you finish a long rest") isn't modeled.
@@ -22,7 +22,7 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 
 ## SRD / Lore
 
-- Cache more SRD categories — spells, skills (classes/species/feats/backgrounds/armor/weapons/general equipment are now cached for the 2024 ruleset in `srd2024/`; `conditions` is now cached in `srd/` too; `srd/` is otherwise still only 2014 monsters/equipment/magic-items).
+- Cache more SRD categories — skills (classes/species/feats/backgrounds/armor/weapons/general equipment/spells are now cached for the 2024 ruleset in `srd2024/`; `conditions` is now cached in `srd/` too; `srd/` is otherwise still only 2014 monsters/equipment/magic-items).
 - Wire `lookup_weapon`'s 2024 damage dice into `character_attack` more directly, or otherwise nudge callers toward it over the 2014 `lookup_equipment` cache for an SRD-2024-built character's weapon (right now both exist and nothing steers which one gets used).
 - Fuzzy/partial-name matching for lookups (currently exact-name-or-throw).
 - A resync/versioning strategy for the cache — now two one-time snapshots from two different providers (`dnd5eapi.co` for `srd/`'s 2014 data, Open5e's v2 API for `srd2024/`'s 2024 data), with no shared refresh story between them.

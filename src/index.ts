@@ -38,6 +38,7 @@ import {
   findEquipment2024,
   findFeat2024,
   findSpecies2024,
+  findSpell2024,
   findSubclass2024,
   findWeapon2024,
   listBackgrounds2024,
@@ -1585,6 +1586,21 @@ server.registerTool(
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findEquipment2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_spell",
+  {
+    title: "Look up a spell",
+    description:
+      "Look up a D&D 5e (2024) SRD spell by name, e.g. \"Fireball\" -- level, school, casting time, range, components, duration, and description.",
+    inputSchema: {
+      name: z.string().describe('Name of the spell, e.g. "Fireball"'),
+    },
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findSpell2024(name)) }] }
   },
 )
 

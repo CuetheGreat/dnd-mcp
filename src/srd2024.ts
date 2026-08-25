@@ -73,6 +73,11 @@ export function findEquipment2024(name: string): unknown {
   return findResource("equipment", "equipment", name)
 }
 
+/** A 2024 SRD spell by name, e.g. "Fireball" -- no list helper: 339 entries, too many to usefully enumerate (same call findEquipment2024 already makes). */
+export function findSpell2024(name: string): unknown {
+  return findResource("spells", "spell", name)
+}
+
 export function listClasses2024(): string[] {
   return listResourceNames("classes")
 }
