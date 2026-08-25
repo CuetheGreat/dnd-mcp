@@ -74,6 +74,22 @@ export class Encounter {
     return target
   }
 
+  /**
+   * Directly sets a combatant's hp, clamped at 0 (matching applyDamage's clamp). Unlike
+   * applyDamage/heal, this doesn't compute the new value itself -- it's the sync point a caller
+   * uses when hp was already correctly computed elsewhere (e.g. a persisted Character's
+   * tempHP-aware takeDamage()), so the in-combat Combatant.hp doesn't drift from that value.
+   */
+  setHp(targetName: string, hp: number): Combatant {
+    const target = this.combatants.find(c => c.name === targetName)
+    if (!target) {
+      throw new Error(`Combatant "${targetName}" not found.`)
+    }
+    target.hp = Math.max(0, hp)
+
+    return target
+  }
+
   totalXPEarned(): number {
     return this.combatants
       .filter(c => c.hp <= 0)

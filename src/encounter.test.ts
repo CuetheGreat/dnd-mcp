@@ -198,6 +198,26 @@ describe("Encounter", () => {
     });
   });
 
+  describe("setHp", () => {
+    test("sets hp directly and returns the updated combatant", () => {
+      const e = new Encounter([makeCombatant({ name: "A", hp: 10 })]);
+      const result = e.setHp("A", 6);
+      assert.equal(result.hp, 6);
+      assert.equal(e.combatants[0].hp, 6);
+    });
+
+    test("clamps at 0", () => {
+      const e = new Encounter([makeCombatant({ name: "A", hp: 10 })]);
+      const result = e.setHp("A", -5);
+      assert.equal(result.hp, 0);
+    });
+
+    test("throws for an unknown combatant name", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.setHp("Ghost", 1));
+    });
+  });
+
   describe("heal", () => {
     test("increases hp and returns the updated combatant", () => {
       const e = new Encounter([
