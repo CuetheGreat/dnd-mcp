@@ -34,5 +34,605 @@
     "description": "Commands the town guard. Takes her duty seriously and has little patience for troublemakers, adventurers included.",
     "disposition": "Lawful and dutiful; respectful to those who respect the law.",
     "statBlock": "veteran"
+  },
+  {
+    "name": "Old Tam Widderly",
+    "description": "A retired fisherman who spends his days on the dock mending nets he no longer uses. Every tale he tells is bigger than the last.",
+    "disposition": "Cheerful and long-winded; loves an audience.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Nessa Fairweather",
+    "description": "Runs the town bakery before dawn every day, and somehow already knows everyone's business by the time the bread comes out.",
+    "disposition": "Warm and gossipy, but discreet when it actually matters.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Corin Hallow",
+    "description": "A stable hand who's better with horses than with people, and flinches when addressed directly.",
+    "disposition": "Timid and easily startled, but fiercely loyal once trusted.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Widow Yarrow",
+    "description": "An elderly herbalist who sells remedies from a garden no one else can get to grow properly.",
+    "disposition": "Brusque and no-nonsense, secretly generous to those who can't pay.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Pell Ashgrove",
+    "description": "The town cooper, building barrels and casks for every brewery and vintner in the region.",
+    "disposition": "Steady, patient, and proud of a trade most people take for granted.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Sela Marrow",
+    "description": "Does laundry for half the town from a wash-house by the river, and hears every argument shouted through open windows.",
+    "disposition": "Sharp-tongued but kind-hearted underneath it.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Tobin Quill",
+    "description": "The town's scribe, paid to write letters for those who can't, and occasionally to read ones they'd rather not have read aloud.",
+    "disposition": "Quiet, professionally discreet, quietly curious about everyone's secrets.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Old Man Hodge",
+    "description": "The gravedigger, who has buried three generations of the same families and remembers all of their epitaphs by heart.",
+    "disposition": "Gloomy but gentle; oddly comforting to grieving visitors.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Ivy Thistlewood",
+    "description": "A seamstress whose stitching is so fine that nobles from neighboring towns commission her dresses.",
+    "disposition": "Meticulous and a little vain about her work, warm to genuine admirers.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Brannoc the Miller",
+    "description": "Runs the watermill on the edge of town, and has strong opinions about anyone who threatens the flow of the river.",
+    "disposition": "Loud, opinionated, and quick to anger over water rights.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Fenna Larkspur",
+    "description": "The town's midwife, present at nearly every birth for the last thirty years and trusted completely.",
+    "disposition": "Calm under pressure, gently commanding in a crisis.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Garrick Stonewell",
+    "description": "A stonemason repairing the town wall stone by stone, convinced it's weaker than anyone else believes.",
+    "disposition": "Stubborn and safety-obsessed, easily drawn into a rant about foundations.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Osric Vell",
+    "description": "Owns a small caravan that runs trade goods between towns twice a season, and knows every safe road and bandit camp along the way.",
+    "disposition": "Affable and business-minded, willing to trade favors for protection.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Madam Ysolde Crane",
+    "description": "Deals in exotic goods from distant lands -- spices, silks, and the occasional item she won't explain the origin of.",
+    "disposition": "Charming and evasive; answers questions with other questions.",
+    "statBlock": "spy"
+  },
+  {
+    "name": "Doran Fitch",
+    "description": "A weaponsmith who fought in a border war years ago and now forges blades for anyone with coin, no questions asked.",
+    "disposition": "Blunt and businesslike, with old scars he doesn't discuss.",
+    "statBlock": "veteran"
+  },
+  {
+    "name": "Priya Suncrest",
+    "description": "A jeweler and gem-cutter whose shop window draws in every passerby, though her best pieces stay locked in the back.",
+    "disposition": "Poised and precise, warily protective of her inventory.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Wick Bellows",
+    "description": "Sells homemade potions and tonics out of a cluttered shopfront that always smells faintly of smoke.",
+    "disposition": "Eccentric and enthusiastic, prone to over-explaining his formulas.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Halden Voss",
+    "description": "A cartographer selling hand-drawn maps of the region, some more accurate than others depending on how much he was paid to guess.",
+    "disposition": "Confident and persuasive, occasionally overselling his own accuracy.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Ruth Pemberly",
+    "description": "Tailors clothing for the local nobility, and hears more court gossip in fittings than most spies gather in months.",
+    "disposition": "Polished and discreet in public, sharp-tongued in private.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Anselm Drury",
+    "description": "A bookbinder and occasional forger of official documents, careful to keep the two trades from overlapping in public.",
+    "disposition": "Nervous around strangers, meticulous in his work.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Old Cobb",
+    "description": "The town cobbler, who claims he can tell a person's whole life story from the wear on their boots.",
+    "disposition": "Talkative and observant, surprisingly perceptive despite the boasting.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Faelan Ore",
+    "description": "A traveling tinker who repairs pots, locks, and the occasional simple mechanism, moving from town to town on a creaking cart.",
+    "disposition": "Friendly and itinerant, never stays anywhere long enough to make enemies.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Duchess Isolde Marrow",
+    "description": "Rules a stretch of the region from an aging keep, more concerned with maintaining appearances than with her people's welfare.",
+    "disposition": "Imperious and calculating, cordial only when it serves her.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Lord Aldous Fenwick",
+    "description": "The regional tax collector, deeply unpopular and always accompanied by two guards he clearly needs.",
+    "disposition": "Officious and thin-skinned, quick to threaten legal consequences.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Baroness Vesper Thorne",
+    "description": "Head of a noble house locked in a generations-long rivalry with another, and always looking for leverage.",
+    "disposition": "Coolly manipulative, charming when it benefits her.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Steward Corwin Hale",
+    "description": "Manages the day-to-day business of a noble estate whose lord is rarely seen, and effectively runs it himself.",
+    "disposition": "Competent and quietly overworked, resentful of being unacknowledged.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Magistrate Elric Vance",
+    "description": "Presides over the local court, known for rulings that favor whoever paid the largest bribe last.",
+    "disposition": "Outwardly dignified, privately corrupt and easily swayed by coin.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Lady Seren Ashby",
+    "description": "A young heiress recently come into her family's title, still learning how much of the court's flattery is genuine.",
+    "disposition": "Idealistic and a little naive, eager to prove herself capable.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Count Rodrik Ashe",
+    "description": "A foreign dignitary visiting on diplomatic business, trailed everywhere by translators and bodyguards.",
+    "disposition": "Formal and careful with words, harder to read than he lets on.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "Chancellor Petra Voss",
+    "description": "Effectively governs a nearby city on behalf of an absent monarch, and has grown comfortable with the power.",
+    "disposition": "Pragmatic and controlled, unwilling to relinquish authority without a fight.",
+    "statBlock": "noble"
+  },
+  {
+    "name": "High Priestess Miriel Dawn",
+    "description": "Leads the region's largest temple, respected by common folk and eyed warily by the nobility she doesn't answer to.",
+    "disposition": "Serene and authoritative, protective of her congregation above all.",
+    "statBlock": "priest"
+  },
+  {
+    "name": "Brother Ossian",
+    "description": "A traveling monk who arrives in towns unannounced, offers cryptic advice, and leaves before anyone can properly thank him.",
+    "disposition": "Placid and enigmatic, speaks mostly in riddles and parables.",
+    "statBlock": "acolyte"
+  },
+  {
+    "name": "Sister Wren",
+    "description": "A young acolyte still learning her order's rites, eager to prove herself on her first assignment away from the mother temple.",
+    "disposition": "Earnest and a little overeager, easily flustered under pressure.",
+    "statBlock": "acolyte"
+  },
+  {
+    "name": "Prophet Caldus Grey",
+    "description": "Preaches on street corners about an approaching doom only he claims to see coming, drawing a small but devoted following.",
+    "disposition": "Fervent and unsettling, utterly convinced of his own visions.",
+    "statBlock": "cult-fanatic"
+  },
+  {
+    "name": "Druid Elowen Thistle",
+    "description": "Tends a sacred grove just outside town, and has strong opinions about anyone who disturbs its balance.",
+    "disposition": "Reserved and watchful, protective of the natural world to a fault.",
+    "statBlock": "druid"
+  },
+  {
+    "name": "Father Bram Holt",
+    "description": "A village priest known for performing exorcisms and blessings on request, though results vary.",
+    "disposition": "Well-meaning and stubbornly traditional, distrustful of arcane magic.",
+    "statBlock": "priest"
+  },
+  {
+    "name": "Oracle Yassa Nym",
+    "description": "A blind seer who reads fortunes from smoke and ash in a tent at the edge of the market, more often right than wrong.",
+    "disposition": "Detached and cryptic, unbothered by disbelief.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Deacon Wyle Ashcroft",
+    "description": "A church official who has quietly diverted temple funds toward a secretive cause he insists is righteous.",
+    "disposition": "Outwardly pious, privately fanatical and willing to lie for his cause.",
+    "statBlock": "cultist"
+  },
+  {
+    "name": "Silas Crook",
+    "description": "A master thief who's never been caught, mostly because he's never been suspected -- his day job is respectable.",
+    "disposition": "Charming and unassuming, coldly professional once the mask drops.",
+    "statBlock": "spy"
+  },
+  {
+    "name": "\"Two-Coin\" Nadia",
+    "description": "A con artist who runs the same trick under a dozen different names across a dozen different towns.",
+    "disposition": "Effortlessly likable, always three steps ahead of her mark.",
+    "statBlock": "spy"
+  },
+  {
+    "name": "Rurik the Knife",
+    "description": "An assassin for hire who takes contracts through a chain of intermediaries and has never met a client face to face.",
+    "disposition": "Cold, methodical, and utterly indifferent to his targets.",
+    "statBlock": "assassin"
+  },
+  {
+    "name": "Old Vex",
+    "description": "Runs a black-market stall that only certain customers know is a front for moving stolen goods.",
+    "disposition": "Guarded and suspicious of new faces, loyal to regulars.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Captain Blackmoor Reyes",
+    "description": "Commands a pirate crew that preys on merchant ships along the coast, and is rumored to hold a grudge against a specific noble house.",
+    "disposition": "Bold and theatrical, surprisingly honorable to those who don't cross her.",
+    "statBlock": "bandit-captain"
+  },
+  {
+    "name": "Grix Sootfingers",
+    "description": "A goblin pickpocket who's built a small underground network of fellow goblins lifting purses in the market district.",
+    "disposition": "Sly and skittish, quick to flee rather than fight.",
+    "statBlock": "goblin"
+  },
+  {
+    "name": "Marlowe Dane",
+    "description": "Smuggles contraband through the town's harbor under the cover of a legitimate fishing operation.",
+    "disposition": "Easygoing on the surface, ruthless when a shipment is at risk.",
+    "statBlock": "thug"
+  },
+  {
+    "name": "The Whisper",
+    "description": "An unseen crime boss known only by reputation, communicating through intermediaries and never appearing in person.",
+    "disposition": "Utterly unknown; presumed calculating and dangerous.",
+    "statBlock": "spy"
+  },
+  {
+    "name": "Dagger Yune",
+    "description": "A bounty hunter who tracks fugitives across county lines and isn't particular about bringing them back alive.",
+    "disposition": "Businesslike and unsentimental, respects a fair fight.",
+    "statBlock": "assassin"
+  },
+  {
+    "name": "Cutter Voss",
+    "description": "Leads a street gang that controls a few blocks of the poorer district through intimidation and small-time extortion.",
+    "disposition": "Aggressive and territorial, surprisingly protective of the neighborhood he shakes down.",
+    "statBlock": "bandit-captain"
+  },
+  {
+    "name": "Sergeant Willem Cade",
+    "description": "Oversees the night shift of the town guard, tired, underpaid, and increasingly convinced something is wrong in town.",
+    "disposition": "Weary but dutiful, willing to bend rules for a good reason.",
+    "statBlock": "guard"
+  },
+  {
+    "name": "General Thessaly Vaunt",
+    "description": "Commands the regional garrison, a career soldier more comfortable on a battlefield than in a council chamber.",
+    "disposition": "Direct and no-nonsense, contemptuous of political maneuvering.",
+    "statBlock": "veteran"
+  },
+  {
+    "name": "Knight-Captain Aldric Faye",
+    "description": "Leads a small order of knights sworn to protect the region's holy sites, taking the oath with total sincerity.",
+    "disposition": "Honorable and rigid, disapproving of anyone who cuts corners.",
+    "statBlock": "knight"
+  },
+  {
+    "name": "Scout Kira Fenn",
+    "description": "A wilderness scout hired to track threats moving toward town before they arrive, spending more time in the woods than within walls.",
+    "disposition": "Quiet and observant, more comfortable with animals than people.",
+    "statBlock": "scout"
+  },
+  {
+    "name": "Berserker Ulrik Stormhand",
+    "description": "A mercenary from the northern hills who fights for whoever pays best, and terrifies allies almost as much as enemies.",
+    "disposition": "Volatile and intense, oddly gentle when not in combat.",
+    "statBlock": "berserker"
+  },
+  {
+    "name": "Watchman Poll",
+    "description": "Walks the same night route through town every evening, and has started noticing things that don't add up.",
+    "disposition": "Cautious and increasingly paranoid, but reliable when it counts.",
+    "statBlock": "guard"
+  },
+  {
+    "name": "Warden Nyssa Colt",
+    "description": "Runs the town's small jail with an iron routine, and knows the backstory of every prisoner she's ever held.",
+    "disposition": "Stern and fair, unimpressed by excuses or bribes.",
+    "statBlock": "veteran"
+  },
+  {
+    "name": "Gladiator Kael Draven",
+    "description": "A retired arena champion who now trains fighters in a private ring, still recognized by fans wherever he goes.",
+    "disposition": "Confident and showy, secretly haunted by an opponent he killed.",
+    "statBlock": "gladiator"
+  },
+  {
+    "name": "Archmage Voltaire Sennes",
+    "description": "A powerful and reclusive wizard who lives in a tower outside town, rarely seen but frequently blamed for anything unexplained.",
+    "disposition": "Aloof and impatient with those he considers unserious.",
+    "statBlock": "archmage"
+  },
+  {
+    "name": "Mage Elandra Voss",
+    "description": "A hedge wizard offering minor enchantments and identifications for a fee, self-taught and proud of it.",
+    "disposition": "Curious and a little scattered, delighted by any new magical puzzle.",
+    "statBlock": "mage"
+  },
+  {
+    "name": "Professor Wynn Ashvale",
+    "description": "Lectures on history and old magic at a regional college, and has a habit of connecting current events to obscure precedent.",
+    "disposition": "Pedantic but well-meaning, genuinely wants students to succeed.",
+    "statBlock": "mage"
+  },
+  {
+    "name": "Loremaster Quillan Frey",
+    "description": "Keeper of the town archive, guarding centuries of records most people never bother to read.",
+    "disposition": "Precise and territorial about his archive, opens up for genuine scholars.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Astronomer Della Rook",
+    "description": "Studies the night sky from a rooftop observatory, convinced a recent alignment of stars means something significant.",
+    "disposition": "Distracted and single-minded, easy to draw into a long tangent.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Alchemist Fenrik Doss",
+    "description": "Researches experimental potions in a cellar laboratory, and has caused at least two minor explosions this year alone.",
+    "disposition": "Manic and enthusiastic, dismissive of safety concerns.",
+    "statBlock": "mage"
+  },
+  {
+    "name": "Enchantress Sable Vey",
+    "description": "Enchants jewelry and trinkets with minor magical effects for wealthy clientele, fiercely protective of her techniques.",
+    "disposition": "Elegant and businesslike, coldly professional with rivals.",
+    "statBlock": "mage"
+  },
+  {
+    "name": "Thalos Grimm",
+    "description": "Publicly a reclusive scholar of ancient history; privately dabbling in necromantic research he keeps carefully hidden.",
+    "disposition": "Polite and evasive, quietly ruthless if his secret is threatened.",
+    "statBlock": "mage"
+  },
+  {
+    "name": "Bram Oakhelm",
+    "description": "A retired adventurer who now runs a modest shop, full of stories about a party that doesn't exist anymore.",
+    "disposition": "Nostalgic and generous with advice, protective of newer adventurers.",
+    "statBlock": "veteran"
+  },
+  {
+    "name": "Iona Vex",
+    "description": "Leads a small band of sellswords for hire, choosing contracts carefully to protect her crew's reputation.",
+    "disposition": "Pragmatic and loyal to her people first, employers second.",
+    "statBlock": "veteran"
+  },
+  {
+    "name": "Del Ashwood",
+    "description": "A ranger who hunts dangerous beasts for coin, tracking a particular monster that's evaded her for years.",
+    "disposition": "Focused and quietly obsessive, warms up once the hunt is shared.",
+    "statBlock": "scout"
+  },
+  {
+    "name": "Corvo Lane",
+    "description": "A duelist who fights for hire or for honor, depending on who's asking and how much they're offering.",
+    "disposition": "Flamboyant and prideful, surprisingly principled about fair fights.",
+    "statBlock": "gladiator"
+  },
+  {
+    "name": "Fen Marrow",
+    "description": "A wandering cleric who heals travelers on the road in exchange for news, coin, or a good meal.",
+    "disposition": "Gentle and itinerant, carries a quiet sadness about a home left behind.",
+    "statBlock": "priest"
+  },
+  {
+    "name": "Otto Vale",
+    "description": "A treasure hunter chasing rumors of a lost vault somewhere in the region, perpetually one clue behind success.",
+    "disposition": "Optimistic to a fault, easily distracted by a new lead.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Yarra Finch",
+    "description": "Trains hunting hawks and war dogs for anyone who can afford them, and trusts animals more than most people.",
+    "disposition": "Blunt and animal-first, softens considerably around creatures.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Nix Corbin",
+    "description": "A contracted spellcaster who fulfills specific magical requests for coin, careful never to ask what the magic will be used for.",
+    "disposition": "Detached and transactional, uneasy about his own lack of curiosity.",
+    "statBlock": "mage"
+  },
+  {
+    "name": "Captain Dessa Marrow",
+    "description": "Commands a merchant vessel running goods along the coast, and has weathered enough storms to stop counting them.",
+    "disposition": "Confident and commanding, fiercely protective of her crew.",
+    "statBlock": "veteran"
+  },
+  {
+    "name": "Cobb Iron",
+    "description": "First mate on a trading ship, more trusted by the crew than the captain herself in a crisis.",
+    "disposition": "Steady and dependable, quietly ambitious for a command of his own.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Harbor Master Tull",
+    "description": "Oversees the town's docks, tracking every ship, cargo manifest, and unpaid mooring fee with obsessive precision.",
+    "disposition": "Officious and fussy, secretly kind to sailors down on their luck.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Finnley Rook",
+    "description": "A traveling minstrel who trades songs and stories for lodging, and always seems to know the news before it's official.",
+    "disposition": "Charismatic and easily distracted, loves an audience more than accuracy.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Ashira Bel",
+    "description": "Leads trade caravans across dangerous stretches of road, and has personally negotiated safe passage with more than one bandit clan.",
+    "disposition": "Confident and diplomatic, unshaken by threats.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Old Sailor Peg",
+    "description": "A one-legged tavern regular with an endless supply of sea stories, most of them at least partly true.",
+    "disposition": "Boisterous and warm, delighted by a fresh audience.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Trapper Joss Hollow",
+    "description": "Sets snares and traps in the forest for furs and meat, and knows the woods better than the local rangers do.",
+    "disposition": "Solitary and terse, opens up slowly around trusted company.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Wren Halloway",
+    "description": "Herds sheep across the hills outside town, accompanied by a dog smarter than most people give it credit for.",
+    "disposition": "Easygoing and patient, unbothered by most things short of a wolf attack.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Orin Comb",
+    "description": "Keeps hives on the edge of the woodland and sells honey and wax at the weekly market, on famously good terms with the bees.",
+    "disposition": "Calm and unhurried, treats every visitor like a curious bee.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Bram Dell",
+    "description": "Fells timber for the local mill, strong enough to do the work of two men and proud of it.",
+    "disposition": "Simple and good-natured, easily won over with honest work or a drink.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Old Aggie",
+    "description": "A reclusive hermit living at the edge of the marsh, rumored by some children to be a witch, though no one's proven it.",
+    "disposition": "Suspicious of visitors, oddly knowledgeable about things she shouldn't know.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Toll Greaves",
+    "description": "Runs a modest farmstead on the outskirts of town, struggling against a run of bad harvests he can't explain.",
+    "disposition": "Hardworking and worried, grateful for any real help.",
+    "statBlock": "commoner"
+  },
+  {
+    "name": "Zylara Vess",
+    "description": "A drow exile cast out from her Underdark house for refusing an order, now trying to build a quiet life on the surface.",
+    "disposition": "Guarded and slow to trust, capable of sudden fierce loyalty once earned.",
+    "statBlock": "drow"
+  },
+  {
+    "name": "Krogar Deepstone",
+    "description": "A duergar merchant who surfaces periodically to trade rare underground minerals for surface goods his kin can't get.",
+    "disposition": "Shrewd and humorless, respects a hard bargain over a friendly one.",
+    "statBlock": "duergar"
+  },
+  {
+    "name": "Grash Ironjaw",
+    "description": "A hobgoblin warlord who has unified several smaller warbands under his banner through sheer discipline and threat.",
+    "disposition": "Commanding and calculating, contemptuous of disorganization.",
+    "statBlock": "hobgoblin"
+  },
+  {
+    "name": "Mogra Bloodfist",
+    "description": "An orc chieftain who has kept an uneasy peace with nearby settlements, more interested in trade than raiding these days.",
+    "disposition": "Blunt and honorable by her own code, quick to punish those who break agreements.",
+    "statBlock": "orc"
+  },
+  {
+    "name": "Zzrik",
+    "description": "A kobold inventor obsessed with building traps and contraptions, most of which work only about half the time.",
+    "disposition": "Manic and proud, easily wounded by criticism of his inventions.",
+    "statBlock": "kobold"
+  },
+  {
+    "name": "Sslith",
+    "description": "A lizardfolk shaman who speaks for a small tribe living in the nearby wetlands, wary of outsiders' intentions.",
+    "disposition": "Pragmatic and detached from human customs, protective of her people above all.",
+    "statBlock": "lizardfolk"
+  },
+  {
+    "name": "Fenwick",
+    "description": "A satyr piper who wanders between the mortal world and the forest's edge, luring travelers to revels that don't always end well.",
+    "disposition": "Playful and mischievous, genuinely doesn't understand why mortals get upset.",
+    "statBlock": "satyr"
+  },
+  {
+    "name": "Ambassador Coralia",
+    "description": "A merfolk envoy sent to negotiate fishing rights and harbor access with the surface town's council.",
+    "disposition": "Formal and patient, privately frustrated by how slowly surface-dwellers deliberate.",
+    "statBlock": "merfolk"
+  },
+  {
+    "name": "Yipha",
+    "description": "A gnoll pack-leader whose band has been pushed out of its usual hunting grounds and is growing desperate.",
+    "disposition": "Volatile and hungry, capable of negotiation if it means avoiding a losing fight.",
+    "statBlock": "gnoll"
+  },
+  {
+    "name": "Tunnelwright",
+    "description": "A deep gnome prospector who surfaces occasionally to sell rare gems, wary of bright light and louder surface manners.",
+    "disposition": "Nervous and quick-talking, eager to finish business and get back underground.",
+    "statBlock": "deep-gnome-svirfneblin"
+  },
+  {
+    "name": "Wisp",
+    "description": "A sprite who has taken up residence in a garden hedge maze, delighting in leading visitors gently astray.",
+    "disposition": "Impish and quick to laugh, harmless but relentlessly mischievous.",
+    "statBlock": "sprite"
+  },
+  {
+    "name": "Elenwe",
+    "description": "A dryad bound to an ancient oak at the heart of a nearby wood, fiercely protective of the tree's wellbeing.",
+    "disposition": "Serene until her tree is threatened, then swiftly and coldly furious.",
+    "statBlock": "dryad"
+  },
+  {
+    "name": "Morvath the Collector",
+    "description": "A night hag who trades in nightmares and bargains struck in dreams, rarely seen but often felt.",
+    "disposition": "Patient and predatory, always three steps ahead in any deal.",
+    "statBlock": "night-hag"
+  },
+  {
+    "name": "\"Whoever You Need\"",
+    "description": "A doppelganger who has spent years quietly living as half a dozen different townsfolk, never staying in one shape too long.",
+    "disposition": "Adaptive and unreadable; true motives known only to itself.",
+    "statBlock": "doppelganger"
+  },
+  {
+    "name": "Grizelda of the Fen",
+    "description": "A green hag who has lived in the marshes for longer than anyone in town can remember, occasionally trading favors for children's teeth.",
+    "disposition": "Cackling and cruel, oddly willing to keep her word once a bargain is struck.",
+    "statBlock": "green-hag"
+  },
+  {
+    "name": "Ashkar Vell",
+    "description": "A wealthy merchant lord admired across the region for his generosity -- in truth, a rakshasa feeding on the town's trust.",
+    "disposition": "Charismatic and magnanimous in public, coldly predatory beneath the illusion.",
+    "statBlock": "rakshasa"
   }
 ]

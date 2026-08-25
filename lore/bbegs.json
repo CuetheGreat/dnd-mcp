@@ -1,0 +1,172 @@
+[
+  {
+    "name": "Lord Varnas Kell",
+    "description": "A minor noble who owns Blackthorn Manor on the edge of town. Wealthy, secretive, rarely seen in daylight.",
+    "disposition": "Cold and suspicious of outsiders; hostile if crossed.",
+    "statBlock": "vampire-vampire",
+    "trueGoal": "Kell struck a bargain years ago to escape a wasting illness that was going to kill him before forty -- he became a vampire instead, and has spent every year since maintaining the polite fiction of a reclusive noble so the town keeps trusting him enough to keep feeding him quietly, one missing traveler at a time. His actual goal is simply to keep this arrangement from ever being noticed; he has no grand ambition beyond continuing to exist.",
+    "hook": "Blackthorn's Secret",
+    "minions": [],
+    "tiedLocations": ["Blackthorn Manor"],
+    "escalation": [
+      "Small disappearances near Blackthorn Manor are dismissed as drifters passing through.",
+      "A guard or servant goes missing after asking the wrong question, and Kell's remaining guards get visibly more aggressive.",
+      "Townsfolk directly under Kell's patronage start showing signs of being fed on, and he begins extending his reach beyond the manor to keep pace with his hunger.",
+      "Unchecked, Kell secures a hold over the town's leadership dense enough that he no longer needs the dark to move safely."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "Ashkar Vell",
+    "description": "A wealthy merchant lord admired across the region for his generosity -- in truth, a rakshasa feeding on the town's trust.",
+    "disposition": "Charismatic and magnanimous in public, coldly predatory beneath the illusion.",
+    "statBlock": "rakshasa",
+    "trueGoal": "Vell doesn't need money -- he needs devotion. Every debt he forgives and every festival he funds buys him a little more of the town's genuine trust and gratitude, which he feeds on directly; the wealthier and more beloved he becomes, the stronger he grows. His endgame is to make the whole town so thoroughly dependent on his generosity that no one will believe the truth even if they see it.",
+    "hook": "Blood Money",
+    "minions": ["Silas Crook", "\"Two-Coin\" Nadia", "Rurik the Knife"],
+    "tiedLocations": ["The Shattered Vault"],
+    "escalation": [
+      "A few over-generous debt forgivenesses start drawing quiet gossip about how he affords it.",
+      "A merchant who refused his \"generosity\" suffers a string of suspicious ruin, quietly enforced by Rurik the Knife.",
+      "Vell begins funding town offices and festivals directly, making his goodwill functionally impossible to publicly question.",
+      "Unchecked, the entire town's economy and goodwill run through him personally, and questioning him becomes questioning the town's own survival."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "Thalos Grimm",
+    "description": "Publicly a reclusive scholar of ancient history; privately dabbling in necromantic research he keeps carefully hidden.",
+    "disposition": "Polite and evasive, quietly ruthless if his secret is threatened.",
+    "statBlock": "lich",
+    "trueGoal": "Grimm isn't chasing power for its own sake -- he's trying to cheat his own mortality long enough to finish \"one more\" discovery, and has been telling himself that for decades. Each ritual buys him more time and pulls him further from anything human; his true goal, if he ever admitted it to himself, is to become a lich before old age finishes the job nature started.",
+    "hook": "The Cultists' Captive",
+    "minions": ["Anselm Drury"],
+    "tiedLocations": ["Hollowmere Catacombs", "The Sunless Crypt"],
+    "escalation": [
+      "Graves near Hollowmere Catacombs turn up disturbed, dismissed as scavengers.",
+      "A missing person's body turns up reanimated and is immediately put down, chalked up to a one-off horror.",
+      "The Sunless Crypt's centuries-old seal is found broken from the inside, and small groups of the reanimated start appearing at night.",
+      "Unchecked, Grimm completes his final ritual and becomes a lich, or raises a force large enough that Hollowmere's dead outnumber the living town above it."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "The Whisper",
+    "description": "An unseen crime boss known only by reputation, communicating through intermediaries and never appearing in person.",
+    "disposition": "Utterly unknown; presumed calculating and dangerous.",
+    "statBlock": "assassin",
+    "trueGoal": "The Whisper isn't building a criminal empire for the coin -- coin is just how loyalty gets bought. What The Whisper actually wants is to never be findable, because being found means being known, and being known means being vulnerable in a way no amount of money or muscle can fix. Every layer of intermediaries exists to protect an identity too personal to risk exposing.",
+    "hook": "The Puppet Council",
+    "minions": ["Silas Crook", "Dagger Yune", "Cutter Voss", "Grix Sootfingers"],
+    "tiedLocations": ["The Umbral Market"],
+    "escalation": [
+      "Petty crime in the poorer district quietly consolidates under a handful of gang leaders, all suspiciously coordinated.",
+      "A witness who could identify anyone above street level disappears without a trace.",
+      "Bribes and blackmail reach into the town watch and council itself, decisions bending in ways no one can trace back to a source.",
+      "Unchecked, The Whisper effectively owns every lever of power in town without ever having to hold office or show a face."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "Grash Ironjaw",
+    "description": "A hobgoblin warlord who has unified several smaller warbands under his banner through sheer discipline and threat.",
+    "disposition": "Commanding and calculating, contemptuous of disorganization.",
+    "statBlock": "hobgoblin",
+    "trueGoal": "Ironjaw has watched a dozen warbands burn out through infighting and wants to prove that discipline, not just numbers, wins wars. Unifying the warbands is a means to an end: a single, disciplined army large enough to take and actually hold territory instead of just raiding it, something his people haven't managed in living memory.",
+    "hook": "Supply Lines",
+    "minions": ["Krogar Deepstone", "Mogra Bloodfist"],
+    "tiedLocations": ["Duskmarch", "Northwatch"],
+    "escalation": [
+      "Scattered warband raids stop overlapping and start covering for each other, a sign of real coordination.",
+      "Duskmarch's central watchtower changes hands for the last time, held by Ironjaw's own banner instead of a rotating warband.",
+      "Supply lines to Northwatch get cut deliberately rather than opportunistically, starving the garrison instead of just harassing it.",
+      "Unchecked, Ironjaw fields a single disciplined army large enough to take and actually hold territory instead of raiding it."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "Archmage Voltaire Sennes",
+    "description": "A powerful and reclusive wizard who lives in a tower outside town, rarely seen but frequently blamed for anything unexplained.",
+    "disposition": "Aloof and impatient with those he considers unserious.",
+    "statBlock": "archmage",
+    "trueGoal": "Sennes is chasing a specific, forbidden breakthrough: permanent, controlled travel between planes, something every archmage before him gave up on as unsafe. He's convinced he's close enough that stopping now would waste decades of work, and genuinely doesn't believe the tear he's causing will get worse than he can personally contain, right up until it doesn't.",
+    "hook": "Frozen Mid-Step",
+    "minions": ["Enchantress Sable Vey", "Mage Elandra Voss"],
+    "tiedLocations": ["The Cracked Spire", "The Convergence"],
+    "escalation": [
+      "Small, localized magical anomalies -- frozen moments, minor illusions bleeding into reality -- get blamed on \"unexplained\" causes as always.",
+      "An experiment goes visibly wrong, and something briefly crosses through before Sennes forces it back.",
+      "The tear widens enough that it stops closing on its own between his attempts, and creatures start slipping through unsupervised.",
+      "Unchecked, the breach outgrows his ability to close it at all, and whatever is on the other side stops needing his permission to stay."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "Grizelda of the Fen",
+    "description": "A green hag who has lived in the marshes for longer than anyone in town can remember, occasionally trading favors for children's teeth.",
+    "disposition": "Cackling and cruel, oddly willing to keep her word once a bargain is struck.",
+    "statBlock": "green-hag",
+    "trueGoal": "Every bargain Grizelda strikes is worded exactly true and precisely cruel -- she isn't accumulating power or territory, she's collecting decades-old debts on favors people foolishly asked for and never expected to be repaid. Her goal is simpler and older than conquest: to be paid, in full, on every deal she's ever kept her own half of.",
+    "hook": "The Beast of Blackmire",
+    "minions": ["Old Aggie"],
+    "tiedLocations": ["Gallowmere Fen"],
+    "escalation": [
+      "A few careless bargains get repaid exactly as worded, technically fair and quietly devastating.",
+      "Someone tries to back out of a debt, and Grizelda collects a harsher price from their family instead.",
+      "Word spreads and people stop going near the Fen at all, which only makes her existing debts harder for anyone to escape.",
+      "Unchecked, a debt comes due against someone the party can't afford to lose, worded so precisely there's no clean way out of it."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "Duchess Isolde Marrow",
+    "description": "Rules a stretch of the region from an aging keep, more concerned with maintaining appearances than with her people's welfare.",
+    "disposition": "Imperious and calculating, cordial only when it serves her.",
+    "statBlock": "noble",
+    "trueGoal": "Marrow's rule survives entirely on the appearance of control -- if her people ever see the treasury is emptier than it looks and her court more corrupt than it seems, she loses everything at once. She isn't trying to expand her power so much as desperately preserve the illusion of it, and she'll ruin or remove anyone who threatens to let the mask slip, including a magistrate she's quietly leaning on to keep the books believable.",
+    "hook": "Counted Coins",
+    "minions": ["Magistrate Elric Vance", "Steward Corwin Hale", "Lord Aldous Fenwick"],
+    "tiedLocations": [],
+    "escalation": [
+      "Minor taxes quietly increase to cover a shortfall no one's supposed to notice.",
+      "Magistrate Vance starts handing down rulings that conveniently protect the Duchess's interests over the letter of the law.",
+      "Anyone digging into the treasury's numbers finds the trail circling back to people too scared or too bribed to talk.",
+      "Unchecked, Marrow consolidates enough quiet control that removing her would collapse the region's entire administration along with her."
+    ],
+    "archetype": "villain"
+  },
+  {
+    "name": "The Withering",
+    "description": "Not a person but a spreading grey rot -- plants blacken, animals go silent, and anything it touches slowly stops being anything at all. First noticed as a dead patch of ground that keeps growing.",
+    "disposition": "N/A -- has no motives to negotiate with, only a rate of spread and things that slow or feed it.",
+    "statBlock": "ochre-jelly",
+    "trueGoal": "To keep spreading. It was sealed away specifically because it doesn't stop, negotiate, or tire; the containment failing is the only reason it's loose now.",
+    "hook": "Unraveling",
+    "minions": [],
+    "tiedLocations": ["Duskstone Hollow", "The Sigil Vault"],
+    "escalation": [
+      "A single dead patch of ground near Duskstone Hollow, missing livestock, blackening plants at the edges.",
+      "The rot reaches a nearby settlement's water source; sickness spreads, animals flee the region entirely.",
+      "The Sigil Vault's seal fully fails; the blight begins consuming stone and structures, not just living things, spreading visibly week over week.",
+      "Left unchecked, it reaches the scale of the original catastrophe that got it sealed away in the first place, swallowing the region whole."
+    ],
+    "archetype": "calamity"
+  },
+  {
+    "name": "The Deep That Waits",
+    "description": "Centuries ago, the dwarven capital of Karth Molun fell in a single night, and no surviving record says why. Divers and deep-tunnel prospectors have started vanishing again near the ruins, and the old wards quietly maintained around the site for generations are failing.",
+    "disposition": "N/A -- not sentient in any bargainable way; it wakes, it feeds, it goes dormant again after leveling whatever's nearby.",
+    "statBlock": "kraken",
+    "trueGoal": "It has no goal a party can negotiate with. The only real question is whether the party can find a way to re-seal it, or simply survive its current waking cycle.",
+    "hook": "Silence from the Deep",
+    "minions": [],
+    "tiedLocations": ["Ruins of Karth Molun"],
+    "escalation": [
+      "Deep-tunnel prospectors near the ruins go missing; old wardstones that were quietly tended for generations start cracking.",
+      "Tremors and flooding begin driving refugees out of nearby settlements; something huge is moving underground.",
+      "A watch-post or nearby town is destroyed outright in a single night, mirroring how Karth Molun itself reportedly fell.",
+      "Left unchecked, it fully wakes and does to the current age what it did to Karth Molun -- the region's power centers razed in a single catastrophic night."
+    ],
+    "archetype": "calamity"
+  }
+]

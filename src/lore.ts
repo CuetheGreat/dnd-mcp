@@ -29,6 +29,32 @@ export interface LoreQuestHook {
   notes?: string
 }
 
+export interface LoreBBEG {
+  name: string
+  /** Public-facing reputation -- what the party learns before the truth comes out. */
+  description: string
+  /**
+   * For archetype "villain" (the default), this is a personality. For
+   * "calamity", there is no personality to describe -- this instead
+   * describes its nature (what it does, not who it is).
+   */
+  disposition: string
+  /** An SRD monster index (see srd.ts) for its mechanical/combat form. */
+  statBlock?: string
+  /** The real scheme behind the public-facing description -- GM-facing, not player-facing. */
+  trueGoal: string
+  /** Name of a LoreQuestHook that introduces this BBEG's plot. */
+  hook: string
+  /** Names of LoreNPC entries acting as lieutenants. Typically empty for archetype "calamity" -- escalation stages carry that weight instead. */
+  minions: string[]
+  /** Names of LoreLocation entries tied to this BBEG (lair, stronghold, etc.). */
+  tiedLocations: string[]
+  /** Ordered stages describing how the plot advances if left unchecked. */
+  escalation: string[]
+  /** Defaults to "villain" -- a schemer with lieutenants. "calamity" is an impersonal force with no lieutenants to negotiate with. */
+  archetype?: "villain" | "calamity"
+}
+
 function readCategory<T>(fileName: string): T[] {
   const filePath = path.join(loreDir, fileName)
   return JSON.parse(fs.readFileSync(filePath, "utf-8"))
@@ -69,4 +95,12 @@ export function listQuestHooks(): LoreQuestHook[] {
 
 export function findQuestHook(name: string): LoreQuestHook {
   return findByName(listQuestHooks(), name, "quest hook")
+}
+
+export function listBBEGs(): LoreBBEG[] {
+  return readCategory<LoreBBEG>("bbegs.json")
+}
+
+export function findBBEG(name: string): LoreBBEG {
+  return findByName(listBBEGs(), name, "BBEG")
 }

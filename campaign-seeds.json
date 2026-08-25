@@ -1,0 +1,72 @@
+[
+  {
+    "id": "blackthorns-secret",
+    "teaser": "A secretive noble hides something in his manor cellar.",
+    "currentSummary": "The party has just arrived in a quiet town built around trade and travel. Rumors are stirring about strange happenings at the edge of town and a noble who keeps too many secrets.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Lord Varnas Kell"
+  },
+  {
+    "id": "the-generous-lord",
+    "teaser": "The town's most beloved benefactor is quietly feeding on its trust.",
+    "currentSummary": "The party arrives in a prosperous trade town where a beloved merchant lord's endless generosity has made him practically untouchable -- and more than one debtor has gone suspiciously quiet about their sudden good fortune.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Ashkar Vell"
+  },
+  {
+    "id": "the-scholars-secret",
+    "teaser": "A reclusive scholar's research has crossed a line no one's noticed yet.",
+    "currentSummary": "The party arrives near a town built beside old catacombs, where graves have been turning up disturbed and a well-liked local historian keeps politely deflecting questions about his research.",
+    "startingLocations": ["Hollowmere Catacombs"],
+    "bbeg": "Thalos Grimm"
+  },
+  {
+    "id": "the-unseen-hand",
+    "teaser": "Someone is quietly running every criminal enterprise in town, and no one's ever seen their face.",
+    "currentSummary": "The party arrives in a town where petty crime has gotten strangely organized -- gangs that used to fight each other now seem to answer to someone nobody can name.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "The Whisper"
+  },
+  {
+    "id": "the-gathering-warbands",
+    "teaser": "A hobgoblin warlord is uniting the frontier's warbands under one banner.",
+    "currentSummary": "The party arrives at a hardened frontier garrison town where scouts report that warband raids, once chaotic, have suddenly become suspiciously coordinated.",
+    "startingLocations": ["Northwatch"],
+    "bbeg": "Grash Ironjaw"
+  },
+  {
+    "id": "the-widening-tear",
+    "teaser": "A reclusive archmage's forbidden research is tearing a hole in reality.",
+    "currentSummary": "The party arrives in a town near a toppled wizard's tower, where small, unexplained magical mishaps have been quietly increasing for months.",
+    "startingLocations": ["The Cracked Spire"],
+    "bbeg": "Archmage Voltaire Sennes"
+  },
+  {
+    "id": "the-fens-bargain",
+    "teaser": "An ancient hag in the swamp always keeps her word -- which is exactly the problem.",
+    "currentSummary": "The party arrives near a fog-choked swamp where livestock keep turning up slaughtered and locals trade nervous stories about a witch who never breaks a bargain.",
+    "startingLocations": ["Gallowmere Fen"],
+    "bbeg": "Grizelda of the Fen"
+  },
+  {
+    "id": "the-duchess-ledger",
+    "teaser": "A regional ruler's court is rotten underneath its polished appearance.",
+    "currentSummary": "The party arrives in a town under the rule of an aging duchess, where whispers say the treasury's numbers haven't added up in a long time and the local magistrate's rulings always seem to favor the same people.",
+    "startingLocations": ["The Rusty Anchor"],
+    "bbeg": "Duchess Isolde Marrow"
+  },
+  {
+    "id": "the-withering-ground",
+    "teaser": "Something long sealed away has started spreading again, and it doesn't negotiate.",
+    "currentSummary": "The party arrives near an abandoned mine where a patch of dead, blackened ground has been slowly growing for weeks, and a nearby warded vault is showing its first cracks in generations.",
+    "startingLocations": ["Duskstone Hollow"],
+    "bbeg": "The Withering"
+  },
+  {
+    "id": "silence-from-karth-molun",
+    "teaser": "A lost dwarven capital fell in a single night centuries ago -- and something down there is stirring again.",
+    "currentSummary": "The party arrives at a prospecting camp near the ruins of a lost dwarven capital, where recent disappearances and unexplained tremors have brought work to a halt.",
+    "startingLocations": ["Ruins of Karth Molun"],
+    "bbeg": "The Deep That Waits"
+  }
+]

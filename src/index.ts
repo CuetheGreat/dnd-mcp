@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { Campaign } from "./campaign.js"
-import { loadCampaignSeed } from "./campaignSeed.js"
+import { listCampaignSeeds, loadCampaignSeed } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
@@ -22,9 +22,11 @@ import {
 } from "./dice.js"
 import { Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
+  findBBEG,
   findLocation,
   findNPC,
   findQuestHook,
+  listBBEGs,
   listLocations,
   listNPCs,
   listQuestHooks,
@@ -1681,6 +1683,52 @@ server.registerTool(
   },
 )
 
+server.registerTool(
+  "list_bbegs",
+  {
+    title: "List BBEGs",
+    description:
+      "List the authored BBEG (final antagonist) roster -- each with a goal, minions, tied locations, and escalation stages -- available to draw from when the story needs one.",
+    inputSchema: {},
+  },
+  async () => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(listBBEGs()) }],
+    }
+  },
+)
+
+server.registerTool(
+  "find_bbeg",
+  {
+    title: "Find a BBEG",
+    description: "Look up a single authored BBEG by name.",
+    inputSchema: {
+      name: z.string().describe("Name of the BBEG"),
+    },
+  },
+  async ({ name }) => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(findBBEG(name)) }],
+    }
+  },
+)
+
+server.registerTool(
+  "list_campaign_seeds",
+  {
+    title: "List campaign seeds",
+    description:
+      "List the authored campaign seed gallery (id + one-line teaser) to browse before starting a campaign. Pass a chosen id as start_campaign's seedId.",
+    inputSchema: {},
+  },
+  async () => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(listCampaignSeeds()) }],
+    }
+  },
+)
+
 /* -- Campaign Tooling -- */
 
 const questStatusSchema = z.enum(["active", "completed", "failed"])
@@ -1690,20 +1738,24 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign. Refuses if one already exists. By default seeds it from campaign-seed.json (the authored premise -- BBEG, setting, central conflict); pass useSeed: false to start blank.",
+      "Start a new campaign. Refuses if one already exists. Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing.",
     inputSchema: {
       name: z.string().describe("Title of this campaign/playthrough"),
-      useSeed: z
-        .boolean()
-        .default(true)
-        .describe("Seed the campaign from campaign-seed.json"),
+      seedId: z
+        .string()
+        .optional()
+        .describe("Id of a campaign seed from list_campaign_seeds. Omit to start blank."),
+      bbegOverride: z
+        .string()
+        .optional()
+        .describe("Name of a BBEG from list_bbegs to slot into the seed instead of its default."),
     },
   },
-  async ({ name, useSeed }) => {
+  async ({ name, seedId, bbegOverride }) => {
     if (campaignExists()) {
       throw new Error("A campaign already exists.")
     }
-    const seed = useSeed ? loadCampaignSeed() : {}
+    const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
     const campaign = new Campaign({ name, ...seed })
     saveCampaign(campaign)
     return {

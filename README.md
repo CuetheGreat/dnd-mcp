@@ -38,17 +38,19 @@ An MCP (Model Context Protocol) server exposing D&D dice-rolling and mechanics t
 
 ### Lore library
 
-A hand-authored roster (`lore/`) of NPCs, locations, and quest hooks to draw from when the story needs one — distinct from the SRD (rules reference) and from a live campaign's record of what's actually happened.
+A hand-authored roster (`lore/`) of NPCs, locations, quest hooks, and BBEGs to draw from when the story needs one — distinct from the SRD (rules reference) and from a live campaign's record of what's actually happened.
 
 - `list_npcs` / `find_npc` — browse or look up an authored NPC by name
 - `list_locations` / `find_location` — browse or look up an authored location by name
 - `list_quest_hooks` / `find_quest_hook` — browse or look up an authored quest hook by name
+- `list_bbegs` / `find_bbeg` — browse or look up a reusable antagonist (villain or impersonal calamity) by name, with its motivation, hook, minions, tied locations, and escalation stages
 
 ### Campaign
 
-The live, evolving record of one specific playthrough — persisted to `data/campaign.json`, surviving across sessions and server restarts. Optionally seeded from a hand-authored premise (`campaign-seed.json` — BBEG, setting, central conflict).
+The live, evolving record of one specific playthrough — persisted to `data/campaign.json`, surviving across sessions and server restarts. Optionally started from a hand-authored premise gallery (`campaign-seeds.json`), each seed pairing a setting with a default `lore/bbegs.json` antagonist.
 
-- `start_campaign` — start a new campaign, seeded from `campaign-seed.json` by default
+- `list_campaign_seeds` — browse the campaign seed gallery (id + one-line teaser) before starting
+- `start_campaign` — start a new campaign; pass a `seedId` from `list_campaign_seeds` to seed its setting and BBEG, optionally with `bbegOverride` (a name from `list_bbegs`) to pair the seed with a different antagonist; omit `seedId` to start blank
 - `get_campaign` — load the current campaign state; call this first at the start of every session
 - `update_campaign_summary` — overwrite the current "where we are" summary
 - `add_log_entry` — append a timestamped entry to the campaign's history

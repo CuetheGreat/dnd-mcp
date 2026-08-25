@@ -7,6 +7,8 @@ import {
   findLocation,
   listQuestHooks,
   findQuestHook,
+  listBBEGs,
+  findBBEG,
 } from "./lore.js";
 
 describe("NPCs", () => {
@@ -68,5 +70,39 @@ describe("Quest hooks", () => {
 
   test("findQuestHook throws for an unknown name", () => {
     assert.throws(() => findQuestHook("Nothing"), /not found/);
+  });
+});
+
+describe("BBEGs", () => {
+  test("listBBEGs returns the full seeded roster", () => {
+    const bbegs = listBBEGs();
+    assert.ok(bbegs.length > 0);
+    for (const bbeg of bbegs) {
+      assert.equal(typeof bbeg.name, "string");
+      assert.equal(typeof bbeg.description, "string");
+      assert.equal(typeof bbeg.disposition, "string");
+      assert.equal(typeof bbeg.trueGoal, "string");
+      assert.equal(typeof bbeg.hook, "string");
+      assert.ok(Array.isArray(bbeg.minions));
+      assert.ok(Array.isArray(bbeg.tiedLocations));
+      assert.ok(Array.isArray(bbeg.escalation));
+      assert.ok(bbeg.escalation.length > 0);
+    }
+  });
+
+  test("findBBEG matches by name, case-insensitively", () => {
+    const bbeg = findBBEG("lord varnas kell");
+    assert.equal(bbeg.name, "Lord Varnas Kell");
+    assert.equal(bbeg.hook, "Blackthorn's Secret");
+  });
+
+  test("findBBEG throws for an unknown name", () => {
+    assert.throws(() => findBBEG("Nobody"), /not found/);
+  });
+
+  test("a calamity BBEG has no minions -- escalation carries that weight instead", () => {
+    const withering = findBBEG("The Withering");
+    assert.equal(withering.archetype, "calamity");
+    assert.deepEqual(withering.minions, []);
   });
 });
