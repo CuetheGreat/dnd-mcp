@@ -41,6 +41,10 @@ interface ConditionEffect {
   advantageOnAttacks?: boolean
   disadvantageOnDexSaves?: boolean
   autoFailStrDexSaves?: boolean
+  /** Auto-fails an ability check made with `requiresSight: true` (Blinded's unconditional SRD text). */
+  autoFailSightChecks?: boolean
+  /** Auto-fails an ability check made with `requiresHearing: true` (Deafened's unconditional SRD text). */
+  autoFailHearingChecks?: boolean
   incapacitated?: boolean
 }
 
@@ -48,14 +52,17 @@ interface ConditionEffect {
  * Built from `srd/conditions/*.json`'s cached 2014 SRD text (the mechanical text -- advantage/
  * disadvantage roles, auto-fail saves -- is materially unchanged from the 2024 rules). Frightened
  * is deliberately absent: its only effects are conditioned on the fear source being within line of
- * sight, which this class can't evaluate, so it stays tracked-only. Charmed and Deafened are
- * likewise tracked-only (see `character_add_condition`'s description).
+ * sight, which this class can't evaluate, so it stays tracked-only. Charmed is likewise tracked-only
+ * (see `character_add_condition`'s description) -- its charmer-identity restriction needs a
+ * relationship model `Character` doesn't have. Deafened's own effect (auto-fail a hearing-based
+ * check) IS mechanized below, unlike Charmed/Frightened.
  */
 const CONDITION_EFFECTS: Record<string, ConditionEffect> = {
   Poisoned: { disadvantageOnAbilityChecks: true, disadvantageOnAttacks: true },
   Restrained: { disadvantageOnAttacks: true, disadvantageOnDexSaves: true },
   Prone: { disadvantageOnAttacks: true },
-  Blinded: { disadvantageOnAttacks: true },
+  Blinded: { disadvantageOnAttacks: true, autoFailSightChecks: true },
+  Deafened: { autoFailHearingChecks: true },
   Invisible: { advantageOnAttacks: true },
   Incapacitated: { incapacitated: true },
   Paralyzed: { autoFailStrDexSaves: true, incapacitated: true },
@@ -458,10 +465,10 @@ export class Character {
       if (effects.some(e => e.disadvantageOnAbilityChecks)) {
         conditionDisadvantage = true
       }
-      if (requiresSight && this.hasCondition("Blinded")) {
+      if (requiresSight && effects.some(e => e.autoFailSightChecks)) {
         autoFail = true
       }
-      if (requiresHearing && this.hasCondition("Deafened")) {
+      if (requiresHearing && effects.some(e => e.autoFailHearingChecks)) {
         autoFail = true
       }
     }

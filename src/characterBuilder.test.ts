@@ -300,6 +300,16 @@ describe("buildCharacterFromSRD resource seeding", () => {
     assert.deepEqual(built.resources, [{ name: "Rage", current: 2, max: 2, recharge: "both" }]);
   });
 
+  test("resource seeding is case-insensitive to the caller's class-name casing, matching findClass2024", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "barbarian",
+      skillProficiencies: ["Athletics", "Perception"],
+      classEquipmentChoice: "A",
+    });
+    assert.deepEqual(built.resources, [{ name: "Rage", current: 2, max: 2, recharge: "both" }]);
+  });
+
   test("a level-1 Rogue is built with no resources (no recognized resource)", () => {
     const built = buildCharacterFromSRD({
       ...baseOptions,

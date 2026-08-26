@@ -337,7 +337,7 @@ export function buildCharacterFromSRD(
     parseEquipmentChoice(backgroundEquipmentBenefit.desc),
   )
 
-  const seededResource = seedClassResource(options.class, 1)
+  const seededResource = seedClassResource(classData.name, 1)
 
   return {
     name: options.name,
@@ -420,9 +420,10 @@ export function classFeatureProgressionsAtLevel(
  * spendable pools, and there's no structural signal in the cached data to tell them apart, so this
  * mapping is a hardcoded, editorially-verified table, matching CONDITION_EFFECTS's precedent in
  * character.ts). `recharge` simplifies each resource's real short-rest text to Resource's
- * all-or-nothing model -- see the resource-seeding plan's Key Technical Decisions for exactly what
- * each simplification costs (Rage/Second Wind/Channel Divinity: more generous than the real rule;
- * Sorcery Points: less generous from level 5, once Sorcerous Restoration would apply).
+ * all-or-nothing model, more generous than the real rule for Rage/Second Wind/Channel Divinity
+ * (which actually only regain one use on a Short Rest) and less generous for Sorcery Points from
+ * level 5 on (not modeling the Sorcerous Restoration feature's partial Short Rest recovery) --
+ * see ROADMAP.md's Character section for both gaps.
  */
 const CLASS_RESOURCES: Record<
   string,
