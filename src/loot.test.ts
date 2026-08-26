@@ -2,10 +2,12 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { generateMagicItemLoot, generateEquipmentLoot } from "./loot.js";
 import { listMagicItems, listEquipment } from "./srd.js";
+import { listMagicItems2024 } from "./srd2024.js";
 
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
 const MAGIC_ITEM_NAMES = new Set(listMagicItems().map(i => i.name));
 const EQUIPMENT_NAMES = new Set(listEquipment().map(i => i.name));
+const MAGIC_ITEM_NAMES_2024 = new Set(listMagicItems2024().map(i => i.name));
 
 describe("generateMagicItemLoot", () => {
   test("throws for a partyLevel outside 1-20", () => {
@@ -19,6 +21,16 @@ describe("generateMagicItemLoot", () => {
       assert.ok(MAGIC_ITEM_NAMES.has(result.name), `${result.name} should be a cached magic item`);
       assert.ok(ALL_RARITIES.has(result.rarity), `${result.rarity} should be a real SRD rarity`);
     }
+  });
+
+  test("defaults to the 2014 ruleset and echoes it back", () => {
+    const result = generateMagicItemLoot(10);
+    assert.equal(result.ruleset, "2014");
+  });
+
+  test("an explicit ruleset is echoed back unchanged", () => {
+    assert.equal(generateMagicItemLoot(10, "2014").ruleset, "2014");
+    assert.equal(generateMagicItemLoot(10, "2024").ruleset, "2024");
   });
 
   test("never returns 'Varies' -- it isn't a real rarity tier", () => {
@@ -46,6 +58,23 @@ describe("generateMagicItemLoot", () => {
   test("Legendary only becomes eligible at level 17+", () => {
     for (let i = 0; i < 100; i++) {
       assert.notEqual(generateMagicItemLoot(16).rarity, "Legendary");
+    }
+  });
+});
+
+describe("generateMagicItemLoot with ruleset: \"2024\" (opt-in)", () => {
+  test("always returns a real cached 2024 magic item name and a real rarity", () => {
+    for (let i = 0; i < 50; i++) {
+      const result = generateMagicItemLoot(10, "2024");
+      assert.ok(MAGIC_ITEM_NAMES_2024.has(result.name), `${result.name} should be a cached 2024 magic item`);
+      assert.equal(result.ruleset, "2024");
+    }
+  });
+
+  test("a low-level party never rolls above Uncommon", () => {
+    for (let i = 0; i < 100; i++) {
+      const { rarity } = generateMagicItemLoot(2, "2024");
+      assert.ok(rarity === "Common" || rarity === "Uncommon", `unexpected rarity ${rarity} at level 2`);
     }
   });
 });

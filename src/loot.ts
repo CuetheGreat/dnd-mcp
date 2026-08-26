@@ -1,8 +1,10 @@
-/** Pure loot-generation logic built on srd.ts's cached SRD data. No MCP/transport imports. */
+/** Pure loot-generation logic built on srd.ts's/srd2024.ts's cached SRD data. No MCP/transport imports. */
 
 import { listEquipment, listMagicItems } from "./srd.js"
+import { listMagicItems2024 } from "./srd2024.js"
 
 export type Rarity = "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact"
+export type MagicItemRuleset = "2014" | "2024"
 
 /**
  * Relative weights for a random rarity roll among currently-eligible rarities (see
@@ -57,25 +59,32 @@ function uniformPick<T>(entries: T[]): T {
 }
 
 /**
- * Rolls a random magic item appropriate for `partyLevel`, weighted by rarity. Draws only from
- * the 2014 SRD's magic-items cache (srd.ts) -- the only cache with rarity data; the 2024 cache
- * has no separate magic-items category to draw from. Returns just a name and rarity, no
- * mechanical bonuses -- consistent with create_character_from_srd's unslotted-starting-gear
- * convention (see ROADMAP.md's "Inventory v1 boundaries" note). Throws if partyLevel is out of
- * the valid 1-20 range, or if no items exist for the rolled rarity (shouldn't happen given the
- * cached data, but keeps this honest rather than silently returning undefined).
+ * Rolls a random magic item appropriate for `partyLevel`, weighted by rarity. Draws from the
+ * 2014 SRD's magic-items cache (srd.ts) by default, matching this function's existing behavior --
+ * pass `ruleset: "2024"` to draw from the 2024 cache (srd2024.ts) instead. Returns the ruleset
+ * actually used alongside the name/rarity, since a caller that didn't pass one explicitly still
+ * needs to know which cache produced the result (e.g. to pick the matching lookup_magic_item vs
+ * lookup_magic_item_2024 tool afterward). Returns just a name and rarity, no mechanical bonuses --
+ * consistent with create_character_from_srd's unslotted-starting-gear convention (see
+ * ROADMAP.md's "Inventory v1 boundaries" note). Throws if partyLevel is out of the valid 1-20
+ * range, or if no items exist for the rolled rarity (shouldn't happen given the cached data, but
+ * keeps this honest rather than silently returning undefined).
  */
-export function generateMagicItemLoot(partyLevel: number): { name: string; rarity: Rarity } {
+export function generateMagicItemLoot(
+  partyLevel: number,
+  ruleset: MagicItemRuleset = "2014",
+): { name: string; rarity: Rarity; ruleset: MagicItemRuleset } {
   if (partyLevel < 1 || partyLevel > 20) {
     throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
   }
   const eligible = eligibleRaritiesForLevel(partyLevel)
   const rarity = weightedPick(eligible.map(r => [r, RARITY_WEIGHTS[r]] as [Rarity, number]))
-  const itemsOfRarity = listMagicItems().filter(i => i.rarity === rarity)
+  const pool = ruleset === "2024" ? listMagicItems2024() : listMagicItems()
+  const itemsOfRarity = pool.filter(i => i.rarity === rarity)
   if (itemsOfRarity.length === 0) {
     throw new Error(`No cached magic items found with rarity "${rarity}".`)
   }
-  return { name: uniformPick(itemsOfRarity).name, rarity }
+  return { name: uniformPick(itemsOfRarity).name, rarity, ruleset }
 }
 
 /** Rolls a uniformly-random piece of mundane equipment from the 2014 SRD's equipment cache. */
