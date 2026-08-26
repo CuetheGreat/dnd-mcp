@@ -74,17 +74,20 @@ export class Campaign {
 
   addQuest(quest: Quest): void {
     if (this.quests.some(q => q.name === quest.name)) {
-      throw new Error(`Quest "${quest.name}" already exists. Use updateQuestStatus instead.`)
+      throw new Error(`Quest "${quest.name}" already exists. Use updateQuest instead.`)
     }
     this.quests.push(quest)
   }
 
-  updateQuestStatus(name: string, status: Quest["status"]): Quest {
+  updateQuest(name: string, updates: Partial<Omit<Quest, "name">>): Quest {
     const quest = this.quests.find(q => q.name === name)
     if (!quest) {
       throw new Error(`Quest "${name}" not found.`)
     }
-    quest.status = status
+    const defined = Object.fromEntries(
+      Object.entries(updates).filter(([, value]) => value !== undefined),
+    )
+    Object.assign(quest, defined)
     return quest
   }
 

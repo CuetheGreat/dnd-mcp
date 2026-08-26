@@ -60,17 +60,35 @@ describe("quests", () => {
     assert.throws(() => c.addQuest({ name: "Q", status: "active", notes: "" }));
   });
 
-  test("updateQuestStatus updates and returns the quest", () => {
+  test("updateQuest can update notes only, leaving status untouched", () => {
     const c = makeCampaign();
-    c.addQuest({ name: "Q", status: "active", notes: "" });
-    const updated = c.updateQuestStatus("Q", "completed");
+    c.addQuest({ name: "Q", status: "active", notes: "Old notes." });
+    const updated = c.updateQuest("Q", { notes: "New notes." });
+    assert.equal(updated.notes, "New notes.");
+    assert.equal(updated.status, "active");
+  });
+
+  test("updateQuest can update status only, leaving notes untouched", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "Q", status: "active", notes: "Some notes." });
+    const updated = c.updateQuest("Q", { status: "completed" });
     assert.equal(updated.status, "completed");
+    assert.equal(updated.notes, "Some notes.");
     assert.equal(c.quests[0].status, "completed");
   });
 
-  test("updateQuestStatus throws for an unknown quest", () => {
+  test("updateQuest throws for an unknown quest", () => {
     const c = makeCampaign();
-    assert.throws(() => c.updateQuestStatus("Nonexistent", "completed"));
+    assert.throws(() => c.updateQuest("Nonexistent", { status: "completed" }));
+  });
+
+  test("updateQuest does not blank out fields explicitly passed as undefined", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "Q", status: "active", notes: "Original notes." });
+    // Mirrors what a tool call's untouched optional Zod fields look like.
+    const updated = c.updateQuest("Q", { status: "completed", notes: undefined });
+    assert.equal(updated.status, "completed");
+    assert.equal(updated.notes, "Original notes.");
   });
 });
 

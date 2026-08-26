@@ -54,7 +54,7 @@ The live, evolving record of one specific playthrough — persisted to `data/cam
 - `get_campaign` — load the current campaign state; call this first at the start of every session
 - `update_campaign_summary` — overwrite the current "where we are" summary
 - `add_log_entry` — append a timestamped entry to the campaign's history
-- `add_quest` / `update_quest_status` — track a quest and its status (active/completed/failed)
+- `add_quest` / `update_quest` — track a quest, its status (active/completed/failed), and its notes
 - `add_npc` / `update_npc` — track an NPC's live state (can carry an SRD `statBlock` for mechanics)
 - `add_location` / `update_location` — track a location's live state
 

@@ -39,7 +39,7 @@ that from silently losing data, the backup is written to `data/campaign.json.bak
 mid-run crash leaves `campaign.json.bak` sitting next to the missing `campaign.json` instead of
 losing the campaign outright; recover with `mv data/campaign.json.bak data/campaign.json`.
 
-## `character_ability_check` has no skill-name input, so proficiency must be tracked by hand
+## [FIXED] `character_ability_check` has no skill-name input, so proficiency must be tracked by hand
 
 **Observed:** Bonan Barber has `Survival` in his `proficiencies` list. Calling
 `character_ability_check` with `ability: "wis"` for a Survival check still requires the caller
@@ -56,15 +56,21 @@ it pushes bookkeeping (matching a skill name to whether the character actually h
 caller, every time, with no error or warning if you get it wrong -- the call just silently rolls
 unproficient.
 
-**Proposed fix:** Add an optional `skill` string param to `character_ability_check`'s input
-schema. When present, look up the character's `proficiencies` list (case-insensitive match against
-the skill name) and use that to set `proficient` automatically, rather than trusting the caller to
-compute and pass it. Keep the existing `proficient` boolean as an override for edge cases (e.g.
-expertise, or a proficiency not modeled as a skill name string). Low risk, additive change --
-doesn't touch `character.ts`'s `rollAbilityCheck` signature at all, just removes a footgun at the
-`index.ts` wiring layer.
+**Fix applied:** Added an optional `skill` string param to `character_ability_check`'s input
+schema. When present, a new `isProficientInSkill` helper in `src/index.ts` does a case-insensitive
+match against the loaded character's `proficiencies` list to derive `proficient` automatically.
+`proficient` dropped its `.default(false)` (now plain `.optional()`) so the handler can tell
+"not passed" apart from "explicitly passed `false`" -- an explicit `proficient` value still wins
+over a `skill` match, covering edge cases like expertise. `character.ts`'s `rollAbilityCheck`
+signature is untouched; this stays entirely at the `index.ts` wiring layer, per `proficiencies`'s
+existing "descriptive only" doc comment on `Character`.
 
-## `update_quest_status` can only change `status`, not `notes` -- and silently drops extra fields
+Verified: a character with "Survival" in `proficiencies` gets the proficiency bonus applied when
+`skill: "Survival"` is passed (case-insensitively); without a matching skill, or with no `skill`
+at all, behavior is unchanged from before; an explicit `proficient: false` alongside a matching
+`skill` still overrides to unproficient.
+
+## [FIXED] `update_quest_status` can only change `status`, not `notes` -- and silently drops extra fields
 
 **Observed:** After a quest's premise develops in play (new information the player's uncovered,
 a shift in plan), there's no tool to update the quest's `notes` text -- `update_quest_status` only
@@ -80,9 +86,24 @@ CLAUDE.md) explicitly support partial updates that only apply *defined* keys -- 
 have an equivalent `updateQuest` method or tool; `update_quest_status` in `src/index.ts` is
 status-only by design.
 
-**Proposed fix:** Either (a) add a `notes` param to `update_quest_status` (or a separate
-`update_quest_notes` tool) mirroring `updateNPC`/`updateLocation`'s defined-keys-only partial
-update pattern, so quest notes can evolve without re-adding the whole quest, or (b) if this is
-intentionally out of scope for now, have the tool schema reject unknown properties (Zod's
-`.strict()`) across the board so a caller gets a validation error instead of a silent no-op --
-that second part would also have caught the `skill` param issue above for free.
+**Fix applied:**
+- Added `Campaign.updateQuest(name, updates)` to `src/campaign.ts`, mirroring `updateNPC`/
+  `updateLocation` exactly (only applies keys with defined values). Removed `updateQuestStatus` --
+  superseded by `updateQuest(name, { status })`, matching how NPCs/Locations each get one general
+  update method rather than a field-specific one.
+- Renamed the `update_quest_status` MCP tool to `update_quest`, matching `update_npc`/
+  `update_location`'s entity-named convention. Both `status` and `notes` are now independently
+  optional to update. This is a wire-contract rename -- an already-connected client (this session's
+  own included) needs to reconnect to see the new tool name.
+- Also added Zod `.strict()` to **every** tool's `inputSchema` across `src/index.ts` (~80
+  registrations), closing the whole "silently dropped unknown key" class this finding and the
+  `skill`-param finding above both hit -- passing an unrecognized key to any tool now returns a
+  proper validation error instead of silently no-oping. Confirmed via the SDK's own
+  `zod-compat.js` that a pre-built `.strict()` schema passed as `inputSchema` survives unmodified
+  through the SDK's `normalizeObjectSchema`, and that a validation failure surfaces as a clean
+  `McpError(InvalidParams, ...)` back to the caller, not a crash.
+
+Verified: `updateQuest` updates notes only, status only, or both, without blanking the untouched
+field (mirrors `updateNPC`'s defined-keys-only regression test); an unrecognized key on `update_quest`
+(or any other tool) now raises a validation error. `npx tsc --noEmit` clean, full `npm test`
+(480 tests) passes.

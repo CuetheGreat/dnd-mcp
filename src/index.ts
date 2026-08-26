@@ -72,7 +72,7 @@ const server = new McpServer(
       "narrating further or calling more tools. Never resolve multiple player turns, an entire encounter, or an extended " +
       "stretch of the campaign in one uninterrupted burst -- the player must get to decide what their character does at " +
       "each decision point. Use start_encounter/next_turn to advance combat one turn at a time, and only log campaign " +
-      "events (add_log_entry, update_quest_status, etc.) once the player's choice is known, not preemptively.",
+      "events (add_log_entry, update_quest, etc.) once the player's choice is known, not preemptively.",
   },
 )
 
@@ -82,9 +82,9 @@ server.registerTool(
     title: "Roll dice",
     description:
       'Roll dice using standard notation, e.g. "2d6+3", "1d20", "4d8-1".',
-    inputSchema: {
+    inputSchema: z.object({
       notation: z.string().describe('Dice notation, e.g. "2d6+3"'),
-    },
+    }).strict(),
   },
   async ({ notation }) => {
     const result = rollNotation(notation)
@@ -100,7 +100,7 @@ server.registerTool(
     title: "Roll a d20",
     description:
       "Roll a d20 for an attack or ability check, with optional advantage/disadvantage.",
-    inputSchema: {
+    inputSchema: z.object({
       modifier: z
         .number()
         .int()
@@ -114,7 +114,7 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Roll twice and keep the lower"),
-    },
+    }).strict(),
   },
   async ({ modifier, advantage, disadvantage }) => {
     const result = rollD20({ modifier, advantage, disadvantage })
@@ -130,7 +130,7 @@ server.registerTool(
     title: "Roll a check against a DC",
     description:
       "Roll a d20-based ability check, saving throw, or attack and compare it against a target DC/AC.",
-    inputSchema: {
+    inputSchema: z.object({
       dc: z.number().int().describe("Target Difficulty Class or Armor Class"),
       modifier: z
         .number()
@@ -145,7 +145,7 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Roll twice and keep the lower"),
-    },
+    }).strict(),
   },
   async ({ dc, modifier, advantage, disadvantage }) => {
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
@@ -160,7 +160,7 @@ server.registerTool(
   {
     title: "Roll attack damage",
     description: "Roll damage for an attack, using standard dice notation",
-    inputSchema: {
+    inputSchema: z.object({
       notation: z.string().describe('Dice notation, e.g. "2d6+3"'),
       critical: z
         .boolean()
@@ -174,7 +174,7 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Target is resistant: halve the damage"),
-    },
+    }).strict(),
   },
   async ({ notation, critical, vulnerable, resistant }) => {
     const result = rollDamage(notation, critical, vulnerable, resistant)
@@ -190,7 +190,7 @@ server.registerTool(
     title: "Roll one ability score",
     description:
       "Roll a single ability score for a D&D character using the standard method (4d6 drop lowest). Call this once per ability score -- six times total for STR/DEX/CON/INT/WIS/CHA.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     const result = roll4d6DropLowest()
@@ -206,7 +206,7 @@ server.registerTool(
     title: "Generate an initiative list",
     description:
       "Generate an initiative list for a group of combatants, rolling a d20 for each and sorting by initiative order.",
-    inputSchema: {
+    inputSchema: z.object({
       combatants: z
         .array(
           z.object({
@@ -219,7 +219,7 @@ server.registerTool(
           }),
         )
         .describe("List of combatants with their initiative modifiers"),
-    },
+    }).strict(),
   },
   async ({ combatants }) => {
     const resolved = combatants.map(({ name, modifier }) => {
@@ -242,7 +242,7 @@ server.registerTool(
     title: "Create a new character",
     description:
       "Create a new character with a name, ability scores, and hit points.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       abilityScores: z
         .object({
@@ -256,7 +256,7 @@ server.registerTool(
         .describe("Ability scores for the character"),
       maxHP: z.number().int().describe("Maximum hit points"),
       ac: z.number().int().describe("Armor Class"),
-    },
+    }).strict(),
   },
   async ({ name, abilityScores, maxHP, ac }) => {
     if (!exists(name)) {
@@ -292,7 +292,7 @@ server.registerTool(
     title: "Create a character from SRD 2024 data",
     description:
       "Create a new level-1 character from real 2024 SRD species/class/background data -- ability score increase, hit points, and armor class are derived rather than freeform.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       species: z.string().describe('SRD species name, e.g. "Elf"'),
       class: z.string().describe('SRD base class name, e.g. "Fighter"'),
@@ -328,7 +328,7 @@ server.registerTool(
       backgroundEquipmentChoice: z
         .string()
         .describe('Letter chosen from the background\'s Equipment options, e.g. "A"'),
-    },
+    }).strict(),
   },
   async ({
     name,
@@ -376,15 +376,24 @@ const abilitySchema = z
   .enum(["str", "dex", "con", "int", "wis", "cha"])
   .describe("Which ability score to use")
 
+/** Case-insensitive membership check against a Character's freeform `proficiencies` list (see
+ * character.ts's own doc comment: descriptive only, never read by any mechanic in character.ts
+ * itself). Used only to auto-derive character_ability_check's `proficient` flag from an optional
+ * `skill` param -- not a general skill-name utility. */
+function isProficientInSkill(proficiencies: string[] | undefined, skill: string): boolean {
+  const target = skill.trim().toLowerCase()
+  return (proficiencies ?? []).some(entry => entry.trim().toLowerCase() === target)
+}
+
 server.registerTool(
   "get_character",
   {
     title: "Get a character's sheet",
     description:
       "Load and return a saved character by name, including computed status (isDead, isUnconscious, isIncapacitated, exhaustionLevel, effectiveSpeed, effectiveAC) alongside the stored sheet fields.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
@@ -413,14 +422,22 @@ server.registerTool(
     title: "Roll an ability check or saving throw for a character",
     description:
       "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier, including any equipped items' savingThrowBonus when isSavingThrow is true. Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
       dc: z.number().int().describe("Target Difficulty Class"),
+      skill: z
+        .string()
+        .optional()
+        .describe(
+          'Skill name (e.g. "Survival") to auto-derive `proficient` from the character\'s proficiencies list, case-insensitive. Ignored if `proficient` is also explicitly passed.',
+        ),
       proficient: z
         .boolean()
-        .default(false)
-        .describe("Whether the character is proficient in this check/save"),
+        .optional()
+        .describe(
+          "Whether the character is proficient in this check/save. If omitted and `skill` is given, derived from the character's proficiencies list; otherwise defaults to false. Pass this explicitly to override the derived value (e.g. expertise, or a proficiency not modeled as a skill name string).",
+        ),
       advantage: z
         .boolean()
         .default(false)
@@ -453,12 +470,13 @@ server.registerTool(
         .describe(
           "Whether this check requires hearing (e.g. a Perception check to hear something). A Deafened character automatically fails it, per the SRD's unconditional rule. Ignored when isSavingThrow is true.",
         ),
-    },
+    }).strict(),
   },
   async ({
     name,
     ability,
     dc,
+    skill,
     proficient,
     advantage,
     disadvantage,
@@ -469,8 +487,14 @@ server.registerTool(
   }) => {
     // No save() needed here -- rollAbilityCheck doesn't mutate stored state.
     const character = loadOrThrow(name)
+    const resolvedProficient =
+      proficient !== undefined
+        ? proficient
+        : skill !== undefined
+          ? isProficientInSkill(character.proficiencies, skill)
+          : false
     const result = character.rollAbilityCheck(ability, dc, {
-      proficient,
+      proficient: resolvedProficient,
       advantage,
       disadvantage,
       isSavingThrow,
@@ -495,7 +519,7 @@ server.registerTool(
     title: "Make an attack for a character",
     description:
       "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
       damageNotation: z.string().describe('Damage dice notation, e.g. "1d8+3"'),
@@ -536,7 +560,7 @@ server.registerTool(
         .describe(
           "Whether this attack is within 5 feet of the target (melee range). Defaults to false since nothing else here tracks range -- pass true explicitly for melee attacks against a Prone/Paralyzed/Unconscious target to get their range-dependent effects.",
         ),
-    },
+    }).strict(),
   },
   async ({
     name,
@@ -581,10 +605,10 @@ server.registerTool(
     title: "Apply damage to a character",
     description:
       "Load a saved character, reduce their hp (clamped at 0), and save the result.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       amount: z.number().int().describe("Amount of damage to apply"),
-    },
+    }).strict(),
   },
   async ({ name, amount }) => {
     const character = loadOrThrow(name)
@@ -604,10 +628,10 @@ server.registerTool(
     title: "Heal a character",
     description:
       "Load a saved character, increase their hp (clamped at maxHP), and save the result.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       amount: z.number().int().describe("Amount to heal"),
-    },
+    }).strict(),
   },
   async ({ name, amount }) => {
     const character = loadOrThrow(name)
@@ -627,9 +651,9 @@ server.registerTool(
     title: "Roll a death saving throw for a character",
     description:
       "Load a saved character and roll a d20 death saving throw against DC 10.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
@@ -661,7 +685,7 @@ server.registerTool(
     title: "Add a condition to a character",
     description:
       "Load a saved character, add an active condition (e.g. \"Prone\", \"Poisoned\") by name, and save. Mechanically enforced by character_ability_check/character_attack/character_take_damage/character_heal (advantage/disadvantage, auto-fail saves, auto-crit, Exhaustion's cumulative penalty).",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       condition: z.string().describe('Condition name, e.g. "Poisoned"'),
       level: z
@@ -676,7 +700,7 @@ server.registerTool(
         .int()
         .optional()
         .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
-    },
+    }).strict(),
   },
   async ({ name, condition, level, roundsRemaining }) => {
     const conditionData = findCondition(condition) as { name: string }
@@ -694,7 +718,7 @@ server.registerTool(
   {
     title: "Remove a condition from a character",
     description: "Load a saved character, remove an active condition by name, and save.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       condition: z.string().describe('Condition name, e.g. "Poisoned"'),
       levels: z
@@ -704,7 +728,7 @@ server.registerTool(
         .describe(
           'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
         ),
-    },
+    }).strict(),
   },
   async ({ name, condition, levels }) => {
     const conditionData = findCondition(condition) as { name: string }
@@ -723,9 +747,9 @@ server.registerTool(
     title: "Advance a character's timed conditions by one round",
     description:
       "Load a saved character, decrement every condition's remaining duration by one round (removing any that expire), and save. Exhaustion's level is untouched -- it only changes via character_add_condition/character_remove_condition.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
@@ -757,7 +781,7 @@ server.registerTool(
     title: "Grant temporary hit points to a character",
     description:
       "Load a saved character, grant temporary hit points, and save. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Absorbed by character_take_damage/character_attack damage before real hp.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       amount: z.number().int().describe("Amount of temporary hit points to grant"),
       source: z
@@ -765,7 +789,7 @@ server.registerTool(
         .optional()
         .describe('Display/provenance label for this grant (e.g. "Shield of Faith") -- not mechanically read.'),
       expiresIn: tempHPExpirySchema,
-    },
+    }).strict(),
   },
   async ({ name, amount, source, expiresIn }) => {
     const character = loadOrThrow(name)
@@ -788,7 +812,7 @@ server.registerTool(
     title: "Spend hit dice to heal on a short rest",
     description:
       "Load a saved character, spend count hit dice (rolling hitDieSize + Constitution modifier per die, floored at 0 each), heal the total, decrement remaining hit dice, and save.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       count: z.number().int().describe("Number of hit dice to spend"),
       hitDieSize: z.number().int().describe('Hit die size (e.g. 10 for a d10)'),
@@ -796,7 +820,7 @@ server.registerTool(
         .boolean()
         .default(true)
         .describe("Roll each hit die (default) instead of taking the fixed average"),
-    },
+    }).strict(),
   },
   async ({ name, count, hitDieSize, roll }) => {
     const character = loadOrThrow(name)
@@ -819,9 +843,9 @@ server.registerTool(
     title: "Take a short rest",
     description:
       "Load a saved character, restore every resource pool whose recharge is \"shortRest\" or \"both\" to max, and save. Doesn't restore hp or hit dice -- spend hit dice separately via character_spend_hit_dice.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
@@ -839,9 +863,9 @@ server.registerTool(
     title: "Take a long rest",
     description:
       "Load a saved character, restore hp to max, restore half their total hit dice (rounded down, minimum 1), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
@@ -874,12 +898,12 @@ server.registerTool(
     title: "Add or update a character's resource pool",
     description:
       "Load a saved character, add a named limited-use resource pool (e.g. \"Rage\", \"Ki\") at full, or update an existing one's max/recharge, and save.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       resourceName: z.string().describe('Resource name, e.g. "Rage"'),
       max: z.number().int().describe("Maximum uses"),
       recharge: rechargeSchema,
-    },
+    }).strict(),
   },
   async ({ name, resourceName, max, recharge }) => {
     const character = loadOrThrow(name)
@@ -897,11 +921,11 @@ server.registerTool(
     title: "Spend from a character's resource pool",
     description:
       "Load a saved character and spend amount (default 1) from a named resource pool, saving on success. Returns success: false without mutating state if the pool doesn't exist or doesn't have enough remaining.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       resourceName: z.string().describe('Resource name, e.g. "Rage"'),
       amount: z.number().int().default(1).describe("Amount to spend"),
-    },
+    }).strict(),
   },
   async ({ name, resourceName, amount }) => {
     const character = loadOrThrow(name)
@@ -953,12 +977,12 @@ server.registerTool(
     title: "Add an item to a character's inventory",
     description:
       "Load a saved character, add a named item to their inventory (optionally with mechanical bonuses while equipped), and save. Use lookup_magic_item/lookup_equipment first to decide what bonuses (if any) an item should carry -- this tool doesn't parse item text automatically.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe('Name of the item, e.g. "Ring of Protection"'),
       equipped: z.boolean().default(false).describe("Whether the item starts equipped"),
       ...inventoryItemBonusSchema,
-    },
+    }).strict(),
   },
   async ({ name, itemName, equipped, slot, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
     const character = loadOrThrow(name)
@@ -986,10 +1010,10 @@ server.registerTool(
     title: "Equip an item in a character's inventory",
     description:
       "Load a saved character, mark a named inventory item as equipped (auto-unequipping the oldest-equipped item(s) in the same capped slot, if any), and save. Throws if no item with that name exists.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe("Name of the item to equip"),
-    },
+    }).strict(),
   },
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
@@ -1008,10 +1032,10 @@ server.registerTool(
   {
     title: "Unequip an item in a character's inventory",
     description: "Load a saved character, mark a named inventory item as not equipped, and save. Throws if no item with that name exists.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe("Name of the item to unequip"),
-    },
+    }).strict(),
   },
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
@@ -1029,10 +1053,10 @@ server.registerTool(
     title: "Remove an item from a character's inventory",
     description:
       "Load a saved character, remove a named item from their inventory entirely (dropped, sold, consumed, ...), and save. Throws if no item with that name exists.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe("Name of the item to remove"),
-    },
+    }).strict(),
   },
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
@@ -1057,7 +1081,7 @@ server.registerTool(
     title: "Add a permanent trait bonus to a character",
     description:
       "Load a saved character, add a permanent trait-based bonus (from a species trait, class feature, feat, or background -- e.g. the Defense fighting style's +1 AC), and save. Unlike inventory items, a trait is always active once granted -- no equip/slot concept. Bonuses are caller-supplied: this tool doesn't parse SRD trait/feat text, since most trait/feat effects (Rage, Sneak Attack, Fire's Burn, ...) are conditional or resource-gated rather than a flat always-on number -- only add one here for a genuinely unconditional bonus. Use character_add_item instead for anything equippable.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       traitName: z.string().describe('Name of the trait, e.g. "Fighting Style: Defense"'),
       source: z
@@ -1065,7 +1089,7 @@ server.registerTool(
         .optional()
         .describe("Where this trait came from -- provenance/display only"),
       ...traitBonusSchema,
-    },
+    }).strict(),
   },
   async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
     const character = loadOrThrow(name)
@@ -1083,10 +1107,10 @@ server.registerTool(
     title: "Remove a trait bonus from a character",
     description:
       "Load a saved character, remove a named trait entirely (e.g. a feat retrained away, a curse lifted), and save. Throws if no trait with that name exists.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       traitName: z.string().describe("Name of the trait to remove"),
-    },
+    }).strict(),
   },
   async ({ name, traitName }) => {
     const character = loadOrThrow(name)
@@ -1104,11 +1128,11 @@ server.registerTool(
     title: "Generate random loot",
     description:
       'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws only from the cached 2014 SRD data (the only cache with rarity info). By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses).',
-    inputSchema: {
+    inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
       characterName: z.string().optional().describe("If given, add the rolled item directly to this saved character's inventory"),
-    },
+    }).strict(),
   },
   async ({ partyLevel, kind, characterName }) => {
     const result = kind === "equipment" ? generateEquipmentLoot() : generateMagicItemLoot(partyLevel)
@@ -1131,9 +1155,9 @@ server.registerTool(
   {
     title: "Grant Heroic Inspiration to a character",
     description: "Load a saved character, set Heroic Inspiration, and save.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
@@ -1151,9 +1175,9 @@ server.registerTool(
     title: "Spend a character's Heroic Inspiration",
     description:
       "Load a saved character and spend Heroic Inspiration if available, saving on success. Per the 2024 rules this is a reroll, not advantage: a success: true result means the caller should re-invoke whichever roll it just made a second time and keep the new result, discarding the first.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
@@ -1173,7 +1197,7 @@ server.registerTool(
     title: "Level up a character",
     description:
       "Load a saved character, increase their level by 1, roll (or average) hit points for the new level, recompute their proficiency bonus, and save. GM-triggered (milestone-style) -- not gated on accumulated xp. Optionally records a subclass choice once the class's subclass-grant level is reached.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       hitDieSize: z
         .number()
@@ -1203,7 +1227,7 @@ server.registerTool(
         .describe(
           "Required only when featChoice is \"Ability Score Improvement\": one ability +2, or two abilities +1 each (that feat's own rule -- distinct from a background's +3-total split).",
         ),
-    },
+    }).strict(),
   },
   async ({ name, hitDieSize, roll, subclass, featChoice, abilityScoreIncrease }) => {
     const character = loadOrThrow(name)
@@ -1229,7 +1253,7 @@ server.registerTool(
     title: "Start a combat encounter",
     description:
       "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter.",
-    inputSchema: {
+    inputSchema: z.object({
       combatants: z
         .array(
           z.object({
@@ -1284,7 +1308,7 @@ server.registerTool(
           }),
         )
         .describe("Combatants entering the encounter"),
-    },
+    }).strict(),
   },
   async ({ combatants }) => {
     const mappedCombatants = combatants.map(c => {
@@ -1369,7 +1393,7 @@ server.registerTool(
   {
     title: "Get the current encounter state",
     description: "Return the current combat encounter's turn order and state.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     if (!currentEncounter) {
@@ -1395,7 +1419,7 @@ server.registerTool(
   {
     title: "Advance to the next turn",
     description: "Advance the current encounter to the next combatant's turn.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     if (!currentEncounter) {
@@ -1426,10 +1450,10 @@ server.registerTool(
     title: "Apply damage to a combatant in the current encounter",
     description:
       "Reduce a combatant's hp in the current encounter (clamped at 0).",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
       amount: z.number().int().describe("Amount of damage to apply"),
-    },
+    }).strict(),
   },
   async ({ name, amount }) => {
     if (!currentEncounter) {
@@ -1474,10 +1498,10 @@ server.registerTool(
     title: "Heal a combatant in the current encounter",
     description:
       "Increase a combatant's hp in the current encounter (clamped at maxHp).",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
       amount: z.number().int().describe("Amount to heal"),
-    },
+    }).strict(),
   },
   async ({ name, amount }) => {
     if (!currentEncounter) {
@@ -1512,10 +1536,10 @@ server.registerTool(
     title: "Check a target's resistance to a damage type",
     description:
       "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
-    inputSchema: {
+    inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
       damageType: z.string().describe('Damage type, e.g. "fire"'),
-    },
+    }).strict(),
   },
   async ({ targetName, damageType }) => {
     if (!currentEncounter) {
@@ -1563,7 +1587,7 @@ server.registerTool(
     title: "End the current encounter",
     description:
       "End the current encounter, awarding XP from defeated combatants to surviving persisted characters.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     if (!currentEncounter) {
@@ -1603,7 +1627,7 @@ server.registerTool(
     title: "Suggest an encounter's difficulty",
     description:
       "Estimate an encounter's difficulty (trivial/easy/medium/hard/deadly) for a party against a set of monsters, using the standard D&D 5e (2014 DMG) XP-budget tables. Standalone -- doesn't require an active encounter, so it's usable before calling start_encounter.",
-    inputSchema: {
+    inputSchema: z.object({
       partyLevels: z
         .array(z.number().int())
         .describe("Each party member's level, e.g. [3, 3, 3, 4]"),
@@ -1615,7 +1639,7 @@ server.registerTool(
           }),
         )
         .describe("Monsters in the encounter"),
-    },
+    }).strict(),
   },
   async ({ partyLevels, monsters }) => {
     const monsterXPs = monsters.flatMap(({ name, count }) => {
@@ -1634,9 +1658,9 @@ server.registerTool(
   {
     title: "Look up a monster",
     description: "Look up a D&D 5e SRD monster's stat block by name.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the monster, e.g. \"Goblin\""),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const monster = findMonster(name)
@@ -1651,9 +1675,9 @@ server.registerTool(
   {
     title: "Look up equipment",
     description: "Look up a D&D 5e SRD weapon or piece of equipment by name.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the equipment, e.g. \"Longsword\""),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const equipment = findEquipment(name)
@@ -1668,9 +1692,9 @@ server.registerTool(
   {
     title: "Look up a magic item",
     description: "Look up a D&D 5e SRD magic item by name.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the magic item, e.g. \"Adamantine Armor\""),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     const magicItem = findMagicItem(name)
@@ -1685,9 +1709,9 @@ server.registerTool(
   {
     title: "Look up a condition",
     description: "Look up a D&D 5e SRD condition by name, e.g. \"Prone\".",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the condition, e.g. "Prone"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findCondition(name)) }] }
@@ -1699,7 +1723,7 @@ server.registerTool(
   {
     title: "List conditions",
     description: "List the D&D 5e SRD condition names.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return { content: [{ type: "text", text: JSON.stringify(listConditions()) }] }
@@ -1713,9 +1737,9 @@ server.registerTool(
   {
     title: "Look up a class",
     description: "Look up a D&D 5e (2024) SRD base class by name, e.g. \"Fighter\".",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the class, e.g. "Fighter"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findClass2024(name)) }] }
@@ -1727,7 +1751,7 @@ server.registerTool(
   {
     title: "List classes",
     description: "List the D&D 5e (2024) SRD base class names.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return { content: [{ type: "text", text: JSON.stringify(listClasses2024()) }] }
@@ -1739,9 +1763,9 @@ server.registerTool(
   {
     title: "Look up a subclass",
     description: "Look up a D&D 5e (2024) SRD subclass by name, e.g. \"Champion\".",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the subclass, e.g. "Champion"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findSubclass2024(name)) }] }
@@ -1753,7 +1777,7 @@ server.registerTool(
   {
     title: "List subclasses",
     description: "List the D&D 5e (2024) SRD subclass names.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return { content: [{ type: "text", text: JSON.stringify(listSubclasses2024()) }] }
@@ -1765,9 +1789,9 @@ server.registerTool(
   {
     title: "Look up a species",
     description: "Look up a D&D 5e (2024) SRD species by name, e.g. \"Elf\".",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the species, e.g. "Elf"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findSpecies2024(name)) }] }
@@ -1779,7 +1803,7 @@ server.registerTool(
   {
     title: "List species",
     description: "List the D&D 5e (2024) SRD species names.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return { content: [{ type: "text", text: JSON.stringify(listSpecies2024()) }] }
@@ -1791,9 +1815,9 @@ server.registerTool(
   {
     title: "Look up a background",
     description: "Look up a D&D 5e (2024) SRD background by name, e.g. \"Acolyte\".",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the background, e.g. "Acolyte"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findBackground2024(name)) }] }
@@ -1805,7 +1829,7 @@ server.registerTool(
   {
     title: "List backgrounds",
     description: "List the D&D 5e (2024) SRD background names.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return { content: [{ type: "text", text: JSON.stringify(listBackgrounds2024()) }] }
@@ -1817,9 +1841,9 @@ server.registerTool(
   {
     title: "Look up a feat",
     description: "Look up a D&D 5e (2024) SRD feat by name, e.g. \"Alert\".",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the feat, e.g. "Alert"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findFeat2024(name)) }] }
@@ -1831,7 +1855,7 @@ server.registerTool(
   {
     title: "List feats",
     description: "List the D&D 5e (2024) SRD feat names.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return { content: [{ type: "text", text: JSON.stringify(listFeats2024()) }] }
@@ -1844,9 +1868,9 @@ server.registerTool(
     title: "Look up a weapon",
     description:
       "Look up a D&D 5e (2024) SRD weapon by name, e.g. \"Dagger\" -- includes ready-to-use damage dice notation.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the weapon, e.g. "Dagger"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findWeapon2024(name)) }] }
@@ -1858,7 +1882,7 @@ server.registerTool(
   {
     title: "List weapons",
     description: "List the D&D 5e (2024) SRD weapon names.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return { content: [{ type: "text", text: JSON.stringify(listWeapons2024()) }] }
@@ -1871,9 +1895,9 @@ server.registerTool(
     title: "Look up adventuring gear",
     description:
       "Look up a D&D 5e (2024) SRD piece of general equipment by name (tools, packs, potions, wondrous items, etc.), e.g. \"Calligrapher's Supplies\".",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the item, e.g. "Calligrapher\'s Supplies"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findEquipment2024(name)) }] }
@@ -1886,9 +1910,9 @@ server.registerTool(
     title: "Look up a spell",
     description:
       "Look up a D&D 5e (2024) SRD spell by name, e.g. \"Fireball\" -- level, school, casting time, range, components, duration, and description.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe('Name of the spell, e.g. "Fireball"'),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findSpell2024(name)) }] }
@@ -1903,7 +1927,7 @@ server.registerTool(
     title: "List NPCs",
     description:
       "List the authored NPC roster available to draw from when the story needs one.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return {
@@ -1917,9 +1941,9 @@ server.registerTool(
   {
     title: "Find an NPC",
     description: "Look up a single authored NPC by name.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the NPC"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return {
@@ -1934,7 +1958,7 @@ server.registerTool(
     title: "List locations",
     description:
       "List the authored location roster available to draw from when the story needs one.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return {
@@ -1948,9 +1972,9 @@ server.registerTool(
   {
     title: "Find a location",
     description: "Look up a single authored location by name.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the location"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return {
@@ -1965,7 +1989,7 @@ server.registerTool(
     title: "List quest hooks",
     description:
       "List the authored quest hook roster available to draw from when the story needs one.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return {
@@ -1979,9 +2003,9 @@ server.registerTool(
   {
     title: "Find a quest hook",
     description: "Look up a single authored quest hook by name.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the quest hook"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return {
@@ -1996,7 +2020,7 @@ server.registerTool(
     title: "List BBEGs",
     description:
       "List the authored BBEG (final antagonist) roster -- each with a goal, minions, tied locations, and escalation stages -- available to draw from when the story needs one.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return {
@@ -2010,9 +2034,9 @@ server.registerTool(
   {
     title: "Find a BBEG",
     description: "Look up a single authored BBEG by name.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the BBEG"),
-    },
+    }).strict(),
   },
   async ({ name }) => {
     return {
@@ -2027,7 +2051,7 @@ server.registerTool(
     title: "List campaign seeds",
     description:
       "List the authored campaign seed gallery (id + one-line teaser) to browse before starting a campaign. Pass a chosen id as start_campaign's seedId.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     return {
@@ -2046,7 +2070,7 @@ server.registerTool(
     title: "Start a campaign",
     description:
       "Start a new campaign. Refuses if one already exists. Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
         .string()
@@ -2056,7 +2080,7 @@ server.registerTool(
         .string()
         .optional()
         .describe("Name of a BBEG from list_bbegs to slot into the seed instead of its default."),
-    },
+    }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
     if (campaignExists()) {
@@ -2082,7 +2106,7 @@ server.registerTool(
     title: "Get the current campaign state",
     description:
       "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, recent log) and pick up where the story left off.",
-    inputSchema: {},
+    inputSchema: z.object({}).strict(),
   },
   async () => {
     const campaign = loadCampaign()
@@ -2098,9 +2122,9 @@ server.registerTool(
     title: "Update the campaign summary",
     description:
       "Overwrite the campaign's current \"where we are\" summary. Call this after anything narratively significant happens.",
-    inputSchema: {
+    inputSchema: z.object({
       summary: z.string().describe("The new current-state summary"),
-    },
+    }).strict(),
   },
   async ({ summary }) => {
     const campaign = loadCampaign()
@@ -2117,9 +2141,9 @@ server.registerTool(
   {
     title: "Add a campaign log entry",
     description: "Append a timestamped entry to the campaign's history.",
-    inputSchema: {
+    inputSchema: z.object({
       text: z.string().describe("What happened"),
-    },
+    }).strict(),
   },
   async ({ text }) => {
     const campaign = loadCampaign()
@@ -2136,11 +2160,11 @@ server.registerTool(
   {
     title: "Add a quest",
     description: "Add a new quest to the campaign.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the quest"),
       status: questStatusSchema.default("active"),
       notes: z.string().default("").describe("Any notes about the quest"),
-    },
+    }).strict(),
   },
   async ({ name, status, notes }) => {
     const campaign = loadCampaign()
@@ -2153,18 +2177,19 @@ server.registerTool(
 )
 
 server.registerTool(
-  "update_quest_status",
+  "update_quest",
   {
-    title: "Update a quest's status",
-    description: "Update an existing quest's status (active/completed/failed).",
-    inputSchema: {
+    title: "Update a quest",
+    description: "Update fields on an existing quest in the campaign's live record.",
+    inputSchema: z.object({
       name: z.string().describe("Name of the quest"),
-      status: questStatusSchema,
-    },
+      status: questStatusSchema.optional(),
+      notes: z.string().optional().describe("Updated notes about the quest"),
+    }).strict(),
   },
-  async ({ name, status }) => {
+  async ({ name, status, notes }) => {
     const campaign = loadCampaign()
-    const quest = campaign.updateQuestStatus(name, status)
+    const quest = campaign.updateQuest(name, { status, notes })
     saveCampaign(campaign)
     return {
       content: [{ type: "text", text: JSON.stringify(quest) }],
@@ -2177,7 +2202,7 @@ server.registerTool(
   {
     title: "Add an NPC",
     description: "Add a new NPC to the campaign's live record.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the NPC"),
       description: z.string().describe("Who they are"),
       disposition: z.string().describe("How they feel about the party"),
@@ -2197,7 +2222,7 @@ server.registerTool(
         .describe(
           "Makes this NPC a vendor with this stock. Stock is infinite/always-available -- buy_item never decrements it.",
         ),
-    },
+    }).strict(),
   },
   async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
@@ -2219,7 +2244,7 @@ server.registerTool(
   {
     title: "Update an NPC",
     description: "Update fields on an existing NPC in the campaign's live record.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the NPC"),
       description: z.string().optional(),
       disposition: z.string().optional(),
@@ -2236,7 +2261,7 @@ server.registerTool(
         .describe(
           "Replaces this NPC's shop stock, or adds one to make them a vendor. Stock is infinite/always-available -- buy_item never decrements it.",
         ),
-    },
+    }).strict(),
   },
   async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
@@ -2254,11 +2279,11 @@ server.registerTool(
     title: "Buy an item from a vendor NPC",
     description:
       "Load the campaign's vendor NPC (an NPC with shop stock, set via add_npc/update_npc) and a saved character, charge the character gold for a listed item at its listed price, add the item to their inventory (unequipped, no bonuses), and save. Vendor stock is infinite -- buying never depletes it. Throws if the NPC isn't found, has no shop stock, doesn't sell that item, or the character can't afford it.",
-    inputSchema: {
+    inputSchema: z.object({
       characterName: z.string().describe("Name of the buying character"),
       npcName: z.string().describe("Name of the vendor NPC"),
       itemName: z.string().describe("Name of the item to buy, as listed in the NPC's shop stock"),
-    },
+    }).strict(),
   },
   async ({ characterName, npcName, itemName }) => {
     const campaign = loadCampaign()
@@ -2301,11 +2326,11 @@ server.registerTool(
     title: "Sell an item for gold",
     description:
       "Load a saved character, remove a named item from their inventory, and grant them gold in exchange. `price` is caller-supplied -- 5e convention is roughly half an item's market value -- rather than derived from any vendor's shop listing, since a sellable item won't always be in one. Throws if the character doesn't have that item.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe("Name of the item to sell"),
       price: z.number().min(0).describe("Gold gained for the item, typically about half its market value"),
-    },
+    }).strict(),
   },
   async ({ name, itemName, price }) => {
     const character = loadOrThrow(name)
@@ -2328,11 +2353,11 @@ server.registerTool(
   {
     title: "Add a location",
     description: "Add a new location to the campaign's live record.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the location"),
       description: z.string().describe("What it's like"),
       notes: z.string().optional().describe("Anything worth remembering about it"),
-    },
+    }).strict(),
   },
   async ({ name, description, notes }) => {
     const campaign = loadCampaign()
@@ -2349,11 +2374,11 @@ server.registerTool(
   {
     title: "Update a location",
     description: "Update fields on an existing location in the campaign's live record.",
-    inputSchema: {
+    inputSchema: z.object({
       name: z.string().describe("Name of the location"),
       description: z.string().optional(),
       notes: z.string().optional(),
-    },
+    }).strict(),
   },
   async ({ name, description, notes }) => {
     const campaign = loadCampaign()
