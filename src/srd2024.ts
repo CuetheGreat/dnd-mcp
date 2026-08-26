@@ -129,6 +129,41 @@ export function parseSpeedFeet(desc: string): number {
   return parseInt(match[1], 10)
 }
 
+/** Finds a species' HP-increasing trait (e.g. Dwarf's Dwarven Toughness), if it has one. */
+export function findSpeciesHPTrait(
+  traits: Array<{ name: string; desc: string }>,
+): { name: string; desc: string } | undefined {
+  return traits.find(t => /Hit Point maximum increases by/i.test(t.desc))
+}
+
+/**
+ * Parses an HP-increasing trait's desc (e.g. "Your Hit Point maximum increases by 1, and it
+ * increases by 1 again whenever you gain a level.") into a creation-time bonus and a
+ * per-level bonus (0 if the trait doesn't grant a per-level increase).
+ */
+export function parseHPIncreaseTrait(desc: string): { atCreation: number; perLevel: number } {
+  const match =
+    /Hit Point maximum increases by (\d+)(?:.*?increases by (\d+) again whenever you gain a level)?/is.exec(
+      desc,
+    )
+  if (!match) {
+    throw new Error(`Could not parse HP increase from: "${desc}"`)
+  }
+  return { atCreation: parseInt(match[1], 10), perLevel: match[2] ? parseInt(match[2], 10) : 0 }
+}
+
+/**
+ * Splits an equipment option's comma-joined text (e.g. "Chain Mail, Greatsword, Flail, 8
+ * Javelins, Dungeoneer's Pack, and 4 GP") into individual item strings. Best-effort, like
+ * this file's other free-text parsers -- assumes no item name itself contains a comma.
+ */
+export function splitEquipmentItems(text: string): string[] {
+  return text
+    .split(/,\s*(?:and\s+)?/)
+    .map(s => s.trim())
+    .filter(Boolean)
+}
+
 /** Parses a class's hit_dice field (e.g. "D10") into its numeric die size (10). */
 export function parseHitDieSize(hitDice: string): number {
   const match = /^D(\d+)$/i.exec(hitDice.trim())

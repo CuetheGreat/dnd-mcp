@@ -95,6 +95,51 @@ export interface Resource {
   recharge: "shortRest" | "longRest" | "both"
 }
 
+/**
+ * A named item on a character's inventory. `slot` drives equip-time conflict checking:
+ * "armor"/"shield" cap at 1 equipped simultaneously, "weapon" caps at 2 (two hands);
+ * "accessory" and an omitted slot are uncapped. The four bonus fields only apply while
+ * `equipped` is true, and are caller-supplied (not parsed from SRD item text -- magic item
+ * effects are too varied/narrative to reliably reduce to numbers automatically).
+ */
+export interface InventoryItem {
+  name: string
+  equipped: boolean
+  slot?: "armor" | "shield" | "weapon" | "accessory"
+  acBonus?: number
+  attackBonus?: number
+  damageBonus?: number
+  savingThrowBonus?: number
+  /**
+   * Set whenever this item transitions to equipped (see Character's private equipCounter) --
+   * drives slot-eviction order in makeRoomInSlot. Undefined for a never-equipped item; old saved
+   * data without this field defaults to 0, which just means those items can't be distinguished
+   * in age from each other (but are never mistaken for newer than a freshly-equipped item).
+   */
+  equippedAt?: number
+}
+
+/**
+ * A permanent bonus source with no equip/slot concept -- active from the moment it's added until
+ * removed. For species traits, class features, feats, and background benefits: the mechanical
+ * counterpart to InventoryItem, for bonuses that aren't tied to a piece of gear. Caller-supplied
+ * for the same reason InventoryItem's bonuses are -- SRD trait/feat text is free-form prose with
+ * no structured numeric data to parse, and most real effects (Rage, Sneak Attack, Fire's Burn)
+ * are conditional or resource-gated rather than a flat always-on number; this only fits a
+ * genuinely unconditional bonus (e.g. the Defense fighting style's flat +1 AC).
+ */
+export interface Trait {
+  name: string
+  /** Where this came from -- provenance/display only, not read by any mechanic. */
+  source?: "species" | "class" | "subclass" | "background" | "feat"
+  acBonus?: number
+  attackBonus?: number
+  damageBonus?: number
+  savingThrowBonus?: number
+}
+
+const SLOT_CAPS: Record<string, number> = { armor: 1, shield: 1, weapon: 2 }
+
 /** A bare legacy condition string (pre-`Condition[]` saved data) normalizes to a nameless-effect entry; a bare "Exhaustion" string gets level 1 so its stacking arithmetic has a number to work with. */
 function normalizeCondition(raw: string | Condition): Condition {
   if (typeof raw === "string") {
@@ -183,7 +228,13 @@ export interface CharacterOptions {
   speed?: number
   proficiencies?: string[]
   savingThrowProficiencies?: Ability[]
-  equipment?: string[]
+  /** Unlike the other SRD-derived fields above, this one IS mechanically read: equipped items'
+   * bonus fields feed effectiveAC()/equipmentAttackBonus()/equipmentDamageBonus()/
+   * equipmentSavingThrowBonus(), which attack()/rollAbilityCheck() consult directly. Defaults
+   * to []. */
+  inventory?: InventoryItem[]
+  /** Also mechanically read, alongside inventory -- see Trait's own comment. Defaults to []. */
+  traits?: Trait[]
   /** Active conditions (e.g. "Prone", "Poisoned", a leveled "Exhaustion") -- mechanically enforced by rollAbilityCheck/attack/takeDamage/heal. Defaults to []. */
   conditions?: Condition[]
   /** Feats gained via level-up (e.g. repeated "Ability Score Improvement" picks, "Alert", a Boon at 19). Defaults to []. */
@@ -196,6 +247,11 @@ export interface CharacterOptions {
   resources?: Resource[]
   /** Heroic Inspiration (2024 rules: a reroll, not advantage -- see useInspiration()). Defaults to false. */
   hasInspiration?: boolean
+  /**
+   * Flat gp float -- no cp/sp/ep/pp denomination tracking, consistent with this codebase not
+   * modeling weight/encumbrance either. Defaults to 0.
+   */
+  gold?: number
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
@@ -226,13 +282,17 @@ export class Character {
   speed?: number
   proficiencies?: string[]
   savingThrowProficiencies?: Ability[]
-  equipment?: string[]
+  inventory: InventoryItem[]
+  traits: Trait[]
   conditions: Condition[]
   feats: string[]
   tempHP: number
   hitDiceRemaining: number
   resources: Resource[]
   hasInspiration: boolean
+  gold: number
+  /** Monotonic counter stamped onto InventoryItem.equippedAt on every equip transition -- not persisted itself, just re-seeded above any equippedAt already present in loaded inventory. */
+  private equipCounter: number
 
   constructor(params: CharacterOptions) {
     this.name = params.name
@@ -253,13 +313,16 @@ export class Character {
     this.speed = params.speed
     this.proficiencies = params.proficiencies
     this.savingThrowProficiencies = params.savingThrowProficiencies
-    this.equipment = params.equipment
+    this.inventory = params.inventory ?? []
+    this.traits = params.traits ?? []
     this.conditions = params.conditions ?? []
     this.feats = params.feats ?? []
     this.tempHP = params.tempHP ?? 0
     this.hitDiceRemaining = params.hitDiceRemaining ?? (params.level ?? 1)
     this.resources = params.resources ?? []
     this.hasInspiration = params.hasInspiration ?? false
+    this.gold = params.gold ?? 0
+    this.equipCounter = Math.max(0, ...(params.inventory?.map(i => i.equippedAt ?? 0) ?? [0]))
   }
 
   /* -- status getters -- */
@@ -321,7 +384,11 @@ export class Character {
    * `isSavingThrow` disambiguates the two: several conditions (Restrained, the incapacitating
    * conditions) treat checks and saves differently -- an incapacitated character throws on an
    * ability-check call but not a saving-throw call, and Restrained/auto-fail effects only apply
-   * to saves. Exhaustion's cumulative -2-per-level penalty applies to both.
+   * to saves. Exhaustion's cumulative -2-per-level penalty applies to both. Saves also get the
+   * 2024 rule that a natural 20 always succeeds and a natural 1 always fails regardless of
+   * modifiers/DC (ability checks don't) -- an unconditional condition-based auto-fail (e.g.
+   * Paralyzed's Str/Dex auto-fail) still overrides even a natural 20, per that effect's own
+   * "regardless of the roll" wording.
    *
    * `requiresAction` (default true) narrows the incapacitation throw to match the SRD's actual
    * text -- "can't take actions or reactions" -- rather than blocking every ability check. Pass
@@ -363,6 +430,9 @@ export class Character {
     if (proficient) {
       modifier += this.proficiencyBonus
     }
+    if (isSavingThrow) {
+      modifier += this.equipmentSavingThrowBonus()
+    }
     modifier -= 2 * this.exhaustionLevel()
 
     const result = rollCheck(dc, {
@@ -370,6 +440,13 @@ export class Character {
       advantage,
       disadvantage: disadvantage || conditionDisadvantage,
     })
+    if (isSavingThrow) {
+      if (result.roll.isCriticalHit) {
+        result.success = true
+      } else if (result.roll.isCriticalMiss) {
+        result.success = false
+      }
+    }
     if (autoFail) {
       result.success = false
     }
@@ -445,7 +522,9 @@ export class Character {
     }
 
     let modifier =
-      this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0)
+      this.abilityModifier(ability) +
+      (proficient ? this.proficiencyBonus : 0) +
+      this.equipmentAttackBonus()
     modifier -= 2 * this.exhaustionLevel()
 
     const check = rollCheck(targetAC, {
@@ -458,7 +537,7 @@ export class Character {
     const isCrit =
       check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
     const damage = hit
-      ? rollDamage(damageNotation, isCrit, vulnerable, resistant)
+      ? rollDamage(damageNotation, isCrit, vulnerable, resistant, this.equipmentDamageBonus())
       : null
     if (damage && immune) {
       damage.total = 0
@@ -658,6 +737,142 @@ export class Character {
     return Math.max(0, this.speed - 5 * this.exhaustionLevel())
   }
 
+  private equippedBonusSum(
+    field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus",
+  ): number {
+    return this.inventory
+      .filter(i => i.equipped)
+      .reduce((sum, i) => sum + (i[field] ?? 0), 0)
+  }
+
+  /** Same shape as equippedBonusSum, but over traits -- always active, no equipped filter. */
+  private traitBonusSum(
+    field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus",
+  ): number {
+    return this.traits.reduce((sum, t) => sum + (t[field] ?? 0), 0)
+  }
+
+  /** `ac` plus the acBonus of every currently-equipped inventory item and every trait. */
+  effectiveAC(): number {
+    return this.ac + this.equippedBonusSum("acBonus") + this.traitBonusSum("acBonus")
+  }
+
+  /** Sum of attackBonus across every currently-equipped inventory item (e.g. a +1 weapon) and every trait. */
+  equipmentAttackBonus(): number {
+    return this.equippedBonusSum("attackBonus") + this.traitBonusSum("attackBonus")
+  }
+
+  /** Sum of damageBonus across every currently-equipped inventory item and every trait. */
+  equipmentDamageBonus(): number {
+    return this.equippedBonusSum("damageBonus") + this.traitBonusSum("damageBonus")
+  }
+
+  /** Sum of savingThrowBonus across every currently-equipped inventory item (e.g. a Ring of Protection) and every trait. */
+  equipmentSavingThrowBonus(): number {
+    return this.equippedBonusSum("savingThrowBonus") + this.traitBonusSum("savingThrowBonus")
+  }
+
+  /** Adds a permanent trait bonus. Always pushes -- unlike addCondition, two traits can legitimately share a name. */
+  addTrait(trait: Trait): void {
+    this.traits.push(trait)
+  }
+
+  /** Removes the first trait matching `name` (e.g. a feat retrained away). Throws if no trait with that name exists. */
+  removeTrait(name: string): void {
+    const index = this.traits.findIndex(t => t.name === name)
+    if (index === -1) {
+      throw new Error(`"${name}" is not among ${this.name}'s traits.`)
+    }
+    this.traits.splice(index, 1)
+  }
+
+  /**
+   * Unequips just enough of the currently-equipped items in `slot` to leave room for one more,
+   * per SLOT_CAPS. Evicts by true equip recency (InventoryItem.equippedAt), not array position --
+   * re-equipping an item bumps it back to "newest" even if it was added to the inventory long
+   * ago. Returns the names of anything it unequipped. No-op for an uncapped/undefined slot.
+   */
+  private makeRoomInSlot(slot?: InventoryItem["slot"]): string[] {
+    const cap = slot ? SLOT_CAPS[slot] : undefined
+    if (cap === undefined) return []
+    const equippedInSlot = this.inventory
+      .filter(i => i.equipped && i.slot === slot)
+      .sort((a, b) => (a.equippedAt ?? 0) - (b.equippedAt ?? 0))
+    if (equippedInSlot.length < cap) return []
+    const toUnequip = equippedInSlot.slice(0, equippedInSlot.length - cap + 1)
+    for (const i of toUnequip) {
+      i.equipped = false
+    }
+    return toUnequip.map(i => i.name)
+  }
+
+  /** Marks an inventory entry equipped and stamps it with the next equip-order counter value. */
+  private markEquipped(item: InventoryItem): void {
+    item.equipped = true
+    item.equippedAt = ++this.equipCounter
+  }
+
+  /**
+   * Adds a new inventory entry (always pushes -- unlike addCondition, two items can
+   * legitimately share a name, e.g. two +1 daggers). Returns the names of anything
+   * auto-unequipped to make room, if `equipped: true` was requested into a capped slot
+   * (see SLOT_CAPS) that was already full. Throws if `slot: "armor"` is paired with an
+   * implausibly large `acBonus` (> 5) -- almost always a caller mistake of pasting an armor's
+   * full AC rating in place of its magical bonus over Character.ac (see effectiveAC()).
+   */
+  addItem(item: Omit<InventoryItem, "equipped"> & { equipped?: boolean }): { unequipped: string[] } {
+    const { equipped = false, ...rest } = item
+    if (rest.slot === "armor" && (rest.acBonus ?? 0) > 5) {
+      throw new Error(
+        `acBonus ${rest.acBonus} for a slot:"armor" item looks like a full AC rating, not a bonus -- pass only the item's magical bonus on top of Character.ac (e.g. +1 Chain Mail -> acBonus: 1).`,
+      )
+    }
+    const entry: InventoryItem = { ...rest, equipped: false }
+    this.inventory.push(entry)
+    if (!equipped) {
+      return { unequipped: [] }
+    }
+    const unequipped = this.makeRoomInSlot(entry.slot)
+    this.markEquipped(entry)
+    return { unequipped }
+  }
+
+  /**
+   * Equips the first inventory entry matching `name` (operates on the first match if
+   * duplicate-named items exist). No-ops if already equipped. Throws if no item with that
+   * name exists. Returns the names of anything auto-unequipped to make room in a capped slot.
+   */
+  equipItem(name: string): { unequipped: string[] } {
+    const item = this.inventory.find(i => i.name === name)
+    if (!item) {
+      throw new Error(`"${name}" is not in ${this.name}'s inventory.`)
+    }
+    if (item.equipped) {
+      return { unequipped: [] }
+    }
+    const unequipped = this.makeRoomInSlot(item.slot)
+    this.markEquipped(item)
+    return { unequipped }
+  }
+
+  /** Unequips the first inventory entry matching `name`. Throws if no item with that name exists. */
+  unequipItem(name: string): void {
+    const item = this.inventory.find(i => i.name === name)
+    if (!item) {
+      throw new Error(`"${name}" is not in ${this.name}'s inventory.`)
+    }
+    item.equipped = false
+  }
+
+  /** Removes the first inventory entry matching `name` entirely (dropped, sold, consumed, ...). Throws if no item with that name exists. */
+  removeItem(name: string): void {
+    const index = this.inventory.findIndex(i => i.name === name)
+    if (index === -1) {
+      throw new Error(`"${name}" is not in ${this.name}'s inventory.`)
+    }
+    this.inventory.splice(index, 1)
+  }
+
   /** Adds a new named resource pool at full, or updates an existing one's max/recharge (clamping current down if max shrank below it). */
   addResource(name: string, max: number, recharge: Resource["recharge"]): void {
     const existing = this.resources.find(r => r.name === name)
@@ -688,6 +903,27 @@ export class Character {
   /** Looks up a named resource pool, or undefined if it doesn't exist. */
   getResource(name: string): Resource | undefined {
     return this.resources.find(r => r.name === name)
+  }
+
+  /** Grants gold. Throws on a negative amount -- a negative grant is a caller bug, not gameplay state. */
+  addGold(amount: number): void {
+    if (amount < 0) {
+      throw new Error(`addGold amount must be non-negative, got ${amount}.`)
+    }
+    this.gold += amount
+  }
+
+  /**
+   * Spends gold. Returns false without mutating state if `amount` is less than 1 or exceeds the
+   * current balance -- running out of gold is normal gameplay state to branch on, not a rule
+   * violation, mirroring useResource's convention.
+   */
+  spendGold(amount: number): boolean {
+    if (amount < 1 || amount > this.gold) {
+      return false
+    }
+    this.gold -= amount
+    return true
   }
 
   /**
@@ -775,12 +1011,17 @@ export class Character {
    * Reconstructs a Character from the plain data produced by toJSON(). Also accepts
    * pre-existing saved data whose `conditions` is still a plain `string[]` (this class's
    * conditions shape used to be a bare name) -- each entry normalizes through
-   * `normalizeCondition` rather than crashing on load.
+   * `normalizeCondition` rather than crashing on load. Likewise accepts pre-existing saved
+   * data whose `equipment` is still the old flavor-text `string[]` (before `inventory`
+   * replaced it) -- each entry becomes an unequipped, bonus-less InventoryItem.
    */
   static fromJSON(json: CharacterOptions): Character {
     const rawConditions = json.conditions as unknown as (string | Condition)[] | undefined
     const conditions = rawConditions?.map(normalizeCondition)
-    return new Character({ ...json, conditions })
+    const legacyEquipment = (json as unknown as { equipment?: string[] }).equipment
+    const inventory =
+      json.inventory ?? legacyEquipment?.map(name => ({ name, equipped: false }) as InventoryItem)
+    return new Character({ ...json, conditions, inventory })
   }
 
   /** Plain-data snapshot of this character, suitable for JSON.stringify and characterStore.ts. */
@@ -804,13 +1045,15 @@ export class Character {
       speed: this.speed,
       proficiencies: this.proficiencies,
       savingThrowProficiencies: this.savingThrowProficiencies,
-      equipment: this.equipment,
+      inventory: this.inventory,
+      traits: this.traits,
       conditions: this.conditions,
       feats: this.feats,
       tempHP: this.tempHP,
       hitDiceRemaining: this.hitDiceRemaining,
       resources: this.resources,
       hasInspiration: this.hasInspiration,
+      gold: this.gold,
     }
   }
 }

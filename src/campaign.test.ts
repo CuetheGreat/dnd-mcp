@@ -97,6 +97,15 @@ describe("NPCs", () => {
     assert.equal(updated.description, "Innkeeper");
   });
 
+  test("updateNPC can set an NPC's shop stock, making them a vendor", () => {
+    const c = makeCampaign();
+    c.addNPC({ name: "Grix", description: "Peddler", disposition: "Neutral" });
+    const updated = c.updateNPC("Grix", {
+      shop: [{ itemName: "Potion of Healing", price: 50 }],
+    });
+    assert.deepEqual(updated.shop, [{ itemName: "Potion of Healing", price: 50 }]);
+  });
+
   test("updateNPC throws for an unknown NPC", () => {
     const c = makeCampaign();
     assert.throws(() => c.updateNPC("Nobody", { disposition: "x" }));

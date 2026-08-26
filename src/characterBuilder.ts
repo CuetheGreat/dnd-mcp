@@ -20,14 +20,17 @@ import {
   findClass2024,
   findFeat2024,
   findSpecies2024,
+  findSpeciesHPTrait,
   findSubclass2024,
   parseArmorClassDisplay,
   parseCoreTraitsTable,
   parseEquipmentChoice,
   parseHitDieSize,
+  parseHPIncreaseTrait,
   parseSkillChoice,
   parseSpeedFeet,
   parseUnarmoredDefenseAbilities,
+  splitEquipmentItems,
 } from "./srd2024.js"
 
 export interface BuildCharacterOptions {
@@ -61,6 +64,9 @@ interface Open5eFeature {
   feature_type: string
   desc: string
   gained_at: Array<{ level: number }>
+  /** Present on feature_type: "CLASS_TABLE_DATA" entries (e.g. Barbarian's "Rage Damage") -- a
+   * level -> value table, separate from the (prose-only) main feature entry of the same concept. */
+  data_for_class_table?: Array<{ level: number; column_value: string }>
 }
 
 interface Open5eClass {
@@ -275,9 +281,18 @@ export function buildCharacterFromSRD(
     options.abilityScoreIncrease,
   )
 
+  const speciesData = findSpecies2024(options.species) as Open5eSpecies
+  const speedTrait = speciesData.traits.find(t => t.name === "Speed")
+  if (!speedTrait) {
+    throw new Error(`Species "${options.species}" has no Speed trait`)
+  }
+  const speed = parseSpeedFeet(speedTrait.desc)
+  const hpTrait = findSpeciesHPTrait(speciesData.traits)
+  const speciesHPBonus = hpTrait ? parseHPIncreaseTrait(hpTrait.desc).atCreation : 0
+
   const classData = findClass2024(options.class) as Open5eClass
   const hitDie = parseHitDieSize(classData.hit_dice)
-  const maxHP = hitDie + abilityModifier(finalScores.con)
+  const maxHP = hitDie + abilityModifier(finalScores.con) + speciesHPBonus
   const savingThrowProficiencies = classData.saving_throws.map(s =>
     abilityKeyFromName(s.name),
   )
@@ -289,13 +304,6 @@ export function buildCharacterFromSRD(
     ? (findArmor2024("Shield") as Open5eArmor)
     : undefined
   const ac = computeArmorClass(classData, finalScores, armorData, shieldData)
-
-  const speciesData = findSpecies2024(options.species) as Open5eSpecies
-  const speedTrait = speciesData.traits.find(t => t.name === "Speed")
-  if (!speedTrait) {
-    throw new Error(`Species "${options.species}" has no Speed trait`)
-  }
-  const speed = parseSpeedFeet(speedTrait.desc)
 
   const traits = coreTraitsTable(classData)
   const skillChoice = parseSkillChoice(traits["Skill Proficiencies"])
@@ -341,7 +349,10 @@ export function buildCharacterFromSRD(
     speed,
     proficiencies,
     savingThrowProficiencies,
-    equipment: [classEquipment, backgroundEquipment],
+    inventory: [
+      ...splitEquipmentItems(classEquipment),
+      ...splitEquipmentItems(backgroundEquipment),
+    ].map(name => ({ name, equipped: true })),
   }
 }
 
@@ -355,6 +366,46 @@ function subclassGrantLevel(classData: Open5eClass): number {
 
 function featuresAtLevel(features: Open5eFeature[], level: number): string[] {
   return features.filter(f => f.gained_at.some(g => g.level === level)).map(f => f.name)
+}
+
+/**
+ * Resolves every CLASS_TABLE_DATA feature (e.g. Barbarian's "Rage Damage": +2/+3/+4 by level) to
+ * its value at `level`: the highest-level row at or below `level`. Rows in the cached data are
+ * NOT level-sorted (e.g. one class's rows run 1, 10, 11, 2, ...), so this picks the max
+ * qualifying row rather than assuming order. Omits a feature entirely if no row qualifies yet.
+ */
+function classTableValuesAtLevel(features: Open5eFeature[], level: number): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const f of features) {
+    if (f.feature_type !== "CLASS_TABLE_DATA" || !f.data_for_class_table) continue
+    const applicable = f.data_for_class_table.filter(row => row.level <= level)
+    if (applicable.length === 0) continue
+    result[f.name] = applicable.reduce((a, b) => (b.level > a.level ? b : a)).column_value
+  }
+  return result
+}
+
+/**
+ * Auto-derived numeric class-feature progressions at a given level (e.g. { "Rage Damage": "+2" })
+ * -- informational only, not persisted on Character and not auto-applied to any roll. Most of
+ * these (Rage, Sneak Attack, ...) are conditional or resource-gated rather than a flat always-on
+ * bonus; the caller decides how (or whether) to act on the number, e.g. applying it ad-hoc to a
+ * specific attack call, or recording it as a Character.traits entry if it's genuinely unconditional.
+ */
+export function classFeatureProgressionsAtLevel(
+  className: string,
+  level: number,
+  subclassName?: string,
+): Record<string, string> {
+  const classData = findClass2024(className) as Open5eClass
+  const progressions = classTableValuesAtLevel(classData.features, level)
+  if (subclassName) {
+    Object.assign(
+      progressions,
+      classTableValuesAtLevel((findSubclass2024(subclassName) as Open5eSubclass).features, level),
+    )
+  }
+  return progressions
 }
 
 /**
@@ -414,6 +465,8 @@ export interface LevelUpResult {
   newProficiencyBonus: number
   xpForNextLevel: number | null
   newLevelFeatures: string[]
+  /** See classFeatureProgressionsAtLevel's comment -- informational, not auto-applied. */
+  classFeatureProgressions: Record<string, string>
 }
 
 /**
@@ -439,13 +492,24 @@ export function resolveLevelUp(
       )
     }
     const summary = character.levelUp(options.hitDieSize, { roll: options.roll })
-    return { ...summary, newLevelFeatures: [] }
+    return { ...summary, newLevelFeatures: [], classFeatureProgressions: {} }
   }
 
   const classData = findClass2024(character.characterClass) as Open5eClass
   const summary = character.levelUp(parseHitDieSize(classData.hit_dice), {
     roll: options.roll,
   })
+
+  if (character.race) {
+    const speciesData = findSpecies2024(character.race) as Open5eSpecies
+    const hpTrait = findSpeciesHPTrait(speciesData.traits)
+    const perLevel = hpTrait ? parseHPIncreaseTrait(hpTrait.desc).perLevel : 0
+    if (perLevel > 0) {
+      character.maxHP += perLevel
+      character.hp += perLevel
+      summary.hpGained += perLevel
+    }
+  }
 
   if (options.subclass) {
     const subclassData = findSubclass2024(options.subclass) as Open5eSubclass
@@ -500,6 +564,11 @@ export function resolveLevelUp(
         )
       : []),
   ]
+  const classFeatureProgressions = classFeatureProgressionsAtLevel(
+    character.characterClass,
+    summary.newLevel,
+    character.subclass,
+  )
 
-  return { ...summary, newLevelFeatures }
+  return { ...summary, newLevelFeatures, classFeatureProgressions }
 }

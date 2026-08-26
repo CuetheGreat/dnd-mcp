@@ -13,6 +13,12 @@ export interface NPC {
   lastSeen?: string
   /** An SRD monster index (see srd.ts), carried over if this NPC came from lore.ts. */
   statBlock?: string
+  /**
+   * Present if this NPC is a vendor. Stock is infinite/always-available -- buying via buy_item
+   * never decrements this list, matching how NPCs elsewhere in this codebase are reusable
+   * templates rather than tracking a depleting resource.
+   */
+  shop?: { itemName: string; price: number }[]
 }
 
 export interface Location {

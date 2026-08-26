@@ -94,6 +94,35 @@ describe("rollDamage", () => {
     const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier;
     assert.equal(result.total, base);
   });
+
+  test("flatBonus defaults to 0 and is included in the reported result", () => {
+    const result = rollDamage("2d6+3");
+    assert.equal(result.flatBonus, 0);
+  });
+
+  test("flatBonus adds to the total on top of the notation's own modifier", () => {
+    const result = rollDamage("2d6+3", false, false, false, 1);
+    assert.equal(result.flatBonus, 1);
+    assert.equal(result.total, result.rolls.reduce((a, b) => a + b, 0) + 3 + 1);
+  });
+
+  test("on a critical hit, flatBonus is not doubled (only the dice are)", () => {
+    const result = rollDamage("2d6+3", true, false, false, 1);
+    assert.equal(result.rolls.length, 4);
+    assert.equal(result.total, result.rolls.reduce((a, b) => a + b, 0) + 3 + 1);
+  });
+
+  test("resistant halves flatBonus along with the rest of the total", () => {
+    const result = rollDamage("2d6+3", false, false, true, 1);
+    const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier + result.flatBonus;
+    assert.equal(result.total, Math.floor(base / 2));
+  });
+
+  test("vulnerable doubles flatBonus along with the rest of the total", () => {
+    const result = rollDamage("2d6+3", false, true, false, 1);
+    const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier + result.flatBonus;
+    assert.equal(result.total, base * 2);
+  });
 });
 
 describe("roll4d6DropLowest", () => {

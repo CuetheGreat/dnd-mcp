@@ -1,6 +1,15 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { srdSlugify, findMonster, findEquipment, findMagicItem, findCondition, listConditions } from "./srd.js";
+import {
+  srdSlugify,
+  findMonster,
+  findEquipment,
+  findMagicItem,
+  findCondition,
+  listConditions,
+  listMagicItems,
+  listEquipment,
+} from "./srd.js";
 
 describe("srdSlugify", () => {
   test("lowercases and hyphenates", () => {
@@ -80,5 +89,22 @@ describe("listConditions", () => {
     assert.equal(conditions.length, 15);
     assert.ok(conditions.includes("Prone"));
     assert.ok(conditions.includes("Poisoned"));
+  });
+});
+
+describe("listMagicItems", () => {
+  test("returns all 362 cached magic items, each with a name and rarity", () => {
+    const items = listMagicItems();
+    assert.equal(items.length, 362);
+    const ring = items.find(i => i.name === "Ring of Protection");
+    assert.deepEqual(ring, { name: "Ring of Protection", rarity: "Rare" });
+  });
+});
+
+describe("listEquipment", () => {
+  test("returns all 237 cached equipment entries", () => {
+    const items = listEquipment();
+    assert.equal(items.length, 237);
+    assert.ok(items.some(i => i.name === "Longsword"));
   });
 });

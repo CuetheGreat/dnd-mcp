@@ -189,6 +189,44 @@ describe("Character", () => {
         assert.equal(result.roll.modifier, 3);
       });
     });
+
+    describe("2024 nat-20-succeeds / nat-1-fails saving throw rule", () => {
+      test("a natural 20 saving throw succeeds even against an unreachable DC", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        for (let i = 0; i < 500; i++) {
+          const result = c.rollAbilityCheck("str", 999, { isSavingThrow: true });
+          if (result.roll.isCriticalHit) {
+            assert.equal(result.success, true);
+            return;
+          }
+        }
+        assert.fail("expected at least one natural 20 in 500 saving throws");
+      });
+
+      test("a natural 1 saving throw fails even against a guaranteed-success DC", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        for (let i = 0; i < 500; i++) {
+          const result = c.rollAbilityCheck("str", -999, { isSavingThrow: true });
+          if (result.roll.isCriticalMiss) {
+            assert.equal(result.success, false);
+            return;
+          }
+        }
+        assert.fail("expected at least one natural 1 in 500 saving throws");
+      });
+
+      test("a natural 20 does NOT auto-succeed a plain ability check (only saving throws get the override)", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        for (let i = 0; i < 500; i++) {
+          const result = c.rollAbilityCheck("str", 999, { isSavingThrow: false });
+          if (result.roll.isCriticalHit) {
+            assert.equal(result.success, false);
+            return;
+          }
+        }
+        assert.fail("expected at least one natural 20 in 500 ability checks");
+      });
+    });
   });
 
   describe("attack", () => {
@@ -598,6 +636,283 @@ describe("Character", () => {
     });
   });
 
+  describe("inventory / equipment", () => {
+    test("inventory defaults to []", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.deepEqual(c.inventory, []);
+    });
+
+    test("addItem pushes an entry, defaulting equipped to false", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      const result = c.addItem({ name: "Torch" });
+      assert.deepEqual(c.inventory, [{ name: "Torch", equipped: false }]);
+      assert.deepEqual(result, { unequipped: [] });
+    });
+
+    test("addItem always pushes -- two items can share a name", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Dagger" });
+      c.addItem({ name: "Dagger" });
+      assert.equal(c.inventory.length, 2);
+    });
+
+    test("addItem with equipped: true equips immediately", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Ring of Protection", acBonus: 1, equipped: true });
+      assert.equal(c.inventory[0].equipped, true);
+    });
+
+    test("addItem throws for slot: armor with an implausibly large acBonus (likely a full AC rating, not a bonus)", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.throws(
+        () => c.addItem({ name: "Chain Mail", slot: "armor", acBonus: 16 }),
+        /looks like a full AC rating, not a bonus/,
+      );
+    });
+
+    test("addItem allows a plausible armor acBonus", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "+3 Chain Mail", slot: "armor", acBonus: 3 });
+      assert.equal(c.inventory[0].acBonus, 3);
+    });
+
+    test("addItem's acBonus guard only applies to slot: armor", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Tome of Leadership and Influence", acBonus: 20 });
+      assert.equal(c.inventory[0].acBonus, 20);
+    });
+
+    describe("equipItem / unequipItem / removeItem", () => {
+      test("equipItem throws for an unknown item name", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.throws(() => c.equipItem("Nonexistent"), /not in T's inventory/);
+      });
+
+      test("unequipItem throws for an unknown item name", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.throws(() => c.unequipItem("Nonexistent"), /not in T's inventory/);
+      });
+
+      test("removeItem throws for an unknown item name", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.throws(() => c.removeItem("Nonexistent"), /not in T's inventory/);
+      });
+
+      test("equipItem on an already-equipped item is a no-op", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Boots", equipped: true });
+        const result = c.equipItem("Boots");
+        assert.deepEqual(result, { unequipped: [] });
+      });
+
+      test("unequipItem sets equipped to false", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Boots", equipped: true });
+        c.unequipItem("Boots");
+        assert.equal(c.inventory[0].equipped, false);
+      });
+
+      test("removeItem deletes the entry entirely", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Torch" });
+        c.removeItem("Torch");
+        assert.deepEqual(c.inventory, []);
+      });
+
+      test("equipItem operates on the first match when duplicate names exist", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Dagger", damageBonus: 1 });
+        c.addItem({ name: "Dagger", damageBonus: 2 });
+        c.equipItem("Dagger");
+        assert.equal(c.inventory[0].equipped, true);
+        assert.equal(c.inventory[1].equipped, false);
+      });
+    });
+
+    describe("slot caps", () => {
+      test("equipping a second armor item auto-unequips the first (cap 1)", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Chain Mail", slot: "armor", equipped: true });
+        const result = c.addItem({ name: "Plate Armor", slot: "armor", equipped: true });
+        assert.deepEqual(result, { unequipped: ["Chain Mail"] });
+        assert.equal(c.inventory.find(i => i.name === "Chain Mail")?.equipped, false);
+        assert.equal(c.inventory.find(i => i.name === "Plate Armor")?.equipped, true);
+      });
+
+      test("equipping a second shield auto-unequips the first (cap 1)", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Shield", slot: "shield", equipped: true });
+        c.addItem({ name: "Tower Shield", slot: "shield" });
+        const result = c.equipItem("Tower Shield");
+        assert.deepEqual(result, { unequipped: ["Shield"] });
+      });
+
+      test("weapons cap at 2 (two hands) -- a third auto-unequips the oldest-equipped", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Longsword", slot: "weapon", equipped: true });
+        c.addItem({ name: "Dagger", slot: "weapon", equipped: true });
+        const result = c.addItem({ name: "Handaxe", slot: "weapon", equipped: true });
+        assert.deepEqual(result, { unequipped: ["Longsword"] });
+        assert.equal(c.inventory.find(i => i.name === "Dagger")?.equipped, true);
+        assert.equal(c.inventory.find(i => i.name === "Handaxe")?.equipped, true);
+      });
+
+      test("eviction follows true equip recency, not original insertion order", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "A", slot: "weapon", equipped: true });
+        c.addItem({ name: "B", slot: "weapon", equipped: true });
+        // Cap 2 is full (A, B). Equipping C evicts A, the genuinely oldest-equipped.
+        let result = c.addItem({ name: "C", slot: "weapon", equipped: true });
+        assert.deepEqual(result, { unequipped: ["A"] });
+        // Re-equipping A should make it "newest" again, evicting B (oldest of B, C) next.
+        result = c.equipItem("A");
+        assert.deepEqual(result, { unequipped: ["B"] });
+        // Re-equipping B should evict C -- NOT A, even though A sits earlier in the
+        // underlying inventory array (A was added before C).
+        result = c.equipItem("B");
+        assert.deepEqual(result, { unequipped: ["C"] });
+      });
+
+      test("accessory slot is uncapped", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Ring 1", slot: "accessory", equipped: true });
+        c.addItem({ name: "Ring 2", slot: "accessory", equipped: true });
+        c.addItem({ name: "Ring 3", slot: "accessory", equipped: true });
+        assert.ok(c.inventory.every(i => i.equipped));
+      });
+
+      test("an unslotted item never conflicts with anything", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Chain Mail", equipped: true }); // no slot -- e.g. starting gear
+        const result = c.addItem({ name: "Plate Armor", slot: "armor", equipped: true });
+        assert.deepEqual(result, { unequipped: [] });
+        assert.equal(c.inventory.find(i => i.name === "Chain Mail")?.equipped, true);
+      });
+    });
+
+    describe("effectiveAC / equipmentAttackBonus / equipmentDamageBonus / equipmentSavingThrowBonus", () => {
+      test("effectiveAC equals ac when nothing is equipped", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.equal(c.effectiveAC(), 15);
+      });
+
+      test("effectiveAC adds an equipped item's acBonus", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Ring of Protection", acBonus: 1, equipped: true });
+        assert.equal(c.effectiveAC(), 16);
+      });
+
+      test("an unequipped item's acBonus doesn't count", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Ring of Protection", acBonus: 1 });
+        assert.equal(c.effectiveAC(), 15);
+      });
+
+      test("bonuses from multiple equipped items stack", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Ring of Protection", acBonus: 1, savingThrowBonus: 1, equipped: true });
+        c.addItem({ name: "Cloak of Protection", acBonus: 1, savingThrowBonus: 1, equipped: true, slot: "accessory" });
+        assert.equal(c.effectiveAC(), 17);
+        assert.equal(c.equipmentSavingThrowBonus(), 2);
+      });
+
+      test("equipmentAttackBonus/equipmentDamageBonus default to 0 with nothing equipped", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.equal(c.equipmentAttackBonus(), 0);
+        assert.equal(c.equipmentDamageBonus(), 0);
+      });
+
+      test("a trait's bonus stacks with an equipped item's bonus", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "Ring of Protection", acBonus: 1, attackBonus: 1, equipped: true });
+        c.addTrait({ name: "Fighting Style: Defense", source: "feat", acBonus: 1 });
+        assert.equal(c.effectiveAC(), 17);
+        assert.equal(c.equipmentAttackBonus(), 1);
+      });
+    });
+
+    describe("traits (addTrait / removeTrait)", () => {
+      test("traits defaults to []", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.deepEqual(c.traits, []);
+      });
+
+      test("addTrait pushes an entry, active immediately with no equip concept", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addTrait({ name: "Fire's Burn", source: "species", damageBonus: 2 });
+        assert.deepEqual(c.traits, [{ name: "Fire's Burn", source: "species", damageBonus: 2 }]);
+        assert.equal(c.equipmentDamageBonus(), 2);
+      });
+
+      test("addTrait always pushes -- two traits can share a name", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addTrait({ name: "Ability Score Improvement" });
+        c.addTrait({ name: "Ability Score Improvement" });
+        assert.equal(c.traits.length, 2);
+      });
+
+      test("removeTrait removes the first match", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addTrait({ name: "Defense", acBonus: 1 });
+        c.removeTrait("Defense");
+        assert.deepEqual(c.traits, []);
+      });
+
+      test("removeTrait throws for an unknown trait name", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.throws(() => c.removeTrait("Nonexistent"), /not among T's traits/);
+      });
+    });
+
+    describe("attack()/rollAbilityCheck() integration", () => {
+      test("an equipped weapon's attackBonus/damageBonus flow into attack()", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "+1 Longsword", slot: "weapon", attackBonus: 1, damageBonus: 1, equipped: true });
+        const withoutBonus = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+
+        const bonusResult = c.attack("str", "1d8", 1); // AC 1 -- any hit except the nat-1-always-misses override
+        const baseResult = withoutBonus.attack("str", "1d8", 1);
+
+        assert.equal(bonusResult.roll.modifier, baseResult.roll.modifier + 1);
+      });
+
+      test("an equipped weapon's damageBonus isn't doubled on a critical hit", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addItem({ name: "+1 Longsword", slot: "weapon", damageBonus: 1, equipped: true });
+        for (let i = 0; i < 300; i++) {
+          const result = c.attack("str", "1d8", 999); // unreachable except via the nat-20-always-hits override
+          if (result.roll.isCriticalHit && result.damage) {
+            assert.equal(result.damage.flatBonus, 1);
+            return;
+          }
+        }
+        assert.fail("expected at least one critical hit in 300 attacks");
+      });
+
+      test("an equipped item's savingThrowBonus applies to a saving throw", () => {
+        const withRing = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        withRing.addItem({ name: "Ring of Protection", savingThrowBonus: 1, equipped: true });
+        const without = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+
+        const withResult = withRing.rollAbilityCheck("str", 10, { isSavingThrow: true });
+        const withoutResult = without.rollAbilityCheck("str", 10, { isSavingThrow: true });
+
+        assert.equal(withResult.roll.modifier, withoutResult.roll.modifier + 1);
+      });
+
+      test("an equipped item's savingThrowBonus does NOT apply to a plain ability check", () => {
+        const withRing = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        withRing.addItem({ name: "Ring of Protection", savingThrowBonus: 1, equipped: true });
+        const without = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+
+        const withResult = withRing.rollAbilityCheck("str", 10, { isSavingThrow: false });
+        const withoutResult = without.rollAbilityCheck("str", 10, { isSavingThrow: false });
+
+        assert.equal(withResult.roll.modifier, withoutResult.roll.modifier);
+      });
+    });
+  });
+
   describe("rollDeathSave", () => {
     test("throws if the character is conscious", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
@@ -981,6 +1296,43 @@ describe("Character", () => {
     });
   });
 
+  describe("gold (addGold / spendGold)", () => {
+    test("defaults to 0", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.gold, 0);
+    });
+
+    test("addGold increases the balance", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addGold(50);
+      assert.equal(c.gold, 50);
+    });
+
+    test("addGold throws on a negative amount", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.throws(() => c.addGold(-1), /non-negative/);
+    });
+
+    test("spendGold decrements the balance and returns true when affordable", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, gold: 100 });
+      assert.equal(c.spendGold(40), true);
+      assert.equal(c.gold, 60);
+    });
+
+    test("spendGold returns false and leaves the balance unchanged when unaffordable", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, gold: 10 });
+      assert.equal(c.spendGold(20), false);
+      assert.equal(c.gold, 10);
+    });
+
+    test("spendGold with amount 0 or negative returns false and does not increase gold", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, gold: 10 });
+      assert.equal(c.spendGold(0), false);
+      assert.equal(c.spendGold(-5), false);
+      assert.equal(c.gold, 10);
+    });
+  });
+
   describe("shortRest / longRest", () => {
     test("shortRest restores a shortRest-recharge resource, leaves a longRest-only one untouched", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
@@ -1170,6 +1522,71 @@ describe("Character", () => {
       assert.deepEqual(restored.conditions, [
         { name: "Exhaustion", level: 3 },
         { name: "Poisoned", roundsRemaining: 2 },
+      ]);
+    });
+
+    test("inventory survives the round trip", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Ring of Protection", slot: "accessory", acBonus: 1, savingThrowBonus: 1, equipped: true });
+
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+
+      assert.deepEqual(restored.inventory, [
+        {
+          name: "Ring of Protection",
+          equipped: true,
+          slot: "accessory",
+          acBonus: 1,
+          savingThrowBonus: 1,
+          equippedAt: 1,
+        },
+      ]);
+    });
+
+    test("gold survives the round trip, and defaults to 0 for pre-existing data without it", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addGold(75);
+
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+      assert.equal(restored.gold, 75);
+
+      const legacy = Character.fromJSON({
+        name: "T",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+      } as Parameters<typeof Character.fromJSON>[0]);
+      assert.equal(legacy.gold, 0);
+    });
+
+    test("traits survive the round trip, and defaults to [] for pre-existing data without it", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTrait({ name: "Fighting Style: Defense", source: "feat", acBonus: 1 });
+
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+      assert.deepEqual(restored.traits, [{ name: "Fighting Style: Defense", source: "feat", acBonus: 1 }]);
+
+      const legacy = Character.fromJSON({
+        name: "T",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+      } as Parameters<typeof Character.fromJSON>[0]);
+      assert.deepEqual(legacy.traits, []);
+    });
+
+    test("fromJSON accepts legacy equipment: string[] data and migrates it into an unequipped inventory", () => {
+      const restored = Character.fromJSON({
+        name: "T",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+        equipment: ["Chain Mail", "Greatsword"],
+      } as unknown as Parameters<typeof Character.fromJSON>[0]);
+
+      assert.deepEqual(restored.inventory, [
+        { name: "Chain Mail", equipped: false },
+        { name: "Greatsword", equipped: false },
       ]);
     });
 

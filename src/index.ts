@@ -10,7 +10,7 @@ import {
   save as saveCampaign,
 } from "./campaignStore.js"
 import { Character, abilityModifier } from "./character.js"
-import { buildCharacterFromSRD, resolveLevelUp } from "./characterBuilder.js"
+import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
 import { exists, loadOrThrow, save } from "./characterStore.js"
 import {
   generateInitiativeList,
@@ -21,6 +21,7 @@ import {
   rollNotation,
 } from "./dice.js"
 import { Encounter, suggestEncounterDifficulty } from "./encounter.js"
+import { generateEquipmentLoot, generateMagicItemLoot } from "./loot.js"
 import {
   findBBEG,
   findLocation,
@@ -165,9 +166,9 @@ server.registerTool(
 server.registerTool(
   "ability_score_generator",
   {
-    title: "Generate ability scores",
+    title: "Roll one ability score",
     description:
-      "Generate a set of ability scores for a D&D character using the standard method (4d6 drop lowest).",
+      "Roll a single ability score for a D&D character using the standard method (4d6 drop lowest). Call this once per ability score -- six times total for STR/DEX/CON/INT/WIS/CHA.",
     inputSchema: {},
   },
   async () => {
@@ -341,8 +342,11 @@ server.registerTool(
     })
     const character = new Character(built)
     save(character)
+    const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
     return {
-      content: [{ type: "text", text: JSON.stringify(character) }],
+      content: [
+        { type: "text", text: JSON.stringify({ ...character.toJSON(), classFeatureProgressions }) },
+      ],
     }
   },
 )
@@ -356,7 +360,7 @@ server.registerTool(
   {
     title: "Get a character's sheet",
     description:
-      "Load and return a saved character by name, including computed status (isDead, isUnconscious, isIncapacitated, exhaustionLevel, effectiveSpeed) alongside the stored sheet fields.",
+      "Load and return a saved character by name, including computed status (isDead, isUnconscious, isIncapacitated, exhaustionLevel, effectiveSpeed, effectiveAC) alongside the stored sheet fields.",
     inputSchema: {
       name: z.string().describe("Name of the character"),
     },
@@ -374,6 +378,7 @@ server.registerTool(
             isIncapacitated: character.isIncapacitated(),
             exhaustionLevel: character.exhaustionLevel(),
             effectiveSpeed: character.effectiveSpeed(),
+            effectiveAC: character.effectiveAC(),
           }),
         },
       ],
@@ -386,7 +391,7 @@ server.registerTool(
   {
     title: "Roll an ability check or saving throw for a character",
     description:
-      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier. Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
+      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier, including any equipped items' savingThrowBonus when isSavingThrow is true. Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
     inputSchema: {
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
@@ -438,7 +443,7 @@ server.registerTool(
   {
     title: "Make an attack for a character",
     description:
-      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier.",
+      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus.",
     inputSchema: {
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
@@ -836,6 +841,212 @@ server.registerTool(
   },
 )
 
+const inventoryItemBonusSchema = {
+  slot: z
+    .enum(["armor", "shield", "weapon", "accessory"])
+    .optional()
+    .describe(
+      '"armor"/"shield" cap at 1 equipped simultaneously, "weapon" caps at 2 (two hands) -- equipping past the cap auto-unequips the oldest-equipped item(s) in that slot. "accessory" and omitted are uncapped.',
+    ),
+  acBonus: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      'Flat AC bonus while equipped, e.g. a Ring of Protection\'s +1 or a +1 Chain Mail\'s magical bonus -- NOT the armor\'s full AC rating (Character.ac already represents base AC; for slot: "armor" this must be the bonus on top of it, capped at 5 -- larger values throw).',
+    ),
+  attackBonus: z.number().int().optional().describe("Flat attack roll bonus while equipped, e.g. a +1 weapon"),
+  damageBonus: z
+    .number()
+    .int()
+    .optional()
+    .describe("Flat damage bonus while equipped, e.g. a +1 weapon (not doubled on a critical hit, per 5e rules)"),
+  savingThrowBonus: z
+    .number()
+    .int()
+    .optional()
+    .describe("Flat bonus to all saving throws while equipped, e.g. a Ring of Protection's +1"),
+}
+
+server.registerTool(
+  "character_add_item",
+  {
+    title: "Add an item to a character's inventory",
+    description:
+      "Load a saved character, add a named item to their inventory (optionally with mechanical bonuses while equipped), and save. Use lookup_magic_item/lookup_equipment first to decide what bonuses (if any) an item should carry -- this tool doesn't parse item text automatically.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      itemName: z.string().describe('Name of the item, e.g. "Ring of Protection"'),
+      equipped: z.boolean().default(false).describe("Whether the item starts equipped"),
+      ...inventoryItemBonusSchema,
+    },
+  },
+  async ({ name, itemName, equipped, slot, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
+    const character = loadOrThrow(name)
+    const result = character.addItem({
+      name: itemName,
+      slot,
+      acBonus,
+      attackBonus,
+      damageBonus,
+      savingThrowBonus,
+      equipped,
+    })
+    save(character)
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ name, inventory: character.inventory, ...result }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "character_equip_item",
+  {
+    title: "Equip an item in a character's inventory",
+    description:
+      "Load a saved character, mark a named inventory item as equipped (auto-unequipping the oldest-equipped item(s) in the same capped slot, if any), and save. Throws if no item with that name exists.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      itemName: z.string().describe("Name of the item to equip"),
+    },
+  },
+  async ({ name, itemName }) => {
+    const character = loadOrThrow(name)
+    const result = character.equipItem(itemName)
+    save(character)
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ name, inventory: character.inventory, ...result }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "character_unequip_item",
+  {
+    title: "Unequip an item in a character's inventory",
+    description: "Load a saved character, mark a named inventory item as not equipped, and save. Throws if no item with that name exists.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      itemName: z.string().describe("Name of the item to unequip"),
+    },
+  },
+  async ({ name, itemName }) => {
+    const character = loadOrThrow(name)
+    character.unequipItem(itemName)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, inventory: character.inventory }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_remove_item",
+  {
+    title: "Remove an item from a character's inventory",
+    description:
+      "Load a saved character, remove a named item from their inventory entirely (dropped, sold, consumed, ...), and save. Throws if no item with that name exists.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      itemName: z.string().describe("Name of the item to remove"),
+    },
+  },
+  async ({ name, itemName }) => {
+    const character = loadOrThrow(name)
+    character.removeItem(itemName)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, inventory: character.inventory }) }],
+    }
+  },
+)
+
+const traitBonusSchema = {
+  acBonus: z.number().int().optional().describe("Flat AC bonus, e.g. the Defense fighting style's +1"),
+  attackBonus: z.number().int().optional().describe("Flat attack roll bonus"),
+  damageBonus: z.number().int().optional().describe("Flat damage bonus, e.g. the Dueling fighting style's +2"),
+  savingThrowBonus: z.number().int().optional().describe("Flat bonus to all saving throws"),
+}
+
+server.registerTool(
+  "character_add_trait",
+  {
+    title: "Add a permanent trait bonus to a character",
+    description:
+      "Load a saved character, add a permanent trait-based bonus (from a species trait, class feature, feat, or background -- e.g. the Defense fighting style's +1 AC), and save. Unlike inventory items, a trait is always active once granted -- no equip/slot concept. Bonuses are caller-supplied: this tool doesn't parse SRD trait/feat text, since most trait/feat effects (Rage, Sneak Attack, Fire's Burn, ...) are conditional or resource-gated rather than a flat always-on number -- only add one here for a genuinely unconditional bonus. Use character_add_item instead for anything equippable.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      traitName: z.string().describe('Name of the trait, e.g. "Fighting Style: Defense"'),
+      source: z
+        .enum(["species", "class", "subclass", "background", "feat"])
+        .optional()
+        .describe("Where this trait came from -- provenance/display only"),
+      ...traitBonusSchema,
+    },
+  },
+  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
+    const character = loadOrThrow(name)
+    character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus })
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_remove_trait",
+  {
+    title: "Remove a trait bonus from a character",
+    description:
+      "Load a saved character, remove a named trait entirely (e.g. a feat retrained away, a curse lifted), and save. Throws if no trait with that name exists.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      traitName: z.string().describe("Name of the trait to remove"),
+    },
+  },
+  async ({ name, traitName }) => {
+    const character = loadOrThrow(name)
+    character.removeTrait(traitName)
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "generate_loot",
+  {
+    title: "Generate random loot",
+    description:
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws only from the cached 2014 SRD data (the only cache with rarity info). By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses).',
+    inputSchema: {
+      partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
+      kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
+      characterName: z.string().optional().describe("If given, add the rolled item directly to this saved character's inventory"),
+    },
+  },
+  async ({ partyLevel, kind, characterName }) => {
+    const result = kind === "equipment" ? generateEquipmentLoot() : generateMagicItemLoot(partyLevel)
+    if (!characterName) {
+      return { content: [{ type: "text", text: JSON.stringify(result) }] }
+    }
+    const character = loadOrThrow(characterName)
+    character.addItem({ name: result.name })
+    save(character)
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ ...result, characterName, inventory: character.inventory }) },
+      ],
+    }
+  },
+)
+
 server.registerTool(
   "character_grant_inspiration",
   {
@@ -1000,7 +1211,8 @@ server.registerTool(
     const mappedCombatants = combatants.map(c => {
       if (exists(c.name)) {
         const char = loadOrThrow(c.name)
-        const { name, hp, maxHP: maxHp, ac } = char
+        const { name, hp, maxHP: maxHp } = char
+        const ac = char.effectiveAC()
         const initiativeRoll = rollD20({
           modifier: char.abilityModifier("dex"),
         })
@@ -1895,15 +2107,29 @@ server.registerTool(
         .string()
         .optional()
         .describe("An SRD monster index for their mechanics, if relevant"),
+      shop: z
+        .array(
+          z.object({
+            itemName: z.string().describe("Name of the item for sale"),
+            price: z.number().describe("Price in gp"),
+          }),
+        )
+        .optional()
+        .describe(
+          "Makes this NPC a vendor with this stock. Stock is infinite/always-available -- buy_item never decrements it.",
+        ),
     },
   },
-  async ({ name, description, disposition, lastSeen, statBlock }) => {
+  async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
-    campaign.addNPC({ name, description, disposition, lastSeen, statBlock })
+    campaign.addNPC({ name, description, disposition, lastSeen, statBlock, shop })
     saveCampaign(campaign)
     return {
       content: [
-        { type: "text", text: JSON.stringify({ name, description, disposition, lastSeen, statBlock }) },
+        {
+          type: "text",
+          text: JSON.stringify({ name, description, disposition, lastSeen, statBlock, shop }),
+        },
       ],
     }
   },
@@ -1920,14 +2146,100 @@ server.registerTool(
       disposition: z.string().optional(),
       lastSeen: z.string().optional(),
       statBlock: z.string().optional(),
+      shop: z
+        .array(
+          z.object({
+            itemName: z.string().describe("Name of the item for sale"),
+            price: z.number().describe("Price in gp"),
+          }),
+        )
+        .optional()
+        .describe(
+          "Replaces this NPC's shop stock, or adds one to make them a vendor. Stock is infinite/always-available -- buy_item never decrements it.",
+        ),
     },
   },
-  async ({ name, description, disposition, lastSeen, statBlock }) => {
+  async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
-    const npc = campaign.updateNPC(name, { description, disposition, lastSeen, statBlock })
+    const npc = campaign.updateNPC(name, { description, disposition, lastSeen, statBlock, shop })
     saveCampaign(campaign)
     return {
       content: [{ type: "text", text: JSON.stringify(npc) }],
+    }
+  },
+)
+
+server.registerTool(
+  "buy_item",
+  {
+    title: "Buy an item from a vendor NPC",
+    description:
+      "Load the campaign's vendor NPC (an NPC with shop stock, set via add_npc/update_npc) and a saved character, charge the character gold for a listed item at its listed price, add the item to their inventory (unequipped, no bonuses), and save. Vendor stock is infinite -- buying never depletes it. Throws if the NPC isn't found, has no shop stock, doesn't sell that item, or the character can't afford it.",
+    inputSchema: {
+      characterName: z.string().describe("Name of the buying character"),
+      npcName: z.string().describe("Name of the vendor NPC"),
+      itemName: z.string().describe("Name of the item to buy, as listed in the NPC's shop stock"),
+    },
+  },
+  async ({ characterName, npcName, itemName }) => {
+    const campaign = loadCampaign()
+    const npc = campaign.npcs.find(n => n.name === npcName)
+    if (!npc) {
+      throw new Error(`NPC "${npcName}" not found in the campaign.`)
+    }
+    const listing = npc.shop?.find(s => s.itemName === itemName)
+    if (!listing) {
+      throw new Error(`"${npcName}" doesn't sell "${itemName}".`)
+    }
+    const character = loadOrThrow(characterName)
+    if (!character.spendGold(listing.price)) {
+      throw new Error(
+        `${characterName} can't afford "${itemName}" (${listing.price}gp, has ${character.gold}gp).`,
+      )
+    }
+    character.addItem({ name: itemName })
+    save(character)
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            characterName,
+            itemName,
+            price: listing.price,
+            goldRemaining: character.gold,
+            inventory: character.inventory,
+          }),
+        },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "sell_item",
+  {
+    title: "Sell an item for gold",
+    description:
+      "Load a saved character, remove a named item from their inventory, and grant them gold in exchange. `price` is caller-supplied -- 5e convention is roughly half an item's market value -- rather than derived from any vendor's shop listing, since a sellable item won't always be in one. Throws if the character doesn't have that item.",
+    inputSchema: {
+      name: z.string().describe("Name of the character"),
+      itemName: z.string().describe("Name of the item to sell"),
+      price: z.number().min(0).describe("Gold gained for the item, typically about half its market value"),
+    },
+  },
+  async ({ name, itemName, price }) => {
+    const character = loadOrThrow(name)
+    character.removeItem(itemName)
+    character.addGold(price)
+    save(character)
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ name, itemName, price, gold: character.gold, inventory: character.inventory }),
+        },
+      ],
     }
   },
 )

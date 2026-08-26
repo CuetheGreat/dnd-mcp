@@ -1,6 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCharacterFromSRD, resolveLevelUp, type BuildCharacterOptions } from "./characterBuilder.js";
+import {
+  buildCharacterFromSRD,
+  classFeatureProgressionsAtLevel,
+  resolveLevelUp,
+  type BuildCharacterOptions,
+} from "./characterBuilder.js";
 import { Character, type AbilityScores } from "./character.js";
 
 const baseOptions: BuildCharacterOptions = {
@@ -47,6 +52,12 @@ describe("buildCharacterFromSRD", () => {
     const built = buildCharacterFromSRD(baseOptions);
     // Fighter hit_dice "D10" -> 10, con 13 -> modifier +1
     assert.equal(built.maxHP, 11);
+  });
+
+  test("adds a Dwarf's Dwarven Toughness +1 to max HP at creation", () => {
+    const built = buildCharacterFromSRD({ ...baseOptions, species: "Dwarf" });
+    // Same as the Elf baseline (11) plus Dwarven Toughness's +1.
+    assert.equal(built.maxHP, 12);
   });
 
   test("computes unarmored AC as 10 + dex modifier", () => {
@@ -201,12 +212,27 @@ describe("buildCharacterFromSRD", () => {
   });
 
   describe("equipment choices", () => {
-    test("resolves the class and background equipment letters to their SRD text", () => {
+    test("resolves the class and background equipment letters into an itemized, equipped inventory", () => {
       const built = buildCharacterFromSRD(baseOptions);
-      assert.deepEqual(built.equipment, [
-        "Studded Leather Armor, Scimitar, Shortsword, Longbow, 20 Arrows, Quiver, Dungeoneer's Pack, and 11 GP",
-        "Calligrapher's Supplies, Book (prayers), Holy Symbol, Parchment (10 sheets), Robe, 8 GP",
-      ]);
+      assert.deepEqual(
+        built.inventory,
+        [
+          "Studded Leather Armor",
+          "Scimitar",
+          "Shortsword",
+          "Longbow",
+          "20 Arrows",
+          "Quiver",
+          "Dungeoneer's Pack",
+          "11 GP",
+          "Calligrapher's Supplies",
+          "Book (prayers)",
+          "Holy Symbol",
+          "Parchment (10 sheets)",
+          "Robe",
+          "8 GP",
+        ].map(name => ({ name, equipped: true })),
+      );
     });
 
     test("throws for an invalid class equipment letter", () => {
@@ -238,6 +264,40 @@ function newFighterCharacter(level: number): Character {
   });
 }
 
+function newDwarfFighterCharacter(level: number): Character {
+  return new Character({
+    name: "Test Level-Up Dwarf Fighter",
+    abilityScores: { ...fighterAbilityScores },
+    maxHP: 20,
+    ac: 15,
+    characterClass: "Fighter",
+    race: "Dwarf",
+    level,
+  });
+}
+
+describe("classFeatureProgressionsAtLevel", () => {
+  test("resolves a Barbarian's Rage Damage at level 1", () => {
+    const result = classFeatureProgressionsAtLevel("Barbarian", 1);
+    assert.equal(result["Rage Damage"], "+2");
+  });
+
+  test("resolves a higher Rage Damage at a higher level, picking the max qualifying row regardless of source order", () => {
+    const result = classFeatureProgressionsAtLevel("Barbarian", 10);
+    assert.equal(result["Rage Damage"], "+3");
+  });
+
+  test("omits a class-table feature whose lowest row hasn't been reached yet", () => {
+    // Monk's "Focus Points" table starts at level 2; "Martial Arts" starts at level 1.
+    const atLevel1 = classFeatureProgressionsAtLevel("Monk", 1);
+    assert.equal("Focus Points" in atLevel1, false);
+    assert.ok("Martial Arts" in atLevel1);
+
+    const atLevel2 = classFeatureProgressionsAtLevel("Monk", 2);
+    assert.ok("Focus Points" in atLevel2);
+  });
+});
+
 describe("resolveLevelUp", () => {
   test("resolves the hit die from the character's stored class", () => {
     const c = newFighterCharacter(1);
@@ -247,11 +307,28 @@ describe("resolveLevelUp", () => {
     assert.equal(result.newLevel, 2);
   });
 
+  test("adds a Dwarf's Dwarven Toughness +1-per-level bonus on top of the normal hit die gain", () => {
+    const c = newDwarfFighterCharacter(1);
+    const before = { maxHP: c.maxHP, hp: c.hp };
+    const result = resolveLevelUp(c, { roll: false });
+    // Same Fighter hit die average (8) as the non-Dwarf case, plus Dwarven Toughness's +1.
+    assert.equal(result.hpGained, 9);
+    assert.equal(c.maxHP, before.maxHP + 9);
+    assert.equal(c.hp, before.hp + 9);
+  });
+
   test("includes the base class's own features gained at the new level", () => {
     const c = newFighterCharacter(2);
     const result = resolveLevelUp(c, { roll: false });
     assert.equal(result.newLevel, 3);
     assert.ok(result.newLevelFeatures.includes("Fighter Subclass"));
+  });
+
+  test("includes auto-derived classFeatureProgressions at the new level", () => {
+    const c = newFighterCharacter(1);
+    const result = resolveLevelUp(c, { roll: false });
+    assert.equal(result.newLevel, 2);
+    assert.equal(result.classFeatureProgressions["Weapon Mastery"], "3");
   });
 
   test("accepts and stores a subclass at the class's subclass-grant level (3)", () => {
@@ -298,6 +375,7 @@ describe("resolveLevelUp", () => {
     const result = resolveLevelUp(c, { hitDieSize: 8, roll: false });
     assert.equal(result.newLevel, 2);
     assert.deepEqual(result.newLevelFeatures, []);
+    assert.deepEqual(result.classFeatureProgressions, {});
   });
 
   describe("featChoice / abilityScoreIncrease", () => {

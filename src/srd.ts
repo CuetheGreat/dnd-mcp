@@ -61,3 +61,36 @@ export function listConditions(): string[] {
     })
     .sort()
 }
+
+/**
+ * 362 entries -- unlike listConditions, too many to eagerly cache, but loot.ts needs the full
+ * set (with rarity) to weighted-pick from. Computed at call time; not a hot path.
+ */
+export function listMagicItems(): { name: string; rarity: string }[] {
+  const magicItemsDir = path.join(srdDir, "magic-items")
+  return fs
+    .readdirSync(magicItemsDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(magicItemsDir, file), "utf-8"),
+      ) as { name: string; rarity: { name: string } }
+      return { name: data.name, rarity: data.rarity.name }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** 237 entries -- same call-time-computed approach as listMagicItems, for loot.ts's mundane-gear roll. */
+export function listEquipment(): { name: string }[] {
+  const equipmentDir = path.join(srdDir, "equipment")
+  return fs
+    .readdirSync(equipmentDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(equipmentDir, file), "utf-8"),
+      ) as { name: string }
+      return { name: data.name }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}

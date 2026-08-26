@@ -17,6 +17,9 @@ import {
   parseCoreTraitsTable,
   parseSkillChoice,
   parseEquipmentChoice,
+  findSpeciesHPTrait,
+  parseHPIncreaseTrait,
+  splitEquipmentItems,
   SKILL_NAMES,
   listClasses2024,
   listSpecies2024,
@@ -374,5 +377,78 @@ describe("parseEquipmentChoice", () => {
 
   test("throws for unparseable text", () => {
     assert.throws(() => parseEquipmentChoice("nothing to see here"), /Could not parse/);
+  });
+});
+
+function speciesTraits(): Array<{ name: string; traits: Array<{ name: string; desc: string }> }> {
+  const speciesDir = path.join(srd2024Dir, "species");
+  return fs
+    .readdirSync(speciesDir)
+    .filter(f => f.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(fs.readFileSync(path.join(speciesDir, file), "utf-8")) as {
+        name: string;
+        traits: Array<{ name: string; desc: string }>;
+      };
+      return { name: data.name, traits: data.traits };
+    });
+}
+
+describe("findSpeciesHPTrait", () => {
+  test("finds Dwarf's Dwarven Toughness trait", () => {
+    const dwarf = speciesTraits().find(s => s.name === "Dwarf")!;
+    const trait = findSpeciesHPTrait(dwarf.traits);
+    assert.equal(trait?.name, "Dwarven Toughness");
+  });
+
+  test("every other real cached species has no HP-increasing trait", () => {
+    for (const { name, traits } of speciesTraits()) {
+      if (name === "Dwarf") {
+        continue;
+      }
+      assert.equal(findSpeciesHPTrait(traits), undefined, `${name}: expected no HP trait`);
+    }
+  });
+});
+
+describe("parseHPIncreaseTrait", () => {
+  test("parses Dwarven Toughness's creation and per-level bonuses", () => {
+    assert.deepEqual(
+      parseHPIncreaseTrait(
+        "Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level.",
+      ),
+      { atCreation: 1, perLevel: 1 },
+    );
+  });
+
+  test("defaults perLevel to 0 when the trait grants no per-level increase", () => {
+    assert.deepEqual(parseHPIncreaseTrait("Your Hit Point maximum increases by 2."), {
+      atCreation: 2,
+      perLevel: 0,
+    });
+  });
+
+  test("throws for an unparseable desc", () => {
+    assert.throws(() => parseHPIncreaseTrait("something unrelated"), /Could not parse HP increase/);
+  });
+});
+
+describe("splitEquipmentItems", () => {
+  test("splits an Oxford-comma 'and'-joined list", () => {
+    assert.deepEqual(
+      splitEquipmentItems("Chain Mail, Greatsword, Flail, 8 Javelins, Dungeoneer's Pack, and 4 GP"),
+      ["Chain Mail", "Greatsword", "Flail", "8 Javelins", "Dungeoneer's Pack", "4 GP"],
+    );
+  });
+
+  test("splits a plain comma-joined list with no trailing 'and'", () => {
+    assert.deepEqual(
+      splitEquipmentItems("Spear, Shortbow, 20 Arrows, Quiver, Traveler's Clothes, 14 GP"),
+      ["Spear", "Shortbow", "20 Arrows", "Quiver", "Traveler's Clothes", "14 GP"],
+    );
+  });
+
+  test("returns a single-item list unchanged", () => {
+    assert.deepEqual(splitEquipmentItems("155 GP"), ["155 GP"]);
   });
 });

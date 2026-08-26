@@ -128,29 +128,32 @@ export interface DamageRollResult {
   rolls: number[]
   modifier: number
   critical: boolean
+  /** A flat bonus added on top of the notation's own modifier, e.g. an equipped item's damage bonus -- not doubled on a critical hit (only dice are), included in `total` before vulnerable/resistant scaling (5e's ordering: resistance/vulnerability applies to the whole damage total). Defaults to 0. */
+  flatBonus: number
   total: number
 }
 
-/** Rolls damage for an attack; on a critical hit the dice (not the modifier) are rolled twice. */
+/** Rolls damage for an attack; on a critical hit the dice (not the modifier or flatBonus) are rolled twice. */
 export function rollDamage(
   notation: string,
   critical: boolean = false,
   vulnerable: boolean = false,
   resistant: boolean = false,
+  flatBonus: number = 0,
 ): DamageRollResult {
   const { count, sides, modifier } = parseNotation(notation)
   const rolls = Array.from({ length: critical ? count * 2 : count }, () =>
     rollDie(sides),
   )
-  const total = rolls.reduce((sum, r) => sum + r, 0) + modifier
+  const total = rolls.reduce((sum, r) => sum + r, 0) + modifier + flatBonus
   if (vulnerable && resistant) {
-    return { notation, rolls, modifier, critical, total }
+    return { notation, rolls, modifier, critical, flatBonus, total }
   } else if (vulnerable) {
-    return { notation, rolls, modifier, critical, total: total * 2 }
+    return { notation, rolls, modifier, critical, flatBonus, total: total * 2 }
   } else if (resistant) {
-    return { notation, rolls, modifier, critical, total: Math.floor(total / 2) }
+    return { notation, rolls, modifier, critical, flatBonus, total: Math.floor(total / 2) }
   }
-  return { notation, rolls, modifier, critical, total }
+  return { notation, rolls, modifier, critical, flatBonus, total }
 }
 
 export interface AbilityScoreRollResult {

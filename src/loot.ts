@@ -1,0 +1,84 @@
+/** Pure loot-generation logic built on srd.ts's cached SRD data. No MCP/transport imports. */
+
+import { listEquipment, listMagicItems } from "./srd.js"
+
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact"
+
+/**
+ * Relative weights for a random rarity roll among currently-eligible rarities (see
+ * LEVEL_RARITY_CAPS). "Varies" -- the 7th rarity value that appears in the cached SRD magic-item
+ * data -- is deliberately absent here and is never eligible for a random roll.
+ */
+const RARITY_WEIGHTS: Record<Rarity, number> = {
+  Common: 50,
+  Uncommon: 30,
+  Rare: 12,
+  "Very Rare": 6,
+  Legendary: 2,
+  Artifact: 0.1,
+}
+
+/**
+ * Which rarities are in play at a given party level. Hardcoded DMG-derived heuristic, not
+ * sourced from any cached SRD data -- same caveat as suggestEncounterDifficulty's XP-budget
+ * table in encounter.ts (see ROADMAP.md).
+ */
+const LEVEL_RARITY_CAPS: { maxLevel: number; eligible: Rarity[] }[] = [
+  { maxLevel: 4, eligible: ["Common", "Uncommon"] },
+  { maxLevel: 10, eligible: ["Common", "Uncommon", "Rare"] },
+  { maxLevel: 16, eligible: ["Common", "Uncommon", "Rare", "Very Rare"] },
+  { maxLevel: 20, eligible: ["Common", "Uncommon", "Rare", "Very Rare", "Legendary"] },
+]
+
+function eligibleRaritiesForLevel(partyLevel: number): Rarity[] {
+  const tier = LEVEL_RARITY_CAPS.find(t => partyLevel <= t.maxLevel)
+  return tier ? tier.eligible : LEVEL_RARITY_CAPS[LEVEL_RARITY_CAPS.length - 1].eligible
+}
+
+/** Picks one entry from `entries`, weighted by each entry's paired weight. Throws on an empty list. */
+function weightedPick<T>(entries: [T, number][]): T {
+  if (entries.length === 0) {
+    throw new Error("weightedPick called with no entries.")
+  }
+  const total = entries.reduce((sum, [, weight]) => sum + weight, 0)
+  let roll = Math.random() * total
+  for (const [value, weight] of entries) {
+    roll -= weight
+    if (roll <= 0) return value
+  }
+  return entries[entries.length - 1][0]
+}
+
+function uniformPick<T>(entries: T[]): T {
+  if (entries.length === 0) {
+    throw new Error("uniformPick called with no entries.")
+  }
+  return entries[Math.floor(Math.random() * entries.length)]
+}
+
+/**
+ * Rolls a random magic item appropriate for `partyLevel`, weighted by rarity. Draws only from
+ * the 2014 SRD's magic-items cache (srd.ts) -- the only cache with rarity data; the 2024 cache
+ * has no separate magic-items category to draw from. Returns just a name and rarity, no
+ * mechanical bonuses -- consistent with create_character_from_srd's unslotted-starting-gear
+ * convention (see ROADMAP.md's "Inventory v1 boundaries" note). Throws if partyLevel is out of
+ * the valid 1-20 range, or if no items exist for the rolled rarity (shouldn't happen given the
+ * cached data, but keeps this honest rather than silently returning undefined).
+ */
+export function generateMagicItemLoot(partyLevel: number): { name: string; rarity: Rarity } {
+  if (partyLevel < 1 || partyLevel > 20) {
+    throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
+  }
+  const eligible = eligibleRaritiesForLevel(partyLevel)
+  const rarity = weightedPick(eligible.map(r => [r, RARITY_WEIGHTS[r]] as [Rarity, number]))
+  const itemsOfRarity = listMagicItems().filter(i => i.rarity === rarity)
+  if (itemsOfRarity.length === 0) {
+    throw new Error(`No cached magic items found with rarity "${rarity}".`)
+  }
+  return { name: uniformPick(itemsOfRarity).name, rarity }
+}
+
+/** Rolls a uniformly-random piece of mundane equipment from the 2014 SRD's equipment cache. */
+export function generateEquipmentLoot(): { name: string } {
+  return { name: uniformPick(listEquipment()).name }
+}

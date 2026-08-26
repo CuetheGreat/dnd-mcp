@@ -1,0 +1,60 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { generateMagicItemLoot, generateEquipmentLoot } from "./loot.js";
+import { listMagicItems, listEquipment } from "./srd.js";
+
+const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
+const MAGIC_ITEM_NAMES = new Set(listMagicItems().map(i => i.name));
+const EQUIPMENT_NAMES = new Set(listEquipment().map(i => i.name));
+
+describe("generateMagicItemLoot", () => {
+  test("throws for a partyLevel outside 1-20", () => {
+    assert.throws(() => generateMagicItemLoot(0), /partyLevel must be between 1 and 20/);
+    assert.throws(() => generateMagicItemLoot(21), /partyLevel must be between 1 and 20/);
+  });
+
+  test("always returns a real cached magic item name and a real rarity", () => {
+    for (let i = 0; i < 50; i++) {
+      const result = generateMagicItemLoot(10);
+      assert.ok(MAGIC_ITEM_NAMES.has(result.name), `${result.name} should be a cached magic item`);
+      assert.ok(ALL_RARITIES.has(result.rarity), `${result.rarity} should be a real SRD rarity`);
+    }
+  });
+
+  test("never returns 'Varies' -- it isn't a real rarity tier", () => {
+    for (let i = 0; i < 100; i++) {
+      assert.notEqual(generateMagicItemLoot(20).rarity, "Varies");
+    }
+  });
+
+  test("a low-level party never rolls above Uncommon", () => {
+    for (let i = 0; i < 100; i++) {
+      const { rarity } = generateMagicItemLoot(2);
+      assert.ok(rarity === "Common" || rarity === "Uncommon", `unexpected rarity ${rarity} at level 2`);
+    }
+  });
+
+  test("Rare only becomes eligible once the party reaches level 5", () => {
+    for (let i = 0; i < 100; i++) {
+      assert.notEqual(generateMagicItemLoot(4).rarity, "Rare");
+    }
+    // Not a guarantee any single roll lands Rare, but across many rolls at level 10 it should show up.
+    const rarities = Array.from({ length: 300 }, () => generateMagicItemLoot(10).rarity);
+    assert.ok(rarities.includes("Rare"), "expected at least one Rare roll across 300 samples at level 10");
+  });
+
+  test("Legendary only becomes eligible at level 17+", () => {
+    for (let i = 0; i < 100; i++) {
+      assert.notEqual(generateMagicItemLoot(16).rarity, "Legendary");
+    }
+  });
+});
+
+describe("generateEquipmentLoot", () => {
+  test("always returns a real cached equipment name", () => {
+    for (let i = 0; i < 50; i++) {
+      const result = generateEquipmentLoot();
+      assert.ok(EQUIPMENT_NAMES.has(result.name), `${result.name} should be cached equipment`);
+    }
+  });
+});
