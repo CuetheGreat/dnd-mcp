@@ -420,9 +420,32 @@ server.registerTool(
         .describe(
           "Whether this check is part of taking an action. Incapacitated characters (per the SRD, \"can't take actions or reactions\") throw when true (the default); pass false for a reactive/passive check (e.g. a passive Perception check) that isn't an action, which an incapacitated character can still make.",
         ),
+      requiresSight: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Whether this check requires sight (e.g. a Perception check to see something). A Blinded character automatically fails it, per the SRD's unconditional rule. Ignored when isSavingThrow is true.",
+        ),
+      requiresHearing: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Whether this check requires hearing (e.g. a Perception check to hear something). A Deafened character automatically fails it, per the SRD's unconditional rule. Ignored when isSavingThrow is true.",
+        ),
     },
   },
-  async ({ name, ability, dc, proficient, advantage, disadvantage, isSavingThrow, requiresAction }) => {
+  async ({
+    name,
+    ability,
+    dc,
+    proficient,
+    advantage,
+    disadvantage,
+    isSavingThrow,
+    requiresAction,
+    requiresSight,
+    requiresHearing,
+  }) => {
     // No save() needed here -- rollAbilityCheck doesn't mutate stored state.
     const character = loadOrThrow(name)
     const result = character.rollAbilityCheck(ability, dc, {
@@ -431,6 +454,8 @@ server.registerTool(
       disadvantage,
       isSavingThrow,
       requiresAction,
+      requiresSight,
+      requiresHearing,
     })
     return {
       content: [{ type: "text", text: JSON.stringify(result) }],
@@ -682,6 +707,20 @@ server.registerTool(
   },
 )
 
+const tempHPExpirySchema = z
+  .union([
+    z.object({ rounds: z.number().int().describe("Rounds until this grant expires") }),
+    z.object({
+      rest: z
+        .enum(["shortRest", "longRest"])
+        .describe("The rest boundary that clears this grant if still unspent"),
+    }),
+  ])
+  .optional()
+  .describe(
+    'Optional expiry for this grant -- either { "rounds": N } (decremented by character_tick_conditions) or { "rest": "shortRest" | "longRest" } (cleared by the matching rest tool). Omit for an indefinite grant, cleared only when spent or overwritten by a higher grant.',
+  )
+
 server.registerTool(
   "character_add_temp_hp",
   {
@@ -691,14 +730,24 @@ server.registerTool(
     inputSchema: {
       name: z.string().describe("Name of the character"),
       amount: z.number().int().describe("Amount of temporary hit points to grant"),
+      source: z
+        .string()
+        .optional()
+        .describe('Display/provenance label for this grant (e.g. "Shield of Faith") -- not mechanically read.'),
+      expiresIn: tempHPExpirySchema,
     },
   },
-  async ({ name, amount }) => {
+  async ({ name, amount, source, expiresIn }) => {
     const character = loadOrThrow(name)
-    const tempHP = character.addTempHP(amount)
+    const tempHP = character.addTempHP(amount, { source, expiresIn })
     save(character)
     return {
-      content: [{ type: "text", text: JSON.stringify({ name, tempHP }) }],
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ name, tempHP, tempHPSource: character.tempHPSource, tempHPExpiry: character.tempHPExpiry }),
+        },
+      ],
     }
   },
 )
