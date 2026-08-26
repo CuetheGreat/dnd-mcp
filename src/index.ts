@@ -72,13 +72,16 @@ const server = new McpServer(
       "narrating further or calling more tools. Never resolve multiple player turns, an entire encounter, or an extended " +
       "stretch of the campaign in one uninterrupted burst -- the player must get to decide what their character does at " +
       "each decision point. Use start_encounter/next_turn to advance combat one turn at a time, and only log campaign " +
-      "events (add_log_entry, update_quest, etc.) once the player's choice is known, not preemptively. " +
-      "Write narration and dialogue plainly, the way a person actually talks -- not literary prose. In particular, avoid " +
-      "the \"That's not X. That's Y.\" parallel-negation construction (and its \"not... but...\"/\"no... just...\" cousins) " +
-      "as a go-to way to make a line sound weighty; state the point directly instead. Give different NPCs distinct " +
-      "phrasing and rhythm rather than letting them converge on the same rhetorical moves. Don't attach a physical-tell " +
-      "gesture or reaction to nearly every line of dialogue -- only describe a beat when it changes what the player " +
-      "needs to know or decide.",
+      "events (add_log_entry, update_quest, etc.) once the player's choice is known, not preemptively.\n\n" +
+      "HARD RULE ON DIALOGUE: never write a line in the form \"That's not X, that's Y\" (or \"not... but...\", " +
+      "\"no... just...\") -- e.g. NEVER write something like \"that's not a warning shot, that's a killing blow\" or " +
+      "\"that's not the Hunger the songs warn of.\" This construction is banned outright, not just discouraged, because " +
+      "it's a reflexive habit that creeps back in even when told to write plainly -- if a line you're about to write " +
+      "fits this template, stop and rewrite it to state the point directly instead (e.g. \"if we're lucky, that rockslide " +
+      "kills it outright\" instead of \"that's not a warning shot, that's a killing blow\"). Also: give each NPC distinct " +
+      "phrasing/rhythm instead of letting them all reach for the same rhetorical moves, and don't attach a physical-tell " +
+      "gesture to nearly every line of dialogue -- only describe a beat when it changes what the player needs to know or " +
+      "decide. Narrate and write dialogue the way a person actually talks, not like literary prose.",
   },
 )
 
