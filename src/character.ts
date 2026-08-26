@@ -276,7 +276,7 @@ export interface CharacterOptions {
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
-interface AttackResult {
+export interface AttackResult {
   roll: D20RollResult
   targetAC: number
   hit: boolean
@@ -374,7 +374,7 @@ export class Character {
    * counting as an extra success. A nat 1 counts as two failures. Both counters cap at 3.
    * Throws if the character isn't currently unconscious, or is already dead.
    */
-  rollDeathSave(): void {
+  rollDeathSave(): { roll: D20RollResult; success: boolean } {
     if (this.isDead()) {
       throw new Error(`${this.name} is dead and cannot make death saves.`)
     }
@@ -396,6 +396,7 @@ export class Character {
     } else {
       this.deathSaveFailures = Math.min(this.deathSaveFailures + 1, 3)
     }
+    return { roll: result.roll, success: result.success }
   }
 
   /** The modifier for one of this character's stored ability scores. */

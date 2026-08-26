@@ -21,6 +21,15 @@ import {
   rollNotation,
 } from "./dice.js"
 import { Encounter, suggestEncounterDifficulty } from "./encounter.js"
+import {
+  flavorForAttack,
+  flavorForCheck,
+  flavorForD20,
+  flavorForDamage,
+  flavorForDeathSave,
+  flavorForGenericCheck,
+  flavorForRoll,
+} from "./flavor.js"
 import { generateEquipmentLoot, generateMagicItemLoot } from "./loot.js"
 import {
   findBBEG,
@@ -50,10 +59,22 @@ import {
   listWeapons2024,
 } from "./srd2024.js"
 
-const server = new McpServer({
-  name: "dnd-mcp",
-  version: "0.1.0",
-})
+const server = new McpServer(
+  {
+    name: "dnd-mcp",
+    version: "0.1.0",
+  },
+  {
+    instructions:
+      "You are acting as a Dungeon Master using these tools to run a live, interactive D&D campaign for a human player. " +
+      "This is a turn-based conversation, not a story to write in one pass: after narrating a scene, an NPC's dialogue, " +
+      "or the outcome of a single action (including one combat round), STOP and wait for the player's next message before " +
+      "narrating further or calling more tools. Never resolve multiple player turns, an entire encounter, or an extended " +
+      "stretch of the campaign in one uninterrupted burst -- the player must get to decide what their character does at " +
+      "each decision point. Use start_encounter/next_turn to advance combat one turn at a time, and only log campaign " +
+      "events (add_log_entry, update_quest_status, etc.) once the player's choice is known, not preemptively.",
+  },
+)
 
 server.registerTool(
   "roll",
@@ -68,7 +89,7 @@ server.registerTool(
   async ({ notation }) => {
     const result = rollNotation(notation)
     return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
+      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForRoll(result) }) }],
     }
   },
 )
@@ -98,7 +119,7 @@ server.registerTool(
   async ({ modifier, advantage, disadvantage }) => {
     const result = rollD20({ modifier, advantage, disadvantage })
     return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
+      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForD20(result) }) }],
     }
   },
 )
@@ -129,7 +150,7 @@ server.registerTool(
   async ({ dc, modifier, advantage, disadvantage }) => {
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
     return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
+      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForGenericCheck(result) }) }],
     }
   },
 )
@@ -158,7 +179,7 @@ server.registerTool(
   async ({ notation, critical, vulnerable, resistant }) => {
     const result = rollDamage(notation, critical, vulnerable, resistant)
     return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
+      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForDamage(result) }) }],
     }
   },
 )
@@ -458,7 +479,12 @@ server.registerTool(
       requiresHearing,
     })
     return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ ...result, flavor: flavorForCheck(result, ability, isSavingThrow) }),
+        },
+      ],
     }
   },
 )
@@ -542,7 +568,9 @@ server.registerTool(
       withinFiveFeet,
     })
     return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
+      content: [
+        { type: "text", text: JSON.stringify({ ...result, flavor: flavorForAttack(result, ability) }) },
+      ],
     }
   },
 )
@@ -605,7 +633,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
-    character.rollDeathSave()
+    const outcome = character.rollDeathSave()
     save(character)
     return {
       content: [
@@ -618,6 +646,8 @@ server.registerTool(
             deathSaveFailures: character.deathSaveFailures,
             isUnconscious: character.isUnconscious(),
             isDead: character.isDead(),
+            roll: outcome.roll,
+            flavor: flavorForDeathSave(outcome),
           }),
         },
       ],

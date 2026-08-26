@@ -1023,13 +1023,15 @@ describe("Character", () => {
       for (let i = 0; i < 500; i++) {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         c.takeDamage(10);
-        c.rollDeathSave();
+        const outcome = c.rollDeathSave();
+        assert.equal(outcome.success, outcome.roll.total >= 10);
 
         if (c.hp > 0) {
           // nat 20: revives to 1 hp, both counters reset
           assert.equal(c.hp, 1);
           assert.equal(c.deathSaveSuccesses, 0);
           assert.equal(c.deathSaveFailures, 0);
+          assert.equal(outcome.roll.isCriticalHit, true);
         } else {
           // starting from (0, 0), exactly one of: +1 success, +1 failure, or +2 failures (nat 1)
           const validOutcome =
