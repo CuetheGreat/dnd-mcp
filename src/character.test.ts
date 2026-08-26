@@ -188,6 +188,60 @@ describe("Character", () => {
         assert.equal(result.roll.mode, "normal");
         assert.equal(result.roll.modifier, 3);
       });
+
+      test("a Blinded character auto-fails a requiresSight check regardless of the rolled total, including a natural 20", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Blinded");
+        for (let i = 0; i < 50; i++) {
+          assert.equal(c.rollAbilityCheck("wis", -100, { requiresSight: true }).success, false);
+        }
+      });
+
+      test("a Blinded character's check without requiresSight is unaffected by the auto-fail", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Blinded");
+        const result = c.rollAbilityCheck("wis", -100);
+        assert.equal(result.success, true);
+      });
+
+      test("a Deafened character auto-fails a requiresHearing check; requiresHearing: false does not", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Deafened");
+        assert.equal(c.rollAbilityCheck("wis", -100, { requiresHearing: true }).success, false);
+        assert.equal(c.rollAbilityCheck("wis", -100, { requiresHearing: false }).success, true);
+      });
+
+      test("a Blinded character's requiresHearing check is unaffected -- the flags map to their own condition only", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Blinded");
+        assert.equal(c.rollAbilityCheck("wis", -100, { requiresHearing: true }).success, true);
+      });
+
+      test("requiresSight/requiresHearing are ignored on a saving throw, even against a Blinded/Deafened character", () => {
+        const blinded = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        blinded.addCondition("Blinded");
+        assert.equal(
+          blinded.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresSight: true }).success,
+          true,
+        );
+        const deafened = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        deafened.addCondition("Deafened");
+        assert.equal(
+          deafened.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresHearing: true }).success,
+          true,
+        );
+      });
+
+      test("a Blinded requiresSight auto-fail overrides even an advantage roll", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        c.addCondition("Blinded");
+        for (let i = 0; i < 50; i++) {
+          assert.equal(
+            c.rollAbilityCheck("wis", -100, { requiresSight: true, advantage: true }).success,
+            false,
+          );
+        }
+      });
     });
 
     describe("2024 nat-20-succeeds / nat-1-fails saving throw rule", () => {
@@ -499,6 +553,45 @@ describe("Character", () => {
       c.addTempHP(5);
       c.addTempHP(10);
       assert.equal(c.tempHP, 10);
+    });
+
+    test("stores an optional source label", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10, { source: "Shield of Faith" });
+      assert.equal(c.tempHP, 10);
+      assert.equal(c.tempHPSource, "Shield of Faith");
+    });
+
+    test("a plain grant with no options leaves source/expiry undefined", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5);
+      assert.equal(c.tempHPSource, undefined);
+      assert.equal(c.tempHPExpiry, undefined);
+    });
+
+    test("a losing (lower) grant's source never overwrites the existing one", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10);
+      c.addTempHP(3, { source: "Bardic thing" });
+      assert.equal(c.tempHP, 10);
+      assert.equal(c.tempHPSource, undefined);
+    });
+
+    test("a winning grant's expiry replaces the old value", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10);
+      c.addTempHP(15, { expiresIn: { rounds: 3 } });
+      assert.equal(c.tempHP, 15);
+      assert.deepEqual(c.tempHPExpiry, { type: "rounds", roundsRemaining: 3 });
+    });
+
+    test("round-trips tempHPSource/tempHPExpiry through toJSON/fromJSON", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10, { source: "Aid", expiresIn: { rest: "longRest" } });
+      const restored = Character.fromJSON(c.toJSON());
+      assert.equal(restored.tempHP, 10);
+      assert.equal(restored.tempHPSource, "Aid");
+      assert.deepEqual(restored.tempHPExpiry, { type: "rest", recharge: "longRest" });
     });
   });
 
@@ -1236,6 +1329,41 @@ describe("Character", () => {
       assert.equal(c.hasCondition("Poisoned"), false);
       assert.deepEqual(c.conditions, [{ name: "Restrained", roundsRemaining: 1 }]);
     });
+
+    test("clears a tempHP grant with a 1-round expiry after one tick", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10, { source: "Fading Ward", expiresIn: { rounds: 1 } });
+      c.tickConditions();
+      assert.equal(c.tempHP, 0);
+      assert.equal(c.tempHPSource, undefined);
+      assert.equal(c.tempHPExpiry, undefined);
+    });
+
+    test("a 3-round tempHP expiry survives two ticks at roundsRemaining 1, then clears on the third", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10, { expiresIn: { rounds: 3 } });
+      c.tickConditions();
+      c.tickConditions();
+      assert.equal(c.tempHP, 10);
+      assert.deepEqual(c.tempHPExpiry, { type: "rounds", roundsRemaining: 1 });
+      c.tickConditions();
+      assert.equal(c.tempHP, 0);
+    });
+
+    test("a tempHP grant with no expiry survives any number of ticks", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(10);
+      for (let i = 0; i < 10; i++) c.tickConditions();
+      assert.equal(c.tempHP, 10);
+    });
+
+    test("tempHP expiry clearing does not touch hp", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 7, ac: 15 });
+      c.addTempHP(5, { expiresIn: { rounds: 1 } });
+      c.tickConditions();
+      assert.equal(c.tempHP, 0);
+      assert.equal(c.hp, 7);
+    });
   });
 
   describe("resources (addResource / useResource / getResource)", () => {
@@ -1424,6 +1552,37 @@ describe("Character", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
       assert.doesNotThrow(() => c.longRest());
       assert.equal(c.hasCondition("Exhaustion"), false);
+    });
+
+    test("shortRest clears a tempHP grant with a shortRest expiry", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5, { expiresIn: { rest: "shortRest" } });
+      c.shortRest();
+      assert.equal(c.tempHP, 0);
+      assert.equal(c.tempHPExpiry, undefined);
+    });
+
+    test("longRest also clears a tempHP grant with a shortRest expiry (a long rest subsumes it)", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5, { expiresIn: { rest: "shortRest" } });
+      c.longRest();
+      assert.equal(c.tempHP, 0);
+    });
+
+    test("a longRest-expiry tempHP grant survives shortRest, then clears on longRest", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5, { expiresIn: { rest: "longRest" } });
+      c.shortRest();
+      assert.equal(c.tempHP, 5);
+      c.longRest();
+      assert.equal(c.tempHP, 0);
+    });
+
+    test("a character with tempHP already 0 and no expiry is unaffected by rest calls", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.doesNotThrow(() => c.shortRest());
+      assert.doesNotThrow(() => c.longRest());
+      assert.equal(c.tempHP, 0);
     });
   });
 

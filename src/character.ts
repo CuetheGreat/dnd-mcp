@@ -96,6 +96,16 @@ export interface Resource {
 }
 
 /**
+ * Optional expiry on a `tempHP` grant -- either a per-round countdown ticked by
+ * `tickConditions()`, or a rest boundary cleared by `shortRest()`/`longRest()`. Only ever holds
+ * `"shortRest"` or `"longRest"` for the rest variant (not `Resource.recharge`'s `"both"` -- a
+ * grant expires on exactly the boundary its source named, not on either rest).
+ */
+export type TempHPExpiry =
+  | { type: "rounds"; roundsRemaining: number }
+  | { type: "rest"; recharge: "shortRest" | "longRest" }
+
+/**
  * A named item on a character's inventory. `slot` drives equip-time conflict checking:
  * "armor"/"shield" cap at 1 equipped simultaneously, "weapon" caps at 2 (two hands);
  * "accessory" and an omitted slot are uncapped. The four bonus fields only apply while
@@ -241,6 +251,10 @@ export interface CharacterOptions {
   feats?: string[]
   /** Absorbs damage before hp; doesn't stack additively (a new grant takes the higher value). Defaults to 0. */
   tempHP?: number
+  /** Display/provenance label for the current `tempHP` grant (e.g. "Shield of Faith") -- not mechanically read elsewhere. Undefined for a plain grant or when `tempHP` is 0. */
+  tempHPSource?: string
+  /** Optional expiry on the current `tempHP` grant -- see `TempHPExpiry`. Undefined means indefinite (until spent or overwritten by a higher grant). */
+  tempHPExpiry?: TempHPExpiry
   /** Hit dice available to spend on a short rest. Defaults to the current level (one hit die per level; no multiclassing support). */
   hitDiceRemaining?: number
   /** Named limited-use resource pools (Rage, Ki, Sorcery Points, ...). Defaults to []. */
@@ -287,6 +301,8 @@ export class Character {
   conditions: Condition[]
   feats: string[]
   tempHP: number
+  tempHPSource?: string
+  tempHPExpiry?: TempHPExpiry
   hitDiceRemaining: number
   resources: Resource[]
   hasInspiration: boolean
@@ -318,6 +334,8 @@ export class Character {
     this.conditions = params.conditions ?? []
     this.feats = params.feats ?? []
     this.tempHP = params.tempHP ?? 0
+    this.tempHPSource = params.tempHPSource
+    this.tempHPExpiry = params.tempHPExpiry
     this.hitDiceRemaining = params.hitDiceRemaining ?? (params.level ?? 1)
     this.resources = params.resources ?? []
     this.hasInspiration = params.hasInspiration ?? false
@@ -394,6 +412,11 @@ export class Character {
    * text -- "can't take actions or reactions" -- rather than blocking every ability check. Pass
    * `requiresAction: false` for a check that isn't part of taking an action (e.g. a reactive
    * Perception check), which an incapacitated character can still legally make.
+   *
+   * `requiresSight`/`requiresHearing` (ability-check mode only -- ignored when `isSavingThrow` is
+   * true, since neither condition's SRD text touches saves) auto-fail the check when Blinded or
+   * Deafened is active, per each condition's own unconditional "automatically fails any ability
+   * check that requires sight/hearing" text.
    */
   rollAbilityCheck(
     ability: Ability,
@@ -404,10 +427,19 @@ export class Character {
       disadvantage?: boolean
       isSavingThrow?: boolean
       requiresAction?: boolean
+      requiresSight?: boolean
+      requiresHearing?: boolean
     },
   ): CheckResult {
-    const { proficient, advantage, disadvantage, isSavingThrow, requiresAction = true } =
-      options ?? {}
+    const {
+      proficient,
+      advantage,
+      disadvantage,
+      isSavingThrow,
+      requiresAction = true,
+      requiresSight,
+      requiresHearing,
+    } = options ?? {}
     if (this.isIncapacitated() && !isSavingThrow && requiresAction) {
       throw new Error(`${this.name} is incapacitated and cannot take actions.`)
     }
@@ -422,8 +454,16 @@ export class Character {
       if (ability === "dex" && effects.some(e => e.disadvantageOnDexSaves)) {
         conditionDisadvantage = true
       }
-    } else if (effects.some(e => e.disadvantageOnAbilityChecks)) {
-      conditionDisadvantage = true
+    } else {
+      if (effects.some(e => e.disadvantageOnAbilityChecks)) {
+        conditionDisadvantage = true
+      }
+      if (requiresSight && this.hasCondition("Blinded")) {
+        autoFail = true
+      }
+      if (requiresHearing && this.hasCondition("Deafened")) {
+        autoFail = true
+      }
     }
 
     let modifier = this.abilityModifier(ability)
@@ -563,10 +603,34 @@ export class Character {
     return this.hp
   }
 
-  /** Grants temporary hit points. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Returns the resulting tempHP. */
-  addTempHP(amount: number): number {
-    this.tempHP = Math.max(this.tempHP, amount)
+  /**
+   * Grants temporary hit points. Doesn't stack additively -- takes the higher of the current and
+   * new value, per 5e's rule. When the new grant wins (its `amount` is >= the current `tempHP`),
+   * its optional `source`/`expiresIn` replace whatever was stored before -- a losing (lower)
+   * grant's metadata never applies, consistent with `tempHP` itself not stacking. Returns the
+   * resulting tempHP.
+   */
+  addTempHP(
+    amount: number,
+    options?: { source?: string; expiresIn?: { rounds: number } | { rest: "shortRest" | "longRest" } },
+  ): number {
+    if (amount >= this.tempHP) {
+      this.tempHP = amount
+      this.tempHPSource = options?.source
+      this.tempHPExpiry = options?.expiresIn
+        ? "rounds" in options.expiresIn
+          ? { type: "rounds", roundsRemaining: options.expiresIn.rounds }
+          : { type: "rest", recharge: options.expiresIn.rest }
+        : undefined
+    }
     return this.tempHP
+  }
+
+  /** Clears `tempHP` (and its source/expiry) to 0 -- shared by expiry paths in tickConditions/shortRest/longRest. Does not touch hp. */
+  private clearTempHP(): void {
+    this.tempHP = 0
+    this.tempHPSource = undefined
+    this.tempHPExpiry = undefined
   }
 
   /**
@@ -929,8 +993,11 @@ export class Character {
   /**
    * Advances all timed conditions by one round: decrements `roundsRemaining` for each condition
    * that has one, removing any that reach 0. Exhaustion's level (which uses `level`, not
-   * `roundsRemaining`) is untouched -- it only changes via addCondition/removeCondition. Callers
-   * (e.g. a per-turn tool handler) invoke this explicitly; Character stays turn-agnostic.
+   * `roundsRemaining`) is untouched -- it only changes via addCondition/removeCondition. Also
+   * decrements a pending rounds-based `tempHP` expiry the same way, clearing `tempHP` (and its
+   * source/expiry) once it reaches 0 -- see `TempHPExpiry`'s comment for why this method, rather
+   * than a separate tick call, owns that too. Callers (e.g. a per-turn tool handler) invoke this
+   * explicitly; Character stays turn-agnostic.
    */
   tickConditions(): void {
     this.conditions = this.conditions
@@ -940,22 +1007,42 @@ export class Character {
           : c,
       )
       .filter(c => c.roundsRemaining === undefined || c.roundsRemaining > 0)
+
+    if (this.tempHPExpiry?.type === "rounds") {
+      const roundsRemaining = this.tempHPExpiry.roundsRemaining - 1
+      if (roundsRemaining <= 0) {
+        this.clearTempHP()
+      } else {
+        this.tempHPExpiry = { type: "rounds", roundsRemaining }
+      }
+    }
   }
 
-  /** Restores every resource pool whose recharge is "shortRest" or "both" to max. Doesn't touch hp, hitDiceRemaining, or tempHP -- spending hit dice on a short rest is a separate, optional spendHitDice() call. */
+  /**
+   * Restores every resource pool whose recharge is "shortRest" or "both" to max. Doesn't touch
+   * hp or hitDiceRemaining -- spending hit dice on a short rest is a separate, optional
+   * spendHitDice() call. Also clears `tempHP` (and its source/expiry) if it carries a
+   * `{ type: "rest", recharge: "shortRest" }` expiry -- a grant tied to the next short rest
+   * doesn't survive one.
+   */
   shortRest(): void {
     for (const r of this.resources) {
       if (r.recharge === "shortRest" || r.recharge === "both") {
         r.current = r.max
       }
     }
+    if (this.tempHPExpiry?.type === "rest" && this.tempHPExpiry.recharge === "shortRest") {
+      this.clearTempHP()
+    }
   }
 
   /**
    * Restores hp to maxHP (via heal(), which also clears death saves and removes Unconscious),
    * restores hit dice equal to half the character's total (current level) rounded down
-   * (minimum 1), restores every "longRest"/"both" resource pool to max, and reduces Exhaustion
-   * by 1 level.
+   * (minimum 1), restores every "longRest"/"both" resource pool to max, reduces Exhaustion
+   * by 1 level, and clears `tempHP` (and its source/expiry) if it carries any rest-boundary
+   * expiry -- a long rest subsumes a short rest's boundary too, so both `"shortRest"` and
+   * `"longRest"` expiries clear here, not just `"longRest"`.
    */
   longRest(): void {
     this.heal(this.maxHP)
@@ -968,6 +1055,9 @@ export class Character {
       }
     }
     this.removeCondition("Exhaustion", { levels: 1 })
+    if (this.tempHPExpiry?.type === "rest") {
+      this.clearTempHP()
+    }
   }
 
   /** Sets Heroic Inspiration. Doesn't stack/count -- 2024's Heroic Inspiration is a single yes/no flag. */
@@ -1050,6 +1140,8 @@ export class Character {
       conditions: this.conditions,
       feats: this.feats,
       tempHP: this.tempHP,
+      tempHPSource: this.tempHPSource,
+      tempHPExpiry: this.tempHPExpiry,
       hitDiceRemaining: this.hitDiceRemaining,
       resources: this.resources,
       hasInspiration: this.hasInspiration,
