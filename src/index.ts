@@ -72,7 +72,13 @@ const server = new McpServer(
       "narrating further or calling more tools. Never resolve multiple player turns, an entire encounter, or an extended " +
       "stretch of the campaign in one uninterrupted burst -- the player must get to decide what their character does at " +
       "each decision point. Use start_encounter/next_turn to advance combat one turn at a time, and only log campaign " +
-      "events (add_log_entry, update_quest, etc.) once the player's choice is known, not preemptively.",
+      "events (add_log_entry, update_quest, etc.) once the player's choice is known, not preemptively. " +
+      "Write narration and dialogue plainly, the way a person actually talks -- not literary prose. In particular, avoid " +
+      "the \"That's not X. That's Y.\" parallel-negation construction (and its \"not... but...\"/\"no... just...\" cousins) " +
+      "as a go-to way to make a line sound weighty; state the point directly instead. Give different NPCs distinct " +
+      "phrasing and rhythm rather than letting them converge on the same rhetorical moves. Don't attach a physical-tell " +
+      "gesture or reaction to nearly every line of dialogue -- only describe a beat when it changes what the player " +
+      "needs to know or decide.",
   },
 )
 
