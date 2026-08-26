@@ -47,6 +47,7 @@ import {
   findClass2024,
   findEquipment2024,
   findFeat2024,
+  findMagicItem2024,
   findSpecies2024,
   findSpell2024,
   findSubclass2024,
@@ -54,6 +55,7 @@ import {
   listBackgrounds2024,
   listClasses2024,
   listFeats2024,
+  listMagicItems2024,
   listSpecies2024,
   listSubclasses2024,
   listWeapons2024,
@@ -1925,6 +1927,32 @@ server.registerTool(
   },
   async ({ name }) => {
     return { content: [{ type: "text", text: JSON.stringify(findSpell2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "lookup_magic_item_2024",
+  {
+    title: "Look up a magic item (2024)",
+    description: "Look up a D&D 5e (2024) SRD magic item by name, e.g. \"Dragon Orb\".",
+    inputSchema: z.object({
+      name: z.string().describe('Name of the magic item, e.g. "Dragon Orb"'),
+    }).strict(),
+  },
+  async ({ name }) => {
+    return { content: [{ type: "text", text: JSON.stringify(findMagicItem2024(name)) }] }
+  },
+)
+
+server.registerTool(
+  "list_magic_items_2024",
+  {
+    title: "List magic items (2024)",
+    description: "List the D&D 5e (2024) SRD magic item names, each with its rarity.",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    return { content: [{ type: "text", text: JSON.stringify(listMagicItems2024()) }] }
   },
 )
 

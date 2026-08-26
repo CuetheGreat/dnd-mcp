@@ -10,6 +10,7 @@ import {
   findEquipment2024,
   findSpell2024,
   findSubclass2024,
+  findMagicItem2024,
   abilityKeyFromName,
   parseSpeedFeet,
   parseArmorClassDisplay,
@@ -27,6 +28,7 @@ import {
   listBackgrounds2024,
   listWeapons2024,
   listSubclasses2024,
+  listMagicItems2024,
 } from "./srd2024.js";
 import { parseNotation } from "./dice.js";
 import fs from "fs";
@@ -158,6 +160,28 @@ describe("findSubclass2024", () => {
   });
 });
 
+describe("findMagicItem2024", () => {
+  test("returns the cached magic item data", () => {
+    const orb = findMagicItem2024("Dragon Orb") as { name: string; rarity: { name: string } };
+    assert.equal(orb.name, "Dragon Orb");
+    assert.equal(orb.rarity.name, "Artifact");
+  });
+
+  test("is case-insensitive", () => {
+    const orb = findMagicItem2024("dragon orb") as { name: string };
+    assert.equal(orb.name, "Dragon Orb");
+  });
+
+  test("resolves a parenthesized name", () => {
+    const armor = findMagicItem2024("Adamantine Armor (Breastplate)") as { name: string };
+    assert.equal(armor.name, "Adamantine Armor (Breastplate)");
+  });
+
+  test("throws for an unknown magic item", () => {
+    assert.throws(() => findMagicItem2024("Nonexistent Artifact"), /not found/);
+  });
+});
+
 describe("list helpers", () => {
   test("listClasses2024 returns 12 base classes", () => {
     assert.equal(listClasses2024().length, 12);
@@ -181,6 +205,28 @@ describe("list helpers", () => {
 
   test("listSubclasses2024 returns 12 subclasses", () => {
     assert.equal(listSubclasses2024().length, 12);
+  });
+
+  test("listMagicItems2024 returns 757 magic items, each with a name and rarity", () => {
+    const items = listMagicItems2024();
+    assert.equal(items.length, 757);
+    const orb = items.find(i => i.name === "Dragon Orb");
+    assert.deepEqual(orb, { name: "Dragon Orb", rarity: "Artifact" });
+  });
+
+  test("listMagicItems2024 rarities are all real SRD rarity tiers, no stray 'Varies' value", () => {
+    const validRarities = new Set(["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"]);
+    for (const item of listMagicItems2024()) {
+      assert.ok(validRarities.has(item.rarity), `${item.rarity} should be a real SRD rarity`);
+    }
+  });
+
+  test("listMagicItems2024 has exactly one Common and one Artifact item", () => {
+    const items = listMagicItems2024();
+    const common = items.filter(i => i.rarity === "Common");
+    const artifact = items.filter(i => i.rarity === "Artifact");
+    assert.deepEqual(common.map(i => i.name), ["Potion of Climbing"]);
+    assert.deepEqual(artifact.map(i => i.name), ["Dragon Orb"]);
   });
 });
 

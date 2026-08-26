@@ -78,6 +78,28 @@ export function findSpell2024(name: string): unknown {
   return findResource("spells", "spell", name)
 }
 
+export function findMagicItem2024(name: string): unknown {
+  return findResource("magic-items", "magic item", name)
+}
+
+/**
+ * Needs rarity alongside name (loot.ts), unlike listResourceNames's bare name list -- mirrors
+ * srd.ts's listMagicItems() shape exactly, sourced from srd2024/ instead.
+ */
+export function listMagicItems2024(): { name: string; rarity: string }[] {
+  const categoryDir = path.join(srd2024Dir, "magic-items")
+  return fs
+    .readdirSync(categoryDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
+      ) as { name: string; rarity: { name: string } }
+      return { name: data.name, rarity: data.rarity.name }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
 export function listClasses2024(): string[] {
   return listResourceNames("classes")
 }
