@@ -2,3 +2,9 @@ node_modules/
 dist/
 data/
 *.log
+
+# Local agent/editor tooling state -- session checkpoints, worktrees, machine-specific
+# MCP configs with absolute paths. Not source, not portable across machines.
+.claude/
+.codex/
+.DS_Store
