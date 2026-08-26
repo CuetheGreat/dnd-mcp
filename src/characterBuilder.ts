@@ -12,6 +12,7 @@ import {
   type AbilityScores,
   type Character,
   type CharacterOptions,
+  type Resource,
 } from "./character.js"
 import {
   abilityKeyFromName,
@@ -336,6 +337,8 @@ export function buildCharacterFromSRD(
     parseEquipmentChoice(backgroundEquipmentBenefit.desc),
   )
 
+  const seededResource = seedClassResource(options.class, 1)
+
   return {
     name: options.name,
     abilityScores: finalScores,
@@ -353,6 +356,7 @@ export function buildCharacterFromSRD(
       ...splitEquipmentItems(classEquipment),
       ...splitEquipmentItems(backgroundEquipment),
     ].map(name => ({ name, equipped: true })),
+    resources: seededResource ? [{ ...seededResource, current: seededResource.max }] : [],
   }
 }
 
@@ -406,6 +410,54 @@ export function classFeatureProgressionsAtLevel(
     )
   }
   return progressions
+}
+
+/**
+ * The handful of 2024 SRD classes with a genuine spendable resource pool, keyed by class name.
+ * `tableColumn` names the CLASS_TABLE_DATA feature holding the per-level max (verified directly
+ * against `srd2024/classes/*.json` this session -- other numeric columns like Bardic Die, Martial
+ * Arts, Weapon Mastery, Favored Enemy, and Sneak Attack are die sizes or unrelated counts, not
+ * spendable pools, and there's no structural signal in the cached data to tell them apart, so this
+ * mapping is a hardcoded, editorially-verified table, matching CONDITION_EFFECTS's precedent in
+ * character.ts). `recharge` simplifies each resource's real short-rest text to Resource's
+ * all-or-nothing model -- see the resource-seeding plan's Key Technical Decisions for exactly what
+ * each simplification costs (Rage/Second Wind/Channel Divinity: more generous than the real rule;
+ * Sorcery Points: less generous from level 5, once Sorcerous Restoration would apply).
+ */
+const CLASS_RESOURCES: Record<
+  string,
+  { resourceName: string; tableColumn: string; recharge: Resource["recharge"] }
+> = {
+  Barbarian: { resourceName: "Rage", tableColumn: "Rages", recharge: "both" },
+  Cleric: { resourceName: "Channel Divinity", tableColumn: "Channel Divinity", recharge: "both" },
+  Fighter: { resourceName: "Second Wind", tableColumn: "Second Wind", recharge: "both" },
+  Monk: { resourceName: "Focus Points", tableColumn: "Focus Points", recharge: "both" },
+  Paladin: { resourceName: "Channel Divinity", tableColumn: "Channel Divinity", recharge: "both" },
+  Sorcerer: { resourceName: "Sorcery Points", tableColumn: "Sorcery Points", recharge: "longRest" },
+}
+
+/**
+ * Resolves a class's spendable resource pool (name, max, recharge) at a given level, or
+ * `undefined` when the class has no recognized resource at all, or its resource simply isn't
+ * granted yet at this level (e.g. a level-1 Cleric -- Channel Divinity doesn't appear until level
+ * 2). Both cases resolve the same way: `classTableValuesAtLevel` (via
+ * `classFeatureProgressionsAtLevel`) already omits a feature entirely when no row qualifies at or
+ * below `level`, so there is no separate "not yet granted" error path to build -- only a
+ * `CLASS_RESOURCES` entry whose `tableColumn` doesn't match any feature in the class's cached data
+ * at all would be a real authoring mistake, and that fails this function's own tests against live
+ * cached JSON rather than needing a runtime guard here.
+ */
+export function seedClassResource(
+  className: string,
+  level: number,
+  subclassName?: string,
+): { name: string; max: number; recharge: Resource["recharge"] } | undefined {
+  const entry = CLASS_RESOURCES[className]
+  if (!entry) return undefined
+  const progressions = classFeatureProgressionsAtLevel(className, level, subclassName)
+  const value = progressions[entry.tableColumn]
+  if (value === undefined) return undefined
+  return { name: entry.resourceName, max: parseInt(value, 10), recharge: entry.recharge }
 }
 
 /**
@@ -569,6 +621,11 @@ export function resolveLevelUp(
     summary.newLevel,
     character.subclass,
   )
+
+  const seededResource = seedClassResource(character.characterClass, summary.newLevel, character.subclass)
+  if (seededResource) {
+    character.addResource(seededResource.name, seededResource.max, seededResource.recharge)
+  }
 
   return { ...summary, newLevelFeatures, classFeatureProgressions }
 }

@@ -4,6 +4,7 @@ import {
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
+  seedClassResource,
   type BuildCharacterOptions,
 } from "./characterBuilder.js";
 import { Character, type AbilityScores } from "./character.js";
@@ -276,6 +277,48 @@ function newDwarfFighterCharacter(level: number): Character {
   });
 }
 
+function newCharacterOfClass(characterClass: string, level: number, subclass?: string): Character {
+  return new Character({
+    name: `Test Level-Up ${characterClass}`,
+    abilityScores: { ...fighterAbilityScores },
+    maxHP: 20,
+    ac: 15,
+    characterClass,
+    subclass,
+    level,
+  });
+}
+
+describe("buildCharacterFromSRD resource seeding", () => {
+  test("a level-1 Barbarian is built with Rage seeded", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Barbarian",
+      skillProficiencies: ["Athletics", "Perception"],
+      classEquipmentChoice: "A",
+    });
+    assert.deepEqual(built.resources, [{ name: "Rage", current: 2, max: 2, recharge: "both" }]);
+  });
+
+  test("a level-1 Rogue is built with no resources (no recognized resource)", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Rogue",
+      skillProficiencies: ["Acrobatics", "Athletics", "Perception", "Stealth"],
+    });
+    assert.deepEqual(built.resources, []);
+  });
+
+  test("a level-1 Cleric is built with no resources (not granted until level 2)", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Cleric",
+      skillProficiencies: ["Insight", "Religion"],
+    });
+    assert.deepEqual(built.resources, []);
+  });
+});
+
 describe("classFeatureProgressionsAtLevel", () => {
   test("resolves a Barbarian's Rage Damage at level 1", () => {
     const result = classFeatureProgressionsAtLevel("Barbarian", 1);
@@ -295,6 +338,68 @@ describe("classFeatureProgressionsAtLevel", () => {
 
     const atLevel2 = classFeatureProgressionsAtLevel("Monk", 2);
     assert.ok("Focus Points" in atLevel2);
+  });
+});
+
+describe("seedClassResource", () => {
+  test("Barbarian's Rage at level 1", () => {
+    assert.deepEqual(seedClassResource("Barbarian", 1), {
+      name: "Rage",
+      max: 2,
+      recharge: "both",
+    });
+  });
+
+  test("Barbarian's Rage grows with level", () => {
+    assert.equal(seedClassResource("Barbarian", 3)?.max, 3);
+    assert.equal(seedClassResource("Barbarian", 12)?.max, 5);
+  });
+
+  test("Fighter's Second Wind at level 1 (two uses, not one)", () => {
+    assert.deepEqual(seedClassResource("Fighter", 1), {
+      name: "Second Wind",
+      max: 2,
+      recharge: "both",
+    });
+  });
+
+  test("Cleric, Monk, and Sorcerer grant no resource yet at level 1", () => {
+    assert.equal(seedClassResource("Cleric", 1), undefined);
+    assert.equal(seedClassResource("Monk", 1), undefined);
+    assert.equal(seedClassResource("Sorcerer", 1), undefined);
+  });
+
+  test("Cleric, Monk, and Sorcerer each grant their resource starting exactly at level 2", () => {
+    assert.deepEqual(seedClassResource("Cleric", 2), {
+      name: "Channel Divinity",
+      max: 2,
+      recharge: "both",
+    });
+    assert.deepEqual(seedClassResource("Sorcerer", 2), {
+      name: "Sorcery Points",
+      max: 2,
+      recharge: "longRest",
+    });
+    assert.deepEqual(seedClassResource("Monk", 2), {
+      name: "Focus Points",
+      max: 2,
+      recharge: "both",
+    });
+  });
+
+  test("Paladin's Channel Divinity grants one level later than Cleric's (level 3, not 2)", () => {
+    assert.equal(seedClassResource("Paladin", 1), undefined);
+    assert.equal(seedClassResource("Paladin", 2), undefined);
+    assert.deepEqual(seedClassResource("Paladin", 3), {
+      name: "Channel Divinity",
+      max: 2,
+      recharge: "both",
+    });
+  });
+
+  test("classes with no recognized resource return undefined", () => {
+    assert.equal(seedClassResource("Rogue", 1), undefined);
+    assert.equal(seedClassResource("Wizard", 1), undefined);
   });
 });
 
@@ -481,6 +586,64 @@ describe("resolveLevelUp", () => {
           }),
         /would exceed 20/,
       );
+    });
+  });
+
+  describe("resource re-seeding", () => {
+    test("a Barbarian's Rage max grows on level-up, without bumping current above what it already was", () => {
+      const c = newCharacterOfClass("Barbarian", 2);
+      c.addResource("Rage", 2, "both");
+      c.useResource("Rage"); // current: 1, max: 2
+      resolveLevelUp(c, { roll: false }); // -> level 3, Rage max 3
+      assert.deepEqual(c.getResource("Rage"), { name: "Rage", current: 1, max: 3, recharge: "both" });
+    });
+
+    test("a Barbarian's Rage entry is unchanged across a level-up where the max doesn't grow", () => {
+      const c = newCharacterOfClass("Barbarian", 8);
+      c.addResource("Rage", 4, "both");
+      resolveLevelUp(c, { roll: false }); // -> level 9, Rage max still 4 per the cached table
+      assert.deepEqual(c.getResource("Rage"), { name: "Rage", current: 4, max: 4, recharge: "both" });
+    });
+
+    test("a Cleric gains Channel Divinity for the first time on reaching level 2", () => {
+      const c = newCharacterOfClass("Cleric", 1);
+      assert.deepEqual(c.resources, []);
+      resolveLevelUp(c, { roll: false }); // -> level 2
+      assert.deepEqual(c.getResource("Channel Divinity"), {
+        name: "Channel Divinity",
+        current: 2,
+        max: 2,
+        recharge: "both",
+      });
+    });
+
+    test("a Paladin gains Channel Divinity only at level 3, not one level early", () => {
+      const c = newCharacterOfClass("Paladin", 2);
+      assert.deepEqual(c.resources, []);
+      resolveLevelUp(c, { roll: false }); // -> level 3
+      assert.deepEqual(c.getResource("Channel Divinity"), {
+        name: "Channel Divinity",
+        current: 2,
+        max: 2,
+        recharge: "both",
+      });
+    });
+
+    test("a Rogue (no seeded resource) has no resources after level-up", () => {
+      const c = newCharacterOfClass("Rogue", 1);
+      resolveLevelUp(c, { roll: false });
+      assert.deepEqual(c.resources, []);
+    });
+
+    test("a freeform character with no characterClass is unaffected by resource seeding", () => {
+      const c = new Character({
+        name: "Freeform Resource Test",
+        abilityScores: fighterAbilityScores,
+        maxHP: 10,
+        ac: 12,
+      });
+      resolveLevelUp(c, { hitDieSize: 8, roll: false });
+      assert.deepEqual(c.resources, []);
     });
   });
 });
