@@ -12,7 +12,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { Character } from "./character.js";
-import { save, loadOrThrow } from "./characterStore.js";
+import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
 
 const charactersDir = path.join(
@@ -20,8 +20,16 @@ const charactersDir = path.join(
   "../data/characters",
 );
 
+// Only the character files this test file itself creates get deleted -- a blanket
+// rmSync(charactersDir) would also wipe real, unrelated saved characters that happen to be
+// sitting in data/characters/ (e.g. a character from an actual playthrough) when the suite runs.
+const createdNames: string[] = [];
+
 afterEach(() => {
-  fs.rmSync(charactersDir, { recursive: true, force: true });
+  for (const name of createdNames) {
+    fs.rmSync(path.join(charactersDir, `${slugify(name)}.json`), { force: true });
+  }
+  createdNames.length = 0;
 });
 
 function makePersistedCharacter(name: string): Character {
@@ -32,6 +40,7 @@ function makePersistedCharacter(name: string): Character {
     ac: 10,
   });
   save(character);
+  createdNames.push(name);
   return character;
 }
 

@@ -11,11 +11,20 @@ const charactersDir = path.join(
   "../data/characters",
 );
 
+// Only the character files this test file itself creates get deleted -- a blanket
+// rmSync(charactersDir) would also wipe real, unrelated saved characters that happen to be
+// sitting in data/characters/ (e.g. a character from an actual playthrough) when the suite runs.
+const createdNames: string[] = [];
+
 afterEach(() => {
-  fs.rmSync(charactersDir, { recursive: true, force: true });
+  for (const name of createdNames) {
+    fs.rmSync(path.join(charactersDir, `${slugify(name)}.json`), { force: true });
+  }
+  createdNames.length = 0;
 });
 
 function makeCharacter(name: string): Character {
+  createdNames.push(name);
   return new Character({
     name,
     abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },

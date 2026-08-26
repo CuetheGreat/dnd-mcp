@@ -1,4 +1,4 @@
-import { describe, test, afterEach } from "node:test";
+import { describe, test, before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
@@ -10,9 +10,32 @@ const campaignFile = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../data/campaign.json",
 );
+// On-disk backup, not just an in-memory variable, so a crash mid-suite (kill -9, etc.) between
+// before() and after() still leaves a recoverable copy of the real campaign instead of losing it
+// silently -- rename it back manually (`mv campaign.json.bak campaign.json`) if that happens.
+const campaignFileBackup = `${campaignFile}.bak`;
+
+// Unlike characters (one file per name), there's only ever one campaign.json, so tests can't
+// isolate themselves by using a unique name -- they all read/write the same singleton file. To
+// avoid clobbering a real, unrelated campaign that happens to be saved when this suite runs, back
+// up whatever's there before the first test and restore it after the last one; afterEach still
+// clears the file between tests since several tests (e.g. "load throws when no campaign has been
+// saved") depend on starting from an empty state.
+before(() => {
+  if (fs.existsSync(campaignFile)) {
+    fs.renameSync(campaignFile, campaignFileBackup);
+  }
+});
 
 afterEach(() => {
   fs.rmSync(campaignFile, { force: true });
+});
+
+after(() => {
+  fs.rmSync(campaignFile, { force: true });
+  if (fs.existsSync(campaignFileBackup)) {
+    fs.renameSync(campaignFileBackup, campaignFile);
+  }
 });
 
 describe("save / load", () => {
