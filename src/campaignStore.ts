@@ -3,6 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { atomicWriteFileSync } from "./atomicWrite.js"
 import { Campaign, type CampaignOptions } from "./campaign.js"
 
 const campaignFile = path.join(
@@ -16,7 +17,7 @@ export function exists(): boolean {
 
 export function save(campaign: Campaign): void {
   fs.mkdirSync(path.dirname(campaignFile), { recursive: true })
-  fs.writeFileSync(campaignFile, JSON.stringify(campaign, null, 2))
+  atomicWriteFileSync(campaignFile, JSON.stringify(campaign, null, 2))
 }
 
 export function load(): Campaign {

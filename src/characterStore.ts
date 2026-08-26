@@ -1,6 +1,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { atomicWriteFileSync } from "./atomicWrite.js"
 import { Character, type CharacterOptions } from "./character.js"
 
 const charactersDir = path.join(
@@ -23,7 +24,7 @@ export function slugify(name: string): string {
 
 export function save(character: Character): void {
   fs.mkdirSync(charactersDir, { recursive: true })
-  fs.writeFileSync(
+  atomicWriteFileSync(
     path.join(charactersDir, `${slugify(character.name)}.json`),
     JSON.stringify(character, null, 2),
   )
