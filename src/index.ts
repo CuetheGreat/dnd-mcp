@@ -1616,7 +1616,7 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters.",
+      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active, also appends a baseline log entry recording the XP earned and survivors -- this is a fixed, generic summary, not a substitute for a richer add_log_entry call describing how the fight actually went.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1633,6 +1633,20 @@ server.registerTool(
       }
     })
 
+    const survivingCharacters = encounter.combatants
+      .filter(c => c.isPersistedCharacter && c.hp > 0)
+      .map(c => c.name)
+
+    if (campaignExists()) {
+      const campaign = loadCampaign()
+      campaign.addLogEntry(
+        `Encounter ended: ${total} XP earned. Survivors: ${
+          survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"
+        }.`,
+      )
+      saveCampaign(campaign)
+    }
+
     currentEncounter = null
 
     return {
@@ -1641,9 +1655,7 @@ server.registerTool(
           type: "text",
           text: JSON.stringify({
             totalXPEarned: total,
-            survivingCharacters: encounter.combatants
-              .filter(c => c.isPersistedCharacter && c.hp > 0)
-              .map(c => c.name),
+            survivingCharacters,
           }),
         },
       ],
