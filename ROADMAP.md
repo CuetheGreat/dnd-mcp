@@ -25,7 +25,7 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 ## SRD / Lore
 
 - Cache more SRD categories — classes/species/feats/backgrounds/armor/weapons/general equipment/spells/magic-items are now cached for the 2024 ruleset in `srd2024/`; `conditions` is now cached in `srd/` too; `srd/` is otherwise still only 2014 monsters/equipment/magic-items.
-- `listMagicItems`/`listEquipment`/`listMagicItems2024` (`srd.ts`/`srd2024.ts`, used by `loot.ts`) enumerate their full caches uncached at call time (362/237/757 files) — fine at current file counts, but revisit if loot generation becomes a hot path.
+- `listMagicItems`/`listEquipment`/`listMagicItems2024` (`srd.ts`/`srd2024.ts`, used by `loot.ts`) enumerate their full caches uncached at call time (362/237/874 files) — fine at current file counts, but revisit if loot generation becomes a hot path.
 - `generate_loot`'s `kind: "equipment"` path is still 2014-only, unlike its now-dual-ruleset `kind: "magic-item"` path — 2024's mundane equipment is category-split across `armor`/`weapons`/`equipment` in `srd2024/` rather than one flat pool the way the 2014 cache's 237-item `listEquipment` is, so folding it in is a separate, larger scope decision than the `ruleset` parameter `generateMagicItemLoot` already has.
 - A rolled item's `ruleset` (2014 vs 2024) isn't preserved once `generate_loot` adds it to a character's inventory (`character.addItem`) — `Character.InventoryItem` has no `ruleset`/`source` field, so the disambiguation `generateMagicItemLoot`'s return value now provides is lost the moment an item is persisted, and a later `lookup_magic_item` vs `lookup_magic_item_2024` call on that item's name has to guess which one applies.
 - Wire `lookup_weapon`'s 2024 damage dice into `character_attack` more directly, or otherwise nudge callers toward it over the 2014 `lookup_equipment` cache for an SRD-2024-built character's weapon (right now both exist and nothing steers which one gets used).
@@ -47,6 +47,6 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 ## Cross-cutting
 
 - Concurrent-write safety — `campaignStore.ts`/`characterStore.ts` now write atomically (temp file + rename, `atomicWrite.ts`), so a reader can no longer see a missing/partially-written file. Two tool calls racing to save the *same* file can still silently lose one writer's update (last rename wins, no locking) -- that part of "two tool calls racing on the same file," the smaller-scale version of the test-concurrency bug already found and fixed for tests, is still open for real runtime use.
-- Delete/reset tools for characters, encounters, campaigns — no way to remove a saved character or wipe a campaign short of touching files by hand.
+- Delete/reset tools for characters and encounters — `delete_campaign` now exists (and its handler bug, calling an undefined `deleteCampaign()` instead of the exported `deleteCampaignStore()`, is fixed), but there's still no way to remove a saved character or reset an active encounter short of touching files by hand.
 - Input validation — constructors don't check ability scores are sane, hp isn't negative on the way in, etc.
 - Backups/versioning for `data/` — a long campaign's state is valuable; a bad tool call currently has no undo.
