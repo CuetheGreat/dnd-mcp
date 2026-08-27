@@ -41,6 +41,8 @@ export interface CampaignOptions {
   npcs?: NPC[]
   locations?: Location[]
   log?: LogEntry[]
+  /** Names of Characters (see character.ts) traveling as the party -- companions get a `persona` set. Defaults to []. */
+  partyMembers?: string[]
 }
 
 export class Campaign {
@@ -50,6 +52,7 @@ export class Campaign {
   npcs: NPC[]
   locations: Location[]
   log: LogEntry[]
+  partyMembers: string[]
 
   constructor(options: CampaignOptions) {
     if (options.name.trim() === "") {
@@ -62,6 +65,7 @@ export class Campaign {
     this.npcs = options.npcs ?? []
     this.locations = options.locations ?? []
     this.log = options.log ?? []
+    this.partyMembers = options.partyMembers ?? []
   }
 
   /** Overwrites the current "where we are" summary -- not accumulated, replaced each time. */
@@ -159,6 +163,23 @@ export class Campaign {
     this.locations.splice(index, 1)
   }
 
+  /** Adds a character (by name) to the traveling party. Throws if already listed -- catches an accidental double-add. */
+  addPartyMember(name: string): void {
+    if (this.partyMembers.includes(name)) {
+      throw new Error(`"${name}" is already in the party.`)
+    }
+    this.partyMembers.push(name)
+  }
+
+  /** Removes a character (by name) from the traveling party. Throws if not listed. */
+  removePartyMember(name: string): void {
+    const index = this.partyMembers.indexOf(name)
+    if (index === -1) {
+      throw new Error(`"${name}" is not in the party.`)
+    }
+    this.partyMembers.splice(index, 1)
+  }
+
   static fromJSON(json: CampaignOptions): Campaign {
     return new Campaign(json)
   }
@@ -171,6 +192,7 @@ export class Campaign {
       npcs: this.npcs,
       locations: this.locations,
       log: this.log,
+      partyMembers: this.partyMembers,
     }
   }
 }

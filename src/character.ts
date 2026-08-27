@@ -162,6 +162,22 @@ export interface Trait {
   savingThrowBonus?: number
 }
 
+/**
+ * Descriptive-only companion voice profile (never mechanically read, like race/background) --
+ * lets the DM dispatch a subagent to voice this character distinctly rather than generically.
+ * A companion Character carries one; the human player's own Character simply omits it.
+ */
+export interface CharacterPersona {
+  /** How they talk -- cadence, vocabulary, verbal tics. */
+  voice: string
+  /** Habits, mannerisms, running jokes -- what makes them recognizable in a scene. */
+  quirks?: string
+  /** What they want, personally, independent of the party's current quest. */
+  motivation?: string
+  /** Their read on / relationship to the human player's character. */
+  bondToPlayer?: string
+}
+
 const SLOT_CAPS: Record<string, number> = { armor: 1, shield: 1, weapon: 2 }
 
 /** A bare legacy condition string (pre-`Condition[]` saved data) normalizes to a nameless-effect entry; a bare "Exhaustion" string gets level 1 so its stacking arithmetic has a number to work with. */
@@ -280,6 +296,8 @@ export interface CharacterOptions {
    * modeling weight/encumbrance either. Defaults to 0.
    */
   gold?: number
+  /** Companion voice profile -- see CharacterPersona. Undefined for the human player's own Character. */
+  persona?: CharacterPersona
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
@@ -321,6 +339,7 @@ export class Character {
   resources: Resource[]
   hasInspiration: boolean
   gold: number
+  persona?: CharacterPersona
   /** Monotonic counter stamped onto InventoryItem.equippedAt on every equip transition -- not persisted itself, just re-seeded above any equippedAt already present in loaded inventory. */
   private equipCounter: number
 
@@ -369,6 +388,7 @@ export class Character {
     this.resources = params.resources ?? []
     this.hasInspiration = params.hasInspiration ?? false
     this.gold = params.gold ?? 0
+    this.persona = params.persona
     this.equipCounter = Math.max(0, ...(params.inventory?.map(i => i.equippedAt ?? 0) ?? [0]))
   }
 
@@ -1108,6 +1128,21 @@ export class Character {
     return true
   }
 
+  /**
+   * Merges defined fields into this character's persona, creating one if absent. Fields
+   * omitted from `updates` are left untouched -- mirrors Campaign.updateNPC's convention so a
+   * partial update (e.g. just a new `bondToPlayer`) can't blank out the rest of the profile.
+   * A freshly-created persona needs `voice` supplied in `updates` (it has no sensible default);
+   * omitting it on first creation just leaves it as an empty string rather than throwing.
+   */
+  setPersona(updates: Partial<CharacterPersona>): CharacterPersona {
+    const defined = Object.fromEntries(
+      Object.entries(updates).filter(([, v]) => v !== undefined),
+    )
+    this.persona = { voice: "", ...this.persona, ...defined } as CharacterPersona
+    return this.persona
+  }
+
   /** Records a gained feat by name. Unlike addCondition, this never dedupes -- 5e explicitly allows retaking "Ability Score Improvement" multiple times. */
   addFeat(name: string): void {
     this.feats.push(name)
@@ -1176,6 +1211,7 @@ export class Character {
       resources: this.resources,
       hasInspiration: this.hasInspiration,
       gold: this.gold,
+      persona: this.persona,
     }
   }
 }

@@ -228,10 +228,48 @@ describe("toJSON / fromJSON", () => {
     c.addNPC({ name: "Mira", description: "Innkeeper", disposition: "Friendly", statBlock: "commoner" });
     c.addLocation({ name: "Ember Hollow", description: "A mining village" });
     c.addLogEntry("The party arrived in Ember Hollow.");
+    c.addPartyMember("Kael");
 
     const restored = Campaign.fromJSON(JSON.parse(JSON.stringify(c)));
 
     assert.ok(restored instanceof Campaign);
     assert.deepEqual(restored.toJSON(), c.toJSON());
+  });
+});
+
+describe("party", () => {
+  test("defaults partyMembers to empty", () => {
+    const c = makeCampaign();
+    assert.deepEqual(c.partyMembers, []);
+  });
+
+  test("addPartyMember adds a name", () => {
+    const c = makeCampaign();
+    c.addPartyMember("Kael");
+    assert.deepEqual(c.partyMembers, ["Kael"]);
+  });
+
+  test("addPartyMember throws for a name already in the party", () => {
+    const c = makeCampaign();
+    c.addPartyMember("Kael");
+    assert.throws(() => c.addPartyMember("Kael"), /already in the party/);
+  });
+
+  test("removePartyMember removes an existing member", () => {
+    const c = makeCampaign();
+    c.addPartyMember("Kael");
+    c.removePartyMember("Kael");
+    assert.deepEqual(c.partyMembers, []);
+  });
+
+  test("removePartyMember throws for a name not in the party", () => {
+    const c = makeCampaign();
+    assert.throws(() => c.removePartyMember("Nobody"), /not in the party/);
+  });
+
+  test("toJSON includes partyMembers", () => {
+    const c = makeCampaign();
+    c.addPartyMember("Kael");
+    assert.deepEqual(c.toJSON().partyMembers, ["Kael"]);
   });
 });
