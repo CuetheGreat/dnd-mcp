@@ -81,6 +81,16 @@ describe("Encounter", () => {
         /"Goblin"'s ac must be positive, got 0/,
       );
     });
+
+    test("conditions defaults to undefined -- an ad-hoc/monster combatant tracks none", () => {
+      const e = new Encounter([makeCombatant()]);
+      assert.equal(e.combatants[0].conditions, undefined);
+    });
+
+    test("accepts a combatant carrying conditions, e.g. snapshotted from a persisted character", () => {
+      const e = new Encounter([makeCombatant({ conditions: [{ name: "Poisoned" }] })]);
+      assert.deepEqual(e.combatants[0].conditions, [{ name: "Poisoned" }]);
+    });
   });
 
   describe("getInitiativeOrder", () => {

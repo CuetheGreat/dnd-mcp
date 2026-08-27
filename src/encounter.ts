@@ -1,3 +1,5 @@
+import type { Condition } from "./character.js"
+
 export interface Combatant {
   name: string
   ac: number
@@ -10,6 +12,13 @@ export interface Combatant {
   monsterName?: string
   /** Free-text allegiance label (e.g. "party"/"enemies"). Drives isCombatOver(); otherwise purely informational. */
   team?: string
+  /**
+   * Snapshotted from Character.conditions at start_encounter for a persisted combatant (empty for
+   * an ad-hoc/monster one). Kept in sync by next_turn's tick (see index.ts) -- only a persisted
+   * combatant's conditions actually tick down; an ad-hoc/monster combatant's don't, since there's
+   * no backing Character to call tickConditions() on.
+   */
+  conditions?: Condition[]
 }
 
 export class Encounter {

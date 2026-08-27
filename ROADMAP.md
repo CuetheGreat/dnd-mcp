@@ -20,7 +20,7 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 - `check_damage_type` now also returns the matched SRD text (`resistantDetail`/`vulnerableDetail`/`immuneDetail`) alongside each boolean, so the AI can catch a conditional entry (e.g. "bludgeoning, piercing, and slashing from nonmagical weapons") before trusting a `true` that doesn't actually apply -- but there's still no tracked concept of a weapon's magic/silver status to *evaluate* that condition itself; this only surfaces the raw text for a human/AI judgment call.
 - `suggestEncounterDifficulty`'s XP-budget table is hardcoded DMG content, not derivable from any cached SRD source (checked both editions' open rules) — unlike every other reference table in this codebase, it hasn't been independently verified against a source this session. `loot.ts`'s level→eligible-rarity table (`generateMagicItemLoot`) is the same kind of hardcoded DMG-derived heuristic.
 - More than one active encounter at a time.
-- `Combatant` (in `encounter.ts`) has no `conditions` field, so `character_attack`'s `targetConditions` must be supplied by the caller each time rather than auto-resolved from the active encounter; `Character.tickConditions()` likewise isn't wired into `next_turn`.
+- `Combatant` now carries `conditions`, snapshotted from a persisted character at `start_encounter` and auto-resolved by `character_attack`'s new `targetName` param; `next_turn` now calls `Character.tickConditions()` for the combatant whose turn just ended. Only *persisted* combatants get this -- an ad-hoc/monster combatant's timed conditions still don't tick (no backing `Character` to call `tickConditions()` on, and `Encounter` has no decrement logic of its own).
 
 ## SRD / Lore
 
