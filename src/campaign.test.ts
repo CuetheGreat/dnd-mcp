@@ -220,6 +220,50 @@ describe("locations", () => {
   });
 });
 
+describe("trimLog", () => {
+  function makeCampaignWithLog(entryCount: number): Campaign {
+    const c = makeCampaign();
+    for (let i = 0; i < entryCount; i++) {
+      c.addLogEntry(`Entry ${i}`);
+    }
+    return c;
+  }
+
+  test("keeps only the most recent keepLastN entries", () => {
+    const c = makeCampaignWithLog(5);
+    c.trimLog(2);
+    assert.deepEqual(
+      c.log.map(e => e.text),
+      ["Entry 3", "Entry 4"],
+    );
+  });
+
+  test("returns the removed and remaining counts", () => {
+    const c = makeCampaignWithLog(5);
+    const result = c.trimLog(2);
+    assert.deepEqual(result, { removed: 3, remaining: 2 });
+  });
+
+  test("keepLastN: 0 clears the whole log", () => {
+    const c = makeCampaignWithLog(3);
+    const result = c.trimLog(0);
+    assert.deepEqual(c.log, []);
+    assert.deepEqual(result, { removed: 3, remaining: 0 });
+  });
+
+  test("keepLastN greater than the log's length removes nothing", () => {
+    const c = makeCampaignWithLog(2);
+    const result = c.trimLog(10);
+    assert.equal(c.log.length, 2);
+    assert.deepEqual(result, { removed: 0, remaining: 2 });
+  });
+
+  test("throws for a negative keepLastN", () => {
+    const c = makeCampaignWithLog(1);
+    assert.throws(() => c.trimLog(-1), /keepLastN can't be negative, got -1/);
+  });
+});
+
 describe("toJSON / fromJSON", () => {
   test("round-trips through JSON.stringify and JSON.parse", () => {
     const c = makeCampaign();

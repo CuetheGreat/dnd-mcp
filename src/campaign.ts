@@ -163,6 +163,21 @@ export class Campaign {
     this.locations.splice(index, 1)
   }
 
+  /**
+   * Discards all but the most recent keepLastN log entries. Never automatic -- the AI/DM decides
+   * when to call this, ideally after capturing what matters in currentSummary via setSummary, so
+   * nothing important is lost silently.
+   */
+  trimLog(keepLastN: number): { removed: number; remaining: number } {
+    if (keepLastN < 0) {
+      throw new Error(`keepLastN can't be negative, got ${keepLastN}.`)
+    }
+    const removed = Math.max(0, this.log.length - keepLastN)
+    // slice(-0) is slice(0) (the whole array) in JS, not [] -- keepLastN: 0 needs its own case.
+    this.log = keepLastN === 0 ? [] : this.log.slice(-keepLastN)
+    return { removed, remaining: this.log.length }
+  }
+
   /** Adds a character (by name) to the traveling party. Throws if already listed -- catches an accidental double-add. */
   addPartyMember(name: string): void {
     if (this.partyMembers.includes(name)) {

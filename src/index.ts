@@ -2235,13 +2235,31 @@ server.registerTool(
   {
     title: "Get the current campaign state",
     description:
-      "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, recent log) and pick up where the story left off.",
-    inputSchema: z.object({}).strict(),
+      "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, log) and pick up where the story left off. The log is paginated by default (most recent `limit` entries) since a long campaign's full log can get large -- currentSummary is the fast, curator-maintained gist meant to cover the rest; pass fullLog: true to get every entry regardless of limit. logTotalCount always reflects the true total, even when the returned log is truncated.",
+    inputSchema: z.object({
+      limit: z
+        .number()
+        .int()
+        .positive()
+        .default(20)
+        .describe("Max number of most-recent log entries to return. Ignored if fullLog is true."),
+      fullLog: z.boolean().default(false).describe("Return every log entry, ignoring limit."),
+    }).strict(),
   },
-  async () => {
+  async ({ limit, fullLog }) => {
     const campaign = loadCampaign()
+    const fullJSON = campaign.toJSON()
     return {
-      content: [{ type: "text", text: JSON.stringify(campaign) }],
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            ...fullJSON,
+            log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
+            logTotalCount: campaign.log.length,
+          }),
+        },
+      ],
     }
   },
 )
@@ -2281,6 +2299,26 @@ server.registerTool(
     saveCampaign(campaign)
     return {
       content: [{ type: "text", text: JSON.stringify(entry) }],
+    }
+  },
+)
+
+server.registerTool(
+  "trim_log",
+  {
+    title: "Trim the campaign's log",
+    description:
+      "Discards all but the most recent keepLastN log entries. This is never automatic -- call update_campaign_summary first to capture what matters about the entries you're about to discard, since trim_log's removal is permanent.",
+    inputSchema: z.object({
+      keepLastN: z.number().int().min(0).describe("Number of most-recent log entries to keep"),
+    }).strict(),
+  },
+  async ({ keepLastN }) => {
+    const campaign = loadCampaign()
+    const result = campaign.trimLog(keepLastN)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify(result) }],
     }
   },
 )
