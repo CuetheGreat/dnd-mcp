@@ -775,6 +775,18 @@ describe("Character", () => {
       assert.equal(c.inventory[0].acBonus, 20);
     });
 
+    test("addItem preserves an optional ruleset, e.g. from a generate_loot roll", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Bag of Holding", ruleset: "2024" });
+      assert.equal(c.inventory[0].ruleset, "2024");
+    });
+
+    test("addItem leaves ruleset undefined when not given", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Torch" });
+      assert.equal(c.inventory[0].ruleset, undefined);
+    });
+
     describe("equipItem / unequipItem / removeItem", () => {
       test("equipItem throws for an unknown item name", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
