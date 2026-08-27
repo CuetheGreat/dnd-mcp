@@ -38,7 +38,6 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 
 - Log growth management — `log` accumulates forever; a long campaign's `get_campaign` payload could get large. Worth auto-summarizing or trimming old entries.
 - More than one campaign at a time (same "one active" pattern as encounters).
-- Removing/archiving a quest, NPC, or location (currently add/update only, no delete).
 - `end_encounter` now auto-logs a baseline campaign entry (XP earned, survivors) when a campaign is active, but a major NPC's fate in combat still doesn't auto-update their campaign record -- that bridging is still manual.
 - A stronger mechanism than tool-description wording to make sure `get_campaign` actually gets called at session start, if the MCP SDK offers anything better than descriptions for that (server-level instructions/resources — not yet investigated).
 - A BBEG's `escalation` stages get baked into the starting quest's `notes` as static text by `loadCampaignSeed`; nothing tracks which stage a live campaign has actually reached or updates it as play advances.
@@ -47,6 +46,5 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 ## Cross-cutting
 
 - Concurrent-write safety — `campaignStore.ts`/`characterStore.ts` now write atomically (temp file + rename, `atomicWrite.ts`), so a reader can no longer see a missing/partially-written file. Two tool calls racing to save the *same* file can still silently lose one writer's update (last rename wins, no locking) -- that part of "two tool calls racing on the same file," the smaller-scale version of the test-concurrency bug already found and fixed for tests, is still open for real runtime use.
-- Delete/reset tools for characters and encounters — `delete_campaign` now exists (and its handler bug, calling an undefined `deleteCampaign()` instead of the exported `deleteCampaignStore()`, is fixed), but there's still no way to remove a saved character or reset an active encounter short of touching files by hand.
 - Input validation — constructors don't check ability scores are sane, hp isn't negative on the way in, etc.
 - Backups/versioning for `data/` — a long campaign's state is valuable; a bad tool call currently has no undo.
