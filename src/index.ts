@@ -1635,6 +1635,25 @@ server.registerTool(
 )
 
 server.registerTool(
+  "discard_encounter",
+  {
+    title: "Discard the current encounter",
+    description:
+      "Discard the active encounter without awarding XP or otherwise resolving it -- for correcting a mistake (wrong combatants, a bad start_encounter call), not for ending a real fight. Use end_encounter instead when combat actually concluded.",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+    currentEncounter = null
+    return {
+      content: [{ type: "text", text: JSON.stringify({ discarded: true }) }],
+    }
+  },
+)
+
+server.registerTool(
   "suggest_encounter_difficulty",
   {
     title: "Suggest an encounter's difficulty",

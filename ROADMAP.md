@@ -47,6 +47,5 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 ## Cross-cutting
 
 - Concurrent-write safety — `campaignStore.ts`/`characterStore.ts` now write atomically (temp file + rename, `atomicWrite.ts`), so a reader can no longer see a missing/partially-written file. Two tool calls racing to save the *same* file can still silently lose one writer's update (last rename wins, no locking) -- that part of "two tool calls racing on the same file," the smaller-scale version of the test-concurrency bug already found and fixed for tests, is still open for real runtime use.
-- Delete/reset tools for characters and encounters — `delete_campaign` now exists (and its handler bug, calling an undefined `deleteCampaign()` instead of the exported `deleteCampaignStore()`, is fixed), but there's still no way to remove a saved character or reset an active encounter short of touching files by hand.
 - Input validation — constructors don't check ability scores are sane, hp isn't negative on the way in, etc.
 - Backups/versioning for `data/` — a long campaign's state is valuable; a bad tool call currently has no undo.
