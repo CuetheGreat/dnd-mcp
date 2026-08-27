@@ -34,7 +34,6 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 
 ## Campaign
 
-- Log growth management — `log` accumulates forever; a long campaign's `get_campaign` payload could get large. Worth auto-summarizing or trimming old entries.
 - More than one campaign at a time (same "one active" pattern as encounters).
 - `end_encounter` now auto-logs a baseline campaign entry (XP earned, survivors) when a campaign is active, but a major NPC's fate in combat still doesn't auto-update their campaign record -- that bridging is still manual.
 - A BBEG's `escalation` stages get baked into the starting quest's `notes` as static text by `loadCampaignSeed`; nothing tracks which stage a live campaign has actually reached or updates it as play advances.
