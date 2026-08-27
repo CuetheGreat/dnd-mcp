@@ -53,3 +53,11 @@ export function loadOrThrow(name: string): Character {
 
   return load(name)
 }
+
+export function deleteCharacter(name: string): void {
+  if (!exists(name)) {
+    throw new Error(`Character "${name}" does not exist.`)
+  }
+
+  fs.unlinkSync(path.join(charactersDir, `${slugify(name)}.json`))
+}
