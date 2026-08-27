@@ -388,6 +388,30 @@ server.registerTool(
   },
 )
 
+server.registerTool(
+  "character_set_persona",
+  {
+    title: "Set a character's companion persona",
+    description:
+      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character, which should have no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the character"),
+      voice: z.string().optional().describe("How they talk -- cadence, vocabulary, verbal tics"),
+      quirks: z.string().optional().describe("Habits, mannerisms, running jokes"),
+      motivation: z.string().optional().describe("What they personally want, independent of the party's current quest"),
+      bondToPlayer: z.string().optional().describe("Their read on / relationship to the human player's character"),
+    }).strict(),
+  },
+  async ({ name, voice, quirks, motivation, bondToPlayer }) => {
+    const character = loadOrThrow(name)
+    const persona = character.setPersona({ voice, quirks, motivation, bondToPlayer })
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, persona }) }],
+    }
+  },
+)
+
 const abilitySchema = z
   .enum(["str", "dex", "con", "int", "wis", "cha"])
   .describe("Which ability score to use")
@@ -2360,6 +2384,48 @@ server.registerTool(
           text: JSON.stringify({ name, description, disposition, lastSeen, statBlock, shop }),
         },
       ],
+    }
+  },
+)
+
+server.registerTool(
+  "add_party_member",
+  {
+    title: "Add a character to the party",
+    description:
+      "Add a saved character (by name) to the campaign's traveling party. The character must already exist (see create_character/create_character_from_srd). Throws if already in the party.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the character to add to the party"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    if (!exists(name)) {
+      throw new Error(`Character "${name}" does not exist. Create it first.`)
+    }
+    const campaign = loadCampaign()
+    campaign.addPartyMember(name)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ partyMembers: campaign.partyMembers }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "remove_party_member",
+  {
+    title: "Remove a character from the party",
+    description: "Remove a character (by name) from the campaign's traveling party. Throws if not currently listed.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the character to remove from the party"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    const campaign = loadCampaign()
+    campaign.removePartyMember(name)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ partyMembers: campaign.partyMembers }) }],
     }
   },
 )

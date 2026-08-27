@@ -1859,4 +1859,48 @@ describe("Character", () => {
       assert.equal(restored.exhaustionLevel(), 3);
     });
   });
+
+  describe("persona", () => {
+    test("is undefined by default", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.persona, undefined);
+    });
+
+    test("round-trips through toJSON/fromJSON when set at construction", () => {
+      const c = new Character({
+        name: "Kael",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+        persona: { voice: "gruff, short sentences", quirks: "chews on a toothpick" },
+      });
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+      assert.deepEqual(restored.persona, c.persona);
+    });
+
+    test("setPersona creates a persona when absent", () => {
+      const c = new Character({ name: "Kael", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.setPersona({ voice: "gruff, short sentences", motivation: "wants to clear his brother's name" });
+      assert.deepEqual(c.persona, {
+        voice: "gruff, short sentences",
+        motivation: "wants to clear his brother's name",
+      });
+    });
+
+    test("setPersona merges defined fields without blanking untouched ones", () => {
+      const c = new Character({
+        name: "Kael",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+        persona: { voice: "gruff, short sentences", quirks: "chews on a toothpick" },
+      });
+      c.setPersona({ bondToPlayer: "owes them a life debt" });
+      assert.deepEqual(c.persona, {
+        voice: "gruff, short sentences",
+        quirks: "chews on a toothpick",
+        bondToPlayer: "owes them a life debt",
+      });
+    });
+  });
 });
