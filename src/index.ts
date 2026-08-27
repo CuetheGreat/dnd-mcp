@@ -12,7 +12,7 @@ import {
 } from "./campaignStore.js"
 import { Character, abilityModifier } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
-import { exists, loadOrThrow, save } from "./characterStore.js"
+import { exists, loadOrThrow, save, deleteCharacter } from "./characterStore.js"
 import {
   generateInitiativeList,
   roll4d6DropLowest,
@@ -424,6 +424,23 @@ server.registerTool(
           }),
         },
       ],
+    }
+  },
+)
+
+server.registerTool(
+  "delete_character",
+  {
+    title: "Delete a character",
+    description: "Delete a saved character by name.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the character"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    deleteCharacter(name)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, deleted: true }) }],
     }
   },
 )

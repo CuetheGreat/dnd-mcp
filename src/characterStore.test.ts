@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { Character } from "./character.js";
-import { slugify, save, load, exists, loadOrThrow } from "./characterStore.js";
+import { slugify, save, load, exists, loadOrThrow, deleteCharacter } from "./characterStore.js";
 
 const charactersDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -96,5 +96,19 @@ describe("loadOrThrow", () => {
 
   test("throws a friendly error when it doesn't", () => {
     assert.throws(() => loadOrThrow("Nobody"), /does not exist/);
+  });
+});
+
+describe("deleteCharacter", () => {
+  test("removes an existing character", () => {
+    save(makeCharacter("Keyleth"));
+    assert.equal(exists("Keyleth"), true);
+
+    deleteCharacter("Keyleth");
+    assert.equal(exists("Keyleth"), false);
+  });
+
+  test("throws a friendly error for a character that doesn't exist", () => {
+    assert.throws(() => deleteCharacter("Nobody"), /does not exist/);
   });
 });
