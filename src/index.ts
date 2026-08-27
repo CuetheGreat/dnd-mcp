@@ -609,7 +609,13 @@ server.registerTool(
         .array(z.string())
         .default([])
         .describe(
-          'The target\'s active condition names, e.g. ["Paralyzed", "Prone"] -- drives target-side advantage/disadvantage and the Paralyzed/Unconscious auto-crit-within-5-feet rule.',
+          'The target\'s active condition names, e.g. ["Paralyzed", "Prone"] -- drives target-side advantage/disadvantage and the Paralyzed/Unconscious auto-crit-within-5-feet rule. Ignored when targetName is given and resolves to a combatant in the active encounter -- that combatant\'s own tracked conditions are used instead.',
+        ),
+      targetName: z
+        .string()
+        .optional()
+        .describe(
+          "Name of the target combatant in the active encounter (see start_encounter/get_encounter). When given, the target's conditions are auto-resolved from the encounter instead of requiring targetConditions by hand. Throws if there's no active encounter or no combatant by that name.",
         ),
       withinFiveFeet: z
         .boolean()
@@ -631,11 +637,25 @@ server.registerTool(
     resistant,
     immune,
     targetConditions,
+    targetName,
     withinFiveFeet,
   }) => {
     // No save() needed here -- attack() doesn't mutate the attacker's stored state
     // (applying resulting damage to whoever got hit is a separate take_damage call).
     const character = loadOrThrow(name)
+    let resolvedTargetConditions: { name: string }[]
+    if (targetName) {
+      if (!currentEncounter) {
+        throw new Error("No encounter is currently active.")
+      }
+      const targetCombatant = currentEncounter.combatants.find(c => c.name === targetName)
+      if (!targetCombatant) {
+        throw new Error(`Combatant "${targetName}" not found.`)
+      }
+      resolvedTargetConditions = targetCombatant.conditions ?? []
+    } else {
+      resolvedTargetConditions = targetConditions.map(c => findCondition(c) as { name: string })
+    }
     const result = character.attack(ability, damageNotation, targetAC, {
       proficient,
       advantage,
@@ -643,9 +663,7 @@ server.registerTool(
       vulnerable,
       resistant,
       immune,
-      targetConditions: targetConditions.map(
-        c => findCondition(c) as { name: string },
-      ),
+      targetConditions: resolvedTargetConditions,
       withinFiveFeet,
     })
     return {
@@ -1388,6 +1406,7 @@ server.registerTool(
           isPersistedCharacter: true,
           xp: 0,
           team: c.team,
+          conditions: char.conditions,
         }
       } else if (c.monster) {
         const monster = findMonster(c.monster) as {
@@ -1478,12 +1497,21 @@ server.registerTool(
   "next_turn",
   {
     title: "Advance to the next turn",
-    description: "Advance the current encounter to the next combatant's turn.",
+    description:
+      "Advance the current encounter to the next combatant's turn. If the combatant whose turn just ended is a persisted character, also ticks their timed conditions (Character.tickConditions()) and saves the result -- an ad-hoc/monster combatant's conditions don't tick, since there's no persisted character backing them.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
     if (!currentEncounter) {
       throw new Error("No encounter is currently active.")
+    }
+
+    const endingCombatant = currentEncounter.getCurrentTurn()
+    if (endingCombatant.isPersistedCharacter) {
+      const character = loadOrThrow(endingCombatant.name)
+      character.tickConditions()
+      save(character)
+      endingCombatant.conditions = character.conditions
     }
 
     currentEncounter.nextTurn()
