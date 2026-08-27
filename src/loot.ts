@@ -1,7 +1,7 @@
 /** Pure loot-generation logic built on srd.ts's/srd2024.ts's cached SRD data. No MCP/transport imports. */
 
 import { listEquipment, listMagicItems } from "./srd.js"
-import { listMagicItems2024 } from "./srd2024.js"
+import { listEquipment2024, listMagicItems2024 } from "./srd2024.js"
 
 export type Rarity = "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact"
 export type MagicItemRuleset = "2014" | "2024"
@@ -87,7 +87,10 @@ export function generateMagicItemLoot(
   return { name: uniformPick(itemsOfRarity).name, rarity, ruleset }
 }
 
-/** Rolls a uniformly-random piece of mundane equipment from the 2014 SRD's equipment cache. */
-export function generateEquipmentLoot(): { name: string } {
-  return { name: uniformPick(listEquipment()).name }
+/** Rolls a uniformly-random piece of mundane equipment, from either ruleset's cached equipment. */
+export function generateEquipmentLoot(
+  ruleset: MagicItemRuleset = "2014",
+): { name: string; ruleset: MagicItemRuleset } {
+  const pool = ruleset === "2024" ? listEquipment2024() : listEquipment()
+  return { name: uniformPick(pool).name, ruleset }
 }
