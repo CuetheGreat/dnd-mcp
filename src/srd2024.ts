@@ -100,6 +100,26 @@ export function listMagicItems2024(): { name: string; rarity: string }[] {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/**
+ * Same call-time-computed approach as listMagicItems2024, for loot.ts's dual-ruleset mundane-gear
+ * roll -- mirrors srd.ts's listEquipment() shape exactly, sourced from srd2024/equipment/ instead.
+ * That single directory already contains every 2024 armor/weapon name too (Open5e's general
+ * "equipment" bucket is a superset), so no armor/weapons-directory merge is needed here.
+ */
+export function listEquipment2024(): { name: string }[] {
+  const categoryDir = path.join(srd2024Dir, "equipment")
+  return fs
+    .readdirSync(categoryDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
+      ) as { name: string }
+      return { name: data.name }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
 export function listClasses2024(): string[] {
   return listResourceNames("classes")
 }

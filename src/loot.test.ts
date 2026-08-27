@@ -2,12 +2,13 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { generateMagicItemLoot, generateEquipmentLoot } from "./loot.js";
 import { listMagicItems, listEquipment } from "./srd.js";
-import { listMagicItems2024 } from "./srd2024.js";
+import { listMagicItems2024, listEquipment2024 } from "./srd2024.js";
 
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
 const MAGIC_ITEM_NAMES = new Set(listMagicItems().map(i => i.name));
 const EQUIPMENT_NAMES = new Set(listEquipment().map(i => i.name));
 const MAGIC_ITEM_NAMES_2024 = new Set(listMagicItems2024().map(i => i.name));
+const EQUIPMENT_NAMES_2024 = new Set(listEquipment2024().map(i => i.name));
 
 describe("generateMagicItemLoot", () => {
   test("throws for a partyLevel outside 1-20", () => {
@@ -84,6 +85,25 @@ describe("generateEquipmentLoot", () => {
     for (let i = 0; i < 50; i++) {
       const result = generateEquipmentLoot();
       assert.ok(EQUIPMENT_NAMES.has(result.name), `${result.name} should be cached equipment`);
+    }
+  });
+
+  test("defaults to the 2014 ruleset and echoes it back", () => {
+    assert.equal(generateEquipmentLoot().ruleset, "2014");
+  });
+
+  test("an explicit ruleset is echoed back unchanged", () => {
+    assert.equal(generateEquipmentLoot("2014").ruleset, "2014");
+    assert.equal(generateEquipmentLoot("2024").ruleset, "2024");
+  });
+});
+
+describe("generateEquipmentLoot with ruleset: \"2024\" (opt-in)", () => {
+  test("always returns a real cached 2024 equipment name", () => {
+    for (let i = 0; i < 50; i++) {
+      const result = generateEquipmentLoot("2024");
+      assert.ok(EQUIPMENT_NAMES_2024.has(result.name), `${result.name} should be cached 2024 equipment`);
+      assert.equal(result.ruleset, "2024");
     }
   });
 });
