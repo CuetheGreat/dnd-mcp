@@ -1156,7 +1156,7 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Magic-item rolls draw from the cached 2014 SRD data by default (the original cache with rarity info); pass ruleset: "2024" to draw from the 2024 SRD magic-items cache instead -- equipment rolls always draw from the 2014 cache. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses).',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Magic-item rolls draw from the cached 2014 SRD data by default (the original cache with rarity info); pass ruleset: "2024" to draw from the 2024 SRD magic-items cache instead -- equipment rolls always draw from the 2014 cache. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses). A deposited magic item\'s ruleset is preserved on the inventory entry, so a later lookup_magic_item vs lookup_magic_item_2024 call on it doesn\'t have to guess.',
     inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
@@ -1170,7 +1170,9 @@ server.registerTool(
       return { content: [{ type: "text", text: JSON.stringify(result) }] }
     }
     const character = loadOrThrow(characterName)
-    character.addItem({ name: result.name })
+    character.addItem(
+      kind === "equipment" ? { name: result.name } : { name: result.name, ruleset },
+    )
     save(character)
     return {
       content: [

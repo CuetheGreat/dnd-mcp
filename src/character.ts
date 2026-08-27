@@ -10,6 +10,7 @@ import {
   type D20RollResult,
   type DamageRollResult,
 } from "./dice.js"
+import type { MagicItemRuleset } from "./loot.js"
 
 /** The six 5e ability score keys. */
 export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha"
@@ -127,6 +128,12 @@ export interface InventoryItem {
   attackBonus?: number
   damageBonus?: number
   savingThrowBonus?: number
+  /**
+   * Which SRD magic-items cache this item's name resolves against (e.g. as rolled by
+   * generate_loot) -- disambiguates a later lookup_magic_item vs lookup_magic_item_2024 call.
+   * Undefined for items that never went through that path (unknown, not a "2014" default).
+   */
+  ruleset?: MagicItemRuleset
   /**
    * Set whenever this item transitions to equipped (see Character's private equipCounter) --
    * drives slot-eviction order in makeRoomInSlot. Undefined for a never-equipped item; old saved
