@@ -17,7 +17,7 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 
 ## Encounters
 
-- `check_damage_type` can rule a target resistant/immune to a damage type it isn't actually immune to in a specific situation — some SRD entries are conditional (e.g. "bludgeoning, piercing, and slashing from nonmagical weapons"), and matching just does a substring check on the damage type name, with no tracked concept of a weapon's magic/silver status to evaluate the condition itself.
+- `check_damage_type` now also returns the matched SRD text (`resistantDetail`/`vulnerableDetail`/`immuneDetail`) alongside each boolean, so the AI can catch a conditional entry (e.g. "bludgeoning, piercing, and slashing from nonmagical weapons") before trusting a `true` that doesn't actually apply -- but there's still no tracked concept of a weapon's magic/silver status to *evaluate* that condition itself; this only surfaces the raw text for a human/AI judgment call.
 - `suggestEncounterDifficulty`'s XP-budget table is hardcoded DMG content, not derivable from any cached SRD source (checked both editions' open rules) — unlike every other reference table in this codebase, it hasn't been independently verified against a source this session. `loot.ts`'s level→eligible-rarity table (`generateMagicItemLoot`) is the same kind of hardcoded DMG-derived heuristic.
 - More than one active encounter at a time.
 - `Combatant` (in `encounter.ts`) has no `conditions` field, so `character_attack`'s `targetConditions` must be supplied by the caller each time rather than auto-resolved from the active encounter; `Character.tickConditions()` likewise isn't wired into `next_turn`.
