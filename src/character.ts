@@ -325,10 +325,25 @@ export class Character {
   private equipCounter: number
 
   constructor(params: CharacterOptions) {
+    for (const [ability, score] of Object.entries(params.abilityScores) as [Ability, number][]) {
+      if (!Number.isInteger(score) || score < 1 || score > 30) {
+        throw new Error(
+          `Ability score ${ability} must be an integer between 1 and 30, got ${score}.`,
+        )
+      }
+    }
+    if (params.maxHP <= 0) {
+      throw new Error(`maxHP must be positive, got ${params.maxHP}.`)
+    }
+    const hp = params.hp ?? params.maxHP
+    if (hp < 0) {
+      throw new Error(`hp can't be negative, got ${hp}.`)
+    }
+
     this.name = params.name
     this.abilityScores = params.abilityScores
     this.maxHP = params.maxHP
-    this.hp = params.hp ?? params.maxHP
+    this.hp = hp
     this.ac = params.ac
     this.proficiencyBonus = params.proficiencyBonus ?? 2
     this.deathSaveSuccesses = params.deathSaveSuccesses ?? 0
