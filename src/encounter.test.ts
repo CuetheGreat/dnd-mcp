@@ -51,6 +51,36 @@ describe("Encounter", () => {
       assert.equal(e.round, 1);
       assert.equal(e.turnIndex, 0);
     });
+
+    test("throws for an empty combatants array", () => {
+      assert.throws(() => new Encounter([]), /at least one combatant/);
+    });
+
+    test("throws for a non-positive maxHp", () => {
+      assert.throws(
+        () => new Encounter([makeCombatant({ name: "Goblin", maxHp: 0 })]),
+        /"Goblin"'s maxHp must be positive, got 0/,
+      );
+    });
+
+    test("throws for a negative hp", () => {
+      assert.throws(
+        () => new Encounter([makeCombatant({ name: "Goblin", hp: -1 })]),
+        /"Goblin"'s hp can't be negative, got -1/,
+      );
+    });
+
+    test("allows hp: 0 (already downed, not invalid)", () => {
+      const e = new Encounter([makeCombatant({ hp: 0 })]);
+      assert.equal(e.combatants[0].hp, 0);
+    });
+
+    test("throws for a non-positive ac", () => {
+      assert.throws(
+        () => new Encounter([makeCombatant({ name: "Goblin", ac: 0 })]),
+        /"Goblin"'s ac must be positive, got 0/,
+      );
+    });
   });
 
   describe("getInitiativeOrder", () => {

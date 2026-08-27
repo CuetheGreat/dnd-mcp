@@ -25,6 +25,14 @@ describe("constructor", () => {
     assert.equal(c.currentSummary, "The party arrives in town.");
     assert.equal(c.quests.length, 1);
   });
+
+  test("throws for an empty name", () => {
+    assert.throws(() => new Campaign({ name: "" }), /Campaign name can't be empty/);
+  });
+
+  test("throws for a whitespace-only name", () => {
+    assert.throws(() => new Campaign({ name: "   " }), /Campaign name can't be empty/);
+  });
 });
 
 describe("setSummary", () => {
