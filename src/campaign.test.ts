@@ -90,6 +90,18 @@ describe("quests", () => {
     assert.equal(updated.status, "completed");
     assert.equal(updated.notes, "Original notes.");
   });
+
+  test("removeQuest removes an existing quest", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "Q", status: "active", notes: "" });
+    c.removeQuest("Q");
+    assert.equal(c.quests.length, 0);
+  });
+
+  test("removeQuest throws for an unknown quest", () => {
+    const c = makeCampaign();
+    assert.throws(() => c.removeQuest("Nonexistent"));
+  });
 });
 
 describe("NPCs", () => {
@@ -147,6 +159,18 @@ describe("NPCs", () => {
     assert.equal(updated.description, "Innkeeper");
     assert.equal(updated.lastSeen, "The Rusty Anchor");
   });
+
+  test("removeNPC removes an existing NPC", () => {
+    const c = makeCampaign();
+    c.addNPC({ name: "Mira", description: "Innkeeper", disposition: "Friendly" });
+    c.removeNPC("Mira");
+    assert.equal(c.npcs.length, 0);
+  });
+
+  test("removeNPC throws for an unknown NPC", () => {
+    const c = makeCampaign();
+    assert.throws(() => c.removeNPC("Nobody"));
+  });
 });
 
 describe("locations", () => {
@@ -173,6 +197,18 @@ describe("locations", () => {
   test("updateLocation throws for an unknown location", () => {
     const c = makeCampaign();
     assert.throws(() => c.updateLocation("Nowhere", { notes: "x" }));
+  });
+
+  test("removeLocation removes an existing location", () => {
+    const c = makeCampaign();
+    c.addLocation({ name: "The Rusty Anchor", description: "A tavern" });
+    c.removeLocation("The Rusty Anchor");
+    assert.equal(c.locations.length, 0);
+  });
+
+  test("removeLocation throws for an unknown location", () => {
+    const c = makeCampaign();
+    assert.throws(() => c.removeLocation("Nowhere"));
   });
 });
 

@@ -91,6 +91,14 @@ export class Campaign {
     return quest
   }
 
+  removeQuest(name: string): void {
+    const index = this.quests.findIndex(q => q.name === name)
+    if (index === -1) {
+      throw new Error(`Quest "${name}" not found.`)
+    }
+    this.quests.splice(index, 1)
+  }
+
   addNPC(npc: NPC): void {
     if (this.npcs.some(n => n.name === npc.name)) {
       throw new Error(`NPC "${npc.name}" already exists. Use updateNPC instead.`)
@@ -112,6 +120,14 @@ export class Campaign {
     return npc
   }
 
+  removeNPC(name: string): void {
+    const index = this.npcs.findIndex(n => n.name === name)
+    if (index === -1) {
+      throw new Error(`NPC "${name}" not found.`)
+    }
+    this.npcs.splice(index, 1)
+  }
+
   addLocation(location: Location): void {
     if (this.locations.some(l => l.name === location.name)) {
       throw new Error(`Location "${location.name}" already exists. Use updateLocation instead.`)
@@ -129,6 +145,14 @@ export class Campaign {
     )
     Object.assign(location, defined)
     return location
+  }
+
+  removeLocation(name: string): void {
+    const index = this.locations.findIndex(l => l.name === name)
+    if (index === -1) {
+      throw new Error(`Location "${name}" not found.`)
+    }
+    this.locations.splice(index, 1)
   }
 
   static fromJSON(json: CampaignOptions): Campaign {

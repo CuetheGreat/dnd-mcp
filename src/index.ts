@@ -2237,6 +2237,25 @@ server.registerTool(
 )
 
 server.registerTool(
+  "remove_quest",
+  {
+    title: "Remove a quest",
+    description: "Remove a quest from the campaign's live record.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the quest"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    const campaign = loadCampaign()
+    campaign.removeQuest(name)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
+    }
+  },
+)
+
+server.registerTool(
   "add_npc",
   {
     title: "Add an NPC",
@@ -2308,6 +2327,25 @@ server.registerTool(
     saveCampaign(campaign)
     return {
       content: [{ type: "text", text: JSON.stringify(npc) }],
+    }
+  },
+)
+
+server.registerTool(
+  "remove_npc",
+  {
+    title: "Remove an NPC",
+    description: "Remove an NPC from the campaign's live record.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the NPC"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    const campaign = loadCampaign()
+    campaign.removeNPC(name)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
     }
   },
 )
@@ -2425,6 +2463,25 @@ server.registerTool(
     saveCampaign(campaign)
     return {
       content: [{ type: "text", text: JSON.stringify(location) }],
+    }
+  },
+)
+
+server.registerTool(
+  "remove_location",
+  {
+    title: "Remove a location",
+    description: "Remove a location from the campaign's live record.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the location"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    const campaign = loadCampaign()
+    campaign.removeLocation(name)
+    saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
     }
   },
 )
