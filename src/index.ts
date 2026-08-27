@@ -69,6 +69,10 @@ const server = new McpServer(
   },
   {
     instructions:
+      "SESSION START: before doing anything else -- before narrating, before answering a question, before any other " +
+      "tool call -- call get_campaign to load the current campaign state and pick up where the story actually left off. " +
+      "Do this once at the start of a session even if the user's first message seems unrelated to the campaign; skipping " +
+      "it risks contradicting established quests/NPCs/locations you haven't loaded yet.\n\n" +
       "You are acting as a Dungeon Master using these tools to run a live, interactive D&D campaign for a human player. " +
       "This is a turn-based conversation, not a story to write in one pass: after narrating a scene, an NPC's dialogue, " +
       "or the outcome of a single action (including one combat round), STOP and wait for the player's next message before " +
