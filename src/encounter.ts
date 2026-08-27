@@ -18,6 +18,21 @@ export class Encounter {
   round: number
 
   constructor(combatants: Combatant[]) {
+    if (combatants.length === 0) {
+      throw new Error("Encounter requires at least one combatant.")
+    }
+    for (const c of combatants) {
+      if (c.maxHp <= 0) {
+        throw new Error(`Combatant "${c.name}"'s maxHp must be positive, got ${c.maxHp}.`)
+      }
+      if (c.hp < 0) {
+        throw new Error(`Combatant "${c.name}"'s hp can't be negative, got ${c.hp}.`)
+      }
+      if (c.ac <= 0) {
+        throw new Error(`Combatant "${c.name}"'s ac must be positive, got ${c.ac}.`)
+      }
+    }
+
     this.combatants = [...combatants].sort(
       (a, b) => b.initiative - a.initiative,
     )

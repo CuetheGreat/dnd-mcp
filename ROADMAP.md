@@ -45,5 +45,5 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 ## Cross-cutting
 
 - Concurrent-write safety — `campaignStore.ts`/`characterStore.ts` now write atomically (temp file + rename, `atomicWrite.ts`), so a reader can no longer see a missing/partially-written file. Two tool calls racing to save the *same* file can still silently lose one writer's update (last rename wins, no locking) -- that part of "two tool calls racing on the same file," the smaller-scale version of the test-concurrency bug already found and fixed for tests, is still open for real runtime use.
-- `Character`'s constructor now rejects an out-of-range ability score (must be an integer 1-30, the real 5e range including Epic Boons) and a non-positive `maxHP`/negative `hp`; `Campaign`/`Encounter` constructors still have no equivalent sanity checks.
+- `Character`'s constructor now rejects an out-of-range ability score (must be an integer 1-30, the real 5e range including Epic Boons) and a non-positive `maxHP`/negative `hp`; `Encounter`'s now rejects an empty combatants array and a non-positive `maxHp`/`ac` or negative `hp` per combatant; `Campaign`'s now rejects an empty/whitespace-only `name`.
 - Backups/versioning for `data/` — a long campaign's state is valuable; a bad tool call currently has no undo.

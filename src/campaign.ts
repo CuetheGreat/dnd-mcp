@@ -52,6 +52,10 @@ export class Campaign {
   log: LogEntry[]
 
   constructor(options: CampaignOptions) {
+    if (options.name.trim() === "") {
+      throw new Error("Campaign name can't be empty.")
+    }
+
     this.name = options.name
     this.currentSummary = options.currentSummary ?? ""
     this.quests = options.quests ?? []
