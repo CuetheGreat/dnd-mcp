@@ -3,11 +3,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { Campaign } from "./campaign.js"
-import { listCampaignSeeds, loadCampaignSeed } from "./campaignSeed.js"
+import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
   save as saveCampaign,
+  deleteStore as deleteCampaignStore,
 } from "./campaignStore.js"
 import { Character, abilityModifier } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
@@ -2483,6 +2484,36 @@ server.registerTool(
       content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
     }
   },
+)
+
+server.registerTool(
+  "get_random_campaign_seed",
+  {
+    title: "Get a random campaign seed",
+    description: "Get a random campaign seed from the campaign seeds gallery.",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    return {
+      content: [{ type: "text", text: JSON.stringify(randomCampaignSeed()) }],
+    }
+  }
+)
+
+
+server.registerTool(
+  "delete_campaign",
+  {
+    title: "Delete the current campaign",
+    description: "Delete the current campaign and start a new one.",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    deleteCampaignStore()
+    return {
+      content: [{ type: "text", text: "Campaign deleted" }],
+    }
+  }
 )
 
 const transport = new StdioServerTransport()

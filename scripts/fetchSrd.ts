@@ -17,13 +17,26 @@ const OPEN5E_V2_BASE = "https://api.open5e.com/v2"
 const OPEN5E_CATEGORIES = [
   { category: "species", endpoint: "species" },
   { category: "classes", endpoint: "classes" },
+  // Open5e's srd-2024 feats endpoint only has 17 of the ~75 PHB feats; the rest were hand-authored
+  // into srd2024/feats/ from the PHB (same additive-writes caveat as backgrounds above -- a
+  // re-fetch won't restore them if deleted). Excludes non-PHB "Common"-tagged feats from the
+  // wiki source used (dnd2024.wikidot.com) -- Sharp Eye/Survivor (Ravenloft) and Pack
+  // Fighting/Prone Fighting/Shifting Combatant/Tactical Combatant (later D&D Beyond drops).
   { category: "feats", endpoint: "feats" },
+  // Open5e's srd-2024 backgrounds endpoint only has 4 of the 16 PHB backgrounds; the rest were
+  // hand-authored into srd2024/backgrounds/ from the PHB and aren't touched by this fetch (additive
+  // writes only, no directory clear) -- don't delete them expecting a re-fetch to restore them.
   { category: "backgrounds", endpoint: "backgrounds" },
   { category: "armor", endpoint: "armor" },
   { category: "weapons", endpoint: "weapons" },
   { category: "equipment", endpoint: "items" },
   { category: "subclasses", endpoint: "classes" },
   { category: "spells", endpoint: "spells" },
+  // Open5e's srd-2024 magicitems endpoint is missing ~117 named PHB/DMG magic items (mostly ones
+  // not expressed as a per-weapon/per-armor variant family, e.g. "Deck of Many Things"); those were
+  // hand-authored into srd2024/magic-items/ from dnd2024.wikidot.com (same additive-writes caveat
+  // as feats/backgrounds above). Excludes ~45 wiki-listed items sourced to non-SRD books (Eberron,
+  // Forgotten Realms, Ravenloft, Netheril's Fall, and later "D&D Beyond Drops" digital releases).
   { category: "magic-items", endpoint: "magicitems" },
 ] as const
 
