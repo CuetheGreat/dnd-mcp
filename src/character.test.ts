@@ -85,6 +85,76 @@ describe("Character", () => {
       });
       assert.equal(withExplicit.proficiencyBonus, 4);
     });
+
+    test("throws for an ability score below 1", () => {
+      assert.throws(
+        () =>
+          new Character({
+            name: "T",
+            abilityScores: { ...baseAbilityScores, str: 0 },
+            maxHP: 10,
+            ac: 15,
+          }),
+        /Ability score str must be an integer between 1 and 30/,
+      );
+    });
+
+    test("throws for an ability score above 30", () => {
+      assert.throws(
+        () =>
+          new Character({
+            name: "T",
+            abilityScores: { ...baseAbilityScores, cha: 31 },
+            maxHP: 10,
+            ac: 15,
+          }),
+        /Ability score cha must be an integer between 1 and 30/,
+      );
+    });
+
+    test("throws for a non-integer ability score", () => {
+      assert.throws(
+        () =>
+          new Character({
+            name: "T",
+            abilityScores: { ...baseAbilityScores, dex: 12.5 },
+            maxHP: 10,
+            ac: 15,
+          }),
+        /Ability score dex must be an integer between 1 and 30/,
+      );
+    });
+
+    test("allows the real 5e ability score range, including Epic Boon's max of 30", () => {
+      const c = new Character({
+        name: "T",
+        abilityScores: { str: 1, dex: 30, con: 10, int: 10, wis: 10, cha: 10 },
+        maxHP: 10,
+        ac: 15,
+      });
+      assert.equal(c.abilityScores.str, 1);
+      assert.equal(c.abilityScores.dex, 30);
+    });
+
+    test("throws for a non-positive maxHP", () => {
+      assert.throws(
+        () => new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 0, ac: 15 }),
+        /maxHP must be positive, got 0/,
+      );
+    });
+
+    test("throws for a negative explicit hp", () => {
+      assert.throws(
+        () =>
+          new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: -1, ac: 15 }),
+        /hp can't be negative, got -1/,
+      );
+    });
+
+    test("allows hp: 0 (unconscious, not invalid)", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 0, ac: 15 });
+      assert.equal(c.hp, 0);
+    });
   });
 
   describe("abilityModifier", () => {
