@@ -39,7 +39,7 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 - Log growth management — `log` accumulates forever; a long campaign's `get_campaign` payload could get large. Worth auto-summarizing or trimming old entries.
 - More than one campaign at a time (same "one active" pattern as encounters).
 - Removing/archiving a quest, NPC, or location (currently add/update only, no delete).
-- Tighter encounter-campaign integration — e.g. `end_encounter` auto-logging a campaign entry, or a major NPC's fate in combat auto-updating their campaign record, instead of the AI manually bridging the two systems.
+- `end_encounter` now auto-logs a baseline campaign entry (XP earned, survivors) when a campaign is active, but a major NPC's fate in combat still doesn't auto-update their campaign record -- that bridging is still manual.
 - A stronger mechanism than tool-description wording to make sure `get_campaign` actually gets called at session start, if the MCP SDK offers anything better than descriptions for that (server-level instructions/resources — not yet investigated).
 - A BBEG's `escalation` stages get baked into the starting quest's `notes` as static text by `loadCampaignSeed`; nothing tracks which stage a live campaign has actually reached or updates it as play advances.
 - `start_campaign`'s `bbegOverride` has no compatibility check against a seed's setting/genre — any BBEG from `list_bbegs` can be slotted into any seed, even a tonal mismatch (e.g. a war-calamity BBEG into a folk-horror seed). Deliberate, for flexibility, but nothing flags a stretch pairing.
