@@ -52,6 +52,14 @@ export function dedupeByName<T extends { name: string }>(items: T[]): T[] {
   })
 }
 
+function randomItemFromArray<T>(array: T[]): T {
+  return array[Math.floor(Math.random() * array.length)]
+}
+
+export function randomCampaignSeed(): CampaignSeed {
+  return randomItemFromArray(readSeeds())
+}
+
 /**
  * Composes a full campaign premise: the seed's setting plus its BBEG (or
  * bbegOverride, to slot a different BBEG into this seed's setting for extra

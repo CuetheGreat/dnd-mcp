@@ -28,3 +28,10 @@ export function load(): Campaign {
   const json = JSON.parse(file) as CampaignOptions
   return Campaign.fromJSON(json)
 }
+
+export function deleteStore(): void {
+  if (!exists()) {
+    throw new Error("No campaign found. Start one with start_campaign.")
+  }
+  fs.unlinkSync(campaignFile)
+}
