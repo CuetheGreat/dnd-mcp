@@ -1567,7 +1567,7 @@ server.registerTool(
   {
     title: "Check a target's resistance to a damage type",
     description:
-      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
+      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual matched SRD text, so check those before trusting a true value if the attack's weapon/damage source might not meet a stated condition. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
       damageType: z.string().describe('Damage type, e.g. "fire"'),
@@ -1586,7 +1586,14 @@ server.registerTool(
         content: [
           {
             type: "text",
-            text: JSON.stringify({ resistant: false, vulnerable: false, immune: false }),
+            text: JSON.stringify({
+              resistant: false,
+              resistantDetail: null,
+              vulnerable: false,
+              vulnerableDetail: null,
+              immune: false,
+              immuneDetail: null,
+            }),
           },
         ],
       }
@@ -1596,16 +1603,22 @@ server.registerTool(
       damage_vulnerabilities: string[]
       damage_immunities: string[]
     }
-    const matches = (entries: string[]) =>
-      entries.some(e => e.toLowerCase().includes(damageType.toLowerCase()))
+    const findMatch = (entries: string[]) =>
+      entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
+    const resistantDetail = findMatch(monster.damage_resistances)
+    const vulnerableDetail = findMatch(monster.damage_vulnerabilities)
+    const immuneDetail = findMatch(monster.damage_immunities)
     return {
       content: [
         {
           type: "text",
           text: JSON.stringify({
-            resistant: matches(monster.damage_resistances),
-            vulnerable: matches(monster.damage_vulnerabilities),
-            immune: matches(monster.damage_immunities),
+            resistant: resistantDetail !== null,
+            resistantDetail,
+            vulnerable: vulnerableDetail !== null,
+            vulnerableDetail,
+            immune: immuneDetail !== null,
+            immuneDetail,
           }),
         },
       ],
