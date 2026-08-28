@@ -63,6 +63,11 @@ describe("findSpecies2024", () => {
     assert.equal(elf.name, "Elf");
   });
 
+  test("tolerates a small typo via fuzzy matching", () => {
+    const dragonborn = findSpecies2024("Dragonbron") as { name: string };
+    assert.equal(dragonborn.name, "Dragonborn");
+  });
+
   test("throws for an unknown species", () => {
     assert.throws(() => findSpecies2024("Nonexistent Species"), /not found/);
   });
@@ -108,6 +113,11 @@ describe("findWeapon2024", () => {
     assert.equal(dagger.damage_dice, "1d4");
     // Confirms the field is directly usable as dice.ts notation, not just dice-shaped text.
     assert.doesNotThrow(() => parseNotation(dagger.damage_dice));
+  });
+
+  test("resolves a missing hyphen via fuzzy matching", () => {
+    const longsword = findWeapon2024("Long Sword") as { name: string };
+    assert.equal(longsword.name, "Longsword");
   });
 
   test("throws for an unknown weapon", () => {

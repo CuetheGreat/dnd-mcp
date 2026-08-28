@@ -258,6 +258,51 @@ describe("Encounter", () => {
     });
   });
 
+  describe("addCondition / removeCondition", () => {
+    test("addCondition adds to an ad-hoc combatant's own conditions", () => {
+      const e = new Encounter([makeCombatant({ name: "Goblin" })]);
+      const result = e.addCondition("Goblin", "Prone");
+      assert.deepEqual(result.conditions, [{ name: "Prone" }]);
+      assert.deepEqual(e.combatants[0].conditions, [{ name: "Prone" }]);
+    });
+
+    test("addCondition stacks Exhaustion's level instead of duplicating", () => {
+      const e = new Encounter([makeCombatant({ name: "Goblin" })]);
+      e.addCondition("Goblin", "Exhaustion", { level: 2 });
+      const result = e.addCondition("Goblin", "Exhaustion", { level: 1 });
+      assert.deepEqual(result.conditions, [{ name: "Exhaustion", level: 3 }]);
+    });
+
+    test("removeCondition removes by name and no-ops if not present", () => {
+      const e = new Encounter([makeCombatant({ name: "Goblin" })]);
+      e.addCondition("Goblin", "Prone");
+      e.removeCondition("Goblin", "Poisoned");
+      assert.deepEqual(e.combatants[0].conditions, [{ name: "Prone" }]);
+      const result = e.removeCondition("Goblin", "Prone");
+      assert.deepEqual(result.conditions, []);
+    });
+
+    test("addCondition throws for a persisted character combatant", () => {
+      const e = new Encounter([makeCombatant({ name: "Nott", isPersistedCharacter: true })]);
+      assert.throws(() => e.addCondition("Nott", "Prone"), /persisted character/);
+    });
+
+    test("removeCondition throws for a persisted character combatant", () => {
+      const e = new Encounter([makeCombatant({ name: "Nott", isPersistedCharacter: true })]);
+      assert.throws(() => e.removeCondition("Nott", "Prone"), /persisted character/);
+    });
+
+    test("addCondition throws for an unknown combatant name", () => {
+      const e = new Encounter([makeCombatant({ name: "Goblin" })]);
+      assert.throws(() => e.addCondition("Ghost", "Prone"), /not found/);
+    });
+
+    test("removeCondition throws for an unknown combatant name", () => {
+      const e = new Encounter([makeCombatant({ name: "Goblin" })]);
+      assert.throws(() => e.removeCondition("Ghost", "Prone"), /not found/);
+    });
+  });
+
   describe("heal", () => {
     test("increases hp and returns the updated combatant", () => {
       const e = new Encounter([

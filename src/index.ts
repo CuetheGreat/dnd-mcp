@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
-import { Campaign } from "./campaign.js"
+import { Campaign, type Quest } from "./campaign.js"
 import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed } from "./campaignSeed.js"
 import {
   exists as campaignExists,
@@ -10,7 +10,7 @@ import {
   save as saveCampaign,
   deleteStore as deleteCampaignStore,
 } from "./campaignStore.js"
-import { Character, abilityModifier } from "./character.js"
+import { Character, abilityModifier, tickConditionsList } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter } from "./characterStore.js"
 import {
@@ -42,7 +42,14 @@ import {
   listNPCs,
   listQuestHooks,
 } from "./lore.js"
-import { findCondition, findEquipment, findMagicItem, findMonster, listConditions } from "./srd.js"
+import {
+  equipmentCostInGold,
+  findCondition,
+  findEquipment,
+  findMagicItem,
+  findMonster,
+  listConditions,
+} from "./srd.js"
 import {
   findBackground2024,
   findClass2024,
@@ -1497,7 +1504,7 @@ server.registerTool(
   {
     title: "Advance to the next turn",
     description:
-      "Advance the current encounter to the next combatant's turn. If the combatant whose turn just ended is a persisted character, also ticks their timed conditions (Character.tickConditions()) and saves the result -- an ad-hoc/monster combatant's conditions don't tick, since there's no persisted character backing them.",
+      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1511,6 +1518,8 @@ server.registerTool(
       character.tickConditions()
       save(character)
       endingCombatant.conditions = character.conditions
+    } else if (endingCombatant.conditions) {
+      endingCombatant.conditions = tickConditionsList(endingCombatant.conditions)
     }
 
     currentEncounter.nextTurn()
@@ -1618,6 +1627,78 @@ server.registerTool(
 )
 
 server.registerTool(
+  "encounter_add_condition",
+  {
+    title: "Add a condition to an ad-hoc combatant in the current encounter",
+    description:
+      "Add an active condition (e.g. \"Prone\", \"Poisoned\") by name to an ad-hoc/monster combatant in the current encounter, mechanized the same way character_attack reads a target's conditions via targetName. Throws for a persisted character -- use character_add_condition for those instead, which next_turn/targetName already keep synced onto this same combatant.",
+    inputSchema: z.object({
+      combatantName: z.string().describe("Name of the combatant in the active encounter"),
+      condition: z.string().describe('Condition name, e.g. "Poisoned"'),
+      level: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Only meaningful for "Exhaustion": the level to add (default 1). Stacks onto an existing Exhaustion level, capped at 6.',
+        ),
+      roundsRemaining: z
+        .number()
+        .int()
+        .optional()
+        .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
+    }).strict(),
+  },
+  async ({ combatantName, condition, level, roundsRemaining }) => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+    const conditionData = findCondition(condition) as { name: string }
+    const combatant = currentEncounter.addCondition(combatantName, conditionData.name, {
+      level,
+      roundsRemaining,
+    })
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "encounter_remove_condition",
+  {
+    title: "Remove a condition from an ad-hoc combatant in the current encounter",
+    description:
+      "Remove an active condition by name from an ad-hoc/monster combatant in the current encounter. Throws for a persisted character -- use character_remove_condition for those instead.",
+    inputSchema: z.object({
+      combatantName: z.string().describe("Name of the combatant in the active encounter"),
+      condition: z.string().describe('Condition name, e.g. "Poisoned"'),
+      levels: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
+        ),
+    }).strict(),
+  },
+  async ({ combatantName, condition, levels }) => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+    const conditionData = findCondition(condition) as { name: string }
+    const combatant = currentEncounter.removeCondition(combatantName, conditionData.name, { levels })
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
   "check_damage_type",
   {
     title: "Check a target's resistance to a damage type",
@@ -1686,7 +1767,7 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active, also appends a baseline log entry recording the XP earned and survivors -- this is a fixed, generic summary, not a substitute for a richer add_log_entry call describing how the fight actually went.",
+      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry recording the XP earned and survivors -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1707,8 +1788,19 @@ server.registerTool(
       .filter(c => c.isPersistedCharacter && c.hp > 0)
       .map(c => c.name)
 
+    let defeatedNPCs: string[] = []
     if (campaignExists()) {
       const campaign = loadCampaign()
+
+      defeatedNPCs = encounter.combatants
+        .filter(
+          c => !c.isPersistedCharacter && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name),
+        )
+        .map(c => c.name)
+      for (const name of defeatedNPCs) {
+        campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
+      }
+
       campaign.addLogEntry(
         `Encounter ended: ${total} XP earned. Survivors: ${
           survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"
@@ -1726,6 +1818,7 @@ server.registerTool(
           text: JSON.stringify({
             totalXPEarned: total,
             survivingCharacters,
+            defeatedNPCs,
           }),
         },
       ],
@@ -2359,14 +2452,25 @@ server.registerTool(
       name: z.string().describe("Name of the quest"),
       status: questStatusSchema.default("active"),
       notes: z.string().default("").describe("Any notes about the quest"),
+      escalationStages: z
+        .array(z.string())
+        .optional()
+        .describe(
+          "Ordered stages describing how this quest escalates if left unchecked. Optional -- most quests have no escalation arc.",
+        ),
     }).strict(),
   },
-  async ({ name, status, notes }) => {
+  async ({ name, status, notes, escalationStages }) => {
     const campaign = loadCampaign()
-    campaign.addQuest({ name, status, notes })
+    const quest: Quest = { name, status, notes }
+    if (escalationStages) {
+      quest.escalationStages = escalationStages
+      quest.escalationStage = 1
+    }
+    campaign.addQuest(quest)
     saveCampaign(campaign)
     return {
-      content: [{ type: "text", text: JSON.stringify({ name, status, notes }) }],
+      content: [{ type: "text", text: JSON.stringify(quest) }],
     }
   },
 )
@@ -2375,16 +2479,22 @@ server.registerTool(
   "update_quest",
   {
     title: "Update a quest",
-    description: "Update fields on an existing quest in the campaign's live record.",
+    description:
+      "Update fields on an existing quest in the campaign's live record. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range.",
     inputSchema: z.object({
       name: z.string().describe("Name of the quest"),
       status: questStatusSchema.optional(),
       notes: z.string().optional().describe("Updated notes about the quest"),
+      escalationStage: z
+        .number()
+        .int()
+        .optional()
+        .describe("1-indexed position in the quest's escalationStages the campaign has reached"),
     }).strict(),
   },
-  async ({ name, status, notes }) => {
+  async ({ name, status, notes, escalationStage }) => {
     const campaign = loadCampaign()
-    const quest = campaign.updateQuest(name, { status, notes })
+    const quest = campaign.updateQuest(name, { status, notes, escalationStage })
     saveCampaign(campaign)
     return {
       content: [{ type: "text", text: JSON.stringify(quest) }],
@@ -2600,23 +2710,49 @@ server.registerTool(
   {
     title: "Sell an item for gold",
     description:
-      "Load a saved character, remove a named item from their inventory, and grant them gold in exchange. `price` is caller-supplied -- 5e convention is roughly half an item's market value -- rather than derived from any vendor's shop listing, since a sellable item won't always be in one. Throws if the character doesn't have that item.",
+      "Load a saved character, remove a named item from their inventory, and grant them gold in exchange. Pass `price` explicitly, or omit it to derive one automatically as half the item's market value from the 2014 srd/equipment cache (5e convention) -- that fallback only covers items in that cache, so magic items and anything not found there still require an explicit `price`. Throws if the character doesn't have that item.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe("Name of the item to sell"),
-      price: z.number().min(0).describe("Gold gained for the item, typically about half its market value"),
+      price: z
+        .number()
+        .min(0)
+        .optional()
+        .describe(
+          "Gold gained for the item, typically about half its market value. Omit to derive it from the SRD equipment cache -- required for items not in that cache (e.g. magic items).",
+        ),
     }).strict(),
   },
   async ({ name, itemName, price }) => {
     const character = loadOrThrow(name)
+
+    let resolvedPrice = price
+    if (resolvedPrice === undefined) {
+      let equipment: unknown
+      try {
+        equipment = findEquipment(itemName)
+      } catch {
+        throw new Error(
+          `No price given and "${itemName}" isn't in the SRD equipment cache -- pass "price" explicitly.`,
+        )
+      }
+      resolvedPrice = equipmentCostInGold(equipment) / 2
+    }
+
     character.removeItem(itemName)
-    character.addGold(price)
+    character.addGold(resolvedPrice)
     save(character)
     return {
       content: [
         {
           type: "text",
-          text: JSON.stringify({ name, itemName, price, gold: character.gold, inventory: character.inventory }),
+          text: JSON.stringify({
+            name,
+            itemName,
+            price: resolvedPrice,
+            gold: character.gold,
+            inventory: character.inventory,
+          }),
         },
       ],
     }

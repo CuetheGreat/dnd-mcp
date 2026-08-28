@@ -11,6 +11,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import type { Ability } from "./character.js"
 import { srdSlugify } from "./srd.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
 
 const srd2024Dir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -20,10 +21,21 @@ const srd2024Dir = path.join(
 function findResource(category: string, label: string, name: string): unknown {
   const slug = srdSlugify(name)
   const filePath = path.join(srd2024Dir, category, `${slug}.json`)
-  if (!fs.existsSync(filePath)) {
-    throw new Error(`SRD 2024 ${label} "${name}" not found`)
+  if (fs.existsSync(filePath)) {
+    return JSON.parse(fs.readFileSync(filePath, "utf-8"))
   }
-  return JSON.parse(fs.readFileSync(filePath, "utf-8"))
+
+  const categoryDir = path.join(srd2024Dir, category)
+  const slugs = fs
+    .readdirSync(categoryDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => file.slice(0, -".json".length))
+  const match = fuzzyMatch(slug, slugs)
+  if (match) {
+    return JSON.parse(fs.readFileSync(path.join(categoryDir, `${match}.json`), "utf-8"))
+  }
+
+  throw new Error(`SRD 2024 ${label} "${name}" not found`)
 }
 
 function listResourceNames(category: string): string[] {

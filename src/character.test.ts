@@ -5,6 +5,9 @@ import {
   abilityModifier,
   proficiencyBonusForLevel,
   xpThresholdForLevel,
+  addConditionToList,
+  removeConditionFromList,
+  tickConditionsList,
   type AbilityScores,
 } from "./character.js";
 
@@ -214,9 +217,15 @@ describe("Character", () => {
       test("a Paralyzed character's Wisdom save is unaffected by the Str/Dex auto-fail", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         c.addCondition("Paralyzed");
-        // dc -100 -- effectively guarantees success absent the (wrongly applied) auto-fail
-        const result = c.rollAbilityCheck("wis", -100, { isSavingThrow: true });
-        assert.equal(result.success, true);
+        // dc -100 means only a natural 1 -- which auto-fails any saving throw outright, per the
+        // 2024 rule -- can still fail this. Looping (rather than asserting a single roll) rules
+        // out both that expected ~1-in-20 case and a wrongly-applied unconditional Str/Dex-style
+        // auto-fail, which would fail all 50 instead of just an occasional one.
+        const results = Array.from(
+          { length: 50 },
+          () => c.rollAbilityCheck("wis", -100, { isSavingThrow: true }).success,
+        );
+        assert.ok(results.some(success => success));
       });
 
       test("calling rollAbilityCheck as an ability check on an incapacitated character throws", () => {
@@ -288,18 +297,25 @@ describe("Character", () => {
       });
 
       test("requiresSight/requiresHearing are ignored on a saving throw, even against a Blinded/Deafened character", () => {
+        // dc -100 means only a natural 1 (which auto-fails any saving throw outright, per the
+        // 2024 rule) can still fail this -- loop, as in the Wisdom-save test above, to rule out
+        // both that expected ~1-in-20 case and a wrongly-applied requiresSight/requiresHearing
+        // auto-fail, which would fail all 50 instead of just an occasional one.
         const blinded = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         blinded.addCondition("Blinded");
-        assert.equal(
-          blinded.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresSight: true }).success,
-          true,
+        const blindedResults = Array.from(
+          { length: 50 },
+          () => blinded.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresSight: true }).success,
         );
+        assert.ok(blindedResults.some(success => success));
+
         const deafened = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         deafened.addCondition("Deafened");
-        assert.equal(
-          deafened.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresHearing: true }).success,
-          true,
+        const deafenedResults = Array.from(
+          { length: 50 },
+          () => deafened.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresHearing: true }).success,
         );
+        assert.ok(deafenedResults.some(success => success));
       });
 
       test("a Blinded requiresSight auto-fail overrides even an advantage roll", () => {
@@ -1447,6 +1463,38 @@ describe("Character", () => {
       c.tickConditions();
       assert.equal(c.tempHP, 0);
       assert.equal(c.hp, 7);
+    });
+  });
+
+  describe("addConditionToList / removeConditionFromList / tickConditionsList (pure)", () => {
+    test("addConditionToList and removeConditionFromList operate on a plain array, independent of Character", () => {
+      let conditions = addConditionToList([], "Prone");
+      assert.deepEqual(conditions, [{ name: "Prone" }]);
+      conditions = removeConditionFromList(conditions, "Prone");
+      assert.deepEqual(conditions, []);
+    });
+
+    test("addConditionToList stacks Exhaustion's level instead of duplicating", () => {
+      let conditions = addConditionToList([], "Exhaustion", { level: 2 });
+      conditions = addConditionToList(conditions, "Exhaustion", { level: 1 });
+      assert.deepEqual(conditions, [{ name: "Exhaustion", level: 3 }]);
+    });
+
+    test("tickConditionsList decrements roundsRemaining and drops conditions that reach 0", () => {
+      const conditions = tickConditionsList([
+        { name: "Poisoned", roundsRemaining: 1 },
+        { name: "Restrained", roundsRemaining: 2 },
+        { name: "Prone" },
+      ]);
+      assert.deepEqual(conditions, [{ name: "Restrained", roundsRemaining: 1 }, { name: "Prone" }]);
+    });
+
+    test("none of the three mutate their input array", () => {
+      const original = [{ name: "Poisoned", roundsRemaining: 1 }];
+      addConditionToList(original, "Prone");
+      removeConditionFromList(original, "Poisoned");
+      tickConditionsList(original);
+      assert.deepEqual(original, [{ name: "Poisoned", roundsRemaining: 1 }]);
     });
   });
 

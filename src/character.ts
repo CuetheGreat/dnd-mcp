@@ -35,6 +35,81 @@ export interface Condition {
   roundsRemaining?: number
 }
 
+/**
+ * Adds a condition to a condition list, per 5e's rules. "Exhaustion" stacks: re-adding it
+ * increases the existing level by `options.level` (default 1), capped at 6, rather than
+ * duplicating. Any other condition dedupes by name; re-adding one refreshes `roundsRemaining`
+ * when passed, otherwise no-ops. Pure and Character-independent so it can also back an
+ * ad-hoc/monster `Combatant`'s conditions (`Encounter.addCondition`, encounter.ts) -- `Character`
+ * delegates to this for its own `addCondition`.
+ */
+export function addConditionToList(
+  conditions: Condition[],
+  name: string,
+  options?: { level?: number; roundsRemaining?: number },
+): Condition[] {
+  const existing = conditions.find(c => c.name === name)
+  if (name === "Exhaustion") {
+    const increase = options?.level ?? 1
+    return existing
+      ? conditions.map(c =>
+          c.name === "Exhaustion" ? { ...c, level: Math.min((c.level ?? 0) + increase, 6) } : c,
+        )
+      : [...conditions, { name, level: Math.min(increase, 6) }]
+  }
+  if (existing) {
+    return options?.roundsRemaining !== undefined
+      ? conditions.map(c =>
+          c.name === name ? { ...c, roundsRemaining: options.roundsRemaining } : c,
+        )
+      : conditions
+  }
+  return [
+    ...conditions,
+    options?.roundsRemaining !== undefined
+      ? { name, roundsRemaining: options.roundsRemaining }
+      : { name },
+  ]
+}
+
+/**
+ * Removes a condition from a condition list. "Exhaustion" with `options.levels` set reduces the
+ * level by that amount instead, dropping the condition entirely once it falls below 1 (per 5e's
+ * rule). A no-op if the condition isn't present. Pure and Character-independent, same reasoning
+ * as `addConditionToList` -- `Character` delegates to this for its own `removeCondition`.
+ */
+export function removeConditionFromList(
+  conditions: Condition[],
+  name: string,
+  options?: { levels?: number },
+): Condition[] {
+  if (name === "Exhaustion" && options?.levels !== undefined) {
+    const existing = conditions.find(c => c.name === "Exhaustion")
+    if (!existing) return conditions
+    const newLevel = (existing.level ?? 0) - options.levels
+    return newLevel < 1
+      ? conditions.filter(c => c.name !== "Exhaustion")
+      : conditions.map(c => (c.name === "Exhaustion" ? { ...c, level: newLevel } : c))
+  }
+  return conditions.filter(c => c.name !== name)
+}
+
+/**
+ * Advances a list of conditions by one round: decrements `roundsRemaining` for each condition
+ * that has one, dropping any that reach 0 (an indefinite condition, or Exhaustion's `level`, is
+ * left untouched). Pure and Character-independent so it can also tick an ad-hoc/monster
+ * `Combatant`'s conditions in `next_turn` (index.ts), which has no backing `Character` to call
+ * `Character.tickConditions()` on -- that method delegates to this for the conditions half of its
+ * work (tempHP's own expiry tick stays Character-only, since ad-hoc combatants have no tempHP).
+ */
+export function tickConditionsList(conditions: Condition[]): Condition[] {
+  return conditions
+    .map(c =>
+      c.roundsRemaining !== undefined ? { ...c, roundsRemaining: c.roundsRemaining - 1 } : c,
+    )
+    .filter(c => c.roundsRemaining === undefined || c.roundsRemaining > 0)
+}
+
 /** Per-condition self-side effects on ability checks/attacks/saves, keyed by condition name. */
 interface ConditionEffect {
   disadvantageOnAbilityChecks?: boolean
@@ -770,57 +845,17 @@ export class Character {
     return { rolls, hpGained }
   }
 
-  /**
-   * Adds an active condition by name. "Exhaustion" stacks per 5e's rule: re-adding it increases
-   * the existing level by `options.level` (default 1), capped at 6, rather than duplicating.
-   * Any other condition dedupes by name like before; re-adding one refreshes `roundsRemaining`
-   * when passed, otherwise no-ops.
-   */
+  /** Adds an active condition by name -- see `addConditionToList` for the stacking/dedupe rules. */
   addCondition(
     name: string,
     options?: { level?: number; roundsRemaining?: number },
   ): void {
-    const existing = this.conditions.find(c => c.name === name)
-    if (name === "Exhaustion") {
-      const increase = options?.level ?? 1
-      if (existing) {
-        existing.level = Math.min((existing.level ?? 0) + increase, 6)
-      } else {
-        this.conditions.push({ name, level: Math.min(increase, 6) })
-      }
-      return
-    }
-    if (existing) {
-      if (options?.roundsRemaining !== undefined) {
-        existing.roundsRemaining = options.roundsRemaining
-      }
-      return
-    }
-    this.conditions.push(
-      options?.roundsRemaining !== undefined
-        ? { name, roundsRemaining: options.roundsRemaining }
-        : { name },
-    )
+    this.conditions = addConditionToList(this.conditions, name, options)
   }
 
-  /**
-   * Removes an active condition by name. "Exhaustion" with `options.levels` set reduces the
-   * level by that amount instead, dropping the condition entirely once it falls below 1 (per
-   * 5e's rule). A no-op if the condition isn't present.
-   */
+  /** Removes an active condition by name -- see `removeConditionFromList` for the Exhaustion-level rule. */
   removeCondition(name: string, options?: { levels?: number }): void {
-    if (name === "Exhaustion" && options?.levels !== undefined) {
-      const existing = this.conditions.find(c => c.name === "Exhaustion")
-      if (!existing) return
-      const newLevel = (existing.level ?? 0) - options.levels
-      if (newLevel < 1) {
-        this.conditions = this.conditions.filter(c => c.name !== "Exhaustion")
-      } else {
-        existing.level = newLevel
-      }
-      return
-    }
-    this.conditions = this.conditions.filter(c => c.name !== name)
+    this.conditions = removeConditionFromList(this.conditions, name, options)
   }
 
   /** True if a condition with this name is active. */
@@ -1050,13 +1085,7 @@ export class Character {
    * explicitly; Character stays turn-agnostic.
    */
   tickConditions(): void {
-    this.conditions = this.conditions
-      .map(c =>
-        c.roundsRemaining !== undefined
-          ? { ...c, roundsRemaining: c.roundsRemaining - 1 }
-          : c,
-      )
-      .filter(c => c.roundsRemaining === undefined || c.roundsRemaining > 0)
+    this.conditions = tickConditionsList(this.conditions)
 
     if (this.tempHPExpiry?.type === "rounds") {
       const roundsRemaining = this.tempHPExpiry.roundsRemaining - 1

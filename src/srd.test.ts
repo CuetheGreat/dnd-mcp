@@ -9,6 +9,7 @@ import {
   listConditions,
   listMagicItems,
   listEquipment,
+  equipmentCostInGold,
 } from "./srd.js";
 
 describe("srdSlugify", () => {
@@ -35,6 +36,11 @@ describe("findMonster", () => {
     assert.equal(goblin.index, "goblin");
   });
 
+  test("tolerates a small typo via fuzzy matching", () => {
+    const goblin = findMonster("Goblim") as { index: string };
+    assert.equal(goblin.index, "goblin");
+  });
+
   test("throws for an unknown monster", () => {
     assert.throws(() => findMonster("Nonexistent Creature"), /not found/);
   });
@@ -48,6 +54,11 @@ describe("findEquipment", () => {
     };
     assert.equal(longsword.index, "longsword");
     assert.equal(longsword.damage.damage_dice, "1d8");
+  });
+
+  test("resolves a missing hyphen via fuzzy matching", () => {
+    const chainmail = findEquipment("Chainmail") as { index: string };
+    assert.equal(chainmail.index, "chain-mail");
   });
 
   test("throws for unknown equipment", () => {
@@ -78,6 +89,11 @@ describe("findCondition", () => {
     assert.equal(prone.index, "prone");
   });
 
+  test("resolves a partial name via fuzzy matching", () => {
+    const frightened = findCondition("Frighten") as { index: string };
+    assert.equal(frightened.index, "frightened");
+  });
+
   test("throws for an unknown condition", () => {
     assert.throws(() => findCondition("Nonexistent Condition"), /not found/);
   });
@@ -98,6 +114,31 @@ describe("listMagicItems", () => {
     assert.equal(items.length, 362);
     const ring = items.find(i => i.name === "Ring of Protection");
     assert.deepEqual(ring, { name: "Ring of Protection", rarity: "Rare" });
+  });
+});
+
+describe("equipmentCostInGold", () => {
+  test("passes a gp cost through unchanged", () => {
+    assert.equal(equipmentCostInGold(findEquipment("Longsword")), 15);
+  });
+
+  test("converts an sp cost to gp", () => {
+    assert.equal(equipmentCostInGold(findEquipment("Spike, iron")), 0.1);
+  });
+
+  test("converts a cp cost to gp", () => {
+    assert.equal(equipmentCostInGold(findEquipment("Bucket")), 0.05);
+  });
+
+  test("throws for an entry with no cost field", () => {
+    assert.throws(() => equipmentCostInGold({}), /no cost field/);
+  });
+
+  test("throws for an unrecognized currency unit", () => {
+    assert.throws(
+      () => equipmentCostInGold({ cost: { quantity: 1, unit: "doubloons" } }),
+      /Unrecognized currency unit/,
+    );
   });
 });
 
