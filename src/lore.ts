@@ -3,6 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { fuzzyMatch } from "./fuzzyMatch.js"
 
 const loreDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -66,11 +67,17 @@ function findByName<T extends { name: string }>(
   category: string,
 ): T {
   const normalized = name.trim().toLowerCase()
-  const match = items.find(item => item.name.toLowerCase() === normalized)
-  if (!match) {
+  const exact = items.find(item => item.name.toLowerCase() === normalized)
+  if (exact) {
+    return exact
+  }
+
+  const fuzzyName = fuzzyMatch(normalized, items.map(item => item.name))
+  const fuzzyResult = fuzzyName ? items.find(item => item.name === fuzzyName) : undefined
+  if (!fuzzyResult) {
     throw new Error(`Lore ${category} "${name}" not found`)
   }
-  return match
+  return fuzzyResult
 }
 
 export function listNPCs(): LoreNPC[] {

@@ -3,6 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { fuzzyMatch } from "./fuzzyMatch.js"
 
 const srdDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -25,10 +26,21 @@ export function srdSlugify(name: string): string {
 function findResource(category: string, name: string): unknown {
   const slug = srdSlugify(name)
   const filePath = path.join(srdDir, category, `${slug}.json`)
-  if (!fs.existsSync(filePath)) {
-    throw new Error(`SRD ${category.replace(/s$/, "")} "${name}" not found`)
+  if (fs.existsSync(filePath)) {
+    return JSON.parse(fs.readFileSync(filePath, "utf-8"))
   }
-  return JSON.parse(fs.readFileSync(filePath, "utf-8"))
+
+  const categoryDir = path.join(srdDir, category)
+  const slugs = fs
+    .readdirSync(categoryDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => file.slice(0, -".json".length))
+  const match = fuzzyMatch(slug, slugs)
+  if (match) {
+    return JSON.parse(fs.readFileSync(path.join(categoryDir, `${match}.json`), "utf-8"))
+  }
+
+  throw new Error(`SRD ${category.replace(/s$/, "")} "${name}" not found`)
 }
 
 export function findMonster(name: string): unknown {
@@ -45,6 +57,28 @@ export function findMagicItem(name: string): unknown {
 
 export function findCondition(name: string): unknown {
   return findResource("conditions", name)
+}
+
+const CP_PER_UNIT: Record<string, number> = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 }
+
+/**
+ * Converts a cached equipment entry's `cost` (e.g. `{ quantity: 15, unit: "gp" }`) to a flat gp
+ * amount, using standard 5e currency conversion (1gp = 10sp = 50ep... = 100cp = 0.1pp). Throws if
+ * the entry has no `cost` or an unrecognized unit -- callers (e.g. sell_item's price-derivation
+ * fallback) should treat that as "can't derive a price," not crash. 2024 equipment isn't
+ * supported -- srd2024's cost is embedded in free-text names (e.g. "Calligrapher's Supplies (10
+ * GP)"), not a typed field like this one.
+ */
+export function equipmentCostInGold(equipment: unknown): number {
+  const cost = (equipment as { cost?: { quantity: number; unit: string } }).cost
+  if (!cost) {
+    throw new Error("Equipment entry has no cost field")
+  }
+  const centicopperPerUnit = CP_PER_UNIT[cost.unit]
+  if (centicopperPerUnit === undefined) {
+    throw new Error(`Unrecognized currency unit "${cost.unit}"`)
+  }
+  return (cost.quantity * centicopperPerUnit) / 100
 }
 
 /** 15 entries -- small enough to enumerate, unlike monsters/equipment/magic-items. */

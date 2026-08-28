@@ -51,6 +51,8 @@ describe("loadCampaignSeed", () => {
     const quest = seed.quests!.find(q => q.name === "Blackthorn's Secret");
     assert.ok(quest);
     assert.match(quest!.notes, /True goal:/);
+    assert.ok(quest!.escalationStages && quest!.escalationStages.length > 0);
+    assert.equal(quest!.escalationStage, 1);
   });
 
   test("bbegOverride slots a different BBEG into the seed's setting", () => {

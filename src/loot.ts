@@ -23,7 +23,10 @@ const RARITY_WEIGHTS: Record<Rarity, number> = {
 /**
  * Which rarities are in play at a given party level. Hardcoded DMG-derived heuristic, not
  * sourced from any cached SRD data -- same caveat as suggestEncounterDifficulty's XP-budget
- * table in encounter.ts (see ROADMAP.md).
+ * table in encounter.ts (see ROADMAP.md). The breakpoints (4/10/16/20) are the DMG's own
+ * "tiers of play" (Tier 1-4), and rarity unlocking one tier at a time (Rare at Tier 2, Very
+ * Rare at Tier 3, Legendary at Tier 4) matches the DMG's magic item guidance for those tiers --
+ * verified correct.
  */
 const LEVEL_RARITY_CAPS: { maxLevel: number; eligible: Rarity[] }[] = [
   { maxLevel: 4, eligible: ["Common", "Uncommon"] },

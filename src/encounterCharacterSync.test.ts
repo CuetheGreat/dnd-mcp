@@ -1,17 +1,18 @@
 /**
- * Covers the sync behavior index.ts's encounter_apply_damage/encounter_heal handlers
- * implement: when a combatant is a persisted character, damage/healing applied inside
- * an Encounter must also be applied to the real Character and saved. index.ts itself
- * can't be imported in tests (it calls server.connect(transport) at module load and
- * hangs on stdin, per CLAUDE.md), so this replicates the handlers' logic directly
- * against the same Character/characterStore/Encounter primitives they call.
+ * Covers the sync behavior index.ts's encounter_apply_damage/encounter_heal/next_turn handlers
+ * implement: when a combatant is a persisted character, damage/healing/condition-ticking applied
+ * inside an Encounter must also be applied to the real Character and saved; an ad-hoc combatant's
+ * own state changes independently, with no characterStore write at all. index.ts itself can't be
+ * imported in tests (it calls server.connect(transport) at module load and hangs on stdin, per
+ * CLAUDE.md), so this replicates the handlers' logic directly against the same
+ * Character/characterStore/Encounter primitives they call.
  */
 import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { Character } from "./character.js";
+import { Character, tickConditionsList } from "./character.js";
 import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
 
@@ -79,6 +80,20 @@ function heal(encounter: Encounter, name: string, amount: number) {
   return updated;
 }
 
+// Mirrors index.ts's next_turn handler's condition-ticking branch.
+function endTurnAndTick(encounter: Encounter) {
+  const endingCombatant = encounter.getCurrentTurn();
+  if (endingCombatant.isPersistedCharacter) {
+    const character = loadOrThrow(endingCombatant.name);
+    character.tickConditions();
+    save(character);
+    endingCombatant.conditions = character.conditions;
+  } else if (endingCombatant.conditions) {
+    endingCombatant.conditions = tickConditionsList(endingCombatant.conditions);
+  }
+  encounter.nextTurn();
+}
+
 describe("encounter damage/heal syncing to a persisted character", () => {
   test("damage during an encounter updates the character's real, saved hp", () => {
     const character = makePersistedCharacter("Nott");
@@ -134,6 +149,47 @@ describe("encounter damage/heal syncing to a persisted character", () => {
     applyDamage(encounter, "Goblin", 3);
 
     assert.equal(encounter.combatants[0].hp, 4);
+    assert.throws(() => loadOrThrow("Goblin"));
+  });
+});
+
+describe("next_turn's condition-ticking sync", () => {
+  test("ticks an ad-hoc combatant's own conditions when their turn ends", () => {
+    const encounter = new Encounter([
+      { name: "Goblin", hp: 7, maxHp: 7, ac: 12, initiative: 20, isPersistedCharacter: false, xp: 50 },
+      { name: "Rando", hp: 5, maxHp: 5, ac: 10, initiative: 5, isPersistedCharacter: false, xp: 0 },
+    ]);
+    encounter.addCondition("Goblin", "Poisoned", { roundsRemaining: 1 });
+
+    endTurnAndTick(encounter);
+
+    assert.deepEqual(encounter.combatants.find(c => c.name === "Goblin")!.conditions, []);
+  });
+
+  test("still ticks a persisted character's conditions via Character.tickConditions, saved to disk", () => {
+    const character = makePersistedCharacter("Nott");
+    character.addCondition("Poisoned", { roundsRemaining: 1 });
+    save(character);
+    const encounter = new Encounter([
+      asCombatant(character, { initiative: 20 }),
+      { name: "Rando", hp: 5, maxHp: 5, ac: 10, initiative: 5, isPersistedCharacter: false, xp: 0 },
+    ]);
+
+    endTurnAndTick(encounter);
+
+    assert.equal(loadOrThrow("Nott").hasCondition("Poisoned"), false);
+    assert.deepEqual(encounter.combatants.find(c => c.name === "Nott")!.conditions, []);
+  });
+
+  test("does not touch characterStore when ticking an ad-hoc combatant's conditions", () => {
+    const encounter = new Encounter([
+      { name: "Goblin", hp: 7, maxHp: 7, ac: 12, initiative: 20, isPersistedCharacter: false, xp: 50 },
+      { name: "Rando", hp: 5, maxHp: 5, ac: 10, initiative: 5, isPersistedCharacter: false, xp: 0 },
+    ]);
+    encounter.addCondition("Goblin", "Poisoned", { roundsRemaining: 1 });
+
+    endTurnAndTick(encounter);
+
     assert.throws(() => loadOrThrow("Goblin"));
   });
 });

@@ -99,6 +99,37 @@ describe("quests", () => {
     assert.equal(updated.notes, "Original notes.");
   });
 
+  test("updateQuest can advance escalationStage within range", () => {
+    const c = makeCampaign();
+    c.addQuest({
+      name: "Q",
+      status: "active",
+      notes: "",
+      escalationStages: ["First", "Second", "Third"],
+      escalationStage: 1,
+    });
+    const updated = c.updateQuest("Q", { escalationStage: 2 });
+    assert.equal(updated.escalationStage, 2);
+  });
+
+  test("updateQuest throws when escalationStage exceeds the quest's stage count", () => {
+    const c = makeCampaign();
+    c.addQuest({
+      name: "Q",
+      status: "active",
+      notes: "",
+      escalationStages: ["First", "Second"],
+      escalationStage: 1,
+    });
+    assert.throws(() => c.updateQuest("Q", { escalationStage: 3 }), /out of range/);
+  });
+
+  test("updateQuest throws when escalationStage is set on a quest with no escalation stages", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "Q", status: "active", notes: "" });
+    assert.throws(() => c.updateQuest("Q", { escalationStage: 1 }), /out of range/);
+  });
+
   test("removeQuest removes an existing quest", () => {
     const c = makeCampaign();
     c.addQuest({ name: "Q", status: "active", notes: "" });

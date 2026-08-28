@@ -1,4 +1,8 @@
-import type { Condition } from "./character.js"
+import {
+  addConditionToList,
+  removeConditionFromList,
+  type Condition,
+} from "./character.js"
 
 export interface Combatant {
   name: string
@@ -13,10 +17,10 @@ export interface Combatant {
   /** Free-text allegiance label (e.g. "party"/"enemies"). Drives isCombatOver(); otherwise purely informational. */
   team?: string
   /**
-   * Snapshotted from Character.conditions at start_encounter for a persisted combatant (empty for
-   * an ad-hoc/monster one). Kept in sync by next_turn's tick (see index.ts) -- only a persisted
-   * combatant's conditions actually tick down; an ad-hoc/monster combatant's don't, since there's
-   * no backing Character to call tickConditions() on.
+   * Snapshotted from Character.conditions at start_encounter for a persisted combatant, kept in
+   * sync by next_turn's tick (see index.ts). An ad-hoc/monster combatant starts with none, but can
+   * gain them via `Encounter.addCondition`/`removeCondition` -- next_turn ticks those down too
+   * (via `tickConditionsList`), just without a backing Character to persist them to.
    */
   conditions?: Condition[]
 }
@@ -112,6 +116,46 @@ export class Encounter {
     target.hp = Math.max(0, hp)
 
     return target
+  }
+
+  /**
+   * Adds a condition to an ad-hoc/monster combatant's own tracked list (see `Combatant.conditions`
+   * and `addConditionToList` for the stacking/dedupe rules). Throws for a persisted combatant --
+   * their conditions are owned by the real Character (see `character_add_condition`), and editing
+   * the Combatant copy directly here would drift from it the next time next_turn re-syncs.
+   */
+  addCondition(
+    combatantName: string,
+    name: string,
+    options?: { level?: number; roundsRemaining?: number },
+  ): Combatant {
+    const combatant = this.findAdHocCombatant(combatantName)
+    combatant.conditions = addConditionToList(combatant.conditions ?? [], name, options)
+    return combatant
+  }
+
+  /**
+   * Removes a condition from an ad-hoc/monster combatant's own tracked list (see
+   * `removeConditionFromList` for the Exhaustion-level rule). Throws for a persisted combatant,
+   * same reasoning as `addCondition`.
+   */
+  removeCondition(combatantName: string, name: string, options?: { levels?: number }): Combatant {
+    const combatant = this.findAdHocCombatant(combatantName)
+    combatant.conditions = removeConditionFromList(combatant.conditions ?? [], name, options)
+    return combatant
+  }
+
+  private findAdHocCombatant(name: string): Combatant {
+    const combatant = this.combatants.find(c => c.name === name)
+    if (!combatant) {
+      throw new Error(`Combatant "${name}" not found.`)
+    }
+    if (combatant.isPersistedCharacter) {
+      throw new Error(
+        `"${name}" is a persisted character -- use character_add_condition/character_remove_condition instead, which next_turn/targetName already sync onto this combatant.`,
+      )
+    }
+    return combatant
   }
 
   totalXPEarned(): number {

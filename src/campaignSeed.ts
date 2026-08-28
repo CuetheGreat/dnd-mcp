@@ -103,6 +103,8 @@ export function loadCampaignSeed(
     name: hook.name,
     status: "active",
     notes: `${hook.description}\n\nTrue goal: ${bbeg.trueGoal}\n\nIf unchecked:\n${escalationText}`,
+    escalationStages: bbeg.escalation,
+    escalationStage: 1,
   }
 
   return {

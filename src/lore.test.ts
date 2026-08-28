@@ -28,6 +28,11 @@ describe("NPCs", () => {
     assert.equal(npc.statBlock, "commoner");
   });
 
+  test("findNPC resolves a partial name via fuzzy matching", () => {
+    const npc = findNPC("Ashworth");
+    assert.equal(npc.name, "Mira Ashworth");
+  });
+
   test("findNPC throws for an unknown name", () => {
     assert.throws(() => findNPC("Nobody"), /not found/);
   });

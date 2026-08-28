@@ -4,6 +4,15 @@ export interface Quest {
   name: string
   status: "active" | "completed" | "failed"
   notes: string
+  /**
+   * Ordered stages describing how this quest's threat escalates if left unchecked -- for a
+   * BBEG-driven quest, the same list `loadCampaignSeed` already bakes into `notes` as static text
+   * (see campaignSeed.ts), carried here too so live progress through it can actually be tracked.
+   * Optional -- most quests have no escalation arc.
+   */
+  escalationStages?: string[]
+  /** 1-indexed position in `escalationStages` the campaign has actually reached. Meaningless without `escalationStages`; `updateQuest` rejects a value outside that array's range. */
+  escalationStage?: number
 }
 
 export interface NPC {
@@ -95,6 +104,15 @@ export class Campaign {
     const defined = Object.fromEntries(
       Object.entries(updates).filter(([, value]) => value !== undefined),
     )
+    const merged = { ...quest, ...defined } as Quest
+    if (merged.escalationStage !== undefined) {
+      const stageCount = merged.escalationStages?.length ?? 0
+      if (stageCount === 0 || merged.escalationStage < 1 || merged.escalationStage > stageCount) {
+        throw new Error(
+          `escalationStage ${merged.escalationStage} is out of range for "${name}"'s ${stageCount} escalation stages.`,
+        )
+      }
+    }
     Object.assign(quest, defined)
     return quest
   }
