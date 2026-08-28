@@ -1946,7 +1946,7 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry recording the XP earned and survivors -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
+      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1966,6 +1966,12 @@ server.registerTool(
     const survivingCharacters = encounter.combatants
       .filter(c => c.isPersistedCharacter && c.hp > 0)
       .map(c => c.name)
+    const fallenPartyMembers = encounter.combatants
+      .filter(c => c.isPersistedCharacter && c.hp <= 0)
+      .map(c => c.name)
+    const allDefeatedEnemies = encounter.combatants
+      .filter(c => !c.isPersistedCharacter && c.hp <= 0)
+      .map(c => c.monsterName ?? c.name)
 
     let defeatedNPCs: string[] = []
     if (campaignExists()) {
@@ -1981,9 +1987,10 @@ server.registerTool(
       }
 
       campaign.addLogEntry(
-        `Encounter ended: ${total} XP earned. Survivors: ${
-          survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"
-        }.`,
+        `Encounter ended: ${total} XP earned. ` +
+        `Survivors: ${survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"}. ` +
+        `Fallen: ${fallenPartyMembers.length > 0 ? fallenPartyMembers.join(", ") : "none"}. ` +
+        `Defeated: ${allDefeatedEnemies.length > 0 ? allDefeatedEnemies.join(", ") : "none"}.`,
       )
       saveCampaign(campaign)
     }
