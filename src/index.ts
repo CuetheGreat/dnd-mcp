@@ -409,7 +409,7 @@ server.registerTool(
   {
     title: "Set a character's companion persona",
     description:
-      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character (isPlayerCharacter: true, see character_set_player_character), which typically has no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created.",
+      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character (isPlayerCharacter: true, see character_set_player_character), which typically has no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created. A companion is only voiced in play (dm-persona.md's subagent-dispatch rule) once they're both in the active campaign's party (add_party_member) AND have a persona -- if this is called before add_party_member, the response includes a warning note rather than failing, since a persona is sometimes legitimately set on a non-party NPC.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       voice: z.string().optional().describe("How they talk -- cadence, vocabulary, verbal tics"),
@@ -422,8 +422,19 @@ server.registerTool(
     const character = loadOrThrow(name)
     const persona = character.setPersona({ voice, quirks, motivation, bondToPlayer })
     save(character)
+    let warning: string | undefined
+    if (campaignExists()) {
+      const campaign = loadCampaign()
+      if (!campaign.partyMembers.includes(name)) {
+        warning =
+          `'${name}' is not currently in this campaign's party (partyMembers). dm-persona.md's companion-voicing ` +
+          "rules (dispatching a subagent for their dialogue/reactions) only apply to party members with a persona -- " +
+          "without add_party_member, this character won't be treated as a companion in play. Call add_party_member " +
+          "if that's the intent."
+      }
+    }
     return {
-      content: [{ type: "text", text: JSON.stringify({ name, persona }) }],
+      content: [{ type: "text", text: JSON.stringify({ name, persona, ...(warning ? { warning } : {}) }) }],
     }
   },
 )
@@ -742,6 +753,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.takeDamage(amount)
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -765,6 +777,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -787,6 +800,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         {
@@ -954,6 +968,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, hitDieSize, { roll })
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         {
@@ -999,6 +1014,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.longRest()
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         {
@@ -1087,6 +1103,7 @@ server.registerTool(
     for (const { name, character } of resolved) {
       character.longRest()
       save(character)
+      syncEncounterHp(character)
       results.push({
         name,
         hp: character.hp,
@@ -1458,6 +1475,21 @@ server.registerTool(
 /* -- Encounter Tooling -- */
 
 let currentEncounter: Encounter | null = null
+
+/**
+ * Keeps the active encounter's cached hp for a persisted-character combatant in sync whenever a
+ * character_* handler mutates Character.hp directly outside the dedicated encounter_* tools --
+ * mirroring the setHp() sync encounter_apply_damage/encounter_heal already perform. Silently
+ * no-ops when there's no active encounter, or the encounter has no combatant matching this
+ * character's name: that's the common case (most character_* calls happen outside combat, or
+ * target a character not in the current fight), so it must be cheap and silent, never an error.
+ */
+function syncEncounterHp(character: Character): void {
+  if (!currentEncounter) return
+  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
+  if (!combatant || !combatant.isPersistedCharacter) return
+  currentEncounter.setHp(character.name, character.hp)
+}
 
 server.registerTool(
   "start_encounter",
