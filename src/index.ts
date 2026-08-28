@@ -8,7 +8,11 @@ import {
   exists as campaignExists,
   load as loadCampaign,
   save as saveCampaign,
-  deleteStore as deleteCampaignStore,
+  existsNamed as campaignExistsNamed,
+  deleteNamed as deleteCampaignNamed,
+  list as listCampaignsStore,
+  getActiveName as getActiveCampaignName,
+  setActive as setActiveCampaign,
 } from "./campaignStore.js"
 import { Character, abilityModifier, tickConditionsList, characterSummary, type Resource } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
@@ -2510,7 +2514,7 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign. Refuses if one already exists. Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this exact name already exists -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
@@ -2524,8 +2528,8 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
-    if (campaignExists()) {
-      throw new Error("A campaign already exists.")
+    if (campaignExistsNamed(name)) {
+      throw new Error(`A campaign named "${name}" already exists.`)
     }
     if (bbegOverride && !seedId) {
       throw new Error(
@@ -2535,6 +2539,44 @@ server.registerTool(
     const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
     const campaign = new Campaign({ name, ...seed })
     saveCampaign(campaign)
+    return {
+      content: [{ type: "text", text: JSON.stringify(campaign) }],
+    }
+  },
+)
+
+server.registerTool(
+  "list_campaigns",
+  {
+    title: "List every saved campaign",
+    description: "List every saved campaign's name and current summary, marking which one is active.",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    const activeName = getActiveCampaignName()
+    const campaigns = listCampaignsStore().map(c => ({ ...c, active: c.name === activeName }))
+    return {
+      content: [{ type: "text", text: JSON.stringify({ campaigns }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "switch_campaign",
+  {
+    title: "Switch the active campaign",
+    description:
+      "Set a different saved campaign as active. Throws if no campaign with that name has been saved -- see list_campaigns.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the saved campaign to make active"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    if (!campaignExistsNamed(name)) {
+      throw new Error(`No campaign named "${name}" found.`)
+    }
+    setActiveCampaign(name)
+    const campaign = loadCampaign()
     return {
       content: [{ type: "text", text: JSON.stringify(campaign) }],
     }
@@ -3033,14 +3075,21 @@ server.registerTool(
 server.registerTool(
   "delete_campaign",
   {
-    title: "Delete the current campaign",
-    description: "Delete the current campaign and start a new one.",
-    inputSchema: z.object({}).strict(),
+    title: "Delete a campaign",
+    description:
+      "Delete a saved campaign by name, or the active campaign if name is omitted. If the deleted campaign was active, the active pointer is cleared -- start_campaign or switch_campaign is needed before other campaign tools work again.",
+    inputSchema: z.object({
+      name: z.string().optional().describe("Name of the campaign to delete. Defaults to the active campaign."),
+    }).strict(),
   },
-  async () => {
-    deleteCampaignStore()
+  async ({ name }) => {
+    const targetName = name ?? getActiveCampaignName()
+    if (!targetName) {
+      throw new Error("No active campaign. Start one with start_campaign or switch_campaign.")
+    }
+    deleteCampaignNamed(targetName)
     return {
-      content: [{ type: "text", text: "Campaign deleted" }],
+      content: [{ type: "text", text: `Campaign "${targetName}" deleted.` }],
     }
   }
 )
