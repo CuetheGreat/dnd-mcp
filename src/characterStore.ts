@@ -54,6 +54,20 @@ export function loadOrThrow(name: string): Character {
   return load(name)
 }
 
+/** Every saved character, loaded via Character.fromJSON like load() -- for a roster listing. */
+export function listCharacters(): Character[] {
+  fs.mkdirSync(charactersDir, { recursive: true })
+  return fs
+    .readdirSync(charactersDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => {
+      const data = JSON.parse(
+        fs.readFileSync(path.join(charactersDir, file), "utf-8"),
+      ) as CharacterOptions
+      return Character.fromJSON(data)
+    })
+}
+
 export function deleteCharacter(name: string): void {
   if (!exists(name)) {
     throw new Error(`Character "${name}" does not exist.`)

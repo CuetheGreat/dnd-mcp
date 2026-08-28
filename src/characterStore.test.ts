@@ -4,7 +4,15 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { Character } from "./character.js";
-import { slugify, save, load, exists, loadOrThrow, deleteCharacter } from "./characterStore.js";
+import {
+  slugify,
+  save,
+  load,
+  exists,
+  loadOrThrow,
+  deleteCharacter,
+  listCharacters,
+} from "./characterStore.js";
 
 const charactersDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -96,6 +104,32 @@ describe("loadOrThrow", () => {
 
   test("throws a friendly error when it doesn't", () => {
     assert.throws(() => loadOrThrow("Nobody"), /does not exist/);
+  });
+});
+
+describe("listCharacters", () => {
+  // A shared, writable directory (unlike srd.ts's read-only caches) may already hold real,
+  // unrelated saved characters from actual play -- these tests only assert on the specific
+  // characters they create, never on the full result's exact contents/length.
+  test("includes characters saved by this test, as real Character instances", () => {
+    save(makeCharacter("Grog"));
+    save(makeCharacter("Pike"));
+
+    const names = listCharacters().map(c => c.name);
+    assert.ok(names.includes("Grog"));
+    assert.ok(names.includes("Pike"));
+    assert.ok(listCharacters().every(c => c instanceof Character));
+  });
+
+  test("ignores a stray non-.json file in the characters directory", () => {
+    const strayFile = path.join(charactersDir, "README.txt");
+    fs.mkdirSync(charactersDir, { recursive: true });
+    fs.writeFileSync(strayFile, "not a character");
+    try {
+      assert.doesNotThrow(() => listCharacters());
+    } finally {
+      fs.rmSync(strayFile, { force: true });
+    }
   });
 });
 

@@ -8,6 +8,7 @@ import {
   addConditionToList,
   removeConditionFromList,
   tickConditionsList,
+  characterSummary,
   type AbilityScores,
 } from "./character.js";
 
@@ -1949,6 +1950,76 @@ describe("Character", () => {
         quirks: "chews on a toothpick",
         bondToPlayer: "owes them a life debt",
       });
+    });
+  });
+
+  describe("isPlayerCharacter", () => {
+    test("defaults to false", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      assert.equal(c.isPlayerCharacter, false);
+    });
+
+    test("can be set true at construction", () => {
+      const c = new Character({
+        name: "T",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+        isPlayerCharacter: true,
+      });
+      assert.equal(c.isPlayerCharacter, true);
+    });
+
+    test("round-trips through toJSON/fromJSON", () => {
+      const c = new Character({
+        name: "T",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        ac: 15,
+        isPlayerCharacter: true,
+      });
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+      assert.equal(restored.isPlayerCharacter, true);
+    });
+  });
+
+  describe("characterSummary", () => {
+    test("summarizes name/level/hp/conditions/status", () => {
+      const c = new Character({
+        name: "Kael",
+        abilityScores: baseAbilityScores,
+        maxHP: 10,
+        hp: 7,
+        ac: 15,
+        level: 3,
+        isPlayerCharacter: true,
+      });
+      c.addCondition("Poisoned");
+      assert.deepEqual(characterSummary(c), {
+        name: "Kael",
+        isPlayerCharacter: true,
+        level: 3,
+        hp: 7,
+        maxHP: 10,
+        ac: 15,
+        conditions: [{ name: "Poisoned" }],
+        isDead: false,
+        isUnconscious: false,
+      });
+    });
+
+    test("ac reflects effectiveAC(), including an equipped item's acBonus", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Ring of Protection", acBonus: 1, equipped: true });
+      assert.equal(characterSummary(c).ac, 16);
+      assert.equal(characterSummary(c).ac, c.effectiveAC());
+    });
+
+    test("isDead/isUnconscious reflect a downed character", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.takeDamage(10);
+      assert.equal(characterSummary(c).isUnconscious, true);
+      assert.equal(characterSummary(c).isDead, false);
     });
   });
 });

@@ -371,8 +371,15 @@ export interface CharacterOptions {
    * modeling weight/encumbrance either. Defaults to 0.
    */
   gold?: number
-  /** Companion voice profile -- see CharacterPersona. Undefined for the human player's own Character. */
+  /** Companion voice profile -- see CharacterPersona. Undefined for the human player's own Character (see isPlayerCharacter). */
   persona?: CharacterPersona
+  /**
+   * True for the human player's own Character, false for a companion/NPC-turned-Character.
+   * Purely descriptive, like `persona` -- never read by any mechanic, and not enforced to be
+   * true on exactly one saved character (a multi-human-player table is a legitimate future case
+   * this doesn't block). Defaults to false.
+   */
+  isPlayerCharacter?: boolean
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
@@ -415,6 +422,7 @@ export class Character {
   hasInspiration: boolean
   gold: number
   persona?: CharacterPersona
+  isPlayerCharacter: boolean
   /** Monotonic counter stamped onto InventoryItem.equippedAt on every equip transition -- not persisted itself, just re-seeded above any equippedAt already present in loaded inventory. */
   private equipCounter: number
 
@@ -464,6 +472,7 @@ export class Character {
     this.hasInspiration = params.hasInspiration ?? false
     this.gold = params.gold ?? 0
     this.persona = params.persona
+    this.isPlayerCharacter = params.isPlayerCharacter ?? false
     this.equipCounter = Math.max(0, ...(params.inventory?.map(i => i.equippedAt ?? 0) ?? [0]))
   }
 
@@ -1241,6 +1250,40 @@ export class Character {
       hasInspiration: this.hasInspiration,
       gold: this.gold,
       persona: this.persona,
+      isPlayerCharacter: this.isPlayerCharacter,
     }
+  }
+}
+
+/** A lightweight per-character snapshot for a roster/party view -- see characterSummary(). */
+export interface CharacterSummary {
+  name: string
+  isPlayerCharacter: boolean
+  level?: number
+  hp: number
+  maxHP: number
+  ac: number
+  conditions: Condition[]
+  isDead: boolean
+  isUnconscious: boolean
+}
+
+/**
+ * Reduces a Character to the fields worth showing in a roster/party listing (list_characters,
+ * get_campaign's partyRoster) without the full character sheet -- `ac` is `effectiveAC()`
+ * (equipment-inclusive), not the raw base stat, since "what's their AC right now" is what a
+ * roster view needs.
+ */
+export function characterSummary(character: Character): CharacterSummary {
+  return {
+    name: character.name,
+    isPlayerCharacter: character.isPlayerCharacter,
+    level: character.level,
+    hp: character.hp,
+    maxHP: character.maxHP,
+    ac: character.effectiveAC(),
+    conditions: character.conditions,
+    isDead: character.isDead(),
+    isUnconscious: character.isUnconscious(),
   }
 }
