@@ -10,9 +10,9 @@ import {
   save as saveCampaign,
   deleteStore as deleteCampaignStore,
 } from "./campaignStore.js"
-import { Character, abilityModifier, tickConditionsList } from "./character.js"
+import { Character, abilityModifier, tickConditionsList, characterSummary, type Resource } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
-import { exists, loadOrThrow, save, deleteCharacter } from "./characterStore.js"
+import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
 import {
   generateInitiativeList,
   roll4d6DropLowest,
@@ -279,11 +279,15 @@ server.registerTool(
         .describe("Ability scores for the character"),
       maxHP: z.number().int().describe("Maximum hit points"),
       ac: z.number().int().describe("Armor Class"),
+      isPlayerCharacter: z
+        .boolean()
+        .default(false)
+        .describe("True for the human player's own character, false for a companion/NPC-turned-character."),
     }).strict(),
   },
-  async ({ name, abilityScores, maxHP, ac }) => {
+  async ({ name, abilityScores, maxHP, ac, isPlayerCharacter }) => {
     if (!exists(name)) {
-      const character = new Character({ name, abilityScores, maxHP, ac })
+      const character = new Character({ name, abilityScores, maxHP, ac, isPlayerCharacter })
       save(character)
       return {
         content: [
@@ -351,6 +355,10 @@ server.registerTool(
       backgroundEquipmentChoice: z
         .string()
         .describe('Letter chosen from the background\'s Equipment options, e.g. "A"'),
+      isPlayerCharacter: z
+        .boolean()
+        .default(false)
+        .describe("True for the human player's own character, false for a companion/NPC-turned-character."),
     }).strict(),
   },
   async ({
@@ -366,6 +374,7 @@ server.registerTool(
     toolProficiencies,
     classEquipmentChoice,
     backgroundEquipmentChoice,
+    isPlayerCharacter,
   }) => {
     if (exists(name)) {
       throw new Error(`Character "${name}" already exists. Use a different name.`)
@@ -384,7 +393,7 @@ server.registerTool(
       classEquipmentChoice,
       backgroundEquipmentChoice,
     })
-    const character = new Character(built)
+    const character = new Character({ ...built, isPlayerCharacter })
     save(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
     return {
@@ -400,7 +409,7 @@ server.registerTool(
   {
     title: "Set a character's companion persona",
     description:
-      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character, which should have no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created.",
+      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character (isPlayerCharacter: true, see character_set_player_character), which typically has no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       voice: z.string().optional().describe("How they talk -- cadence, vocabulary, verbal tics"),
@@ -415,6 +424,29 @@ server.registerTool(
     save(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, persona }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "character_set_player_character",
+  {
+    title: "Set whether a character is the human player's own",
+    description:
+      "Load a saved character, set isPlayerCharacter, and save. Purely descriptive, like persona -- never read by any mechanic, and not enforced to be true on exactly one saved character. Use this to (re)designate the human player's own character after creation, since create_character/create_character_from_srd only take isPlayerCharacter at creation time.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the character"),
+      isPlayerCharacter: z
+        .boolean()
+        .describe("True for the human player's own character, false for a companion/NPC-turned-character"),
+    }).strict(),
+  },
+  async ({ name, isPlayerCharacter }) => {
+    const character = loadOrThrow(name)
+    character.isPlayerCharacter = isPlayerCharacter
+    save(character)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ name, isPlayerCharacter: character.isPlayerCharacter }) }],
     }
   },
 )
@@ -460,6 +492,20 @@ server.registerTool(
         },
       ],
     }
+  },
+)
+
+server.registerTool(
+  "list_characters",
+  {
+    title: "List all saved characters",
+    description:
+      "List every saved character's roster summary (name, isPlayerCharacter, level, hp, maxHP, ac, conditions, isDead, isUnconscious) -- for browsing what exists without a get_character call per name.",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    const summaries = listCharacters().map(characterSummary)
+    return { content: [{ type: "text", text: JSON.stringify(summaries) }] }
   },
 )
 
@@ -970,6 +1016,88 @@ server.registerTool(
   },
 )
 
+/**
+ * Resolves campaign.partyMembers to their saved characters by slug identity, deduping distinct
+ * partyMembers strings that resolve to the same character file (e.g. "Grog"/"GROG"/"Grog!" all
+ * slugify to the same saved record) rather than comparing raw strings -- two partyMembers entries
+ * differing only in case/punctuation would otherwise double-apply whatever this result feeds into
+ * (e.g. a double Exhaustion reduction from two party_long_rest passes over one character). Also
+ * skips (rather than throws for) a name whose file exists but fails to load/parse, so one corrupt
+ * character doesn't abort every other caller's roster/rest/difficulty result.
+ */
+function resolvePartyCharacters(
+  partyMembers: string[],
+): { resolved: { name: string; character: Character }[]; skipped: string[] } {
+  const seenSlugs = new Set<string>()
+  const resolved: { name: string; character: Character }[] = []
+  const skipped: string[] = []
+  for (const name of partyMembers) {
+    const slug = slugify(name)
+    if (seenSlugs.has(slug)) continue
+    if (!exists(name)) {
+      skipped.push(name)
+      continue
+    }
+    let character: Character
+    try {
+      character = loadOrThrow(name)
+    } catch {
+      skipped.push(name)
+      continue
+    }
+    seenSlugs.add(slug)
+    resolved.push({ name, character })
+  }
+  return { resolved, skipped }
+}
+
+server.registerTool(
+  "party_short_rest",
+  {
+    title: "Take a short rest for the whole party",
+    description:
+      "Apply a short rest (character_short_rest's effect) to every character in the active campaign's partyMembers list, and save each. Requires an active campaign. Silently skips any partyMembers name with no matching saved character (e.g. deleted after being added to the party) or whose file fails to load, and dedupes partyMembers entries that resolve to the same character (e.g. a case-only variant).",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    const campaign = loadCampaign()
+    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
+    const rested: { name: string; resources: Resource[] }[] = []
+    for (const { name, character } of resolved) {
+      character.shortRest()
+      save(character)
+      rested.push({ name, resources: character.resources })
+    }
+    return { content: [{ type: "text", text: JSON.stringify({ rested, skipped }) }] }
+  },
+)
+
+server.registerTool(
+  "party_long_rest",
+  {
+    title: "Take a long rest for the whole party",
+    description:
+      "Apply a long rest (character_long_rest's effect) to every character in the active campaign's partyMembers list, and save each. Requires an active campaign. Silently skips any partyMembers name with no matching saved character (e.g. deleted after being added to the party) or whose file fails to load, and dedupes partyMembers entries that resolve to the same character (e.g. a case-only variant).",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    const campaign = loadCampaign()
+    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
+    const results: { name: string; hp: number; hitDiceRemaining: number; exhaustionLevel: number }[] = []
+    for (const { name, character } of resolved) {
+      character.longRest()
+      save(character)
+      results.push({
+        name,
+        hp: character.hp,
+        hitDiceRemaining: character.hitDiceRemaining,
+        exhaustionLevel: character.exhaustionLevel(),
+      })
+    }
+    return { content: [{ type: "text", text: JSON.stringify({ results, skipped }) }] }
+  },
+)
+
 const rechargeSchema = z
   .enum(["shortRest", "longRest", "both"])
   .describe("When this resource pool recharges")
@@ -1392,10 +1520,25 @@ server.registerTool(
           }),
         )
         .describe("Combatants entering the encounter"),
+      includeParty: z
+        .boolean()
+        .default(false)
+        .describe(
+          "Auto-add every name in the active campaign's partyMembers as a persisted-character combatant, in addition to `combatants` -- a party member already listed explicitly in `combatants` isn't duplicated (compared by slug identity, so a case/punctuation-only difference still counts as the same combatant), and a partyMembers name with no matching saved character is silently skipped. Requires an active campaign.",
+        ),
     }).strict(),
   },
-  async ({ combatants }) => {
-    const mappedCombatants = combatants.map(c => {
+  async ({ combatants, includeParty }) => {
+    let effectiveCombatants = combatants
+    if (includeParty) {
+      const campaign = loadCampaign()
+      const explicitSlugs = new Set(combatants.map(c => slugify(c.name)))
+      const partyAdditions = resolvePartyCharacters(campaign.partyMembers)
+        .resolved.filter(({ name }) => !explicitSlugs.has(slugify(name)))
+        .map(({ name }) => ({ name, modifier: 0, xp: 0 }))
+      effectiveCombatants = [...combatants, ...partyAdditions]
+    }
+    const mappedCombatants = effectiveCombatants.map(c => {
       if (exists(c.name)) {
         const char = loadOrThrow(c.name)
         const { name, hp, maxHP: maxHp } = char
@@ -1845,16 +1988,31 @@ server.registerTool(
   },
 )
 
+/** Derives partyLevels for suggest_encounter_difficulty from the active campaign's partyMembers, when the caller omits it explicitly. */
+function resolvePartyLevelsFromCampaign(): number[] {
+  const campaign = loadCampaign()
+  const levels = resolvePartyCharacters(campaign.partyMembers)
+    .resolved.map(({ character }) => character.level)
+    .filter((level): level is number => level !== undefined)
+  if (levels.length === 0) {
+    throw new Error(
+      "No partyMembers resolved to a saved character with a level set -- pass partyLevels explicitly.",
+    )
+  }
+  return levels
+}
+
 server.registerTool(
   "suggest_encounter_difficulty",
   {
     title: "Suggest an encounter's difficulty",
     description:
-      "Estimate an encounter's difficulty (trivial/easy/medium/hard/deadly) for a party against a set of monsters, using the standard D&D 5e (2014 DMG) XP-budget tables. Standalone -- doesn't require an active encounter, so it's usable before calling start_encounter.",
+      "Estimate an encounter's difficulty (trivial/easy/medium/hard/deadly) for a party against a set of monsters, using the standard D&D 5e (2014 DMG) XP-budget tables. Standalone -- doesn't require an active encounter, so it's usable before calling start_encounter. Omit partyLevels to derive it from the active campaign's partyMembers instead -- throws if there's no active campaign, or if none of partyMembers resolves to a saved character with a level set.",
     inputSchema: z.object({
       partyLevels: z
         .array(z.number().int())
-        .describe("Each party member's level, e.g. [3, 3, 3, 4]"),
+        .optional()
+        .describe("Each party member's level, e.g. [3, 3, 3, 4]. Omit to derive from the active campaign's partyMembers."),
       monsters: z
         .array(
           z.object({
@@ -1866,11 +2024,12 @@ server.registerTool(
     }).strict(),
   },
   async ({ partyLevels, monsters }) => {
+    const resolvedPartyLevels = partyLevels ?? resolvePartyLevelsFromCampaign()
     const monsterXPs = monsters.flatMap(({ name, count }) => {
       const monster = findMonster(name) as { xp: number }
       return Array(count).fill(monster.xp)
     })
-    const result = suggestEncounterDifficulty(partyLevels, monsterXPs)
+    const result = suggestEncounterDifficulty(resolvedPartyLevels, monsterXPs)
     return { content: [{ type: "text", text: JSON.stringify(result) }] }
   },
 )
@@ -2355,7 +2514,7 @@ server.registerTool(
   {
     title: "Get the current campaign state",
     description:
-      "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, log) and pick up where the story left off. The log is paginated by default (most recent `limit` entries) since a long campaign's full log can get large -- currentSummary is the fast, curator-maintained gist meant to cover the rest; pass fullLog: true to get every entry regardless of limit. logTotalCount always reflects the true total, even when the returned log is truncated.",
+      "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, log) and pick up where the story left off. The log is paginated by default (most recent `limit` entries) since a long campaign's full log can get large -- currentSummary is the fast, curator-maintained gist meant to cover the rest; pass fullLog: true to get every entry regardless of limit. logTotalCount always reflects the true total, even when the returned log is truncated. `partyRoster` resolves `partyMembers` into live summaries (hp, level, conditions, ...) so the whole party's current status is available without a get_character call per name -- a partyMembers name with no matching or loadable saved character is silently omitted from `partyRoster` (but still present in the raw `partyMembers` list), and distinct partyMembers entries resolving to the same character (e.g. a case-only variant) are deduped.",
     inputSchema: z.object({
       limit: z
         .number()
@@ -2369,6 +2528,9 @@ server.registerTool(
   async ({ limit, fullLog }) => {
     const campaign = loadCampaign()
     const fullJSON = campaign.toJSON()
+    const partyRoster = resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) =>
+      characterSummary(character),
+    )
     return {
       content: [
         {
@@ -2377,6 +2539,7 @@ server.registerTool(
             ...fullJSON,
             log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
             logTotalCount: campaign.log.length,
+            partyRoster,
           }),
         },
       ],
