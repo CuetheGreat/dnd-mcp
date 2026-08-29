@@ -5,6 +5,9 @@ import path from "path"
 import { fileURLToPath } from "url"
 import type { CampaignOptions, NPC, Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook } from "./lore.js"
+import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
+
+export { CAMPAIGN_TONES, type CampaignTone }
 
 const seedFile = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -19,6 +22,8 @@ interface CampaignSeed {
   startingLocations: string[]
   /** Name of the LoreBBEG that fills this seed's antagonist slot by default -- see loadCampaignSeed's bbegOverride. */
   bbeg: string
+  /** One of CAMPAIGN_TONES. Optional: an untagged seed just never triggers start_campaign's bbegOverride mismatch warning. */
+  tone?: CampaignTone
 }
 
 function readSeeds(): CampaignSeed[] {
@@ -58,6 +63,36 @@ function randomItemFromArray<T>(array: T[]): T {
 
 export function randomCampaignSeed(): CampaignSeed {
   return randomItemFromArray(readSeeds())
+}
+
+/**
+ * Resolves just the tone values for a seed and the BBEG that will actually fill its antagonist
+ * slot (bbegOverride if given, else the seed's own default) -- loadCampaignSeed's return type has
+ * no room for this (it's shaped as Omit<CampaignOptions, "name">, with no seed/BBEG object), so
+ * start_campaign calls this alongside loadCampaignSeed to get a value it can compare.
+ */
+export function getSeedAndBBEGTone(
+  id: string,
+  bbegOverride?: string,
+): { seedTone?: string; bbegTone?: string } {
+  const seed = findSeed(id)
+  const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
+  return { seedTone: seed.tone, bbegTone: bbeg.tone }
+}
+
+/**
+ * Compares a seed's tone against the tone of the BBEG that will actually fill its antagonist slot
+ * (bbegOverride if given, else the seed's own default), returning a human-readable mismatch note
+ * when both sides are tagged and differ, or undefined otherwise (nothing to compare, or they
+ * match). Lives here rather than inline in index.ts's start_campaign handler per this repo's rule
+ * that index.ts is MCP wiring only, with no rolling/rules logic of its own.
+ */
+export function getBBEGToneMismatchNote(id: string, bbegOverride?: string): string | undefined {
+  const { seedTone, bbegTone } = getSeedAndBBEGTone(id, bbegOverride)
+  if (seedTone && bbegTone && seedTone !== bbegTone) {
+    return `bbegOverride's tone ("${bbegTone}") differs from seed "${id}"'s tone ("${seedTone}").`
+  }
+  return undefined
 }
 
 /**

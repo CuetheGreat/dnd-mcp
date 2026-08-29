@@ -80,6 +80,32 @@ function heal(encounter: Encounter, name: string, amount: number) {
   return updated;
 }
 
+// Mirrors index.ts's syncEncounterHp helper.
+function syncEncounterHp(encounter: Encounter | null, character: Character) {
+  if (!encounter) return;
+  const combatant = encounter.combatants.find(c => c.name === character.name);
+  if (!combatant || !combatant.isPersistedCharacter) return;
+  encounter.setHp(character.name, character.hp);
+}
+
+// Mirrors index.ts's character_take_damage handler (post-fix, with the syncEncounterHp call).
+function characterTakeDamage(encounter: Encounter | null, name: string, amount: number) {
+  const character = loadOrThrow(name);
+  character.takeDamage(amount);
+  save(character);
+  syncEncounterHp(encounter, character);
+  return character;
+}
+
+// Mirrors index.ts's character_heal handler (post-fix, with the syncEncounterHp call).
+function characterHeal(encounter: Encounter | null, name: string, amount: number) {
+  const character = loadOrThrow(name);
+  character.heal(amount);
+  save(character);
+  syncEncounterHp(encounter, character);
+  return character;
+}
+
 // Mirrors index.ts's next_turn handler's condition-ticking branch.
 function endTurnAndTick(encounter: Encounter) {
   const endingCombatant = encounter.getCurrentTurn();
@@ -150,6 +176,50 @@ describe("encounter damage/heal syncing to a persisted character", () => {
 
     assert.equal(encounter.combatants[0].hp, 4);
     assert.throws(() => loadOrThrow("Goblin"));
+  });
+});
+
+describe("character_take_damage/character_heal syncing to an active encounter", () => {
+  test("character_take_damage updates the active encounter's cached combatant hp", () => {
+    const character = makePersistedCharacter("Nott");
+    const encounter = new Encounter([asCombatant(character)]);
+
+    characterTakeDamage(encounter, "Nott", 7);
+
+    assert.equal(loadOrThrow("Nott").hp, 3);
+    assert.equal(encounter.combatants[0].hp, 3);
+  });
+
+  test("character_heal updates the active encounter's cached combatant hp", () => {
+    const character = makePersistedCharacter("Nott");
+    character.takeDamage(8);
+    save(character);
+    const encounter = new Encounter([asCombatant(character, { hp: character.hp })]);
+
+    characterHeal(encounter, "Nott", 3);
+
+    assert.equal(loadOrThrow("Nott").hp, 5);
+    assert.equal(encounter.combatants[0].hp, 5);
+  });
+
+  test("is a silent no-op on the encounter when the character isn't a combatant in it", () => {
+    makePersistedCharacter("Nott");
+    const encounter = new Encounter([
+      { name: "Goblin", hp: 7, maxHp: 7, ac: 12, initiative: 5, isPersistedCharacter: false, xp: 50 },
+    ]);
+
+    characterTakeDamage(encounter, "Nott", 4);
+
+    assert.equal(loadOrThrow("Nott").hp, 6);
+    assert.equal(encounter.combatants[0].hp, 7); // Goblin untouched
+  });
+
+  test("still updates the character normally with no active encounter", () => {
+    makePersistedCharacter("Nott");
+
+    characterTakeDamage(null, "Nott", 4);
+
+    assert.equal(loadOrThrow("Nott").hp, 6);
   });
 });
 

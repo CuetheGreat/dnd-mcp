@@ -3,12 +3,17 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { Campaign, type Quest } from "./campaign.js"
-import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed } from "./campaignSeed.js"
+import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed, getBBEGToneMismatchNote } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
   save as saveCampaign,
-  deleteStore as deleteCampaignStore,
+  existsNamed as campaignExistsNamed,
+  loadNamed as loadCampaignNamed,
+  deleteNamed as deleteCampaignNamed,
+  list as listCampaignsStore,
+  getActiveName as getActiveCampaignName,
+  setActive as setActiveCampaign,
 } from "./campaignStore.js"
 import { Character, abilityModifier, tickConditionsList, characterSummary, type Resource } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
@@ -409,7 +414,7 @@ server.registerTool(
   {
     title: "Set a character's companion persona",
     description:
-      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character (isPlayerCharacter: true, see character_set_player_character), which typically has no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created.",
+      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character (isPlayerCharacter: true, see character_set_player_character), which typically has no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created. A companion is only voiced in play (dm-persona.md's subagent-dispatch rule) once they're both in the active campaign's party (add_party_member) AND have a persona -- if this is called before add_party_member, the response includes a warning note rather than failing, since a persona is sometimes legitimately set on a non-party NPC.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       voice: z.string().optional().describe("How they talk -- cadence, vocabulary, verbal tics"),
@@ -422,8 +427,19 @@ server.registerTool(
     const character = loadOrThrow(name)
     const persona = character.setPersona({ voice, quirks, motivation, bondToPlayer })
     save(character)
+    let warning: string | undefined
+    if (campaignExists()) {
+      const campaign = loadCampaign()
+      if (!campaign.partyMembers.includes(name)) {
+        warning =
+          `'${name}' is not currently in this campaign's party (partyMembers). dm-persona.md's companion-voicing ` +
+          "rules (dispatching a subagent for their dialogue/reactions) only apply to party members with a persona -- " +
+          "without add_party_member, this character won't be treated as a companion in play. Call add_party_member " +
+          "if that's the intent."
+      }
+    }
     return {
-      content: [{ type: "text", text: JSON.stringify({ name, persona }) }],
+      content: [{ type: "text", text: JSON.stringify({ name, persona, ...(warning ? { warning } : {}) }) }],
     }
   },
 )
@@ -742,6 +758,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.takeDamage(amount)
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -765,6 +782,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -787,6 +805,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         {
@@ -954,6 +973,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, hitDieSize, { roll })
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         {
@@ -999,6 +1019,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.longRest()
     save(character)
+    syncEncounterHp(character)
     return {
       content: [
         {
@@ -1087,6 +1108,7 @@ server.registerTool(
     for (const { name, character } of resolved) {
       character.longRest()
       save(character)
+      syncEncounterHp(character)
       results.push({
         name,
         hp: character.hp,
@@ -1458,6 +1480,21 @@ server.registerTool(
 /* -- Encounter Tooling -- */
 
 let currentEncounter: Encounter | null = null
+
+/**
+ * Keeps the active encounter's cached hp for a persisted-character combatant in sync whenever a
+ * character_* handler mutates Character.hp directly outside the dedicated encounter_* tools --
+ * mirroring the setHp() sync encounter_apply_damage/encounter_heal already perform. Silently
+ * no-ops when there's no active encounter, or the encounter has no combatant matching this
+ * character's name: that's the common case (most character_* calls happen outside combat, or
+ * target a character not in the current fight), so it must be cheap and silent, never an error.
+ */
+function syncEncounterHp(character: Character): void {
+  if (!currentEncounter) return
+  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
+  if (!combatant || !combatant.isPersistedCharacter) return
+  currentEncounter.setHp(character.name, character.hp)
+}
 
 server.registerTool(
   "start_encounter",
@@ -1910,7 +1947,7 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry recording the XP earned and survivors -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
+      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1930,6 +1967,9 @@ server.registerTool(
     const survivingCharacters = encounter.combatants
       .filter(c => c.isPersistedCharacter && c.hp > 0)
       .map(c => c.name)
+    const fallenPartyMembers = encounter.combatants
+      .filter(c => c.isPersistedCharacter && c.hp <= 0)
+      .map(c => c.name)
 
     let defeatedNPCs: string[] = []
     if (campaignExists()) {
@@ -1944,10 +1984,17 @@ server.registerTool(
         campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
       }
 
+      // Prefer a tracked NPC's own name over its monsterName (e.g. a stat-block reference like
+      // "Bandit Captain") so the log reads "Grung the Butcher" rather than the generic monster type.
+      const allDefeatedEnemies = encounter.combatants
+        .filter(c => !c.isPersistedCharacter && c.hp <= 0)
+        .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
+
       campaign.addLogEntry(
-        `Encounter ended: ${total} XP earned. Survivors: ${
-          survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"
-        }.`,
+        `Encounter ended: ${total} XP earned. ` +
+        `Survivors: ${survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"}. ` +
+        `Fallen: ${fallenPartyMembers.length > 0 ? fallenPartyMembers.join(", ") : "none"}. ` +
+        `Defeated: ${allDefeatedEnemies.length > 0 ? allDefeatedEnemies.join(", ") : "none"}.`,
       )
       saveCampaign(campaign)
     }
@@ -2478,7 +2525,7 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign. Refuses if one already exists. Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
@@ -2492,8 +2539,8 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
-    if (campaignExists()) {
-      throw new Error("A campaign already exists.")
+    if (campaignExistsNamed(name)) {
+      throw new Error(`A campaign named "${name}" already exists.`)
     }
     if (bbegOverride && !seedId) {
       throw new Error(
@@ -2503,6 +2550,50 @@ server.registerTool(
     const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
     const campaign = new Campaign({ name, ...seed })
     saveCampaign(campaign)
+
+    const toneMismatch =
+      seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
+
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "list_campaigns",
+  {
+    title: "List every saved campaign",
+    description: "List every saved campaign's name and current summary, marking which one is active.",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    const activeName = getActiveCampaignName()
+    const campaigns = listCampaignsStore().map(c => ({ ...c, active: c.name === activeName }))
+    return {
+      content: [{ type: "text", text: JSON.stringify({ campaigns }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "switch_campaign",
+  {
+    title: "Switch the active campaign",
+    description:
+      "Set a different saved campaign as active. Throws if no campaign with that name has been saved -- see list_campaigns.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the saved campaign to make active"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    if (!campaignExistsNamed(name)) {
+      throw new Error(`No campaign named "${name}" found.`)
+    }
+    const campaign = loadCampaignNamed(name)
+    setActiveCampaign(campaign.name)
     return {
       content: [{ type: "text", text: JSON.stringify(campaign) }],
     }
@@ -3001,14 +3092,21 @@ server.registerTool(
 server.registerTool(
   "delete_campaign",
   {
-    title: "Delete the current campaign",
-    description: "Delete the current campaign and start a new one.",
-    inputSchema: z.object({}).strict(),
+    title: "Delete a campaign",
+    description:
+      "Delete a saved campaign by name, or the active campaign if name is omitted. If the deleted campaign was active, the active pointer is cleared -- start_campaign or switch_campaign is needed before other campaign tools work again.",
+    inputSchema: z.object({
+      name: z.string().optional().describe("Name of the campaign to delete. Defaults to the active campaign."),
+    }).strict(),
   },
-  async () => {
-    deleteCampaignStore()
+  async ({ name }) => {
+    const targetName = name ?? getActiveCampaignName()
+    if (!targetName) {
+      throw new Error("No active campaign. Start one with start_campaign or switch_campaign.")
+    }
+    deleteCampaignNamed(targetName)
     return {
-      content: [{ type: "text", text: "Campaign deleted" }],
+      content: [{ type: "text", text: `Campaign "${targetName}" deleted.` }],
     }
   }
 )
