@@ -48,6 +48,7 @@ import {
   listQuestHooks,
 } from "./lore.js"
 import {
+  checkDamageType,
   equipmentCostInGold,
   findCondition,
   findEquipment,
@@ -1883,13 +1884,16 @@ server.registerTool(
   {
     title: "Check a target's resistance to a damage type",
     description:
-      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual matched SRD text, so check those before trusting a true value if the attack's weapon/damage source might not meet a stated condition. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
+      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text -- the matching *Detail fields carry the actual matched SRD text. For the common \"nonmagical weapons [that aren't silvered/adamantine]\" conditional pattern, pass isMagical/isSilvered/isAdamantine to describe the attacking weapon and the matching *Applies field reports whether the condition actually holds (true/false); *Applies is null when the matched text doesn't follow that pattern (e.g. a damage-source or attacker-alignment condition) or nothing matched, meaning a manual judgment call is still needed. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
       damageType: z.string().describe('Damage type, e.g. "fire"'),
+      isMagical: z.boolean().optional().describe("Whether the attack is being made with a magical weapon"),
+      isSilvered: z.boolean().optional().describe("Whether the attack is being made with a silvered weapon"),
+      isAdamantine: z.boolean().optional().describe("Whether the attack is being made with an adamantine weapon"),
     }).strict(),
   },
-  async ({ targetName, damageType }) => {
+  async ({ targetName, damageType, isMagical, isSilvered, isAdamantine }) => {
     if (!currentEncounter) {
       throw new Error("No encounter is currently active.")
     }
@@ -1897,47 +1901,10 @@ server.registerTool(
     if (!target) {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
-    if (!target.monsterName) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
-              resistant: false,
-              resistantDetail: null,
-              vulnerable: false,
-              vulnerableDetail: null,
-              immune: false,
-              immuneDetail: null,
-            }),
-          },
-        ],
-      }
-    }
-    const monster = findMonster(target.monsterName) as {
-      damage_resistances: string[]
-      damage_vulnerabilities: string[]
-      damage_immunities: string[]
-    }
-    const findMatch = (entries: string[]) =>
-      entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
-    const resistantDetail = findMatch(monster.damage_resistances)
-    const vulnerableDetail = findMatch(monster.damage_vulnerabilities)
-    const immuneDetail = findMatch(monster.damage_immunities)
+    const monster = target.monsterName ? findMonster(target.monsterName) : null
+    const result = checkDamageType(monster, damageType, { isMagical, isSilvered, isAdamantine })
     return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            resistant: resistantDetail !== null,
-            resistantDetail,
-            vulnerable: vulnerableDetail !== null,
-            vulnerableDetail,
-            immune: immuneDetail !== null,
-            immuneDetail,
-          }),
-        },
-      ],
+      content: [{ type: "text", text: JSON.stringify(result) }],
     }
   },
 )

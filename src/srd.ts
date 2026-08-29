@@ -81,6 +81,100 @@ export function equipmentCostInGold(equipment: unknown): number {
   return (cost.quantity * centicopperPerUnit) / 100
 }
 
+export interface WeaponMaterial {
+  isMagical?: boolean
+  isSilvered?: boolean
+  isAdamantine?: boolean
+}
+
+/**
+ * Evaluates whether a matched damage_resistances/vulnerabilities/immunities detail string's
+ * "nonmagical weapons [that aren't silvered/adamantine]" condition actually applies, given the
+ * attacking weapon's material. Covers the dominant conditional pattern family in the cached SRD
+ * monster set (69 of 72 conditional entries, verified by direct inspection of srd/monsters/*.json:
+ * 36 plain "nonmagical weapons", 27 "...that aren't silvered", 6 "...that aren't adamantine") --
+ * deliberately not a general grammar, since the remaining 3 entries (damage-source conditions like
+ * "damage from spells", temporary-effect conditions, attacker-alignment conditions) don't reduce to
+ * a weapon-material flag at all.
+ *
+ * Returns:
+ * - `null` when `detail` is null/undefined, or doesn't mention "nonmagical weapons" at all -- an
+ *   unparseable or non-weapon condition; the caller still needs to make a manual judgment call.
+ * - `false` when the weapon is magical (a magical weapon always defeats a "nonmagical weapons"
+ *   resistance, regardless of any silvered/adamantine carve-out), or when the detail's
+ *   silvered/adamantine carve-out is satisfied by the given weapon.
+ * - `true` when the "nonmagical weapons" condition matched and no carve-out the weapon satisfies
+ *   applies -- the resistance/vulnerability/immunity is actually in effect.
+ */
+export function evaluateDamageCondition(
+  detail: string | null,
+  weapon: WeaponMaterial = {},
+): boolean | null {
+  if (!detail || !detail.toLowerCase().includes("nonmagical weapons")) {
+    return null
+  }
+  if (weapon.isMagical) {
+    return false
+  }
+  const lower = detail.toLowerCase()
+  if (lower.includes("aren't silvered") && weapon.isSilvered) {
+    return false
+  }
+  if (lower.includes("aren't adamantine") && weapon.isAdamantine) {
+    return false
+  }
+  return true
+}
+
+export interface DamageTypeCheck {
+  resistant: boolean
+  resistantDetail: string | null
+  resistantApplies: boolean | null
+  vulnerable: boolean
+  vulnerableDetail: string | null
+  vulnerableApplies: boolean | null
+  immune: boolean
+  immuneDetail: string | null
+  immuneApplies: boolean | null
+}
+
+/**
+ * Checks a monster's resistance/vulnerability/immunity to a damage type, matching check_damage_type's
+ * existing best-effort substring approach, plus evaluateDamageCondition's weapon-material evaluation
+ * for each matched detail. `monster: null` covers the case of a combatant with no linked SRD monster
+ * (e.g. a persisted character) -- produces the same all-false/all-null shape as any other no-match
+ * branch, rather than a special case the caller has to handle separately.
+ */
+export function checkDamageType(
+  monster: unknown | null,
+  damageType: string,
+  weapon: WeaponMaterial = {},
+): DamageTypeCheck {
+  const m = monster as {
+    damage_resistances?: string[]
+    damage_vulnerabilities?: string[]
+    damage_immunities?: string[]
+  } | null
+  const findMatch = (entries: string[] | undefined): string | null =>
+    (entries ?? []).find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
+
+  const resistantDetail = findMatch(m?.damage_resistances)
+  const vulnerableDetail = findMatch(m?.damage_vulnerabilities)
+  const immuneDetail = findMatch(m?.damage_immunities)
+
+  return {
+    resistant: resistantDetail !== null,
+    resistantDetail,
+    resistantApplies: evaluateDamageCondition(resistantDetail, weapon),
+    vulnerable: vulnerableDetail !== null,
+    vulnerableDetail,
+    vulnerableApplies: evaluateDamageCondition(vulnerableDetail, weapon),
+    immune: immuneDetail !== null,
+    immuneDetail,
+    immuneApplies: evaluateDamageCondition(immuneDetail, weapon),
+  }
+}
+
 /** 15 entries -- small enough to enumerate, unlike monsters/equipment/magic-items. */
 export function listConditions(): string[] {
   const conditionsDir = path.join(srdDir, "conditions")
