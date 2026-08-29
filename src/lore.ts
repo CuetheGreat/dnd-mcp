@@ -54,6 +54,8 @@ export interface LoreBBEG {
   escalation: string[]
   /** Defaults to "villain" -- a schemer with lieutenants. "calamity" is an impersonal force with no lieutenants to negotiate with. */
   archetype?: "villain" | "calamity"
+  /** One of CAMPAIGN_TONES (campaignSeed.js) -- lets start_campaign warn (never block) when bbegOverride pairs this BBEG with a tonally mismatched seed. Optional: an untagged BBEG just never triggers that warning. */
+  tone?: string
 }
 
 function readCategory<T>(fileName: string): T[] {

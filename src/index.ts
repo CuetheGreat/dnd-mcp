@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { Campaign, type Quest } from "./campaign.js"
-import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed } from "./campaignSeed.js"
+import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed, getSeedAndBBEGTone } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
@@ -2546,8 +2546,19 @@ server.registerTool(
     const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
     const campaign = new Campaign({ name, ...seed })
     saveCampaign(campaign)
+
+    let toneMismatch: string | undefined
+    if (seedId && bbegOverride) {
+      const { seedTone, bbegTone } = getSeedAndBBEGTone(seedId, bbegOverride)
+      if (seedTone && bbegTone && seedTone !== bbegTone) {
+        toneMismatch = `bbegOverride's tone ("${bbegTone}") differs from seed "${seedId}"'s tone ("${seedTone}").`
+      }
+    }
+
     return {
-      content: [{ type: "text", text: JSON.stringify(campaign) }],
+      content: [
+        { type: "text", text: JSON.stringify({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) }) },
+      ],
     }
   },
 )

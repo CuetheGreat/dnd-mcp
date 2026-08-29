@@ -7,14 +7,17 @@
     "trueGoal": "Kell struck a bargain years ago to escape a wasting illness that was going to kill him before forty -- he became a vampire instead, and has spent every year since maintaining the polite fiction of a reclusive noble so the town keeps trusting him enough to keep feeding him quietly, one missing traveler at a time. His actual goal is simply to keep this arrangement from ever being noticed; he has no grand ambition beyond continuing to exist.",
     "hook": "Blackthorn's Secret",
     "minions": [],
-    "tiedLocations": ["Blackthorn Manor"],
+    "tiedLocations": [
+      "Blackthorn Manor"
+    ],
     "escalation": [
       "Small disappearances near Blackthorn Manor are dismissed as drifters passing through.",
       "A guard or servant goes missing after asking the wrong question, and Kell's remaining guards get visibly more aggressive.",
       "Townsfolk directly under Kell's patronage start showing signs of being fed on, and he begins extending his reach beyond the manor to keep pace with his hunger.",
       "Unchecked, Kell secures a hold over the town's leadership dense enough that he no longer needs the dark to move safely."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "gothic-horror"
   },
   {
     "name": "Ashkar Vell",
@@ -23,15 +26,22 @@
     "statBlock": "rakshasa",
     "trueGoal": "Vell doesn't need money -- he needs devotion. Every debt he forgives and every festival he funds buys him a little more of the town's genuine trust and gratitude, which he feeds on directly; the wealthier and more beloved he becomes, the stronger he grows. His endgame is to make the whole town so thoroughly dependent on his generosity that no one will believe the truth even if they see it.",
     "hook": "Blood Money",
-    "minions": ["Silas Crook", "\"Two-Coin\" Nadia", "Rurik the Knife"],
-    "tiedLocations": ["The Shattered Vault"],
+    "minions": [
+      "Silas Crook",
+      "\"Two-Coin\" Nadia",
+      "Rurik the Knife"
+    ],
+    "tiedLocations": [
+      "The Shattered Vault"
+    ],
     "escalation": [
       "A few over-generous debt forgivenesses start drawing quiet gossip about how he affords it.",
       "A merchant who refused his \"generosity\" suffers a string of suspicious ruin, quietly enforced by Rurik the Knife.",
       "Vell begins funding town offices and festivals directly, making his goodwill functionally impossible to publicly question.",
       "Unchecked, the entire town's economy and goodwill run through him personally, and questioning him becomes questioning the town's own survival."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "Thalos Grimm",
@@ -40,15 +50,21 @@
     "statBlock": "mage",
     "trueGoal": "Grimm isn't chasing power for its own sake -- he's trying to cheat his own mortality long enough to finish \"one more\" discovery, and has been telling himself that for decades. Each ritual buys him more time and pulls him further from anything human; his true goal, if he ever admitted it to himself, is to become a lich before old age finishes the job nature started.",
     "hook": "The Cultists' Captive",
-    "minions": ["Anselm Drury"],
-    "tiedLocations": ["Hollowmere Catacombs", "The Sunless Crypt"],
+    "minions": [
+      "Anselm Drury"
+    ],
+    "tiedLocations": [
+      "Hollowmere Catacombs",
+      "The Sunless Crypt"
+    ],
     "escalation": [
       "Graves near Hollowmere Catacombs turn up disturbed, dismissed as scavengers.",
       "A missing person's body turns up reanimated and is immediately put down, chalked up to a one-off horror.",
       "The Sunless Crypt's centuries-old seal is found broken from the inside, and small groups of the reanimated start appearing at night.",
       "Unchecked, Grimm completes his final ritual and becomes a lich, or raises a force large enough that Hollowmere's dead outnumber the living town above it."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "gothic-horror"
   },
   {
     "name": "The Whisper",
@@ -57,15 +73,23 @@
     "statBlock": "assassin",
     "trueGoal": "The Whisper isn't building a criminal empire for the coin -- coin is just how loyalty gets bought. What The Whisper actually wants is to never be findable, because being found means being known, and being known means being vulnerable in a way no amount of money or muscle can fix. Every layer of intermediaries exists to protect an identity too personal to risk exposing.",
     "hook": "The Puppet Council",
-    "minions": ["Silas Crook", "Dagger Yune", "Cutter Voss", "Grix Sootfingers"],
-    "tiedLocations": ["The Umbral Market"],
+    "minions": [
+      "Silas Crook",
+      "Dagger Yune",
+      "Cutter Voss",
+      "Grix Sootfingers"
+    ],
+    "tiedLocations": [
+      "The Umbral Market"
+    ],
     "escalation": [
       "Petty crime in the poorer district quietly consolidates under a handful of gang leaders, all suspiciously coordinated.",
       "A witness who could identify anyone above street level disappears without a trace.",
       "Bribes and blackmail reach into the town watch and council itself, decisions bending in ways no one can trace back to a source.",
       "Unchecked, The Whisper effectively owns every lever of power in town without ever having to hold office or show a face."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "Grash Ironjaw",
@@ -74,15 +98,22 @@
     "statBlock": "hobgoblin",
     "trueGoal": "Ironjaw has watched a dozen warbands burn out through infighting and wants to prove that discipline, not just numbers, wins wars. Unifying the warbands is a means to an end: a single, disciplined army large enough to take and actually hold territory instead of just raiding it, something his people haven't managed in living memory.",
     "hook": "Supply Lines",
-    "minions": ["Krogar Deepstone", "Mogra Bloodfist"],
-    "tiedLocations": ["Duskmarch", "Northwatch"],
+    "minions": [
+      "Krogar Deepstone",
+      "Mogra Bloodfist"
+    ],
+    "tiedLocations": [
+      "Duskmarch",
+      "Northwatch"
+    ],
     "escalation": [
       "Scattered warband raids stop overlapping and start covering for each other, a sign of real coordination.",
       "Duskmarch's central watchtower changes hands for the last time, held by Ironjaw's own banner instead of a rotating warband.",
       "Supply lines to Northwatch get cut deliberately rather than opportunistically, starving the garrison instead of just harassing it.",
       "Unchecked, Ironjaw fields a single disciplined army large enough to take and actually hold territory instead of raiding it."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "war-epic"
   },
   {
     "name": "Archmage Voltaire Sennes",
@@ -91,15 +122,22 @@
     "statBlock": "archmage",
     "trueGoal": "Sennes is chasing a specific, forbidden breakthrough: permanent, controlled travel between planes, something every archmage before him gave up on as unsafe. He's convinced he's close enough that stopping now would waste decades of work, and genuinely doesn't believe the tear he's causing will get worse than he can personally contain, right up until it doesn't.",
     "hook": "Frozen Mid-Step",
-    "minions": ["Enchantress Sable Vey", "Mage Elandra Voss"],
-    "tiedLocations": ["The Cracked Spire", "The Convergence"],
+    "minions": [
+      "Enchantress Sable Vey",
+      "Mage Elandra Voss"
+    ],
+    "tiedLocations": [
+      "The Cracked Spire",
+      "The Convergence"
+    ],
     "escalation": [
       "Small, localized magical anomalies -- frozen moments, minor illusions bleeding into reality -- get blamed on \"unexplained\" causes as always.",
       "An experiment goes visibly wrong, and something briefly crosses through before Sennes forces it back.",
       "The tear widens enough that it stops closing on its own between his attempts, and creatures start slipping through unsupervised.",
       "Unchecked, the breach outgrows his ability to close it at all, and whatever is on the other side stops needing his permission to stay."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "cosmic-horror"
   },
   {
     "name": "Grizelda of the Fen",
@@ -108,15 +146,20 @@
     "statBlock": "green-hag",
     "trueGoal": "Every bargain Grizelda strikes is worded exactly true and precisely cruel -- she isn't accumulating power or territory, she's collecting decades-old debts on favors people foolishly asked for and never expected to be repaid. Her goal is simpler and older than conquest: to be paid, in full, on every deal she's ever kept her own half of.",
     "hook": "The Beast of Blackmire",
-    "minions": ["Old Aggie"],
-    "tiedLocations": ["Gallowmere Fen"],
+    "minions": [
+      "Old Aggie"
+    ],
+    "tiedLocations": [
+      "Gallowmere Fen"
+    ],
     "escalation": [
       "A few careless bargains get repaid exactly as worded, technically fair and quietly devastating.",
       "Someone tries to back out of a debt, and Grizelda collects a harsher price from their family instead.",
       "Word spreads and people stop going near the Fen at all, which only makes her existing debts harder for anyone to escape.",
       "Unchecked, a debt comes due against someone the party can't afford to lose, worded so precisely there's no clean way out of it."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "gothic-horror"
   },
   {
     "name": "Duchess Isolde Marrow",
@@ -125,7 +168,11 @@
     "statBlock": "noble",
     "trueGoal": "Marrow's rule survives entirely on the appearance of control -- if her people ever see the treasury is emptier than it looks and her court more corrupt than it seems, she loses everything at once. She isn't trying to expand her power so much as desperately preserve the illusion of it, and she'll ruin or remove anyone who threatens to let the mask slip, including a magistrate she's quietly leaning on to keep the books believable.",
     "hook": "Counted Coins",
-    "minions": ["Magistrate Elric Vance", "Steward Corwin Hale", "Lord Aldous Fenwick"],
+    "minions": [
+      "Magistrate Elric Vance",
+      "Steward Corwin Hale",
+      "Lord Aldous Fenwick"
+    ],
     "tiedLocations": [],
     "escalation": [
       "Minor taxes quietly increase to cover a shortfall no one's supposed to notice.",
@@ -133,7 +180,8 @@
       "Anyone digging into the treasury's numbers finds the trail circling back to people too scared or too bribed to talk.",
       "Unchecked, Marrow consolidates enough quiet control that removing her would collapse the region's entire administration along with her."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "political-intrigue"
   },
   {
     "name": "The Withering",
@@ -143,14 +191,18 @@
     "trueGoal": "To keep spreading. It was sealed away specifically because it doesn't stop, negotiate, or tire; the containment failing is the only reason it's loose now.",
     "hook": "Unraveling",
     "minions": [],
-    "tiedLocations": ["Duskstone Hollow", "The Sigil Vault"],
+    "tiedLocations": [
+      "Duskstone Hollow",
+      "The Sigil Vault"
+    ],
     "escalation": [
       "A single dead patch of ground near Duskstone Hollow, missing livestock, blackening plants at the edges.",
       "The rot reaches a nearby settlement's water source; sickness spreads, animals flee the region entirely.",
       "The Sigil Vault's seal fully fails; the blight begins consuming stone and structures, not just living things, spreading visibly week over week.",
       "Left unchecked, it reaches the scale of the original catastrophe that got it sealed away in the first place, swallowing the region whole."
     ],
-    "archetype": "calamity"
+    "archetype": "calamity",
+    "tone": "cosmic-horror"
   },
   {
     "name": "The Deep That Waits",
@@ -160,14 +212,17 @@
     "trueGoal": "It has no goal a party can negotiate with. The only real question is whether the party can find a way to re-seal it, or simply survive its current waking cycle.",
     "hook": "Silence from the Deep",
     "minions": [],
-    "tiedLocations": ["Ruins of Karth Molun"],
+    "tiedLocations": [
+      "Ruins of Karth Molun"
+    ],
     "escalation": [
       "Deep-tunnel prospectors near the ruins go missing; old wardstones that were quietly tended for generations start cracking.",
       "Tremors and flooding begin driving refugees out of nearby settlements; something huge is moving underground.",
       "A watch-post or nearby town is destroyed outright in a single night, mirroring how Karth Molun itself reportedly fell.",
       "Left unchecked, it fully wakes and does to the current age what it did to Karth Molun -- the region's power centers razed in a single catastrophic night."
     ],
-    "archetype": "calamity"
+    "archetype": "calamity",
+    "tone": "cosmic-horror"
   },
   {
     "name": "Prelate Ashur Vane",
@@ -176,15 +231,21 @@
     "statBlock": "mummy-lord",
     "trueGoal": "Vane was cast out for insisting a dead god could be called back with the right sacrifice, and spent his last living years making sure excommunication wouldn't stop him from finishing the proof. Every offering he diverts and every acolyte he quietly recruits through Deacon Wyle Ashcroft goes toward completing a rite the church itself once performed by accident and has spent centuries trying to forget. He doesn't see himself as a villain -- just the only one who kept faith long enough to finish the job.",
     "hook": "The Last Rite of Var'nesh",
-    "minions": ["Deacon Wyle Ashcroft"],
-    "tiedLocations": ["Ashen Sanctum", "The Cracked Altar"],
+    "minions": [
+      "Deacon Wyle Ashcroft"
+    ],
+    "tiedLocations": [
+      "Ashen Sanctum",
+      "The Cracked Altar"
+    ],
     "escalation": [
       "Small offerings go missing from the Cracked Altar, blamed on scavengers or overzealous pilgrims.",
       "Deacon Ashcroft is caught diverting temple funds, and covers by claiming it's for an unrelated (and sympathetic) cause.",
       "The ritual's first real casualty -- a volunteer or an unwilling sacrifice -- goes missing entirely, and Vane's patience for secrecy starts running out.",
       "Unchecked, Vane completes the rite and the god's return -- however partial, however wrong -- becomes the town's problem instead of history's footnote."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "gothic-horror"
   },
   {
     "name": "Corvane Ashlight",
@@ -193,15 +254,20 @@
     "statBlock": "assassin",
     "trueGoal": "Ashlight didn't steal the Crown of Eternity to sell it -- the buyer who commissioned the job is a cover story. He intends to wear it himself, and every hour he keeps it hidden is an hour spent researching exactly how to survive whatever the crown's immortality actually costs its wearer. He's in no hurry, which is exactly the problem for anyone trying to catch him.",
     "hook": "A Crown for a Crown",
-    "minions": ["\"Two-Coin\" Nadia"],
-    "tiedLocations": ["Arcanum Row"],
+    "minions": [
+      "\"Two-Coin\" Nadia"
+    ],
+    "tiedLocations": [
+      "Arcanum Row"
+    ],
     "escalation": [
       "The theft is public knowledge, and half the region's fences claim to know where the crown went (none of them do).",
       "The original buyer starts asking pointed, dangerous questions when the promised handoff doesn't happen.",
       "Ashlight is spotted quietly researching immortality lore on Arcanum Row under a false name, no longer bothering to fully hide his trail.",
       "Unchecked, Ashlight finds a way to survive the crown's price and becomes something considerably harder to steal from than a thief."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "Ashcaller",
@@ -211,14 +277,17 @@
     "trueGoal": "Ashcaller doesn't need the forest destroyed -- she needs it hers, uncontested, and ideally handed over without a fight she'd win but that would cost her more than it's worth. Every \"reasonable\" term she offers is quietly designed to make refusal look unreasonable to the town's own council, splitting Wolfden against itself long before she'd ever need to strike.",
     "hook": "Wyrmsign",
     "minions": [],
-    "tiedLocations": ["Duskwood Thicket"],
+    "tiedLocations": [
+      "Duskwood Thicket"
+    ],
     "escalation": [
       "A shadow passes overhead at night, too large for any known bird -- dismissed as a traveling wyvern.",
       "The formal offer arrives: leave the deep woods to her, or lose a crew a week until the town agrees anyway.",
       "The council splits -- some want to negotiate, some want to fight, and Ashcaller starts quietly courting the negotiators.",
       "Unchecked, Wolfden either signs away half its livelihood or loses a crew too many and finds out how she handles refusal."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "high-fantasy-adventure"
   },
   {
     "name": "Chancellor Petra Voss",
@@ -227,7 +296,9 @@
     "statBlock": "noble",
     "trueGoal": "Voss didn't arrange the king's disappearance out of ambition -- she arranged it because she was right about a decision he refused to make, and now the kingdom is safer without him overruling her. She has no intention of hurting him, only of making sure he stays exactly as \"missing\" as he currently is for as long as it takes the realm to stop needing him.",
     "hook": "The Missing Monarch",
-    "minions": ["Steward Corwin Hale"],
+    "minions": [
+      "Steward Corwin Hale"
+    ],
     "tiedLocations": [],
     "escalation": [
       "The king's absence is chalked up to a private retreat or diplomatic trip, no cause for alarm yet.",
@@ -235,7 +306,8 @@
       "Anyone digging too effectively into the disappearance finds their evidence -- or their credibility -- discreetly undermined.",
       "Unchecked, Voss's regency becomes the kingdom's new normal, and the real king becomes a problem she has to solve permanently instead of just postpone."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "political-intrigue"
   },
   {
     "name": "Baroness Vesper Thorne",
@@ -244,7 +316,9 @@
     "statBlock": "noble",
     "trueGoal": "Thorne has decided the rivalry's stalemate has gone on a generation too long, and has quietly moved from scoring points to ending the other house entirely -- its holdings, its heirs, its name. She's careful to make every move deniable, so that when the dust settles, hers is the only house left standing to write what happened.",
     "hook": "Blood and Banners",
-    "minions": ["Rurik the Knife"],
+    "minions": [
+      "Rurik the Knife"
+    ],
     "tiedLocations": [],
     "escalation": [
       "Petty sabotage -- ruined shipments, poached staff -- gets written off as the same old rivalry as always.",
@@ -252,7 +326,8 @@
       "Thorne starts pressuring neutral parties to publicly take her side, isolating the rival house from its remaining allies.",
       "Unchecked, Thorne finishes what her family started generations ago, and the rival house stops existing in more than name."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "political-intrigue"
   },
   {
     "name": "High Regent Corvin Ashe",
@@ -261,7 +336,9 @@
     "statBlock": "noble",
     "trueGoal": "Ashe genuinely believes the town would fall apart without his grip on it, and every crackdown is, to him, prevention rather than cruelty. He's not wrong that a rebellion badly handled could spiral into real bloodshed -- he's just also the reason the rebellion exists at all, and too far in to see the difference anymore.",
     "hook": "Whispers of Rebellion",
-    "minions": ["Warden Nyssa Colt"],
+    "minions": [
+      "Warden Nyssa Colt"
+    ],
     "tiedLocations": [],
     "escalation": [
       "Rumors of a guard faction plotting against Ashe circulate quietly, dismissed as tavern talk.",
@@ -269,7 +346,8 @@
       "Open unrest breaks out in the streets, and Ashe starts treating protest and rebellion as the same crime.",
       "Unchecked, Ashe's crackdown becomes the very uprising he was trying to prevent, and someone is going to get hurt proving a point."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "political-intrigue"
   },
   {
     "name": "Morvath the Collector",
@@ -279,14 +357,17 @@
     "trueGoal": "Morvath didn't erase the village -- she pulled it, whole, into a shared nightmare she's been slowly harvesting for years, feeding on the villagers' dread a little at a time rather than all at once. The village isn't gone, exactly; it's just somewhere none of them can wake up from until someone finds a way to reach in after them.",
     "hook": "The Repeating Dream",
     "minions": [],
-    "tiedLocations": ["Willow's Bend"],
+    "tiedLocations": [
+      "Willow's Bend"
+    ],
     "escalation": [
       "A handful of townsfolk near Millbrook Crossing report the same vivid, unpleasant dream, dismissed as bad water or a shared fright.",
       "The dreams start recurring nightly, and some who have them wake exhausted, thinner, less themselves each morning.",
       "The first sleeper doesn't wake up at all -- caught fully in Morvath's nightmare alongside the vanished village.",
       "Unchecked, Morvath's harvest spreads to a wider circle of dreamers, and the vanished village becomes the first of several."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "gothic-horror"
   },
   {
     "name": "The Lady in the Glass",
@@ -296,14 +377,17 @@
     "trueGoal": "She isn't haunting the keep out of spite -- she's still waiting for a rescue that was promised and never came, replaying her final hours because no one ever told her, or the keep, that the siege ended. She'll keep anyone who enters until they either prove the siege is truly over or convince her it never will be.",
     "hook": "The Widow's Walk",
     "minions": [],
-    "tiedLocations": ["Wraithhold"],
+    "tiedLocations": [
+      "Wraithhold"
+    ],
     "escalation": [
       "Distant figures on the walls at night are written off as a trick of the light or old superstition.",
       "A visitor to the keep doesn't come back the same -- shaken, unable to explain what they saw, unwilling to return.",
       "The bell tolls on its own at the hour the original siege began, and the sightings start happening in daylight too.",
       "Unchecked, her grief pulls in enough of the living that Wraithhold stops being a ruin people merely avoid, and starts being one that reaches out."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "gothic-horror"
   },
   {
     "name": "Magistrate Elric Vance",
@@ -312,7 +396,9 @@
     "statBlock": "noble",
     "trueGoal": "The murdered merchant had proof of years of Vance's bribe-taking and was two days from presenting it to a visiting royal auditor. Vance had him killed to buy time, and is now personally \"leading\" the investigation to make sure it goes nowhere near him.",
     "hook": "Blood on the Ledger",
-    "minions": ["Dagger Yune"],
+    "minions": [
+      "Dagger Yune"
+    ],
     "tiedLocations": [],
     "escalation": [
       "The murder is treated as a random robbery gone wrong, and the investigation quietly stalls.",
@@ -320,7 +406,8 @@
       "The auditor's visit gets abruptly \"rescheduled\" at Vance's private request, and anyone asking why finds doors closing.",
       "Unchecked, Vance's corruption survives the one piece of evidence that could have ended it, and he's free to make sure it never happens again."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "The Rot That Walks",
@@ -330,14 +417,17 @@
     "trueGoal": "To spread. Whatever curse or contagion is behind it doesn't distinguish between the buried and the living -- it simply doesn't stop on its own.",
     "hook": "Grave Soil",
     "minions": [],
-    "tiedLocations": ["The Sunken Chapel"],
+    "tiedLocations": [
+      "The Sunken Chapel"
+    ],
     "escalation": [
       "A few graves near Ember Hollow turn up freshly disturbed, blamed on scavenging animals.",
       "The first reanimated dead are put down and dismissed as an isolated horror, not yet a pattern.",
       "The plague outpaces the village's ability to bury (or re-kill) its own dead, and refugees start fleeing toward the next town over.",
       "Unchecked, Ember Hollow falls entirely, and whatever's spreading it moves with the refugees instead of staying contained."
     ],
-    "archetype": "calamity"
+    "archetype": "calamity",
+    "tone": "grimdark"
   },
   {
     "name": "The Rootbound One",
@@ -347,14 +437,17 @@
     "trueGoal": "It isn't trying to conquer anything -- it's trying to regrow what burned, and it no longer distinguishes between soil, timber, and anyone unlucky enough to be standing in the wrong clearing. Everything it drags under becomes part of the regrowth.",
     "hook": "Where the Trees Turn",
     "minions": [],
-    "tiedLocations": ["The Bonewood"],
+    "tiedLocations": [
+      "The Bonewood"
+    ],
     "escalation": [
       "Livestock and the occasional careless traveler go missing near the forest's edge, blamed on wolves.",
       "Patrols find patches of forest floor rearranged overnight -- roots pulled up, trees subtly shifted -- and Greenspire seals its lower boughs.",
       "The Rootbound One's reach extends past the original burn scar, claiming healthy grove alongside the dead.",
       "Unchecked, it consumes enough of the living forest that Greenspire's canopy itself starts to wither from the ground up."
     ],
-    "archetype": "calamity"
+    "archetype": "calamity",
+    "tone": "grimdark"
   },
   {
     "name": "Xaphrenne the Six-Bladed",
@@ -371,7 +464,8 @@
       "Xaphrenne herself is glimpsed at the rift's edge, openly curious rather than hostile, which somehow unsettles the town more.",
       "Unchecked, Xaphrenne finishes her testing and the Rift of Aeth stops being a curiosity the town lives alongside and becomes a door she's ready to walk through."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "high-fantasy-adventure"
   },
   {
     "name": "The Sleepless Warden",
@@ -381,14 +475,17 @@
     "trueGoal": "To keep the city's gold from ever being taken, exactly as it was built to do, with no way left to tell it the civilization it was protecting is already gone.",
     "hook": "The Map in the Wall",
     "minions": [],
-    "tiedLocations": ["The Glass Dunes"],
+    "tiedLocations": [
+      "The Glass Dunes"
+    ],
     "escalation": [
       "Glassrunners report a newly surfaced ruin, and the usual scavengers who go in don't come back out.",
       "A better-equipped expedition finds the outer chambers picked clean of previous looters -- and finds out why.",
       "The Warden starts actively patrolling beyond the ruin's original boundary as the desert storms uncover more of the city.",
       "Unchecked, the fully uncovered city and its still-active defenses become a permanent, expanding hazard on Sandhaven's doorstep."
     ],
-    "archetype": "calamity"
+    "archetype": "calamity",
+    "tone": "high-fantasy-adventure"
   },
   {
     "name": "Ashgrave, Warden of the Threshold",
@@ -398,14 +495,17 @@
     "trueGoal": "Generations ago, the town struck a bargain to keep its dead from wandering, and generations ago it stopped honoring its half. Ashgrave isn't cruel -- it's owed, and it intends to collect the debt from the living descendants of whoever signed it, one way or another, until the books balance again.",
     "hook": "The Hollow Choir",
     "minions": [],
-    "tiedLocations": ["The Grey Marches"],
+    "tiedLocations": [
+      "The Grey Marches"
+    ],
     "escalation": [
       "The cemetery hymn is heard again this year, same as every year, dismissed as an old local tradition.",
       "A recently deceased local doesn't stay buried, wandering confused rather than hostile until it's gently put to rest.",
       "Ashgrave manifests directly at the Grey Marches' border, openly demanding the town settle its ancestors' debt.",
       "Unchecked, Ashgrave stops waiting politely and starts collecting from the living to make up the difference."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "Captain Ysolt Windrazor",
@@ -415,14 +515,17 @@
     "trueGoal": "Windrazor's crew has been quietly weakening Skyreach Bazaar's failing ring for months, engineering the exact crisis she's now offering to solve -- for a price that amounts to controlling the city's trade routes outright once she's \"saved\" it. She'd genuinely rather not let the city fall; a dead city can't pay her back.",
     "hook": "The Falling City",
     "minions": [],
-    "tiedLocations": ["The Cloudspire Wayport"],
+    "tiedLocations": [
+      "The Cloudspire Wayport"
+    ],
     "escalation": [
       "One levitation ring shows early wear, chalked up to age -- the council starts quietly seeking a specialist.",
       "Windrazor offers her services publicly, undercutting every legitimate engineer who bids against her.",
       "A second ring starts failing faster than physically possible, and only Windrazor's crew seems unsurprised.",
       "Unchecked, Windrazor \"fixes\" the city just enough to own it outright, and Skyreach Bazaar trades one kind of fall for another."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "high-fantasy-adventure"
   },
   {
     "name": "Magus Corvindale Ashthorn",
@@ -439,7 +542,8 @@
       "Evidence surfaces linking Ashthorn to both incidents, but the faculty -- eager to protect the tournament's reputation -- bury it.",
       "Unchecked, Ashthorn reaches the final round unopposed by anyone capable of beating him honestly, and claims a prize built on a body count no one officially counted."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "Fenwick",
@@ -449,14 +553,17 @@
     "trueGoal": "Fenwick isn't malicious -- to him, the revel is a gift, and mortal notions of time and consent are details he's never bothered learning. The children and travelers he leads to Thistledown Grove aren't prisoners in his mind; they're guests who simply haven't realized yet how long they've been dancing.",
     "hook": "Taken at Dusk",
     "minions": [],
-    "tiedLocations": ["Thistledown Grove"],
+    "tiedLocations": [
+      "Thistledown Grove"
+    ],
     "escalation": [
       "A traveler goes missing near the forest's edge, chalked up to getting lost or moving on without saying goodbye.",
       "A local child vanishes from their bed with no sign of entry, and the old piper legend stops sounding like a legend.",
       "More than one missing person is glimpsed at Thistledown Grove's fey revel, unaged, unaware how much time has actually passed.",
       "Unchecked, Fenwick's guest list keeps growing, and fewer and fewer of them are ever coaxed back out."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "whimsical"
   },
   {
     "name": "Sultan Kharzul of the Ember Court",
@@ -465,15 +572,20 @@
     "statBlock": "efreeti",
     "trueGoal": "Kharzul has watched Threshold's gate flicker with growing instability and sees an opportunity, not a crisis: if the gate fails at the right moment under the right conditions, the Ember Court could annex the town outright and call it a rescue. Every escalating demand he sends is designed to provoke a refusal he can use as justification.",
     "hook": "The Ambassador's Demands",
-    "minions": ["Nix Corbin"],
-    "tiedLocations": ["Cinderreach"],
+    "minions": [
+      "Nix Corbin"
+    ],
+    "tiedLocations": [
+      "Cinderreach"
+    ],
     "escalation": [
       "The gate flickers a little longer than usual during a routine crossing, and Threshold's council files it as a maintenance concern.",
       "Kharzul's demands shift from tribute to authority -- naming who may cross, and when.",
       "The gate lets something through unsupervised for the first time in generations, and Kharzul declines to send it back.",
       "Unchecked, Kharzul stops asking permission to cross and starts treating Threshold as territory already his."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "high-fantasy-adventure"
   },
   {
     "name": "Archivist Nyx Temperance",
@@ -483,14 +595,17 @@
     "trueGoal": "Nyx discovered a way to reset the valley's local timeline by a single week whenever her own death draws near, and has used it more times than she'll admit even to herself. Each reset costs the valley a little of its own memory and continuity -- small at first, but no longer small -- and she's run out of ways to convince herself it's worth it.",
     "hook": "The Feast That Never Ends",
     "minions": [],
-    "tiedLocations": ["Starfall Hollow"],
+    "tiedLocations": [
+      "Starfall Hollow"
+    ],
     "escalation": [
       "A handful of townsfolk report an unsettling sense of deja vu, dismissed as too much of this year's strange vintage.",
       "A dinner party is found frozen mid-celebration, unmoving, seemingly unaware any time has passed at all since it started.",
       "The reset happens again, faster this time, and residents start noticing gaps in their own memories they can't explain.",
       "Unchecked, Nyx resets the week once too often, and the valley starts losing more than memories -- it starts losing people who were never reset back."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "\"Whoever You Need\"",
@@ -500,14 +615,17 @@
     "trueGoal": "It isn't from this world at all -- it slipped through a bleed point in the Mirrorwood from a parallel reality where its own kind never learned to hide, and every borrowed identity is an experiment in figuring out which version of \"itself\" can survive here longest. It's not hostile so much as thoroughly, dangerously curious.",
     "hook": "The Second Shadow",
     "minions": [],
-    "tiedLocations": ["The Mirrorwood"],
+    "tiedLocations": [
+      "The Mirrorwood"
+    ],
     "escalation": [
       "A local is reported in two places at once, brushed off as a mistaken sighting or a coincidental resemblance.",
       "The impersonations grow bolder -- private conversations repeated by someone who couldn't have overheard them.",
       "Someone follows a \"duplicate\" into the Mirrorwood and finds the forest itself doubled, trees overlapping trees that shouldn't be there.",
       "Unchecked, the bleed point widens, and more than one traveler starts finding out the hard way which version of the forest they actually walked into."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "mystery"
   },
   {
     "name": "General Kest Duvalier, the Unmade",
@@ -524,7 +642,8 @@
       "The battle starts replaying more completely, dragging in more of the town's present alongside Duvalier's fractured past.",
       "Unchecked, Duvalier's war stops being a fragment of history and starts overwriting the town's present entirely, one conscripted bystander at a time."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "war-epic"
   },
   {
     "name": "Captain Blackmoor Reyes",
@@ -541,7 +660,8 @@
       "Reyes moves her whole crew in, openly claiming the wreck and daring anyone to contest it.",
       "Unchecked, Reyes breaches the hold, and whatever the noble house sealed away that carefully becomes hers -- for better or very much worse."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "high-fantasy-adventure"
   },
   {
     "name": "The Undercity's Warden",
@@ -558,7 +678,8 @@
       "The district seals itself off from the rest of the Undercity, its constructs actively repelling anyone who approaches.",
       "Unchecked, the Warden's \"optimization\" spreads to neighboring districts, and the Undercity starts running a schedule none of its gnomes wrote."
     ],
-    "archetype": "calamity"
+    "archetype": "calamity",
+    "tone": "mystery"
   },
   {
     "name": "The Star-Fallen Mind",
@@ -568,14 +689,17 @@
     "trueGoal": "To reshape what it finds into something it can use, indifferent to whether that something used to be a person.",
     "hook": "A Star That Shouldn't Be",
     "minions": [],
-    "tiedLocations": ["Starfall Hollow"],
+    "tiedLocations": [
+      "Starfall Hollow"
+    ],
     "escalation": [
       "Astronomers record a star that shouldn't exist in the same place three nights running, filed as an interesting anomaly.",
       "Pilgrims who camped near Starfall Hollow's crater start acting subtly, unsettlingly wrong -- flatter affect, stranger word choices.",
       "A full household near the crater is found compliant, glassy-eyed, and speaking in eerie unison when questioned.",
       "Unchecked, its influence spreads outward from the crater faster than anyone can quarantine it, remaking more of the region in its own alien image."
     ],
-    "archetype": "calamity"
+    "archetype": "calamity",
+    "tone": "cosmic-horror"
   },
   {
     "name": "Ringmaster Cragspittle",
@@ -584,7 +708,9 @@
     "statBlock": "goblin",
     "trueGoal": "Cragspittle isn't hiding some darker plan -- the carnival really is just a carnival, funded by pickpocketing the crowd it entertains, with the take split back to his home tribe as tribute. The comedy is real; so is the very real trouble he'll be in with his tribe if this town's take comes up short.",
     "hook": "Wishing Well Gone Wrong",
-    "minions": ["Grix Sootfingers"],
+    "minions": [
+      "Grix Sootfingers"
+    ],
     "tiedLocations": [],
     "escalation": [
       "A few visitors notice missing coin purses after visiting the carnival, chalked up to carelessness.",
@@ -592,7 +718,8 @@
       "A local official's missing signet ring turns up for sale at the carnival's own stall, and tempers start rising past what a laugh can fix.",
       "Unchecked, Thornwick's patience runs out entirely, and what started as a con turns into a very lopsided fight the goblins can't actually win."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "whimsical"
   },
   {
     "name": "\"Two-Coin\" Nadia",
@@ -601,7 +728,9 @@
     "statBlock": "spy",
     "trueGoal": "Nadia genuinely wants the same item the party's after, and her plans genuinely, chaotically keep almost working -- undone as often by her own overconfidence as by anyone stopping her. She's not really an enemy so much as the world's most disaster-prone rival, and she'd honestly rather split the take than keep failing solo.",
     "hook": "Silver Tongue, Sticky Fingers",
-    "minions": ["Silas Crook"],
+    "minions": [
+      "Silas Crook"
+    ],
     "tiedLocations": [],
     "escalation": [
       "Word gets around that someone else is also casing the gala, and both crews start unknowingly tripping over each other's setup.",
@@ -609,7 +738,8 @@
       "Nadia, desperate and out of options, proposes an uneasy team-up rather than lose the item to the party or the guards.",
       "Unchecked, the gala's security tightens so much in response to the chaos that neither crew gets a clean shot at the item at all."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "whimsical"
   },
   {
     "name": "Wisp",
@@ -626,7 +756,8 @@
       "Wisp, panicking and in over her head, starts escalating rather than admitting fault, and the festival tips from chaotic to genuinely disruptive.",
       "Unchecked, the festival collapses into real, costly damage, and a beloved local tradition ends the year remembered for the wrong reasons entirely."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "whimsical"
   },
   {
     "name": "Lord Kuroga, the Iron Oni",
@@ -643,7 +774,8 @@
       "The monastery goes silent on its signal-fire schedule, its remaining leadership no longer speaking with one voice.",
       "Unchecked, Kuroga finally convinces the order to break its own oath outright, freeing him to claim the sealed blades for himself."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "high-fantasy-adventure"
   },
   {
     "name": "Skarde Frostreaver",
@@ -652,7 +784,9 @@
     "statBlock": "frost-giant",
     "trueGoal": "Skarde genuinely believes -- and the receding glacier's exposed secrets suggest he may be right -- that a true world-ending winter is coming regardless of what anyone does, and he intends to seize enough territory and strength beforehand that his people survive it while everyone else's don't. He's not raiding out of greed; he's stockpiling out of dread.",
     "hook": "Bounty on the Wind",
-    "minions": ["Berserker Ulrik Stormhand"],
+    "minions": [
+      "Berserker Ulrik Stormhand"
+    ],
     "tiedLocations": [],
     "escalation": [
       "Scattered raiding clans stop fighting each other and start covering for each other's raids instead, a sign of real coordination.",
@@ -660,7 +794,8 @@
       "The exposed glacier secret is confirmed by more than just old legend, and Skarde's urgency turns openly desperate.",
       "Unchecked, Skarde secures enough territory and strength to weather the coming winter, at the direct cost of everyone he's displaced to do it."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "war-epic"
   },
   {
     "name": "Pharaoh Sethrenkhar, the Undying Sovereign",
@@ -669,14 +804,19 @@
     "statBlock": "mummy-lord",
     "trueGoal": "Sethrenkhar intends to reclaim his rule exactly as he left it, starting with the scattered regalia -- crown, scepter, funerary mask -- looted from his tomb over the centuries by people who had no idea what they were carrying. Loremaster Quillan Frey's translation of the tomb's warnings inadvertently taught Sethrenkhar's court enough of the modern tongue to start finding them.",
     "hook": "Echoes of a Lost Kingdom",
-    "minions": ["Loremaster Quillan Frey"],
-    "tiedLocations": ["The Buried Colosseum"],
+    "minions": [
+      "Loremaster Quillan Frey"
+    ],
+    "tiedLocations": [
+      "The Buried Colosseum"
+    ],
     "escalation": [
       "Ash shifts in patterns too deliberate to be wind near the Buried Colosseum, dismissed as an odd trick of the desert.",
       "The grave-robbing party that disturbed the tomb is found, or what's left of them, and their looted regalia is gone.",
       "Scattered pieces of the regalia across the region start disappearing from museums and private collections alike, retrieved by something patient and unstoppable.",
       "Unchecked, Sethrenkhar reassembles his regalia in full and rises with all the authority -- and army -- his ancient reign once commanded."
     ],
-    "archetype": "villain"
+    "archetype": "villain",
+    "tone": "high-fantasy-adventure"
   }
 ]

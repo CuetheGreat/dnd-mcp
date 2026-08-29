@@ -11,6 +11,24 @@ const seedFile = path.join(
   "../campaign-seeds.json",
 )
 
+/**
+ * Closed vocabulary shared by CampaignSeed.tone and LoreBBEG.tone (lore.ts) -- kept small and
+ * shared so start_campaign can compare a seed's tone to a bbegOverride's tone directly by string
+ * equality, without any fuzzy/semantic matching.
+ */
+export const CAMPAIGN_TONES = [
+  "gothic-horror",
+  "war-epic",
+  "whimsical",
+  "mystery",
+  "high-fantasy-adventure",
+  "grimdark",
+  "political-intrigue",
+  "cosmic-horror",
+] as const
+
+export type CampaignTone = (typeof CAMPAIGN_TONES)[number]
+
 interface CampaignSeed {
   id: string
   teaser: string
@@ -19,6 +37,8 @@ interface CampaignSeed {
   startingLocations: string[]
   /** Name of the LoreBBEG that fills this seed's antagonist slot by default -- see loadCampaignSeed's bbegOverride. */
   bbeg: string
+  /** One of CAMPAIGN_TONES. Optional: an untagged seed just never triggers start_campaign's bbegOverride mismatch warning. */
+  tone?: CampaignTone
 }
 
 function readSeeds(): CampaignSeed[] {
@@ -58,6 +78,21 @@ function randomItemFromArray<T>(array: T[]): T {
 
 export function randomCampaignSeed(): CampaignSeed {
   return randomItemFromArray(readSeeds())
+}
+
+/**
+ * Resolves just the tone values for a seed and the BBEG that will actually fill its antagonist
+ * slot (bbegOverride if given, else the seed's own default) -- loadCampaignSeed's return type has
+ * no room for this (it's shaped as Omit<CampaignOptions, "name">, with no seed/BBEG object), so
+ * start_campaign calls this alongside loadCampaignSeed to get a value it can compare.
+ */
+export function getSeedAndBBEGTone(
+  id: string,
+  bbegOverride?: string,
+): { seedTone?: string; bbegTone?: string } {
+  const seed = findSeed(id)
+  const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
+  return { seedTone: seed.tone, bbegTone: bbeg.tone }
 }
 
 /**
