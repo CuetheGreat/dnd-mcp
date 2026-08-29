@@ -19,19 +19,27 @@ import {
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
 const campaignsDir = path.join(dataDir, "campaigns");
+const campaignsDirBackup = `${campaignsDir}.bak`;
 const activePointerFile = path.join(dataDir, "active-campaign.json");
 const legacyCampaignFile = path.join(dataDir, "campaign.json");
 const legacyCampaignFileBackup = `${legacyCampaignFile}.bak`;
 const activePointerFileBackup = `${activePointerFile}.bak`;
 
-// Campaigns are isolated by name like characterStore.test.ts isolates by character name -- only
-// the campaign files this test file itself creates get deleted. The active-pointer file and the
-// legacy data/campaign.json are still process-wide singletons, though, so back those two up before
-// the suite runs and restore them after, the same way the old single-file campaignStore.test.ts
-// protected a real campaign.json from being clobbered.
+// Campaigns are isolated by name like characterStore.test.ts isolates by character name within a
+// single test file -- but unlike characters, list()'s "every saved campaign" assertions need a
+// genuinely empty starting directory (there's nothing to filter by for an "empty list" assertion).
+// So the whole data/campaigns/ directory -- plus the active-pointer file and the legacy
+// data/campaign.json, both process-wide singletons -- gets moved aside before the suite runs and
+// restored after, the same way the old single-file campaignStore.test.ts protected a real
+// campaign.json from being clobbered. Without this, this exact repo's own real "The Cursed Forest"
+// campaign (migrated into data/campaigns/ the first time any campaign tool runs for real) would
+// permanently break every list()-asserting test here.
 const createdNames: string[] = [];
 
 before(() => {
+  if (fs.existsSync(campaignsDir)) {
+    fs.renameSync(campaignsDir, campaignsDirBackup);
+  }
   if (fs.existsSync(activePointerFile)) {
     fs.renameSync(activePointerFile, activePointerFileBackup);
   }
@@ -50,6 +58,10 @@ afterEach(() => {
 });
 
 after(() => {
+  fs.rmSync(campaignsDir, { recursive: true, force: true });
+  if (fs.existsSync(campaignsDirBackup)) {
+    fs.renameSync(campaignsDirBackup, campaignsDir);
+  }
   if (fs.existsSync(activePointerFileBackup)) {
     fs.renameSync(activePointerFileBackup, activePointerFile);
   }
@@ -150,6 +162,14 @@ describe("setActive / switching", () => {
 });
 
 describe("deleteNamed", () => {
+  test("deleting the active campaign by a differently-cased name still clears the active pointer", () => {
+    save(makeCampaign("Doomed Saga"));
+
+    deleteNamed("DOOMED SAGA");
+
+    assert.equal(getActiveName(), null);
+  });
+
   test("deleting the active campaign clears the active pointer", () => {
     save(makeCampaign("Doomed"));
     assert.equal(exists(), true);
@@ -215,5 +235,61 @@ describe("legacy data/campaign.json migration", () => {
   test("no migration attempted when there's no legacy file", () => {
     assert.throws(() => load(), /No active campaign/);
     assert.equal(fs.existsSync(legacyCampaignFile), false);
+  });
+
+  test("existsNamed() also triggers migration, not just load()/exists()", () => {
+    writeLegacyCampaign("Legacy Via ExistsNamed");
+
+    assert.equal(existsNamed("Legacy Via ExistsNamed"), true);
+    assert.equal(fs.existsSync(legacyCampaignFile), false);
+    assert.equal(getActiveName(), "Legacy Via ExistsNamed");
+  });
+
+  test("list() also triggers migration, so a caller can't see 'no campaigns' while an unmigrated legacy file exists", () => {
+    writeLegacyCampaign("Legacy Via List");
+
+    const names = list().map(c => c.name);
+
+    assert.ok(names.includes("Legacy Via List"));
+    assert.equal(fs.existsSync(legacyCampaignFile), false);
+  });
+
+  test("getActiveName() also triggers migration", () => {
+    writeLegacyCampaign("Legacy Via GetActiveName");
+
+    assert.equal(getActiveName(), "Legacy Via GetActiveName");
+    assert.equal(fs.existsSync(legacyCampaignFile), false);
+  });
+
+  test("migration does not overwrite an already-saved campaign with a colliding name, and throws instead", () => {
+    save(makeCampaign("Legacy Collision"));
+    writeLegacyCampaign("Legacy Collision");
+
+    assert.throws(() => load(), /conflicts with an already-saved campaign/);
+    // The legacy file is preserved, not silently deleted, when migration refuses to proceed.
+    assert.equal(fs.existsSync(legacyCampaignFile), true);
+  });
+
+  test("a corrupt legacy campaign.json throws a diagnosable error naming the file, not a raw SyntaxError", () => {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(legacyCampaignFile, "{not valid json");
+
+    assert.throws(() => load(), /Failed to parse.*campaign\.json.*corrupted/);
+  });
+});
+
+describe("corrupt on-disk state produces diagnosable errors", () => {
+  test("a corrupt active-campaign.json throws naming the file, not a raw SyntaxError", () => {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(activePointerFile, "{not valid json");
+
+    assert.throws(() => getActiveName(), /Failed to parse.*active-campaign\.json.*corrupted/);
+  });
+
+  test("a corrupt per-campaign file throws naming the file, not a raw SyntaxError", () => {
+    save(makeCampaign("Corruptible"));
+    fs.writeFileSync(path.join(campaignsDir, "corruptible.json"), "{not valid json");
+
+    assert.throws(() => list(), /Failed to parse.*corruptible\.json.*corrupted/);
   });
 });

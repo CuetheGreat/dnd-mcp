@@ -19,8 +19,11 @@ import {
   getActiveName,
   setActive,
 } from "./campaignStore.js";
+import { getBBEGToneMismatchNote } from "./campaignSeed.js";
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
+const campaignsDir = path.join(dataDir, "campaigns");
+const campaignsDirBackup = `${campaignsDir}.bak`;
 const activePointerFile = path.join(dataDir, "active-campaign.json");
 const legacyCampaignFile = path.join(dataDir, "campaign.json");
 const activePointerFileBackup = `${activePointerFile}.bak`;
@@ -29,6 +32,11 @@ const legacyCampaignFileBackup = `${legacyCampaignFile}.bak`;
 const createdNames: string[] = [];
 
 before(() => {
+  // list_campaigns' "empty list" assertion needs a genuinely empty data/campaigns/ -- move any
+  // real saved campaigns (e.g. this repo's own, once migrated) aside for the suite's duration.
+  if (fs.existsSync(campaignsDir)) {
+    fs.renameSync(campaignsDir, campaignsDirBackup);
+  }
   if (fs.existsSync(activePointerFile)) {
     fs.renameSync(activePointerFile, activePointerFileBackup);
   }
@@ -48,6 +56,10 @@ afterEach(() => {
 });
 
 after(() => {
+  fs.rmSync(campaignsDir, { recursive: true, force: true });
+  if (fs.existsSync(campaignsDirBackup)) {
+    fs.renameSync(campaignsDirBackup, campaignsDir);
+  }
   if (fs.existsSync(activePointerFileBackup)) {
     fs.renameSync(activePointerFileBackup, activePointerFile);
   }
@@ -56,15 +68,23 @@ after(() => {
   }
 });
 
-// Mirrors index.ts's start_campaign handler (post-multi-campaign-support).
-function startCampaign(name: string): Campaign {
+// Mirrors index.ts's start_campaign handler (post-multi-campaign-support), including its
+// seedId/bbegOverride tone-mismatch check. Doesn't seed real quest/NPC/location content from
+// campaign-seeds.json (that composition is covered directly in campaignSeed.test.ts) -- this
+// mirror is only responsible for the collision guard and the toneMismatch wiring.
+function startCampaign(
+  name: string,
+  seedId?: string,
+  bbegOverride?: string,
+): { campaign: Campaign; toneMismatch?: string } {
   createdNames.push(name);
   if (existsNamed(name)) {
     throw new Error(`A campaign named "${name}" already exists.`);
   }
   const campaign = new Campaign({ name });
   save(campaign);
-  return campaign;
+  const toneMismatch = seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined;
+  return { campaign, toneMismatch };
 }
 
 // Mirrors index.ts's delete_campaign handler.
@@ -104,6 +124,31 @@ describe("start_campaign name-scoped collision check", () => {
     startCampaign("Taken Name");
 
     assert.throws(() => startCampaign("Taken Name"), /already exists/);
+  });
+});
+
+describe("start_campaign tone-mismatch response", () => {
+  test("no seedId/bbegOverride: no toneMismatch field", () => {
+    const { toneMismatch } = startCampaign("Blank Start");
+    assert.equal(toneMismatch, undefined);
+  });
+
+  test("seedId with no bbegOverride: no toneMismatch field even though the seed has a tone", () => {
+    const { toneMismatch } = startCampaign("Seeded No Override", "blackthorns-secret");
+    assert.equal(toneMismatch, undefined);
+  });
+
+  test("bbegOverride whose tone matches the seed's tone: no toneMismatch field", () => {
+    // blackthorns-secret and Thalos Grimm are both tone: gothic-horror.
+    const { toneMismatch } = startCampaign("Matching Tone", "blackthorns-secret", "Thalos Grimm");
+    assert.equal(toneMismatch, undefined);
+  });
+
+  test("bbegOverride whose tone differs from the seed's tone: toneMismatch names both tones", () => {
+    // blackthorns-secret is gothic-horror; Ashkar Vell is mystery.
+    const { toneMismatch } = startCampaign("Mismatched Tone", "blackthorns-secret", "Ashkar Vell");
+    assert.match(toneMismatch!, /gothic-horror/);
+    assert.match(toneMismatch!, /mystery/);
   });
 });
 

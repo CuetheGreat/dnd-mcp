@@ -8,18 +8,10 @@ import {
   listCampaignSeeds,
   loadCampaignSeed,
   getSeedAndBBEGTone,
+  getBBEGToneMismatchNote,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
 import { listBBEGs } from "./lore.js";
-
-// Mirrors index.ts's start_campaign handler's tone-mismatch comparison.
-function toneMismatchNote(seedId: string, bbegOverride?: string): string | undefined {
-  const { seedTone, bbegTone } = getSeedAndBBEGTone(seedId, bbegOverride);
-  if (seedTone && bbegTone && seedTone !== bbegTone) {
-    return `bbegOverride's tone ("${bbegTone}") differs from seed "${seedId}"'s tone ("${seedTone}").`;
-  }
-  return undefined;
-}
 
 describe("dedupeByName", () => {
   test("keeps the first occurrence and drops later items with the same name", () => {
@@ -101,18 +93,18 @@ describe("getSeedAndBBEGTone / bbegOverride tone-mismatch check", () => {
     const { seedTone, bbegTone } = getSeedAndBBEGTone("blackthorns-secret", "Thalos Grimm");
     assert.equal(seedTone, "gothic-horror");
     assert.equal(bbegTone, "gothic-horror");
-    assert.equal(toneMismatchNote("blackthorns-secret", "Thalos Grimm"), undefined);
+    assert.equal(getBBEGToneMismatchNote("blackthorns-secret", "Thalos Grimm"), undefined);
   });
 
   test("bbegOverride with a tone differing from the seed's tone produces a mismatch note naming both tones", () => {
     // Ashkar Vell is tone: mystery, differing from blackthorns-secret's gothic-horror.
-    const note = toneMismatchNote("blackthorns-secret", "Ashkar Vell");
+    const note = getBBEGToneMismatchNote("blackthorns-secret", "Ashkar Vell");
     assert.match(note!, /mystery/);
     assert.match(note!, /gothic-horror/);
   });
 
   test("a seed's own default BBEG pairing (no override) never triggers a mismatch note", () => {
-    assert.equal(toneMismatchNote("blackthorns-secret"), undefined);
+    assert.equal(getBBEGToneMismatchNote("blackthorns-secret"), undefined);
   });
 
   test("every BBEG in lore/bbegs.json has a tone value from CAMPAIGN_TONES", () => {

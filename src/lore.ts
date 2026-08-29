@@ -4,6 +4,7 @@ import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 import { fuzzyMatch } from "./fuzzyMatch.js"
+import type { CampaignTone } from "./campaignTone.js"
 
 const loreDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -54,8 +55,8 @@ export interface LoreBBEG {
   escalation: string[]
   /** Defaults to "villain" -- a schemer with lieutenants. "calamity" is an impersonal force with no lieutenants to negotiate with. */
   archetype?: "villain" | "calamity"
-  /** One of CAMPAIGN_TONES (campaignSeed.js) -- lets start_campaign warn (never block) when bbegOverride pairs this BBEG with a tonally mismatched seed. Optional: an untagged BBEG just never triggers that warning. */
-  tone?: string
+  /** One of CAMPAIGN_TONES (campaignTone.js) -- lets start_campaign warn (never block) when bbegOverride pairs this BBEG with a tonally mismatched seed. Optional: an untagged BBEG just never triggers that warning. */
+  tone?: CampaignTone
 }
 
 function readCategory<T>(fileName: string): T[] {

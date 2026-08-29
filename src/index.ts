@@ -3,12 +3,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { Campaign, type Quest } from "./campaign.js"
-import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed, getSeedAndBBEGTone } from "./campaignSeed.js"
+import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed, getBBEGToneMismatchNote } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
   save as saveCampaign,
   existsNamed as campaignExistsNamed,
+  loadNamed as loadCampaignNamed,
   deleteNamed as deleteCampaignNamed,
   list as listCampaignsStore,
   getActiveName as getActiveCampaignName,
@@ -1969,9 +1970,6 @@ server.registerTool(
     const fallenPartyMembers = encounter.combatants
       .filter(c => c.isPersistedCharacter && c.hp <= 0)
       .map(c => c.name)
-    const allDefeatedEnemies = encounter.combatants
-      .filter(c => !c.isPersistedCharacter && c.hp <= 0)
-      .map(c => c.monsterName ?? c.name)
 
     let defeatedNPCs: string[] = []
     if (campaignExists()) {
@@ -1985,6 +1983,12 @@ server.registerTool(
       for (const name of defeatedNPCs) {
         campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
       }
+
+      // Prefer a tracked NPC's own name over its monsterName (e.g. a stat-block reference like
+      // "Bandit Captain") so the log reads "Grung the Butcher" rather than the generic monster type.
+      const allDefeatedEnemies = encounter.combatants
+        .filter(c => !c.isPersistedCharacter && c.hp <= 0)
+        .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
 
       campaign.addLogEntry(
         `Encounter ended: ${total} XP earned. ` +
@@ -2521,7 +2525,7 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign and make it active. Refuses only if a campaign with this exact name already exists -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
@@ -2547,13 +2551,8 @@ server.registerTool(
     const campaign = new Campaign({ name, ...seed })
     saveCampaign(campaign)
 
-    let toneMismatch: string | undefined
-    if (seedId && bbegOverride) {
-      const { seedTone, bbegTone } = getSeedAndBBEGTone(seedId, bbegOverride)
-      if (seedTone && bbegTone && seedTone !== bbegTone) {
-        toneMismatch = `bbegOverride's tone ("${bbegTone}") differs from seed "${seedId}"'s tone ("${seedTone}").`
-      }
-    }
+    const toneMismatch =
+      seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
 
     return {
       content: [
@@ -2593,8 +2592,8 @@ server.registerTool(
     if (!campaignExistsNamed(name)) {
       throw new Error(`No campaign named "${name}" found.`)
     }
-    setActiveCampaign(name)
-    const campaign = loadCampaign()
+    const campaign = loadCampaignNamed(name)
+    setActiveCampaign(campaign.name)
     return {
       content: [{ type: "text", text: JSON.stringify(campaign) }],
     }

@@ -5,29 +5,14 @@ import path from "path"
 import { fileURLToPath } from "url"
 import type { CampaignOptions, NPC, Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook } from "./lore.js"
+import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
+
+export { CAMPAIGN_TONES, type CampaignTone }
 
 const seedFile = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../campaign-seeds.json",
 )
-
-/**
- * Closed vocabulary shared by CampaignSeed.tone and LoreBBEG.tone (lore.ts) -- kept small and
- * shared so start_campaign can compare a seed's tone to a bbegOverride's tone directly by string
- * equality, without any fuzzy/semantic matching.
- */
-export const CAMPAIGN_TONES = [
-  "gothic-horror",
-  "war-epic",
-  "whimsical",
-  "mystery",
-  "high-fantasy-adventure",
-  "grimdark",
-  "political-intrigue",
-  "cosmic-horror",
-] as const
-
-export type CampaignTone = (typeof CAMPAIGN_TONES)[number]
 
 interface CampaignSeed {
   id: string
@@ -93,6 +78,21 @@ export function getSeedAndBBEGTone(
   const seed = findSeed(id)
   const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
   return { seedTone: seed.tone, bbegTone: bbeg.tone }
+}
+
+/**
+ * Compares a seed's tone against the tone of the BBEG that will actually fill its antagonist slot
+ * (bbegOverride if given, else the seed's own default), returning a human-readable mismatch note
+ * when both sides are tagged and differ, or undefined otherwise (nothing to compare, or they
+ * match). Lives here rather than inline in index.ts's start_campaign handler per this repo's rule
+ * that index.ts is MCP wiring only, with no rolling/rules logic of its own.
+ */
+export function getBBEGToneMismatchNote(id: string, bbegOverride?: string): string | undefined {
+  const { seedTone, bbegTone } = getSeedAndBBEGTone(id, bbegOverride)
+  if (seedTone && bbegTone && seedTone !== bbegTone) {
+    return `bbegOverride's tone ("${bbegTone}") differs from seed "${id}"'s tone ("${seedTone}").`
+  }
+  return undefined
 }
 
 /**
