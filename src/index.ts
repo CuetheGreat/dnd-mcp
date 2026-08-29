@@ -27,6 +27,7 @@ import {
   rollNotation,
 } from "./dice.js"
 import { Encounter, suggestEncounterDifficulty } from "./encounter.js"
+import * as encounterStore from "./encounterStore.js"
 import {
   flavorForAttack,
   flavorForCheck,
@@ -715,10 +716,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     let resolvedTargetConditions: { name: string }[]
     if (targetName) {
-      if (!currentEncounter) {
-        throw new Error("No encounter is currently active.")
-      }
-      const targetCombatant = currentEncounter.combatants.find(c => c.name === targetName)
+      const targetCombatant = encounterStore.getActive().combatants.find(c => c.name === targetName)
       if (!targetCombatant) {
         throw new Error(`Combatant "${targetName}" not found.`)
       }
@@ -1480,21 +1478,35 @@ server.registerTool(
 
 /* -- Encounter Tooling -- */
 
-let currentEncounter: Encounter | null = null
+let encounterAutoNameCounter = 0
+
+/** Generates "Encounter 1", "Encounter 2", ... for start_encounter calls with no explicit name, skipping past any that collide with an already-tracked (e.g. manually-named) encounter. */
+function nextAutoEncounterName(): string {
+  let name: string
+  do {
+    encounterAutoNameCounter += 1
+    name = `Encounter ${encounterAutoNameCounter}`
+  } while (encounterStore.existsNamed(name))
+  return name
+}
 
 /**
- * Keeps the active encounter's cached hp for a persisted-character combatant in sync whenever a
+ * Keeps every tracked encounter's cached hp for a persisted-character combatant in sync whenever a
  * character_* handler mutates Character.hp directly outside the dedicated encounter_* tools --
- * mirroring the setHp() sync encounter_apply_damage/encounter_heal already perform. Silently
- * no-ops when there's no active encounter, or the encounter has no combatant matching this
- * character's name: that's the common case (most character_* calls happen outside combat, or
- * target a character not in the current fight), so it must be cheap and silent, never an error.
+ * mirroring the setHp() sync encounter_apply_damage/encounter_heal already perform. Searches ALL
+ * tracked encounters (not just the active one), since a character being synced could belong to an
+ * encounter that isn't currently active (the split-party scenario multi-encounter support exists
+ * for) -- character_take_damage has no way to know which encounter its target belongs to. Silently
+ * no-ops when no tracked encounter has a matching combatant: that's the common case (most
+ * character_* calls happen outside combat, or target a character not in any current fight), so it
+ * must be cheap and silent, never an error.
  */
 function syncEncounterHp(character: Character): void {
-  if (!currentEncounter) return
-  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
-  if (!combatant || !combatant.isPersistedCharacter) return
-  currentEncounter.setHp(character.name, character.hp)
+  for (const encounter of encounterStore.findEncounterWithCombatant(character.name)) {
+    const combatant = encounter.combatants.find((c) => c.name === character.name)
+    if (!combatant || !combatant.isPersistedCharacter) continue
+    encounter.setHp(character.name, character.hp)
+  }
 }
 
 server.registerTool(
@@ -1502,8 +1514,9 @@ server.registerTool(
   {
     title: "Start a combat encounter",
     description:
-      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter.",
+      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter, making it active. More than one encounter can be tracked at once (e.g. a split party fighting two separate battles) -- pass name to label this one for later reference via list_encounters/switch_encounter; omit it for an auto-generated name (\"Encounter 1\", \"Encounter 2\", ...). Refuses if an encounter with this exact name is already tracked.",
     inputSchema: z.object({
+      name: z.string().optional().describe("Name for this encounter. Omit for an auto-generated name."),
       combatants: z
         .array(
           z.object({
@@ -1566,7 +1579,7 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ combatants, includeParty }) => {
+  async ({ name, combatants, includeParty }) => {
     let effectiveCombatants = combatants
     if (includeParty) {
       const campaign = loadCampaign()
@@ -1638,15 +1651,18 @@ server.registerTool(
       }
     })
 
-    currentEncounter = new Encounter(mappedCombatants)
+    const resolvedName = name ?? nextAutoEncounterName()
+    encounterStore.setNamed(resolvedName, new Encounter(mappedCombatants))
+    const encounter = encounterStore.getNamed(resolvedName)
     return {
       content: [
         {
           type: "text",
           text: JSON.stringify({
-            round: currentEncounter.round,
-            combatants: currentEncounter.combatants,
-            currentTurn: currentEncounter.getCurrentTurn(),
+            name: resolvedName,
+            round: encounter.round,
+            combatants: encounter.combatants,
+            currentTurn: encounter.getCurrentTurn(),
           }),
         },
       ],
@@ -1662,15 +1678,14 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    const currentEncounter = encounterStore.getActive()
 
     return {
       content: [
         {
           type: "text",
           text: JSON.stringify({
+            name: encounterStore.getActiveName(),
             ...currentEncounter,
             combatOver: currentEncounter.isCombatOver(),
           }),
@@ -1689,9 +1704,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    const currentEncounter = encounterStore.getActive()
 
     const endingCombatant = currentEncounter.getCurrentTurn()
     if (endingCombatant.isPersistedCharacter) {
@@ -1733,9 +1746,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, amount }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    const currentEncounter = encounterStore.getActive()
 
     const combatant = currentEncounter.combatants.find(c => c.name === name)
     if (!combatant) {
@@ -1781,9 +1792,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, amount }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    const currentEncounter = encounterStore.getActive()
 
     const updatedCombatant = currentEncounter.heal(name, amount)
 
@@ -1831,9 +1840,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatantName, condition, level, roundsRemaining }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    const currentEncounter = encounterStore.getActive()
     const conditionData = findCondition(condition) as { name: string }
     const combatant = currentEncounter.addCondition(combatantName, conditionData.name, {
       level,
@@ -1866,9 +1873,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatantName, condition, levels }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    const currentEncounter = encounterStore.getActive()
     const conditionData = findCondition(condition) as { name: string }
     const combatant = currentEncounter.removeCondition(combatantName, conditionData.name, { levels })
     return {
@@ -1894,10 +1899,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ targetName, damageType, isMagical, isSilvered, isAdamantine }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
-    const target = currentEncounter.combatants.find(c => c.name === targetName)
+    const target = encounterStore.getActive().combatants.find(c => c.name === targetName)
     if (!target) {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
@@ -1912,16 +1914,19 @@ server.registerTool(
 server.registerTool(
   "end_encounter",
   {
-    title: "End the current encounter",
+    title: "End an encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
-    inputSchema: z.object({}).strict(),
+      "End an encounter (the active one if name is omitted), awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
+    inputSchema: z.object({
+      name: z.string().optional().describe("Name of the encounter to end. Defaults to the active encounter."),
+    }).strict(),
   },
-  async () => {
-    if (!currentEncounter) {
+  async ({ name }) => {
+    const targetName = name ?? encounterStore.getActiveName()
+    if (!targetName) {
       throw new Error("No encounter is currently active.")
     }
-    const encounter = currentEncounter
+    const encounter = encounterStore.getNamed(targetName)
     const total = encounter.totalXPEarned()
     encounter.combatants.forEach(combatant => {
       if (combatant.isPersistedCharacter && combatant.hp > 0) {
@@ -1966,7 +1971,7 @@ server.registerTool(
       saveCampaign(campaign)
     }
 
-    currentEncounter = null
+    encounterStore.deleteNamed(targetName)
 
     return {
       content: [
@@ -1986,18 +1991,66 @@ server.registerTool(
 server.registerTool(
   "discard_encounter",
   {
-    title: "Discard the current encounter",
+    title: "Discard an encounter",
     description:
-      "Discard the active encounter without awarding XP or otherwise resolving it -- for correcting a mistake (wrong combatants, a bad start_encounter call), not for ending a real fight. Use end_encounter instead when combat actually concluded.",
+      "Discard an encounter (the active one if name is omitted) without awarding XP or otherwise resolving it -- for correcting a mistake (wrong combatants, a bad start_encounter call), not for ending a real fight. Use end_encounter instead when combat actually concluded.",
+    inputSchema: z.object({
+      name: z.string().optional().describe("Name of the encounter to discard. Defaults to the active encounter."),
+    }).strict(),
+  },
+  async ({ name }) => {
+    const targetName = name ?? encounterStore.getActiveName()
+    if (!targetName) {
+      throw new Error("No encounter is currently active.")
+    }
+    encounterStore.deleteNamed(targetName)
+    return {
+      content: [{ type: "text", text: JSON.stringify({ discarded: true }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "list_encounters",
+  {
+    title: "List every tracked encounter",
+    description: "List every tracked encounter's name, round, and combatant count, marking which one is active.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
-    currentEncounter = null
+    const activeName = encounterStore.getActiveName()
+    const encounters = encounterStore.list().map(e => ({ ...e, active: e.name === activeName }))
     return {
-      content: [{ type: "text", text: JSON.stringify({ discarded: true }) }],
+      content: [{ type: "text", text: JSON.stringify({ encounters }) }],
+    }
+  },
+)
+
+server.registerTool(
+  "switch_encounter",
+  {
+    title: "Switch the active encounter",
+    description:
+      "Set a different tracked encounter as active -- e.g. to return to a paused fight while another was being run. Throws if no encounter with that name is tracked -- see list_encounters.",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the tracked encounter to make active"),
+    }).strict(),
+  },
+  async ({ name }) => {
+    encounterStore.setActive(name)
+    const encounter = encounterStore.getNamed(name)
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            name,
+            round: encounter.round,
+            combatants: encounter.combatants,
+            currentTurn: encounter.getCurrentTurn(),
+          }),
+        },
+      ],
     }
   },
 )
