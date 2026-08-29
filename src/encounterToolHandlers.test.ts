@@ -28,6 +28,8 @@ import {
   list,
   getActiveName,
   setActive,
+  hasActive,
+  getActive,
   findEncounterWithCombatant,
 } from "./encounterStore.js";
 
@@ -145,6 +147,52 @@ function characterTakeDamage(name: string, amount: number): Character {
   save(character);
   syncEncounterHp(character);
   return character;
+}
+
+// Mirrors index.ts's findCombatantAnywhere helper (used by character_attack's targetName
+// resolution and check_damage_type, post-fix: searches every tracked encounter, preferring the
+// active one, instead of only the active encounter).
+function findCombatantAnywhere(name: string): Combatant | null {
+  if (hasActive()) {
+    const active = getActive().combatants.find(c => c.name === name);
+    if (active) return active;
+  }
+  for (const encounter of findEncounterWithCombatant(name)) {
+    const combatant = encounter.combatants.find(c => c.name === name);
+    if (combatant) return combatant;
+  }
+  return null;
+}
+
+// Mirrors index.ts's encounter_apply_damage handler (post-fix: also calls syncEncounterHp so a
+// persisted character's cached hp stays correct in every OTHER tracked encounter it belongs to,
+// not just the encounter the damage was applied through).
+function encounterApplyDamage(encounterName: string, name: string, amount: number): Combatant {
+  const encounter = getNamed(encounterName);
+  const combatant = encounter.combatants.find(c => c.name === name);
+  if (!combatant) throw new Error(`Combatant "${name}" not found.`);
+  if (combatant.isPersistedCharacter) {
+    const character = loadOrThrow(name);
+    character.takeDamage(amount);
+    save(character);
+    const updated = encounter.setHp(name, character.hp);
+    syncEncounterHp(character);
+    return updated;
+  }
+  return encounter.applyDamage(name, amount);
+}
+
+// Mirrors index.ts's encounter_heal handler (post-fix: same cross-encounter sync as above).
+function encounterHeal(encounterName: string, name: string, amount: number): Combatant {
+  const encounter = getNamed(encounterName);
+  const updated = encounter.heal(name, amount);
+  if (updated.isPersistedCharacter) {
+    const character = loadOrThrow(name);
+    character.heal(amount);
+    save(character);
+    syncEncounterHp(character);
+  }
+  return updated;
 }
 
 describe("start_encounter naming", () => {
@@ -273,5 +321,78 @@ describe("syncEncounterHp across multiple tracked encounters (split-party scenar
 
     assert.equal(loadOrThrow("Bystander").hp, 7);
     assert.equal(getNamed("Unrelated Fight").combatants[0].hp, 7); // Goblin untouched
+  });
+});
+
+describe("findCombatantAnywhere (character_attack targetName / check_damage_type resolution)", () => {
+  test("finds a combatant in the INACTIVE encounter while a different encounter is active", () => {
+    startEncounter([adHocCombatant("Goblin")], "Percy's Fight");
+    startEncounter([adHocCombatant("Wolf")], "Vex's Fight"); // now active
+
+    assert.equal(getActiveName(), "Vex's Fight");
+    const found = findCombatantAnywhere("Goblin");
+
+    assert.ok(found);
+    assert.equal(found?.name, "Goblin");
+  });
+
+  test("prefers the active encounter's combatant when the same name exists in more than one tracked encounter", () => {
+    startEncounter([adHocCombatant("Goblin")], "First Fight");
+    startEncounter([adHocCombatant("Goblin")], "Second Fight"); // now active, second Goblin instance
+
+    const found = findCombatantAnywhere("Goblin");
+
+    assert.ok(found);
+    assert.equal(getActive().combatants[0], found);
+  });
+
+  test("returns null when no tracked encounter has a matching combatant", () => {
+    startEncounter([adHocCombatant("Goblin")], "Only Fight");
+
+    assert.equal(findCombatantAnywhere("Nobody"), null);
+  });
+
+  test("returns null when nothing is tracked at all", () => {
+    assert.equal(findCombatantAnywhere("Anybody"), null);
+  });
+});
+
+describe("encounter_apply_damage / encounter_heal sync to OTHER tracked encounters (split-party scenario)", () => {
+  test("applying damage to a persisted character through one encounter updates that character's cached hp in a different tracked encounter too", () => {
+    const percy = makePersistedCharacter("Percy");
+    startEncounter([asCombatant(percy)], "Percy's Fight A");
+    startEncounter([asCombatant(percy)], "Percy's Fight B"); // now active; same character tracked in both
+
+    encounterApplyDamage("Percy's Fight B", "Percy", 4);
+
+    assert.equal(loadOrThrow("Percy").hp, 6);
+    assert.equal(getNamed("Percy's Fight B").combatants[0].hp, 6);
+    assert.equal(getNamed("Percy's Fight A").combatants[0].hp, 6);
+  });
+
+  test("healing a persisted character through one encounter updates that character's cached hp in a different tracked encounter too", () => {
+    const percy = makePersistedCharacter("Percy");
+    percy.takeDamage(6);
+    save(percy);
+    startEncounter([asCombatant(loadOrThrow("Percy"))], "Percy's Fight A");
+    startEncounter([asCombatant(loadOrThrow("Percy"))], "Percy's Fight B"); // now active
+
+    encounterHeal("Percy's Fight B", "Percy", 3);
+
+    assert.equal(loadOrThrow("Percy").hp, 7);
+    assert.equal(getNamed("Percy's Fight B").combatants[0].hp, 7);
+    assert.equal(getNamed("Percy's Fight A").combatants[0].hp, 7);
+  });
+});
+
+describe("encounterStore 'not found' errors list currently tracked encounter names", () => {
+  test("setActive's error names the tracked encounters", () => {
+    startEncounter([adHocCombatant("Goblin")], "Real Fight");
+
+    assert.throws(() => setActive("Nonexistent"), /No encounter named "Nonexistent" found\. Tracked encounters: "Real Fight"\./);
+  });
+
+  test("getNamed's error reports '(none)' when nothing is tracked", () => {
+    assert.throws(() => getNamed("Nonexistent"), /Tracked encounters: \(none\)\./);
   });
 });

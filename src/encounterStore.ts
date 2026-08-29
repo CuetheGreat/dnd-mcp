@@ -19,9 +19,16 @@ export function existsNamed(name: string): boolean {
 export function getNamed(name: string): Encounter {
   const encounter = encounters.get(name)
   if (!encounter) {
-    throw new Error(`No encounter named "${name}" found.`)
+    throw new Error(notFoundMessage(name))
   }
   return encounter
+}
+
+/** Shared "not found" message including the currently tracked names, so a caller (agent or human) can self-correct without a separate list_encounters/list() round-trip. */
+function notFoundMessage(name: string): string {
+  const tracked = Array.from(encounters.keys())
+  const trackedList = tracked.length > 0 ? tracked.map((n) => `"${n}"`).join(", ") : "(none)"
+  return `No encounter named "${name}" found. Tracked encounters: ${trackedList}.`
 }
 
 /**
@@ -39,7 +46,7 @@ export function setNamed(name: string, encounter: Encounter): void {
 
 export function deleteNamed(name: string): void {
   if (!existsNamed(name)) {
-    throw new Error(`No encounter named "${name}" found.`)
+    throw new Error(notFoundMessage(name))
   }
   encounters.delete(name)
   if (activeName === name) {
@@ -62,7 +69,7 @@ export function getActiveName(): string | null {
 
 export function setActive(name: string): void {
   if (!existsNamed(name)) {
-    throw new Error(`No encounter named "${name}" found.`)
+    throw new Error(notFoundMessage(name))
   }
   activeName = name
 }

@@ -26,7 +26,7 @@ import {
   rollDamage,
   rollNotation,
 } from "./dice.js"
-import { Encounter, suggestEncounterDifficulty } from "./encounter.js"
+import { Encounter, suggestEncounterDifficulty, type Combatant } from "./encounter.js"
 import * as encounterStore from "./encounterStore.js"
 import {
   flavorForAttack,
@@ -680,13 +680,13 @@ server.registerTool(
         .array(z.string())
         .default([])
         .describe(
-          'The target\'s active condition names, e.g. ["Paralyzed", "Prone"] -- drives target-side advantage/disadvantage and the Paralyzed/Unconscious auto-crit-within-5-feet rule. Ignored when targetName is given and resolves to a combatant in the active encounter -- that combatant\'s own tracked conditions are used instead.',
+          'The target\'s active condition names, e.g. ["Paralyzed", "Prone"] -- drives target-side advantage/disadvantage and the Paralyzed/Unconscious auto-crit-within-5-feet rule. Ignored when targetName is given and resolves to a tracked combatant -- that combatant\'s own tracked conditions are used instead.',
         ),
       targetName: z
         .string()
         .optional()
         .describe(
-          "Name of the target combatant in the active encounter (see start_encounter/get_encounter). When given, the target's conditions are auto-resolved from the encounter instead of requiring targetConditions by hand. Throws if there's no active encounter or no combatant by that name.",
+          "Name of the target combatant in any tracked encounter (see start_encounter/get_encounter/list_encounters) -- checked first against the active encounter, then every other tracked one, so this works even when the target is in a different encounter than the currently active one (e.g. a split party). When given, the target's conditions are auto-resolved from the encounter instead of requiring targetConditions by hand. Throws if no tracked encounter has a combatant by that name.",
         ),
       withinFiveFeet: z
         .boolean()
@@ -716,7 +716,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     let resolvedTargetConditions: { name: string }[]
     if (targetName) {
-      const targetCombatant = encounterStore.getActive().combatants.find(c => c.name === targetName)
+      const targetCombatant = findCombatantAnywhere(targetName)
       if (!targetCombatant) {
         throw new Error(`Combatant "${targetName}" not found.`)
       }
@@ -1509,14 +1509,32 @@ function syncEncounterHp(character: Character): void {
   }
 }
 
+/**
+ * Resolves a combatant by name across every tracked encounter, preferring the active one --
+ * mirrors syncEncounterHp's cross-encounter search so target/damage-type lookups don't only see
+ * whichever encounter happens to be active (the same split-party scenario multi-encounter support
+ * exists for). Returns null if no tracked encounter has a matching combatant.
+ */
+function findCombatantAnywhere(name: string): Combatant | null {
+  if (encounterStore.hasActive()) {
+    const active = encounterStore.getActive().combatants.find((c) => c.name === name)
+    if (active) return active
+  }
+  for (const encounter of encounterStore.findEncounterWithCombatant(name)) {
+    const combatant = encounter.combatants.find((c) => c.name === name)
+    if (combatant) return combatant
+  }
+  return null
+}
+
 server.registerTool(
   "start_encounter",
   {
     title: "Start a combat encounter",
     description:
-      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter, making it active. More than one encounter can be tracked at once (e.g. a split party fighting two separate battles) -- pass name to label this one for later reference via list_encounters/switch_encounter; omit it for an auto-generated name (\"Encounter 1\", \"Encounter 2\", ...). Refuses if an encounter with this exact name is already tracked.",
+      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter, making it active. More than one encounter can be tracked at once (e.g. a split party fighting two separate battles) -- pass name to label this one for later reference via list_encounters/switch_encounter; omit it for an auto-generated name (\"Encounter 1\", \"Encounter 2\", ...). Refuses if an encounter with this exact name is already tracked. Calling this again does NOT replace or discard any previously tracked encounter (even one left over from an earlier fight you forgot to end) -- it always adds a new one. Call end_encounter or discard_encounter first if the intent is to close out the prior fight rather than run it alongside a new one.",
     inputSchema: z.object({
-      name: z.string().optional().describe("Name for this encounter. Omit for an auto-generated name."),
+      name: z.string().min(1).optional().describe("Name for this encounter. Omit for an auto-generated name."),
       combatants: z
         .array(
           z.object({
@@ -1762,6 +1780,7 @@ server.registerTool(
       character.takeDamage(amount)
       save(character)
       updatedCombatant = currentEncounter.setHp(name, character.hp)
+      syncEncounterHp(character)
     } else {
       updatedCombatant = currentEncounter.applyDamage(name, amount)
     }
@@ -1800,6 +1819,7 @@ server.registerTool(
       const character = loadOrThrow(name)
       character.heal(amount)
       save(character)
+      syncEncounterHp(character)
     }
 
     return {
@@ -1889,7 +1909,7 @@ server.registerTool(
   {
     title: "Check a target's resistance to a damage type",
     description:
-      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text -- the matching *Detail fields carry the actual matched SRD text. For the common \"nonmagical weapons [that aren't silvered/adamantine]\" conditional pattern, pass isMagical/isSilvered/isAdamantine to describe the attacking weapon and the matching *Applies field reports whether the condition actually holds (true/false); *Applies is null when the matched text doesn't follow that pattern (e.g. a damage-source or attacker-alignment condition) or nothing matched, meaning a manual judgment call is still needed. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
+      "Look up whether a tracked combatant (in any tracked encounter, not just the active one) is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text -- the matching *Detail fields carry the actual matched SRD text. For the common \"nonmagical weapons [that aren't silvered/adamantine]\" conditional pattern, pass isMagical/isSilvered/isAdamantine to describe the attacking weapon and the matching *Applies field reports whether the condition actually holds (true/false); *Applies is null when the matched text doesn't follow that pattern (e.g. a damage-source or attacker-alignment condition) or nothing matched, meaning a manual judgment call is still needed. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
       damageType: z.string().describe('Damage type, e.g. "fire"'),
@@ -1899,7 +1919,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ targetName, damageType, isMagical, isSilvered, isAdamantine }) => {
-    const target = encounterStore.getActive().combatants.find(c => c.name === targetName)
+    const target = findCombatantAnywhere(targetName)
     if (!target) {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
@@ -1918,7 +1938,7 @@ server.registerTool(
     description:
       "End an encounter (the active one if name is omitted), awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
     inputSchema: z.object({
-      name: z.string().optional().describe("Name of the encounter to end. Defaults to the active encounter."),
+      name: z.string().min(1).optional().describe("Name of the encounter to end. Defaults to the active encounter."),
     }).strict(),
   },
   async ({ name }) => {
@@ -1978,6 +1998,7 @@ server.registerTool(
         {
           type: "text",
           text: JSON.stringify({
+            name: targetName,
             totalXPEarned: total,
             survivingCharacters,
             defeatedNPCs,
@@ -1995,7 +2016,7 @@ server.registerTool(
     description:
       "Discard an encounter (the active one if name is omitted) without awarding XP or otherwise resolving it -- for correcting a mistake (wrong combatants, a bad start_encounter call), not for ending a real fight. Use end_encounter instead when combat actually concluded.",
     inputSchema: z.object({
-      name: z.string().optional().describe("Name of the encounter to discard. Defaults to the active encounter."),
+      name: z.string().min(1).optional().describe("Name of the encounter to discard. Defaults to the active encounter."),
     }).strict(),
   },
   async ({ name }) => {
@@ -2005,7 +2026,7 @@ server.registerTool(
     }
     encounterStore.deleteNamed(targetName)
     return {
-      content: [{ type: "text", text: JSON.stringify({ discarded: true }) }],
+      content: [{ type: "text", text: JSON.stringify({ name: targetName, discarded: true }) }],
     }
   },
 )
@@ -2033,7 +2054,7 @@ server.registerTool(
     description:
       "Set a different tracked encounter as active -- e.g. to return to a paused fight while another was being run. Throws if no encounter with that name is tracked -- see list_encounters.",
     inputSchema: z.object({
-      name: z.string().describe("Name of the tracked encounter to make active"),
+      name: z.string().min(1).describe("Name of the tracked encounter to make active"),
     }).strict(),
   },
   async ({ name }) => {
