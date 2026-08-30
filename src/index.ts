@@ -759,6 +759,7 @@ server.registerTool(
     const newHP = character.takeDamage(amount)
     save(character)
     syncEncounterHp(character)
+    syncEncounterConditions(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -783,6 +784,7 @@ server.registerTool(
     const newHP = character.heal(amount)
     save(character)
     syncEncounterHp(character)
+    syncEncounterConditions(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -806,6 +808,7 @@ server.registerTool(
     const outcome = character.rollDeathSave()
     save(character)
     syncEncounterHp(character)
+    syncEncounterConditions(character)
     return {
       content: [
         {
@@ -854,6 +857,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.addCondition(conditionData.name, { level, roundsRemaining })
     save(character)
+    syncEncounterConditions(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
     }
@@ -882,6 +886,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.removeCondition(conditionData.name, { levels })
     save(character)
+    syncEncounterConditions(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
     }
@@ -902,6 +907,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.tickConditions()
     save(character)
+    syncEncounterConditions(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
     }
@@ -974,6 +980,7 @@ server.registerTool(
     const result = character.spendHitDice(count, hitDieSize, { roll })
     save(character)
     syncEncounterHp(character)
+    syncEncounterConditions(character)
     return {
       content: [
         {
@@ -1020,6 +1027,7 @@ server.registerTool(
     character.longRest()
     save(character)
     syncEncounterHp(character)
+    syncEncounterConditions(character)
     return {
       content: [
         {
@@ -1109,6 +1117,7 @@ server.registerTool(
       character.longRest()
       save(character)
       syncEncounterHp(character)
+      syncEncounterConditions(character)
       results.push({
         name,
         hp: character.hp,
@@ -1502,6 +1511,22 @@ function syncEncounterHp(character: Character): void {
   currentEncounter.setHp(character.name, character.hp)
 }
 
+/**
+ * Keeps the active encounter's cached conditions for a persisted-character combatant in sync
+ * whenever a character_* handler mutates Character.conditions -- directly (character_add_condition/
+ * character_remove_condition/character_tick_conditions) or as a side effect of another mutation
+ * (takeDamage()/heal() auto-toggling "Unconscious", rollDeathSave() removing it on a critical
+ * success, longRest() reducing Exhaustion). Mirrors syncEncounterHp's guards and call-site
+ * placement exactly -- silently no-ops when there's no active encounter, or the encounter has no
+ * matching persisted-character combatant.
+ */
+function syncEncounterConditions(character: Character): void {
+  if (!currentEncounter) return
+  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
+  if (!combatant || !combatant.isPersistedCharacter) return
+  currentEncounter.setConditions(character.name, character.conditions)
+}
+
 server.registerTool(
   "start_encounter",
   {
@@ -1756,6 +1781,7 @@ server.registerTool(
       character.takeDamage(amount)
       save(character)
       updatedCombatant = currentEncounter.setHp(name, character.hp)
+      syncEncounterConditions(character)
     } else {
       updatedCombatant = currentEncounter.applyDamage(name, amount)
     }
@@ -1796,6 +1822,7 @@ server.registerTool(
       const character = loadOrThrow(name)
       character.heal(amount)
       save(character)
+      syncEncounterConditions(character)
     }
 
     return {
