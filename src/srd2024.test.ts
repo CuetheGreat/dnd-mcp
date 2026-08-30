@@ -20,6 +20,7 @@ import {
   parseEquipmentChoice,
   findSpeciesHPTrait,
   parseHPIncreaseTrait,
+  parseFeatAbilityIncrease,
   splitEquipmentItems,
   SKILL_NAMES,
   listClasses2024,
@@ -258,6 +259,47 @@ describe("abilityKeyFromName", () => {
 
   test("throws for an unknown ability name", () => {
     assert.throws(() => abilityKeyFromName("Luck"), /Unknown ability name/);
+  });
+});
+
+describe("parseFeatAbilityIncrease", () => {
+  test("detects a single fixed eligible ability (Great Weapon Master)", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "Increase your Strength score by 1, to a maximum of 20." },
+      { desc: "Some other benefit." },
+    ]);
+    assert.deepEqual(result, { abilities: ["str"], requiresSavingThrowGap: false });
+  });
+
+  test("detects a two-ability choice (Athlete)", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "Increase your Strength or Dexterity score by 1, to a maximum of 20." },
+    ]);
+    assert.deepEqual(result, { abilities: ["str", "dex"], requiresSavingThrowGap: false });
+  });
+
+  test("detects a three-ability choice (Elemental Adept)", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20." },
+    ]);
+    assert.deepEqual(result, { abilities: ["int", "wis", "cha"], requiresSavingThrowGap: false });
+  });
+
+  test("detects Resilient's saving-throw-gap phrasing", () => {
+    const result = parseFeatAbilityIncrease([
+      {
+        desc: "Choose one ability in which you lack saving throw proficiency. Increase the chosen ability score by 1, to a maximum of 20.",
+      },
+      { desc: "You gain saving throw proficiency with the chosen ability." },
+    ]);
+    assert.deepEqual(result, { abilities: [], requiresSavingThrowGap: true });
+  });
+
+  test("returns null for a feat with no ability score increase", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "When you roll Initiative, you can add your Proficiency Bonus to the roll." },
+    ]);
+    assert.equal(result, null);
   });
 });
 

@@ -597,6 +597,98 @@ describe("resolveLevelUp", () => {
         /would exceed 20/,
       );
     });
+
+    describe("half-feats (a named feat's own built-in ability score increase)", () => {
+      test("auto-applies a single-ability half-feat's +1 with no featAbilityChoice needed", () => {
+        const c = newFighterCharacter(3); // -> level 4, str 16
+        resolveLevelUp(c, { roll: false, featChoice: "Great Weapon Master" });
+        assert.equal(c.abilityScores.str, 17);
+        assert.deepEqual(c.feats, ["Great Weapon Master"]);
+      });
+
+      test("skips (doesn't throw) a single-ability half-feat's +1 once already at 20", () => {
+        const c = newFighterCharacter(3);
+        c.abilityScores.str = 20;
+        resolveLevelUp(c, { roll: false, featChoice: "Great Weapon Master" });
+        assert.equal(c.abilityScores.str, 20);
+        assert.deepEqual(c.feats, ["Great Weapon Master"]);
+      });
+
+      test("throws when a multi-ability half-feat is chosen without featAbilityChoice", () => {
+        const c = newFighterCharacter(3); // Athlete -> Strength or Dexterity
+        assert.throws(
+          () => resolveLevelUp(c, { roll: false, featChoice: "Athlete" }),
+          /grants \+1 to one of: str, dex -- pass featAbilityChoice/,
+        );
+      });
+
+      test("applies a multi-ability half-feat's +1 to the chosen ability", () => {
+        const c = newFighterCharacter(3);
+        resolveLevelUp(c, { roll: false, featChoice: "Athlete", featAbilityChoice: "dex" });
+        assert.equal(c.abilityScores.dex, 13); // 12 + 1
+        assert.equal(c.abilityScores.str, 16); // unchanged
+      });
+
+      test("throws when featAbilityChoice isn't one of the half-feat's eligible abilities", () => {
+        const c = newFighterCharacter(3);
+        assert.throws(
+          () => resolveLevelUp(c, { roll: false, featChoice: "Athlete", featAbilityChoice: "wis" }),
+          /isn't one of "Athlete"'s eligible abilities: str, dex/,
+        );
+      });
+
+      test("throws when featAbilityChoice is passed for a feat with no ability score increase", () => {
+        const c = newFighterCharacter(3);
+        assert.throws(
+          () => resolveLevelUp(c, { roll: false, featChoice: "Alert", featAbilityChoice: "str" }),
+          /has no built-in ability score increase/,
+        );
+      });
+
+      test("throws when featAbilityChoice mismatches a single-ability half-feat", () => {
+        const c = newFighterCharacter(3);
+        assert.throws(
+          () =>
+            resolveLevelUp(c, {
+              roll: false,
+              featChoice: "Great Weapon Master",
+              featAbilityChoice: "dex",
+            }),
+          /only grants \+1 to "str"/,
+        );
+      });
+
+      test("Resilient grants +1 and saving throw proficiency to a chosen non-proficient ability", () => {
+        const c = newCharacterOfClass("Fighter", 3);
+        c.savingThrowProficiencies = ["str", "con"];
+        resolveLevelUp(c, { roll: false, featChoice: "Resilient", featAbilityChoice: "wis" });
+        assert.equal(c.abilityScores.wis, 11); // 10 + 1
+        assert.deepEqual(c.savingThrowProficiencies, ["str", "con", "wis"]);
+      });
+
+      test("throws when Resilient's featAbilityChoice already has saving throw proficiency", () => {
+        const c = newCharacterOfClass("Fighter", 3);
+        c.savingThrowProficiencies = ["str", "con"];
+        assert.throws(
+          () =>
+            resolveLevelUp(c, {
+              roll: false,
+              featChoice: "Resilient",
+              featAbilityChoice: "str",
+            }),
+          /isn't eligible for "Resilient"/,
+        );
+      });
+
+      test("throws when Resilient is chosen without featAbilityChoice", () => {
+        const c = newCharacterOfClass("Fighter", 3);
+        c.savingThrowProficiencies = ["str", "con"];
+        assert.throws(
+          () => resolveLevelUp(c, { roll: false, featChoice: "Resilient" }),
+          /"Resilient" requires featAbilityChoice/,
+        );
+      });
+    });
   });
 
   describe("resource re-seeding", () => {

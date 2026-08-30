@@ -1461,9 +1461,14 @@ server.registerTool(
         .describe(
           "Required only when featChoice is \"Ability Score Improvement\": one ability +2, or two abilities +1 each (that feat's own rule -- distinct from a background's +3-total split).",
         ),
+      featAbilityChoice: abilitySchema
+        .optional()
+        .describe(
+          "Which ability gets the +1 from a half-feat (e.g. Great Weapon Master, Athlete, Resilient) that grants a built-in ability score increase. Required only when the chosen feat offers a choice among 2+ abilities, or (for Resilient) among abilities the character lacks saving throw proficiency in; a feat with exactly one eligible ability (e.g. Great Weapon Master -> Strength only) applies automatically without this.",
+        ),
     }).strict(),
   },
-  async ({ name, hitDieSize, roll, subclass, featChoice, abilityScoreIncrease }) => {
+  async ({ name, hitDieSize, roll, subclass, featChoice, abilityScoreIncrease, featAbilityChoice }) => {
     const character = loadOrThrow(name)
     const result = resolveLevelUp(character, {
       hitDieSize,
@@ -1471,6 +1476,7 @@ server.registerTool(
       subclass,
       featChoice,
       abilityScoreIncrease,
+      featAbilityChoice,
     })
     save(character)
     return { content: [{ type: "text", text: JSON.stringify(result) }] }

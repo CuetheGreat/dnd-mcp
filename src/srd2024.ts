@@ -174,6 +174,54 @@ export function abilityKeyFromName(name: string): Ability {
   return key
 }
 
+/** All six Ability keys, in the SRD's canonical order (matches AbilityScores' field order). */
+export const ABILITY_KEYS: Ability[] = ["str", "dex", "con", "int", "wis", "cha"]
+
+export interface FeatAbilityIncrease {
+  /**
+   * Eligible abilities for this feat's built-in +1, in SRD-listed order. A single entry (e.g.
+   * Great Weapon Master -> ["str"]) is auto-applicable with no caller input; 2-3 entries (e.g.
+   * Athlete -> ["str", "dex"]) mean the feat offers a choice and the caller must disambiguate.
+   * Empty when `requiresSavingThrowGap` is true -- there's no fixed list to choose from.
+   */
+  abilities: Ability[]
+  /**
+   * True only for Resilient's "choose one ability in which you lack saving throw proficiency"
+   * phrasing -- the eligible set isn't named in the feat text at all, it has to be computed from
+   * the character's own `savingThrowProficiencies` at apply time.
+   */
+  requiresSavingThrowGap: boolean
+}
+
+const FEAT_ABILITY_INCREASE_RE = /Increase your ([A-Za-z, ]+?) score by 1, to a maximum of 20/i
+const FEAT_SAVING_THROW_GAP_RE = /lack saving throw proficiency/i
+
+/**
+ * Detects a 2024 "half-feat"'s built-in ability score increase from its `benefits` prose --
+ * every 2024 General Feat that grants one uses this exact phrasing (e.g. "Increase your
+ * Strength score by 1, to a maximum of 20." or "...Strength, Dexterity, or Wisdom score...").
+ * Returns null for a feat with no such benefit (e.g. Alert, Skilled, most Origin feats).
+ */
+export function parseFeatAbilityIncrease(
+  benefits: { desc: string }[],
+): FeatAbilityIncrease | null {
+  for (const benefit of benefits) {
+    if (FEAT_SAVING_THROW_GAP_RE.test(benefit.desc)) {
+      return { abilities: [], requiresSavingThrowGap: true }
+    }
+    const match = FEAT_ABILITY_INCREASE_RE.exec(benefit.desc)
+    if (match) {
+      const names = match[1]
+        .replace(/,?\s+or\s+/g, ",")
+        .split(",")
+        .map(s => s.trim())
+        .filter(Boolean)
+      return { abilities: names.map(abilityKeyFromName), requiresSavingThrowGap: false }
+    }
+  }
+  return null
+}
+
 /** Extracts the leading integer from a species' Speed trait desc, e.g. "30 feet" -> 30. */
 export function parseSpeedFeet(desc: string): number {
   const match = /^(\d+)\s*feet/.exec(desc.trim())
