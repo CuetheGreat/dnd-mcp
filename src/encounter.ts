@@ -119,6 +119,22 @@ export class Encounter {
   }
 
   /**
+   * Directly sets a combatant's conditions, overwriting the list entirely (no merge). Mirrors
+   * setHp -- it's the sync point a caller uses when conditions were already correctly computed
+   * elsewhere (a persisted Character's addCondition/removeCondition/tickConditions), so the
+   * in-combat Combatant.conditions doesn't drift from that value.
+   */
+  setConditions(targetName: string, conditions: Condition[]): Combatant {
+    const target = this.combatants.find(c => c.name === targetName)
+    if (!target) {
+      throw new Error(`Combatant "${targetName}" not found.`)
+    }
+    target.conditions = conditions
+
+    return target
+  }
+
+  /**
    * Adds a condition to an ad-hoc/monster combatant's own tracked list (see `Combatant.conditions`
    * and `addConditionToList` for the stacking/dedupe rules). Throws for a persisted combatant --
    * their conditions are owned by the real Character (see `character_add_condition`), and editing
