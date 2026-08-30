@@ -58,16 +58,20 @@ function asCombatant(character: Character, overrides: Partial<Combatant> = {}): 
   };
 }
 
-// Mirrors index.ts's encounter_apply_damage handler.
+// Mirrors index.ts's encounter_apply_damage handler. For a persisted character, Character.
+// takeDamage() (not Encounter.applyDamage()'s independent raw subtraction) is the source of
+// truth for the resulting hp, since it absorbs tempHP first -- matches the real handler's branch.
 function applyDamage(encounter: Encounter, name: string, amount: number) {
-  const updated = encounter.applyDamage(name, amount);
-  if (updated.isPersistedCharacter) {
+  const combatant = encounter.combatants.find(c => c.name === name)!;
+  if (combatant.isPersistedCharacter) {
     const character = loadOrThrow(name);
     character.takeDamage(amount);
     save(character);
+    const updated = encounter.setHp(name, character.hp);
     syncEncounterConditions(encounter, character);
+    return updated;
   }
-  return updated;
+  return encounter.applyDamage(name, amount);
 }
 
 // Mirrors index.ts's encounter_heal handler.
@@ -82,19 +86,21 @@ function heal(encounter: Encounter, name: string, amount: number) {
   return updated;
 }
 
+// Mirrors index.ts's findPersistedCombatant helper.
+function findPersistedCombatant(encounter: Encounter, character: Character): Combatant | undefined {
+  const combatant = encounter.combatants.find(c => c.name === character.name);
+  return combatant?.isPersistedCharacter ? combatant : undefined;
+}
+
 // Mirrors index.ts's syncEncounterConditions helper.
 function syncEncounterConditions(encounter: Encounter | null, character: Character) {
-  if (!encounter) return;
-  const combatant = encounter.combatants.find(c => c.name === character.name);
-  if (!combatant || !combatant.isPersistedCharacter) return;
+  if (!encounter || !findPersistedCombatant(encounter, character)) return;
   encounter.setConditions(character.name, character.conditions);
 }
 
 // Mirrors index.ts's syncEncounterHpAndConditions helper.
 function syncEncounterHpAndConditions(encounter: Encounter | null, character: Character) {
-  if (!encounter) return;
-  const combatant = encounter.combatants.find(c => c.name === character.name);
-  if (!combatant || !combatant.isPersistedCharacter) return;
+  if (!encounter || !findPersistedCombatant(encounter, character)) return;
   encounter.setHp(character.name, character.hp);
   encounter.setConditions(character.name, character.conditions);
 }
@@ -181,7 +187,7 @@ function endTurnAndTick(encounter: Encounter) {
     const character = loadOrThrow(endingCombatant.name);
     character.tickConditions();
     save(character);
-    endingCombatant.conditions = character.conditions;
+    encounter.setConditions(endingCombatant.name, character.conditions);
   } else if (endingCombatant.conditions) {
     endingCombatant.conditions = tickConditionsList(endingCombatant.conditions);
   }

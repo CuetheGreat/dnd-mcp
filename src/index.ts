@@ -26,7 +26,7 @@ import {
   rollDamage,
   rollNotation,
 } from "./dice.js"
-import { Encounter, suggestEncounterDifficulty } from "./encounter.js"
+import { Encounter, suggestEncounterDifficulty, type Combatant } from "./encounter.js"
 import {
   flavorForAttack,
   flavorForCheck,
@@ -1490,6 +1490,12 @@ server.registerTool(
 
 let currentEncounter: Encounter | null = null
 
+/** Shared lookup behind syncEncounterConditions/syncEncounterHpAndConditions: the persisted-character combatant matching this character's name in the given encounter, or undefined if there isn't one. */
+function findPersistedCombatant(encounter: Encounter, character: Character): Combatant | undefined {
+  const combatant = encounter.combatants.find((c) => c.name === character.name)
+  return combatant?.isPersistedCharacter ? combatant : undefined
+}
+
 /**
  * Keeps the active encounter's cached conditions for a persisted-character combatant in sync
  * whenever a character_* handler mutates Character.conditions -- directly (character_add_condition/
@@ -1503,9 +1509,7 @@ let currentEncounter: Encounter | null = null
  * an error.
  */
 function syncEncounterConditions(character: Character): void {
-  if (!currentEncounter) return
-  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
-  if (!combatant || !combatant.isPersistedCharacter) return
+  if (!currentEncounter || !findPersistedCombatant(currentEncounter, character)) return
   currentEncounter.setConditions(character.name, character.conditions)
 }
 
@@ -1519,9 +1523,7 @@ function syncEncounterConditions(character: Character): void {
  * conditions-only case.
  */
 function syncEncounterHpAndConditions(character: Character): void {
-  if (!currentEncounter) return
-  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
-  if (!combatant || !combatant.isPersistedCharacter) return
+  if (!currentEncounter || !findPersistedCombatant(currentEncounter, character)) return
   currentEncounter.setHp(character.name, character.hp)
   currentEncounter.setConditions(character.name, character.conditions)
 }
@@ -1727,7 +1729,7 @@ server.registerTool(
       const character = loadOrThrow(endingCombatant.name)
       character.tickConditions()
       save(character)
-      endingCombatant.conditions = character.conditions
+      currentEncounter.setConditions(endingCombatant.name, character.conditions)
     } else if (endingCombatant.conditions) {
       endingCombatant.conditions = tickConditionsList(endingCombatant.conditions)
     }
