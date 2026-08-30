@@ -82,14 +82,6 @@ function heal(encounter: Encounter, name: string, amount: number) {
   return updated;
 }
 
-// Mirrors index.ts's syncEncounterHp helper.
-function syncEncounterHp(encounter: Encounter | null, character: Character) {
-  if (!encounter) return;
-  const combatant = encounter.combatants.find(c => c.name === character.name);
-  if (!combatant || !combatant.isPersistedCharacter) return;
-  encounter.setHp(character.name, character.hp);
-}
-
 // Mirrors index.ts's syncEncounterConditions helper.
 function syncEncounterConditions(encounter: Encounter | null, character: Character) {
   if (!encounter) return;
@@ -98,25 +90,32 @@ function syncEncounterConditions(encounter: Encounter | null, character: Charact
   encounter.setConditions(character.name, character.conditions);
 }
 
-// Mirrors index.ts's character_take_damage handler (post-fix, with the syncEncounterHp/
-// syncEncounterConditions calls).
+// Mirrors index.ts's syncEncounterHpAndConditions helper.
+function syncEncounterHpAndConditions(encounter: Encounter | null, character: Character) {
+  if (!encounter) return;
+  const combatant = encounter.combatants.find(c => c.name === character.name);
+  if (!combatant || !combatant.isPersistedCharacter) return;
+  encounter.setHp(character.name, character.hp);
+  encounter.setConditions(character.name, character.conditions);
+}
+
+// Mirrors index.ts's character_take_damage handler (post-fix, with the
+// syncEncounterHpAndConditions call).
 function characterTakeDamage(encounter: Encounter | null, name: string, amount: number) {
   const character = loadOrThrow(name);
   character.takeDamage(amount);
   save(character);
-  syncEncounterHp(encounter, character);
-  syncEncounterConditions(encounter, character);
+  syncEncounterHpAndConditions(encounter, character);
   return character;
 }
 
-// Mirrors index.ts's character_heal handler (post-fix, with the syncEncounterHp/
-// syncEncounterConditions calls).
+// Mirrors index.ts's character_heal handler (post-fix, with the
+// syncEncounterHpAndConditions call).
 function characterHeal(encounter: Encounter | null, name: string, amount: number) {
   const character = loadOrThrow(name);
   character.heal(amount);
   save(character);
-  syncEncounterHp(encounter, character);
-  syncEncounterConditions(encounter, character);
+  syncEncounterHpAndConditions(encounter, character);
   return character;
 }
 
@@ -125,8 +124,7 @@ function characterDeathSave(encounter: Encounter | null, name: string) {
   const character = loadOrThrow(name);
   const result = character.rollDeathSave();
   save(character);
-  syncEncounterHp(encounter, character);
-  syncEncounterConditions(encounter, character);
+  syncEncounterHpAndConditions(encounter, character);
   return { character, result };
 }
 
@@ -135,8 +133,7 @@ function characterLongRest(encounter: Encounter | null, name: string) {
   const character = loadOrThrow(name);
   character.longRest();
   save(character);
-  syncEncounterHp(encounter, character);
-  syncEncounterConditions(encounter, character);
+  syncEncounterHpAndConditions(encounter, character);
   return character;
 }
 

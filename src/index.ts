@@ -758,8 +758,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.takeDamage(amount)
     save(character)
-    syncEncounterHp(character)
-    syncEncounterConditions(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -783,8 +782,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
     save(character)
-    syncEncounterHp(character)
-    syncEncounterConditions(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -807,8 +805,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
     save(character)
-    syncEncounterHp(character)
-    syncEncounterConditions(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         {
@@ -979,8 +976,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, hitDieSize, { roll })
     save(character)
-    syncEncounterHp(character)
-    syncEncounterConditions(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         {
@@ -1026,8 +1022,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.longRest()
     save(character)
-    syncEncounterHp(character)
-    syncEncounterConditions(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         {
@@ -1116,8 +1111,7 @@ server.registerTool(
     for (const { name, character } of resolved) {
       character.longRest()
       save(character)
-      syncEncounterHp(character)
-      syncEncounterConditions(character)
+      syncEncounterHpAndConditions(character)
       results.push({
         name,
         hp: character.hp,
@@ -1497,33 +1491,38 @@ server.registerTool(
 let currentEncounter: Encounter | null = null
 
 /**
- * Keeps the active encounter's cached hp for a persisted-character combatant in sync whenever a
- * character_* handler mutates Character.hp directly outside the dedicated encounter_* tools --
- * mirroring the setHp() sync encounter_apply_damage/encounter_heal already perform. Silently
- * no-ops when there's no active encounter, or the encounter has no combatant matching this
- * character's name: that's the common case (most character_* calls happen outside combat, or
- * target a character not in the current fight), so it must be cheap and silent, never an error.
- */
-function syncEncounterHp(character: Character): void {
-  if (!currentEncounter) return
-  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
-  if (!combatant || !combatant.isPersistedCharacter) return
-  currentEncounter.setHp(character.name, character.hp)
-}
-
-/**
  * Keeps the active encounter's cached conditions for a persisted-character combatant in sync
  * whenever a character_* handler mutates Character.conditions -- directly (character_add_condition/
- * character_remove_condition/character_tick_conditions) or as a side effect of another mutation
- * (takeDamage()/heal() auto-toggling "Unconscious", rollDeathSave() removing it on a critical
- * success, longRest() reducing Exhaustion). Mirrors syncEncounterHp's guards and call-site
- * placement exactly -- silently no-ops when there's no active encounter, or the encounter has no
- * matching persisted-character combatant.
+ * character_remove_condition/character_tick_conditions), or where hp is already synced through a
+ * different path (encounter_apply_damage/encounter_heal's persisted branches, via setHp/
+ * Encounter.heal directly). Handlers that mutate both hp and conditions together call
+ * syncEncounterHpAndConditions instead, which shares this same guard/lookup for both fields in one
+ * pass. Silently no-ops when there's no active encounter, or the encounter has no combatant
+ * matching this character's name: that's the common case (most character_* calls happen outside
+ * combat, or target a character not in the current fight), so it must be cheap and silent, never
+ * an error.
  */
 function syncEncounterConditions(character: Character): void {
   if (!currentEncounter) return
   const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
   if (!combatant || !combatant.isPersistedCharacter) return
+  currentEncounter.setConditions(character.name, character.conditions)
+}
+
+/**
+ * Keeps both the active encounter's cached hp and conditions in sync for a persisted-character
+ * combatant, in a single lookup -- the sync point for handlers that mutate both together (taking
+ * damage, healing, a death save, spending hit dice, a rest). Every current caller of hp sync also
+ * needs conditions sync (takeDamage()/heal() auto-toggle "Unconscious", rollDeathSave() clears it
+ * on a critical, longRest() reduces Exhaustion), so this replaces what would otherwise be two
+ * separate calls re-scanning the same combatant list. See syncEncounterConditions for the
+ * conditions-only case.
+ */
+function syncEncounterHpAndConditions(character: Character): void {
+  if (!currentEncounter) return
+  const combatant = currentEncounter.combatants.find((c) => c.name === character.name)
+  if (!combatant || !combatant.isPersistedCharacter) return
+  currentEncounter.setHp(character.name, character.hp)
   currentEncounter.setConditions(character.name, character.conditions)
 }
 
