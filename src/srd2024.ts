@@ -231,6 +231,24 @@ export function parseSpeedFeet(desc: string): number {
   return parseInt(match[1], 10)
 }
 
+/**
+ * Extracts a species' size category from its Size trait desc, e.g. "Small (about 2-3 feet tall)"
+ * -> "Small". Two cached species (Human, Tiefling) offer a size choice at character creation
+ * ("Medium... or Small..., chosen when you select this species") with no source of truth
+ * anywhere on Character recording which one a player picked -- returns undefined for that shape
+ * rather than guessing the leading token.
+ */
+export function parseSizeCategory(desc: string): string | undefined {
+  if (/chosen when you select this species/i.test(desc)) {
+    return undefined
+  }
+  const match = /^([A-Za-z]+)/.exec(desc.trim())
+  if (!match) {
+    throw new Error(`Could not parse size category from: "${desc}"`)
+  }
+  return match[1]
+}
+
 /** Finds a species' HP-increasing trait (e.g. Dwarf's Dwarven Toughness), if it has one. */
 export function findSpeciesHPTrait(
   traits: Array<{ name: string; desc: string }>,

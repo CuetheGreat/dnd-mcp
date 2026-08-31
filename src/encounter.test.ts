@@ -390,6 +390,51 @@ describe("Encounter", () => {
     });
   });
 
+  describe("setZone", () => {
+    test("sets zone and returns the updated combatant", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      const result = e.setZone("A", "melee");
+      assert.equal(result.zone, "melee");
+      assert.equal(e.combatants[0].zone, "melee");
+    });
+
+    test("re-declaring overwrites the previous value", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.setZone("A", "far");
+      const result = e.setZone("A", "near");
+      assert.equal(result.zone, "near");
+    });
+
+    test("a freshly constructed Encounter's combatants all start with zone: undefined", () => {
+      const e = new Encounter([makeCombatant({ name: "A" }), makeCombatant({ name: "B" })]);
+      assert.equal(e.combatants[0].zone, undefined);
+      assert.equal(e.combatants[1].zone, undefined);
+    });
+
+    test("nextTurn/applyDamage/heal/etc. leave an already-set zone untouched", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", hp: 10 }),
+        makeCombatant({ name: "B", hp: 10 }),
+      ]);
+      e.setZone("A", "melee");
+      e.applyDamage("A", 3);
+      e.heal("A", 1);
+      e.nextTurn();
+      assert.equal(e.combatants[0].zone, "melee");
+    });
+
+    test("throws for an unknown combatant name", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.setZone("Ghost", "melee"));
+    });
+
+    test("works for a persisted-character combatant, unlike addCondition/removeCondition", () => {
+      const e = new Encounter([makeCombatant({ name: "Nott", isPersistedCharacter: true })]);
+      const result = e.setZone("Nott", "near");
+      assert.equal(result.zone, "near");
+    });
+  });
+
   describe("version", () => {
     test("nextTurn increments version by 1", () => {
       const e = new Encounter([makeCombatant({ name: "A" }), makeCombatant({ name: "B" })]);

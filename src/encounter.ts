@@ -4,6 +4,16 @@ import {
   type Condition,
 } from "./character.js"
 
+/**
+ * A combatant's position relative to whoever's turn it was when last declared, DM-declared -- see
+ * Encounter.setZone. Not automatically re-anchored: once declared, the label doesn't track whose
+ * turn it currently is, so a value declared on one combatant's turn can read as stale relative to
+ * a later turn's actor, same as it can go stale if the combatant simply repositions. A reader
+ * shouldn't assume "melee"/"near"/"far" is still accurate once the turn has moved on from whoever
+ * it was declared against.
+ */
+export type Zone = "melee" | "near" | "far"
+
 export interface Combatant {
   name: string
   ac: number
@@ -23,6 +33,20 @@ export interface Combatant {
    * (via `tickConditionsList`), just without a backing Character to persist them to.
    */
   conditions?: Condition[]
+  /**
+   * DM-declared position, undefined until first declared via Encounter.setZone. Purely
+   * descriptive -- never auto-derived, never feeds back into character_attack's withinFiveFeet or
+   * any other mechanic. Persists across turns until explicitly re-declared; can go stale both if
+   * the combatant repositions and if the active turn simply moves on to someone else (see Zone).
+   */
+  zone?: Zone
+  /**
+   * Size category (e.g. "Small", "Medium"), for a size-aware visual cue -- sourced at
+   * start_encounter from the SRD monster's `size` field (monster-backed) or the persisted
+   * character's species SIZE trait (persisted-character-backed). Undefined for a fully ad-hoc
+   * combatant, or when the source lookup fails/is ambiguous (best-effort, see index.ts).
+   */
+  sizeCategory?: string
 }
 
 export class Encounter {
@@ -139,6 +163,22 @@ export class Encounter {
     target.conditions = conditions
 
     this.version++
+    return target
+  }
+
+  /**
+   * Directly sets a combatant's zone, overwriting any previous value. Mirrors setHp/setConditions
+   * structurally -- unlike addCondition/removeCondition, this works for any combatant (persisted
+   * or ad-hoc): zone has no Character-side field to drift from, so there's no second source of
+   * truth to protect.
+   */
+  setZone(targetName: string, zone: Zone): Combatant {
+    const target = this.combatants.find(c => c.name === targetName)
+    if (!target) {
+      throw new Error(`Combatant "${targetName}" not found.`)
+    }
+    target.zone = zone
+
     return target
   }
 
