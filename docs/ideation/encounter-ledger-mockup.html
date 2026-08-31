@@ -1,0 +1,639 @@
+<title>Encounter Ledger</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --ink: #1E2530;
+    --ink-soft: #4B5563;
+    --bg: #E7E6DC;
+    --surface: #FBFAF6;
+    --surface-2: #EFEEE4;
+    --border: #C9C7B8;
+    --accent: #A15A2A;
+    --accent-soft: #EADFCF;
+    --accent-ink: #7A431D;
+    --good: #4B7A5E;
+    --good-soft: #DCE8DE;
+    --warn: #A9791F;
+    --warn-soft: #F1E4C2;
+    --danger: #8C2F2F;
+    --danger-soft: #F0DAD5;
+    --arcane: #6B4E71;
+    --arcane-soft: #E7DCE8;
+    --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+    --font-body: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #E7E6DC;
+      --ink-soft: #A9AEB8;
+      --bg: #151920;
+      --surface: #1D222B;
+      --surface-2: #242A34;
+      --border: #343B47;
+      --accent: #D08A4C;
+      --accent-soft: #3A2C1C;
+      --accent-ink: #E8AE79;
+      --good: #7BAE8C;
+      --good-soft: #23342A;
+      --warn: #D6B04C;
+      --warn-soft: #3A3018;
+      --danger: #D97E7E;
+      --danger-soft: #3A2222;
+      --arcane: #B090B8;
+      --arcane-soft: #302638;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #E7E6DC;
+    --ink-soft: #A9AEB8;
+    --bg: #151920;
+    --surface: #1D222B;
+    --surface-2: #242A34;
+    --border: #343B47;
+    --accent: #D08A4C;
+    --accent-soft: #3A2C1C;
+    --accent-ink: #E8AE79;
+    --good: #7BAE8C;
+    --good-soft: #23342A;
+    --warn: #D6B04C;
+    --warn-soft: #3A3018;
+    --danger: #D97E7E;
+    --danger-soft: #3A2222;
+    --arcane: #B090B8;
+    --arcane-soft: #302638;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    max-width: 1180px;
+    margin-inline: auto;
+    padding: 2.25rem 1.5rem 4rem;
+  }
+
+  /* ---- Masthead ---- */
+  header.masthead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.1rem;
+    margin-bottom: 1.5rem;
+  }
+  .masthead-title .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+    margin-bottom: 0.3rem;
+  }
+  .masthead-title h1 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 2.1rem;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .masthead-meta {
+    display: flex;
+    gap: 0.9rem;
+    align-items: center;
+    font-family: var(--font-mono);
+  }
+  .round-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.5rem 0.9rem;
+    text-align: center;
+    min-width: 84px;
+  }
+  .round-chip .num {
+    font-size: 1.4rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    display: block;
+  }
+  .round-chip .label {
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+
+  .combat-over-banner {
+    display: none;
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid var(--danger);
+    border-radius: 10px;
+    padding: 0.75rem 1.1rem;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    letter-spacing: 0.03em;
+    margin-bottom: 1.25rem;
+  }
+  .combat-over-banner.active { display: block; }
+
+  /* ---- Layout ---- */
+  .board {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 1.75rem;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .board { grid-template-columns: 1fr; }
+  }
+
+  section.panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem 1.25rem 1.4rem;
+  }
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.9rem;
+  }
+  .panel-head h2 {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin: 0;
+  }
+  .panel-head .hint {
+    font-size: 0.72rem;
+    color: var(--ink-soft);
+  }
+
+  /* ---- Initiative ledger ---- */
+  ol.ledger { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
+
+  .row {
+    display: grid;
+    grid-template-columns: 1.6rem 1fr auto;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    transition: box-shadow 0.15s ease;
+  }
+  .row.current-turn {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent) inset;
+  }
+  .row.down { opacity: 0.72; }
+
+  .init-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    text-align: center;
+  }
+
+  .combatant-main { min-width: 0; }
+  .combatant-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.3rem;
+  }
+  .combatant-name-row .flame {
+    width: 13px; height: 13px; flex: none;
+    color: var(--accent);
+  }
+  .combatant-name {
+    font-weight: 600;
+    font-size: 0.94rem;
+  }
+  .combatant-tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.05rem 0.32rem;
+  }
+
+  .hp-line {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+  .hp-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    max-width: 190px;
+  }
+  .hp-fill { height: 100%; border-radius: 4px 0 0 4px; }
+  .hp-fill.good { background: var(--good); }
+  .hp-fill.warn { background: var(--warn); }
+  .hp-fill.danger { background: var(--danger); }
+  .hp-text {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+
+  .chips { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.4rem; }
+  .chip {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.02em;
+    border-radius: 999px;
+    padding: 0.14rem 0.55rem;
+    font-weight: 500;
+  }
+  .chip.danger { background: var(--danger-soft); color: var(--danger); }
+  .chip.arcane { background: var(--arcane-soft); color: var(--arcane); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+
+  .ac-badge {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-soft);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    width: 2.1rem; height: 2.1rem;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column;
+    line-height: 1;
+    text-align: center;
+  }
+  .ac-badge .n { font-size: 0.88rem; font-weight: 600; color: var(--ink); }
+  .ac-badge .l { font-size: 0.5rem; letter-spacing: 0.05em; }
+
+  .up-next {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px dashed var(--border);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-soft);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .up-next .label {
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.62rem;
+  }
+  .up-next .name { color: var(--ink); font-weight: 500; }
+  .up-next .arrow { color: var(--border); }
+
+  /* ---- Zone map ---- */
+  .zone-map {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    max-width: 380px;
+    margin: 0.25rem auto 0.5rem;
+    display: grid;
+    place-items: center;
+  }
+  .zone-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px dashed var(--border);
+  }
+  .zone-ring.far { width: 100%; height: 100%; }
+  .zone-ring.near { width: 64%; height: 64%; }
+  .zone-ring.melee { width: 30%; height: 30%; background: var(--accent-soft); border-style: solid; border-color: var(--accent); }
+  .zone-label {
+    position: absolute;
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+  .zone-label.far { top: 4%; left: 50%; transform: translateX(-50%); }
+  .zone-label.near { top: 19%; left: 50%; transform: translateX(-50%); }
+  .zone-label.melee { top: 50%; left: 50%; transform: translate(-50%, -1.6rem); color: var(--accent-ink); font-weight: 600; }
+
+  .token {
+    position: absolute;
+    width: 2.35rem; height: 2.35rem;
+    border-radius: 50%;
+    border: 2px solid var(--surface);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+  .token:hover, .token:focus-visible { transform: scale(1.12); z-index: 5; }
+  .token:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .token.party { background: var(--good); color: var(--surface); }
+  .token.enemy { background: var(--danger); color: var(--surface); }
+  .token.down { background: var(--surface-2); color: var(--ink-soft); border-color: var(--danger); }
+  .token.active-turn { box-shadow: 0 0 0 3px var(--accent), 0 1px 3px rgba(0,0,0,0.25); }
+
+  .zone-legend {
+    display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;
+    font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-soft);
+    margin-top: 0.6rem;
+  }
+  .zone-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.party { background: var(--good); }
+  .dot.enemy { background: var(--danger); }
+
+  /* ---- Action popover ---- */
+  .popover {
+    display: none;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.85rem;
+    margin-top: 0.9rem;
+  }
+  .popover.open { display: block; }
+  .popover .who {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1rem;
+    margin: 0 0 0.15rem;
+  }
+  .popover .sub { font-size: 0.75rem; color: var(--ink-soft); margin-bottom: 0.7rem; }
+  .action-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .action-btn {
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 500;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 0.45rem 0.8rem;
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .action-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+  .action-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* ---- Table log ---- */
+  .table-log {
+    margin-top: 1.75rem;
+  }
+  .log-list {
+    display: flex; flex-direction: column; gap: 0.5rem;
+    max-height: 190px; overflow-y: auto;
+    padding-right: 0.25rem;
+  }
+  .log-entry {
+    font-size: 0.85rem;
+    padding: 0.55rem 0.75rem;
+    background: var(--surface-2);
+    border-left: 2px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+  }
+  .log-entry .tag {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    color: var(--accent-ink);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-right: 0.5rem;
+  }
+  .log-empty { font-size: 0.82rem; color: var(--ink-soft); font-style: italic; }
+
+  .next-turn-btn {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.03em;
+    background: var(--accent);
+    color: var(--surface);
+    border: none;
+    border-radius: 8px;
+    padding: 0.55rem 1.05rem;
+    cursor: pointer;
+  }
+  .next-turn-btn:hover { background: var(--accent-ink); }
+  .next-turn-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  footer.note {
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+  }
+</style>
+
+<div class="page">
+
+  <header class="masthead">
+    <div class="masthead-title">
+      <div class="eyebrow">dnd-mcp &middot; encounter artifact mockup</div>
+      <h1>Sunken Cairn Skirmish</h1>
+    </div>
+    <div class="masthead-meta">
+      <div class="round-chip"><span class="num" id="round-num" style="font-variant-numeric: tabular-nums;">3</span><span class="label">Round</span></div>
+      <button class="next-turn-btn" id="next-turn">Advance turn &rarr;</button>
+    </div>
+  </header>
+
+  <div class="combat-over-banner" id="combat-over-banner">Combat over &mdash; the goblin line has broken.</div>
+
+  <div class="board">
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Initiative</h2>
+        <span class="hint">click &ldquo;Advance turn&rdquo; to step the round</span>
+      </div>
+      <ol class="ledger" id="ledger"></ol>
+      <div class="up-next" id="up-next"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Battle Zones</h2>
+        <span class="hint">click a token</span>
+      </div>
+      <div class="zone-map">
+        <div class="zone-ring far"></div>
+        <div class="zone-ring near"></div>
+        <div class="zone-ring melee"></div>
+        <span class="zone-label far">Far</span>
+        <span class="zone-label near">Near</span>
+        <span class="zone-label melee">Melee</span>
+        <div id="tokens"></div>
+      </div>
+      <div class="zone-legend">
+        <span><span class="dot party"></span>Party</span>
+        <span><span class="dot enemy"></span>Enemies</span>
+      </div>
+      <div class="popover" id="popover">
+        <p class="who" id="pop-who">&nbsp;</p>
+        <p class="sub" id="pop-sub">&nbsp;</p>
+        <div class="action-row" id="pop-actions"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <section class="panel table-log">
+    <div class="panel-head">
+      <h2>Table Log</h2>
+      <span class="hint">suggested intents relay back through you, the DM</span>
+    </div>
+    <div class="log-list" id="log-list">
+      <p class="log-empty" id="log-empty">Nothing yet &mdash; click a token in the zone map to suggest an action.</p>
+    </div>
+  </section>
+
+  <footer class="note">
+    Mockup, not wired to live encounter state &mdash; illustrates the top ideas from <code>2026-08-30-encounter-artifact-ideation.html</code>: zone-band positioning instead of a coordinate grid, the initiative ledger with an up-next queue and condition countdowns, and suggested-intent tokens instead of a direct callback (this server is stdio-only). Kael's state below is the exact scenario <code>fix/encounter-condition-sync</code> (PR #19) fixed &mdash; dropped to 0&nbsp;hp mid-round, Unconscious visible immediately instead of waiting for their own turn.
+  </footer>
+
+</div>
+
+<script>
+  const FLAME = '<svg class="flame" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1c1 2-1 3-1 5 0 1 .5 1.5 1 1.5s1-.5 1-1.5c1 1 2 2.5 2 4.2C11 12.5 9.8 14 8 14s-3-1.5-3-3.3c0-1 .3-1.8.8-2.6.3.6.9 1 1.6.7-.5-1-.9-2-.4-3.4C7.3 3.8 7.7 2.3 8 1z"/></svg>';
+
+  const combatants = [
+    { id: "bonan", name: "Bonan Barber", tag: "PC", team: "party", init: 18, hp: 34, maxHp: 52, ac: 16, zone: "melee", conditions: [{ name: "Poisoned", rounds: 1 }] },
+    { id: "goblin1", name: "Goblin 1", tag: "Enemy", team: "enemy", init: 16, hp: 4, maxHp: 7, ac: 12, zone: "melee", conditions: [] },
+    { id: "kael", name: "Kael", tag: "Companion", team: "party", init: 14, hp: 0, maxHp: 28, ac: 14, zone: "melee", conditions: [{ name: "Unconscious" }] },
+    { id: "goblin2", name: "Goblin 2", tag: "Enemy", team: "enemy", init: 12, hp: 7, maxHp: 7, ac: 12, zone: "near", conditions: [] },
+    { id: "goblin3", name: "Goblin 3", tag: "Enemy", team: "enemy", init: 8, hp: 7, maxHp: 7, ac: 12, zone: "far", conditions: [] },
+  ];
+
+  let currentIndex = 3; // Goblin 2's turn
+
+  function hpClass(hp, maxHp) {
+    const pct = hp / maxHp;
+    if (hp <= 0) return "danger";
+    if (pct <= 0.5) return "warn";
+    return "good";
+  }
+
+  function conditionChip(c) {
+    if (c.name === "Unconscious") return `<span class="chip danger">Unconscious</span>`;
+    if (c.name === "Poisoned") return `<span class="chip arcane">Poisoned${c.rounds != null ? ` &middot; ${c.rounds}r` : ""}</span>`;
+    return `<span class="chip warn">${c.name}</span>`;
+  }
+
+  function renderLedger() {
+    const list = document.getElementById("ledger");
+    list.innerHTML = combatants.map((c, i) => {
+      const isCurrent = i === currentIndex;
+      const isDown = c.hp <= 0;
+      return `
+        <li class="row ${isCurrent ? "current-turn" : ""} ${isDown ? "down" : ""}">
+          <span class="init-num">${c.init}</span>
+          <div class="combatant-main">
+            <div class="combatant-name-row">
+              ${isCurrent ? FLAME : ""}
+              <span class="combatant-name">${c.name}</span>
+              <span class="combatant-tag">${c.tag}</span>
+            </div>
+            <div class="hp-line">
+              <div class="hp-track"><div class="hp-fill ${hpClass(c.hp, c.maxHp)}" style="width:${Math.max(0, (c.hp / c.maxHp) * 100)}%"></div></div>
+              <span class="hp-text">${c.hp}/${c.maxHp}</span>
+            </div>
+            ${c.conditions.length ? `<div class="chips">${c.conditions.map(conditionChip).join("")}</div>` : ""}
+          </div>
+          <div class="ac-badge"><span class="n">${c.ac}</span><span class="l">AC</span></div>
+        </li>`;
+    }).join("");
+
+    const nextIdx = (currentIndex + 1) % combatants.length;
+    const afterIdx = (currentIndex + 2) % combatants.length;
+    document.getElementById("up-next").innerHTML =
+      `<span class="label">Up next</span> <span class="name">${combatants[nextIdx].name}</span> <span class="arrow">&rarr;</span> <span class="name">${combatants[afterIdx].name}</span>`;
+  }
+
+  function renderTokens() {
+    const zonePos = {
+      melee: [[50, 50], [42, 62], [60, 58]],
+      near: [[50, 18]],
+      far: [[50, 4]],
+    };
+    const used = { melee: 0, near: 0, far: 0 };
+    const wrap = document.getElementById("tokens");
+    wrap.innerHTML = "";
+    combatants.forEach((c, i) => {
+      const [x, y] = zonePos[c.zone][used[c.zone]++] || [50, 50];
+      const el = document.createElement("button");
+      el.className = `token ${c.team} ${c.hp <= 0 ? "down" : ""} ${i === currentIndex ? "active-turn" : ""}`;
+      el.style.left = `calc(${x}% - 1.175rem)`;
+      el.style.top = `calc(${y}% - 1.175rem)`;
+      el.textContent = c.name.split(" ").map(w => w[0]).join("").slice(0, 2);
+      el.setAttribute("aria-label", `${c.name} — ${c.hp}/${c.maxHp} hp`);
+      el.addEventListener("click", () => openPopover(c));
+      wrap.appendChild(el);
+    });
+  }
+
+  function openPopover(c) {
+    const pop = document.getElementById("popover");
+    document.getElementById("pop-who").textContent = c.name;
+    document.getElementById("pop-sub").textContent = `${c.hp}/${c.maxHp} hp · AC ${c.ac} · ${c.zone} range`;
+    const actions = c.hp <= 0 ? ["Stabilize", "Drag to safety"] : c.team === "enemy" ? ["Attack", "Cast at", "Shove"] : ["Heal", "Aid", "Ready"];
+    document.getElementById("pop-actions").innerHTML = actions.map(a =>
+      `<button class="action-btn" data-name="${c.name}" data-action="${a}">${a}</button>`
+    ).join("");
+    pop.classList.add("open");
+    pop.querySelectorAll(".action-btn").forEach(btn => btn.addEventListener("click", onSuggestAction));
+  }
+
+  function onSuggestAction(e) {
+    const { name, action } = e.target.dataset;
+    addLogEntry(`Suggested: ${action} — ${name}`);
+  }
+
+  function addLogEntry(text) {
+    const emptyMsg = document.getElementById("log-empty");
+    if (emptyMsg) emptyMsg.remove();
+    const list = document.getElementById("log-list");
+    const entry = document.createElement("div");
+    entry.className = "log-entry";
+    entry.innerHTML = `<span class="tag">Relayed</span>${text}`;
+    list.prepend(entry);
+  }
+
+  document.getElementById("next-turn").addEventListener("click", () => {
+    currentIndex = (currentIndex + 1) % combatants.length;
+    if (currentIndex === 0) {
+      document.getElementById("round-num").textContent = String(Number(document.getElementById("round-num").textContent) + 1);
+    }
+    document.getElementById("popover").classList.remove("open");
+    renderLedger();
+    renderTokens();
+  });
+
+  renderLedger();
+  renderTokens();
+</script>
