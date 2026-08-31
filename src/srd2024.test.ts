@@ -18,6 +18,7 @@ import {
   parseCoreTraitsTable,
   parseSkillChoice,
   parseEquipmentChoice,
+  parseSizeCategory,
   findSpeciesHPTrait,
   parseHPIncreaseTrait,
   parseFeatAbilityIncrease,
@@ -508,6 +509,49 @@ describe("findSpeciesHPTrait", () => {
       }
       assert.equal(findSpeciesHPTrait(traits), undefined, `${name}: expected no HP trait`);
     }
+  });
+});
+
+const EXPECTED_SIZE_BY_SPECIES: Record<string, string | undefined> = {
+  Dragonborn: "Medium",
+  Dwarf: "Medium",
+  Elf: "Medium",
+  Gnome: "Small",
+  Goliath: "Medium",
+  Halfling: "Small",
+  Human: undefined,
+  Orc: "Medium",
+  Tiefling: undefined,
+};
+
+describe("parseSizeCategory", () => {
+  test("extracts \"Small\" from Halfling's SIZE trait", () => {
+    const halfling = speciesTraits().find(s => s.name === "Halfling")!;
+    const sizeTrait = halfling.traits.find(t => t.name === "Size")!;
+    assert.equal(parseSizeCategory(sizeTrait.desc), "Small");
+  });
+
+  test("parses every real cached species to its expected value (undefined for a dual-choice size)", () => {
+    const all = speciesTraits();
+    assert.equal(all.length, 9);
+    for (const { name, traits } of all) {
+      const sizeTrait = traits.find(t => t.name === "Size");
+      assert.ok(sizeTrait, `${name}: expected a Size trait`);
+      assert.ok(name in EXPECTED_SIZE_BY_SPECIES, `${name}: no expectation recorded -- update EXPECTED_SIZE_BY_SPECIES`);
+      assert.equal(parseSizeCategory(sizeTrait!.desc), EXPECTED_SIZE_BY_SPECIES[name], `${name}: unexpected size category`);
+    }
+  });
+
+  test("returns undefined, not \"Medium\", for Human's and Tiefling's dual-choice SIZE desc", () => {
+    for (const name of ["Human", "Tiefling"]) {
+      const species = speciesTraits().find(s => s.name === name)!;
+      const sizeTrait = species.traits.find(t => t.name === "Size")!;
+      assert.equal(parseSizeCategory(sizeTrait.desc), undefined);
+    }
+  });
+
+  test("throws for a genuinely unparseable desc", () => {
+    assert.throws(() => parseSizeCategory("6 feet tall"), /Could not parse size category/);
   });
 });
 

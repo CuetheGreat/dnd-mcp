@@ -62,6 +62,7 @@ import {
   findFeat2024,
   findMagicItem2024,
   findSpecies2024,
+  parseSizeCategory,
   findSpell2024,
   findSubclass2024,
   findWeapon2024,
@@ -1537,6 +1538,23 @@ function syncEncounterHpAndConditions(character: Character): void {
   currentEncounter.setConditions(character.name, character.conditions)
 }
 
+/**
+ * Best-effort size category for a persisted-character combatant, sourced from their species' SIZE
+ * trait -- a visual nicety, not a hard requirement, so any failure (no race set, an unmatched
+ * species name, a missing SIZE trait, or a dual-choice species parseSizeCategory can't resolve)
+ * falls back to undefined instead of aborting start_encounter for every combatant.
+ */
+function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
+  if (!race) return undefined
+  try {
+    const species = findSpecies2024(race) as { traits: Array<{ name: string; desc: string }> }
+    const sizeTrait = species.traits.find(t => t.name === "Size")
+    return sizeTrait ? parseSizeCategory(sizeTrait.desc) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 server.registerTool(
   "start_encounter",
   {
@@ -1634,6 +1652,7 @@ server.registerTool(
           xp: 0,
           team: c.team,
           conditions: char.conditions,
+          sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
         }
       } else if (c.monster) {
         const monster = findMonster(c.monster) as {
@@ -1642,6 +1661,7 @@ server.registerTool(
           armor_class: Array<{ value: number }>
           xp: number
           dexterity: number
+          size: string
         }
         const initiativeRoll = rollD20({
           modifier: abilityModifier(monster.dexterity),
@@ -1656,6 +1676,7 @@ server.registerTool(
           xp: monster.xp,
           monsterName: monster.name,
           team: c.team,
+          sizeCategory: monster.size,
         }
       } else {
         if (c.hp === undefined || c.maxHp === undefined || c.ac === undefined) {
@@ -1689,6 +1710,7 @@ server.registerTool(
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1745,7 +1767,7 @@ server.registerTool(
       save(character)
       currentEncounter.setConditions(endingCombatant.name, character.conditions)
     } else if (endingCombatant.conditions) {
-      endingCombatant.conditions = tickConditionsList(endingCombatant.conditions)
+      currentEncounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions))
     }
 
     currentEncounter.nextTurn()
@@ -1760,6 +1782,7 @@ server.registerTool(
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1809,6 +1832,7 @@ server.registerTool(
           text: JSON.stringify({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1848,6 +1872,7 @@ server.registerTool(
           text: JSON.stringify({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1922,6 +1947,30 @@ server.registerTool(
     return {
       content: [
         { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "encounter_set_zone",
+  {
+    title: "Declare a combatant's position in the current encounter",
+    description:
+      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. Purely descriptive: it never changes character_attack's withinFiveFeet or any other mechanic, and persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
+    inputSchema: z.object({
+      combatantName: z.string().describe("Name of the combatant in the active encounter"),
+      zone: z.enum(["melee", "near", "far"]).describe("The combatant's declared position"),
+    }).strict(),
+  },
+  async ({ combatantName, zone }) => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+    const combatant = currentEncounter.setZone(combatantName, zone)
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ combatantName, zone: combatant.zone }) },
       ],
     }
   },
