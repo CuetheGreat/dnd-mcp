@@ -180,7 +180,9 @@ function characterTickConditions(encounter: Encounter | null, name: string) {
   return character;
 }
 
-// Mirrors index.ts's next_turn handler's condition-ticking branch.
+// Mirrors index.ts's next_turn handler's condition-ticking branch (post-fix: the ad-hoc branch
+// routes through encounter.setConditions() rather than a direct field assignment, so this
+// mutation participates in Encounter.version like the persisted branch already does).
 function endTurnAndTick(encounter: Encounter) {
   const endingCombatant = encounter.getCurrentTurn();
   if (endingCombatant.isPersistedCharacter) {
@@ -189,7 +191,7 @@ function endTurnAndTick(encounter: Encounter) {
     save(character);
     encounter.setConditions(endingCombatant.name, character.conditions);
   } else if (endingCombatant.conditions) {
-    endingCombatant.conditions = tickConditionsList(endingCombatant.conditions);
+    encounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions));
   }
   encounter.nextTurn();
 }
