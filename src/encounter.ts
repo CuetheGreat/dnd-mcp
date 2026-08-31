@@ -4,6 +4,9 @@ import {
   type Condition,
 } from "./character.js"
 
+/** A combatant's position relative to whoever's turn it currently is, DM-declared -- see Encounter.setZone. */
+export type Zone = "melee" | "near" | "far"
+
 export interface Combatant {
   name: string
   ac: number
@@ -23,6 +26,14 @@ export interface Combatant {
    * (via `tickConditionsList`), just without a backing Character to persist them to.
    */
   conditions?: Condition[]
+  /**
+   * DM-declared position relative to whoever's turn it is, undefined until first declared via
+   * Encounter.setZone. Purely descriptive -- never auto-derived, never feeds back into
+   * character_attack's withinFiveFeet or any other mechanic. Persists across turns until
+   * explicitly re-declared; can go stale if a combatant repositions without a new declaration
+   * (the same staleness risk hp/conditions already carry between narration and tool calls).
+   */
+  zone?: Zone
 }
 
 export class Encounter {
@@ -130,6 +141,22 @@ export class Encounter {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
     target.conditions = conditions
+
+    return target
+  }
+
+  /**
+   * Directly sets a combatant's zone, overwriting any previous value. Mirrors setHp/setConditions
+   * structurally -- unlike addCondition/removeCondition, this works for any combatant (persisted
+   * or ad-hoc): zone has no Character-side field to drift from, so there's no second source of
+   * truth to protect.
+   */
+  setZone(targetName: string, zone: Zone): Combatant {
+    const target = this.combatants.find(c => c.name === targetName)
+    if (!target) {
+      throw new Error(`Combatant "${targetName}" not found.`)
+    }
+    target.zone = zone
 
     return target
   }
