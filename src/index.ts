@@ -1938,7 +1938,7 @@ server.registerTool(
   {
     title: "Declare a combatant's position in the current encounter",
     description:
-      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it currently is. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. Purely descriptive: it never changes character_attack's withinFiveFeet or any other mechanic, and persists until re-declared, so re-call this whenever a combatant's position actually changes.",
+      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. Purely descriptive: it never changes character_attack's withinFiveFeet or any other mechanic, and persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
     inputSchema: z.object({
       combatantName: z.string().describe("Name of the combatant in the active encounter"),
       zone: z.enum(["melee", "near", "far"]).describe("The combatant's declared position"),

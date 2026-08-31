@@ -4,7 +4,14 @@ import {
   type Condition,
 } from "./character.js"
 
-/** A combatant's position relative to whoever's turn it currently is, DM-declared -- see Encounter.setZone. */
+/**
+ * A combatant's position relative to whoever's turn it was when last declared, DM-declared -- see
+ * Encounter.setZone. Not automatically re-anchored: once declared, the label doesn't track whose
+ * turn it currently is, so a value declared on one combatant's turn can read as stale relative to
+ * a later turn's actor, same as it can go stale if the combatant simply repositions. A reader
+ * shouldn't assume "melee"/"near"/"far" is still accurate once the turn has moved on from whoever
+ * it was declared against.
+ */
 export type Zone = "melee" | "near" | "far"
 
 export interface Combatant {
@@ -27,11 +34,10 @@ export interface Combatant {
    */
   conditions?: Condition[]
   /**
-   * DM-declared position relative to whoever's turn it is, undefined until first declared via
-   * Encounter.setZone. Purely descriptive -- never auto-derived, never feeds back into
-   * character_attack's withinFiveFeet or any other mechanic. Persists across turns until
-   * explicitly re-declared; can go stale if a combatant repositions without a new declaration
-   * (the same staleness risk hp/conditions already carry between narration and tool calls).
+   * DM-declared position, undefined until first declared via Encounter.setZone. Purely
+   * descriptive -- never auto-derived, never feeds back into character_attack's withinFiveFeet or
+   * any other mechanic. Persists across turns until explicitly re-declared; can go stale both if
+   * the combatant repositions and if the active turn simply moves on to someone else (see Zone).
    */
   zone?: Zone
   /**
