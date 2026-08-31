@@ -53,6 +53,8 @@ export class Encounter {
   combatants: Combatant[]
   turnIndex: number
   round: number
+  /** Monotonic counter bumped by every mutating method below, so callers can detect state changes cheaply without diffing the full encounter. */
+  version: number
 
   constructor(combatants: Combatant[]) {
     if (combatants.length === 0) {
@@ -75,6 +77,7 @@ export class Encounter {
     )
     this.turnIndex = 0
     this.round = 1
+    this.version = 0
   }
 
   /** Returns the combatants sorted by initiative, descending. */
@@ -95,6 +98,7 @@ export class Encounter {
    * hard block here.
    */
   nextTurn(): Combatant {
+    this.version++
     for (let i = 0; i < this.combatants.length; i++) {
       this.turnIndex++
       if (this.turnIndex % this.combatants.length === 0) {
@@ -113,6 +117,7 @@ export class Encounter {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
     target.hp = Math.max(0, target.hp - damage)
+    this.version++
     return target
   }
 
@@ -123,6 +128,7 @@ export class Encounter {
     }
     target.hp = Math.min(target.maxHp, target.hp + amount)
 
+    this.version++
     return target
   }
 
@@ -139,6 +145,7 @@ export class Encounter {
     }
     target.hp = Math.max(0, hp)
 
+    this.version++
     return target
   }
 
@@ -155,6 +162,7 @@ export class Encounter {
     }
     target.conditions = conditions
 
+    this.version++
     return target
   }
 
@@ -187,6 +195,7 @@ export class Encounter {
   ): Combatant {
     const combatant = this.findAdHocCombatant(combatantName)
     combatant.conditions = addConditionToList(combatant.conditions ?? [], name, options)
+    this.version++
     return combatant
   }
 
@@ -198,6 +207,7 @@ export class Encounter {
   removeCondition(combatantName: string, name: string, options?: { levels?: number }): Combatant {
     const combatant = this.findAdHocCombatant(combatantName)
     combatant.conditions = removeConditionFromList(combatant.conditions ?? [], name, options)
+    this.version++
     return combatant
   }
 

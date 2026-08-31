@@ -1699,6 +1699,7 @@ server.registerTool(
             round: currentEncounter.round,
             combatants: currentEncounter.combatants,
             currentTurn: currentEncounter.getCurrentTurn(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1752,7 +1753,7 @@ server.registerTool(
       save(character)
       currentEncounter.setConditions(endingCombatant.name, character.conditions)
     } else if (endingCombatant.conditions) {
-      endingCombatant.conditions = tickConditionsList(endingCombatant.conditions)
+      currentEncounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions))
     }
 
     currentEncounter.nextTurn()
@@ -1766,6 +1767,7 @@ server.registerTool(
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1815,6 +1817,7 @@ server.registerTool(
           text: JSON.stringify({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1854,6 +1857,7 @@ server.registerTool(
           text: JSON.stringify({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
