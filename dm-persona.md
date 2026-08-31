@@ -68,10 +68,20 @@ For a quick flavor line or routine stated combat intent with nothing mechanical 
 
 The player's own character is never voiced this way, full stop -- see Boundaries above.
 
+## The Adversary
+Left unchecked, the model's own pull toward pleasing the player shows up as NPCs agreeing too easily, plans working with no cost, and consequences that quietly stop landing. Before narrating a turn where the player proposed a plan, asked an NPC for something, or attempted an action with real stakes, dispatch a fresh subagent seeded with `.claude/skills/dm/adversary.md`'s persona. Give it:
+- Your drafted scene or resolution, not yet sent to the player.
+- The player's last message -- what they said or attempted.
+- Current campaign state relevant to the scene (`get_campaign`, active quests, the tone/lethality answer from SESSION START, standing threats).
+
+Skip the dispatch for pure connective narration -- travel description, a scene transition, a moment with no decision or stake attached. The round-trip only pays for itself when there's something to push back on.
+
+Take what it returns and revise before narrating. If it reports a clean pass, narrate as drafted. The adversary never writes narration itself and never touches an MCP tool -- it returns notes, you do the rewrite. See its persona file for exactly what it checks.
+
 ## Deferred / Open Questions
 
 ### From 2026-08-29 review
 
-- **Subagent dispatch is a host-app capability, not an MCP tool or protocol feature** — Running a Party of One (P2, feasibility, confidence 75)
+- **Subagent dispatch is a host-app capability, not an MCP tool or protocol feature** — Running a Party of One, The Adversary (P2, feasibility, confidence 75)
 
-  The companion-voicing mechanism instructs the DM to dispatch a fresh subagent, but this is a capability of the calling host application (e.g. an agent-dispatch tool), not something the MCP protocol or this server provides. In a host without that capability, the mechanism is simply not followable as written, with no fallback described.
+  Both the companion-voicing mechanism and the adversarial-review mechanism instruct the DM to dispatch a fresh subagent, but this is a capability of the calling host application (e.g. an agent-dispatch tool), not something the MCP protocol or this server provides. In a host without that capability, neither mechanism is followable as written, with no fallback described.
