@@ -258,6 +258,36 @@ describe("Encounter", () => {
     });
   });
 
+  describe("setConditions", () => {
+    test("sets conditions directly and returns the updated combatant", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      const result = e.setConditions("A", [{ name: "Poisoned" }]);
+      assert.deepEqual(result.conditions, [{ name: "Poisoned" }]);
+      assert.deepEqual(e.combatants[0].conditions, [{ name: "Poisoned" }]);
+    });
+
+    test("overwrites the existing conditions list entirely, not merged", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", conditions: [{ name: "Prone" }] }),
+      ]);
+      const result = e.setConditions("A", [{ name: "Poisoned" }]);
+      assert.deepEqual(result.conditions, [{ name: "Poisoned" }]);
+    });
+
+    test("an empty array clears the combatant's conditions", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", conditions: [{ name: "Prone" }] }),
+      ]);
+      const result = e.setConditions("A", []);
+      assert.deepEqual(result.conditions, []);
+    });
+
+    test("throws for an unknown combatant name", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.setConditions("Ghost", []));
+    });
+  });
+
   describe("addCondition / removeCondition", () => {
     test("addCondition adds to an ad-hoc combatant's own conditions", () => {
       const e = new Encounter([makeCombatant({ name: "Goblin" })]);
