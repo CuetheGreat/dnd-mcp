@@ -1102,6 +1102,42 @@ describe("Character", () => {
 
         assert.equal(withResult.roll.modifier, withoutResult.roll.modifier);
       });
+
+      test("an equipped item's abilityCheckBonus applies to an ability check but not a saving throw", () => {
+        const withStone = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        // Stone of Good Luck: +1 to ability checks AND saves.
+        withStone.addItem({ name: "Stone of Good Luck", abilityCheckBonus: 1, savingThrowBonus: 1, equipped: true });
+        const without = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+
+        const checkWith = withStone.rollAbilityCheck("str", 10, { isSavingThrow: false });
+        const checkWithout = without.rollAbilityCheck("str", 10, { isSavingThrow: false });
+        assert.equal(checkWith.roll.modifier, checkWithout.roll.modifier + 1);
+
+        const saveWith = withStone.rollAbilityCheck("str", 10, { isSavingThrow: true });
+        const saveWithout = without.rollAbilityCheck("str", 10, { isSavingThrow: true });
+        // Only the savingThrowBonus feeds the save -- abilityCheckBonus must not double-count.
+        assert.equal(saveWith.roll.modifier, saveWithout.roll.modifier + 1);
+      });
+
+      test("an unequipped item's abilityCheckBonus does not apply", () => {
+        const withStone = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        withStone.addItem({ name: "Stone of Good Luck", abilityCheckBonus: 1, equipped: false });
+        const without = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+
+        const withResult = withStone.rollAbilityCheck("str", 10, { isSavingThrow: false });
+        const withoutResult = without.rollAbilityCheck("str", 10, { isSavingThrow: false });
+        assert.equal(withResult.roll.modifier, withoutResult.roll.modifier);
+      });
+
+      test("a trait's abilityCheckBonus applies to an ability check", () => {
+        const withTrait = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        withTrait.addTrait({ name: "Feat: Lucky-ish", source: "feat", abilityCheckBonus: 1 });
+        const without = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+
+        const withResult = withTrait.rollAbilityCheck("dex", 10, { isSavingThrow: false });
+        const withoutResult = without.rollAbilityCheck("dex", 10, { isSavingThrow: false });
+        assert.equal(withResult.roll.modifier, withoutResult.roll.modifier + 1);
+      });
     });
   });
 

@@ -174,6 +174,125 @@ describe("Encounter", () => {
     });
   });
 
+  describe("upcomingTurns", () => {
+    // Initiative values only set the order (constructor sorts desc); higher = earlier.
+    function fiveInOrder(overrides: Record<string, Partial<Combatant>> = {}) {
+      return new Encounter([
+        makeCombatant({ name: "A", initiative: 50, ...overrides.A }),
+        makeCombatant({ name: "B", initiative: 40, ...overrides.B }),
+        makeCombatant({ name: "C", initiative: 30, ...overrides.C }),
+        makeCombatant({ name: "D", initiative: 20, ...overrides.D }),
+        makeCombatant({ name: "E", initiative: 10, ...overrides.E }),
+      ]);
+    }
+
+    test("returns the next `count` turns in initiative order, same round, no new-round flag", () => {
+      const e = fiveInOrder(); // current turn is A, round 1
+      const queue = e.upcomingTurns();
+
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["B", "C", "D"],
+      );
+      assert.ok(queue.every(t => t.round === 1));
+      assert.ok(queue.every(t => t.startsNewRound === false));
+    });
+
+    test("marks the round rollover when the current turn is last in initiative order", () => {
+      const e = fiveInOrder();
+      for (let i = 0; i < 4; i++) e.nextTurn(); // advance to E, still round 1
+
+      const queue = e.upcomingTurns();
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["A", "B", "C"],
+      );
+      assert.equal(queue[0].startsNewRound, true);
+      assert.equal(queue[0].round, 2);
+      assert.equal(queue[1].startsNewRound, false);
+      assert.equal(queue[1].round, 2);
+    });
+
+    test("skips a mid-order downed combatant", () => {
+      const e = fiveInOrder({ C: { hp: 0 } }); // current turn A
+      assert.deepEqual(
+        e.upcomingTurns().map(t => t.combatant.name),
+        ["B", "D", "E"],
+      );
+    });
+
+    test("increments the round once when the scan wraps past downed combatants at the end of the order", () => {
+      const e = fiveInOrder({ D: { hp: 0 }, E: { hp: 0 } });
+      for (let i = 0; i < 2; i++) e.nextTurn(); // advance to C, round 1
+
+      const queue = e.upcomingTurns(2);
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["A", "B"],
+      );
+      // The wrap past D and E rolls the round exactly once, not once per skipped combatant.
+      assert.equal(queue[0].round, 2);
+      assert.equal(queue[0].startsNewRound, true);
+      assert.equal(queue[1].round, 2);
+    });
+
+    test("keeps repeats and stays `count` long when only two combatants are conscious", () => {
+      const e = fiveInOrder({ C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } }); // A and B conscious, current A
+      const queue = e.upcomingTurns(3);
+
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["B", "A", "B"],
+      );
+      assert.equal(queue.length, 3);
+      assert.equal(queue[1].startsNewRound, true); // A acts again next round
+      assert.equal(queue[1].round, 2);
+    });
+
+    test("guard boundary: two conscious fills the queue, one conscious returns []", () => {
+      const twoConscious = fiveInOrder({ C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } });
+      assert.equal(twoConscious.upcomingTurns(3).length, 3);
+
+      const oneConscious = fiveInOrder({ B: { hp: 0 }, C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } });
+      assert.deepEqual(oneConscious.upcomingTurns(3), []);
+    });
+
+    test("returns [] when every combatant is downed", () => {
+      const e = fiveInOrder({
+        A: { hp: 0 },
+        B: { hp: 0 },
+        C: { hp: 0 },
+        D: { hp: 0 },
+        E: { hp: 0 },
+      });
+      assert.deepEqual(e.upcomingTurns(), []);
+    });
+
+    test("honors the `count` argument at its edges", () => {
+      const e = fiveInOrder();
+      assert.equal(e.upcomingTurns(1).length, 1);
+      assert.deepEqual(e.upcomingTurns(0), []);
+
+      // With 2+ conscious, a count far larger than the roster still returns exactly `count`
+      // entries (repeats), no error.
+      const twoConscious = fiveInOrder({ C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } });
+      assert.equal(twoConscious.upcomingTurns(12).length, 12);
+    });
+
+    test("does not mutate encounter state", () => {
+      const e = fiveInOrder();
+      const turnIndexBefore = e.turnIndex;
+      const roundBefore = e.round;
+      const currentBefore = e.getCurrentTurn().name;
+
+      e.upcomingTurns(5);
+
+      assert.equal(e.turnIndex, turnIndexBefore);
+      assert.equal(e.round, roundBefore);
+      assert.equal(e.getCurrentTurn().name, currentBefore);
+    });
+  });
+
   describe("isCombatOver", () => {
     test("false while more than one team has a conscious combatant", () => {
       const e = new Encounter([

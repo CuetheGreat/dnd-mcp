@@ -49,6 +49,15 @@ export interface Combatant {
   sizeCategory?: string
 }
 
+/** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */
+export interface UpcomingTurn {
+  combatant: Combatant
+  /** Absolute round number this turn falls in. */
+  round: number
+  /** True when this entry is the first turn of a new round, relative to the previous entry (or the current turn for the first entry). */
+  startsNewRound: boolean
+}
+
 export class Encounter {
   combatants: Combatant[]
   turnIndex: number
@@ -85,9 +94,36 @@ export class Encounter {
     return [...this.combatants].sort((a, b) => b.initiative - a.initiative)
   }
 
+  /** The combatant an absolute (unbounded, ever-incrementing) turn index maps to in the roster. */
+  private combatantAt(turnIndex: number): Combatant {
+    return this.combatants[turnIndex % this.combatants.length]
+  }
+
   getCurrentTurn(): Combatant {
-    let turn = this.turnIndex % this.combatants.length
-    return this.combatants[turn]
+    return this.combatantAt(this.turnIndex)
+  }
+
+  /**
+   * Walks forward from `fromTurnIndex` to the next combatant at hp > 0, skipping any at 0 hp and
+   * bounded to one full lap so an all-downed roster can't loop forever. Pure: never touches
+   * `this.turnIndex`/`this.round`. Returns the new absolute turn index and how many round
+   * rollovers the walk crossed (0 or 1). If nobody conscious is found within one lap it returns
+   * wherever the scan ended -- the same fallthrough `nextTurn` has always had. Shared by
+   * `nextTurn` (which applies the deltas) and `upcomingTurns` (which simulates it forward).
+   */
+  private scanForward(fromTurnIndex: number): { turnIndex: number; roundsAdvanced: number } {
+    let turnIndex = fromTurnIndex
+    let roundsAdvanced = 0
+    for (let i = 0; i < this.combatants.length; i++) {
+      turnIndex++
+      if (turnIndex % this.combatants.length === 0) {
+        roundsAdvanced++
+      }
+      if (this.combatantAt(turnIndex).hp > 0) {
+        return { turnIndex, roundsAdvanced }
+      }
+    }
+    return { turnIndex, roundsAdvanced }
   }
 
   /**
@@ -99,16 +135,38 @@ export class Encounter {
    */
   nextTurn(): Combatant {
     this.version++
-    for (let i = 0; i < this.combatants.length; i++) {
-      this.turnIndex++
-      if (this.turnIndex % this.combatants.length === 0) {
-        this.round++
-      }
-      if (this.getCurrentTurn().hp > 0) {
-        return this.getCurrentTurn()
-      }
-    }
+    const { turnIndex, roundsAdvanced } = this.scanForward(this.turnIndex)
+    this.turnIndex = turnIndex
+    this.round += roundsAdvanced
     return this.getCurrentTurn()
+  }
+
+  /**
+   * The next `count` turns after the current one, computed with the same skip-the-downed /
+   * one-lap scan `nextTurn` uses -- without mutating encounter state. Each entry carries the
+   * absolute round it falls in and whether it opens a new round. Returns `[]` when one or zero
+   * combatants are conscious (a lone survivor has no meaningful "next" -- the scan would wrap a
+   * full lap back to them and list them `count` times). With two or more conscious, always
+   * returns exactly `count` entries, repeating a combatant when it acts again within the window.
+   */
+  upcomingTurns(count = 3): UpcomingTurn[] {
+    if (this.combatants.filter(c => c.hp > 0).length <= 1) {
+      return []
+    }
+    const result: UpcomingTurn[] = []
+    let turnIndex = this.turnIndex
+    let round = this.round
+    for (let i = 0; i < count; i++) {
+      const scan = this.scanForward(turnIndex)
+      turnIndex = scan.turnIndex
+      round += scan.roundsAdvanced
+      result.push({
+        combatant: this.combatantAt(turnIndex),
+        round,
+        startsNewRound: scan.roundsAdvanced > 0,
+      })
+    }
+    return result
   }
 
   applyDamage(targetName: string, damage: number): Combatant {
