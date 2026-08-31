@@ -67,9 +67,13 @@ export class Encounter {
     return [...this.combatants].sort((a, b) => b.initiative - a.initiative)
   }
 
+  /** The combatant an absolute (unbounded, ever-incrementing) turn index maps to in the roster. */
+  private combatantAt(turnIndex: number): Combatant {
+    return this.combatants[turnIndex % this.combatants.length]
+  }
+
   getCurrentTurn(): Combatant {
-    let turn = this.turnIndex % this.combatants.length
-    return this.combatants[turn]
+    return this.combatantAt(this.turnIndex)
   }
 
   /**
@@ -88,7 +92,7 @@ export class Encounter {
       if (turnIndex % this.combatants.length === 0) {
         roundsAdvanced++
       }
-      if (this.combatants[turnIndex % this.combatants.length].hp > 0) {
+      if (this.combatantAt(turnIndex).hp > 0) {
         return { turnIndex, roundsAdvanced }
       }
     }
@@ -129,7 +133,7 @@ export class Encounter {
       turnIndex = scan.turnIndex
       round += scan.roundsAdvanced
       result.push({
-        combatant: this.combatants[turnIndex % this.combatants.length],
+        combatant: this.combatantAt(turnIndex),
         round,
         startsNewRound: scan.roundsAdvanced > 0,
       })
