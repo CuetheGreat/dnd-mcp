@@ -34,6 +34,13 @@ export interface Combatant {
    * (the same staleness risk hp/conditions already carry between narration and tool calls).
    */
   zone?: Zone
+  /**
+   * Size category (e.g. "Small", "Medium"), for a size-aware visual cue -- sourced at
+   * start_encounter from the SRD monster's `size` field (monster-backed) or the persisted
+   * character's species SIZE trait (persisted-character-backed). Undefined for a fully ad-hoc
+   * combatant, or when the source lookup fails/is ambiguous (best-effort, see index.ts).
+   */
+  sizeCategory?: string
 }
 
 export class Encounter {
