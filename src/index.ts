@@ -1542,7 +1542,7 @@ server.registerTool(
   {
     title: "Start a combat encounter",
     description:
-      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter.",
+      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
     inputSchema: z.object({
       combatants: z
         .array(
@@ -1687,6 +1687,8 @@ server.registerTool(
             round: currentEncounter.round,
             combatants: currentEncounter.combatants,
             currentTurn: currentEncounter.getCurrentTurn(),
+            upcoming: currentEncounter.upcomingTurns(),
+            combatOver: currentEncounter.isCombatOver(),
           }),
         },
       ],
@@ -1698,7 +1700,8 @@ server.registerTool(
   "get_encounter",
   {
     title: "Get the current encounter state",
-    description: "Return the current combat encounter's turn order and state.",
+    description:
+      "Return the current combat encounter's turn order and state, including currentTurn, combatOver, and `upcoming` -- the next 3 turns computed with the real skip-the-downed turn logic, each tagged with its round and whether it opens a new round.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1712,6 +1715,8 @@ server.registerTool(
           type: "text",
           text: JSON.stringify({
             ...currentEncounter,
+            currentTurn: currentEncounter.getCurrentTurn(),
+            upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
           }),
         },
@@ -1725,7 +1730,7 @@ server.registerTool(
   {
     title: "Advance to the next turn",
     description:
-      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them.",
+      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1753,6 +1758,7 @@ server.registerTool(
             round: currentEncounter.round,
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
+            upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
           }),
         },
