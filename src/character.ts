@@ -203,6 +203,8 @@ export interface InventoryItem {
   attackBonus?: number
   damageBonus?: number
   savingThrowBonus?: number
+  /** Flat bonus to all ability checks while equipped, e.g. a Stone of Good Luck's +1. Distinct from savingThrowBonus -- a Stone of Good Luck carries both, a Ring of Protection only the save bonus. */
+  abilityCheckBonus?: number
   /**
    * Which SRD magic-items cache this item's name resolves against (e.g. as rolled by
    * generate_loot) -- disambiguates a later lookup_magic_item vs lookup_magic_item_2024 call.
@@ -235,6 +237,8 @@ export interface Trait {
   attackBonus?: number
   damageBonus?: number
   savingThrowBonus?: number
+  /** Flat bonus to all ability checks, e.g. a species/feat trait that grants one unconditionally. */
+  abilityCheckBonus?: number
 }
 
 /**
@@ -345,8 +349,8 @@ export interface CharacterOptions {
   savingThrowProficiencies?: Ability[]
   /** Unlike the other SRD-derived fields above, this one IS mechanically read: equipped items'
    * bonus fields feed effectiveAC()/equipmentAttackBonus()/equipmentDamageBonus()/
-   * equipmentSavingThrowBonus(), which attack()/rollAbilityCheck() consult directly. Defaults
-   * to []. */
+   * equipmentSavingThrowBonus()/equipmentAbilityCheckBonus(), which attack()/rollAbilityCheck()
+   * consult directly. Defaults to []. */
   inventory?: InventoryItem[]
   /** Also mechanically read, alongside inventory -- see Trait's own comment. Defaults to []. */
   traits?: Trait[]
@@ -536,7 +540,10 @@ export class Character {
    * `isSavingThrow` disambiguates the two: several conditions (Restrained, the incapacitating
    * conditions) treat checks and saves differently -- an incapacitated character throws on an
    * ability-check call but not a saving-throw call, and Restrained/auto-fail effects only apply
-   * to saves. Exhaustion's cumulative -2-per-level penalty applies to both. Saves also get the
+   * to saves. Equipment/trait bonuses split by mode too: `equipmentSavingThrowBonus()` feeds
+   * save-mode calls, `equipmentAbilityCheckBonus()` feeds check-mode calls (a Stone of Good Luck
+   * carries both; a Ring of Protection only the former).
+   * Exhaustion's cumulative -2-per-level penalty applies to both. Saves also get the
    * 2024 rule that a natural 20 always succeeds and a natural 1 always fails regardless of
    * modifiers/DC (ability checks don't) -- an unconditional condition-based auto-fail (e.g.
    * Paralyzed's Str/Dex auto-fail) still overrides even a natural 20, per that effect's own
@@ -606,6 +613,8 @@ export class Character {
     }
     if (isSavingThrow) {
       modifier += this.equipmentSavingThrowBonus()
+    } else {
+      modifier += this.equipmentAbilityCheckBonus()
     }
     modifier -= 2 * this.exhaustionLevel()
 
@@ -896,7 +905,7 @@ export class Character {
   }
 
   private equippedBonusSum(
-    field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus",
+    field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus" | "abilityCheckBonus",
   ): number {
     return this.inventory
       .filter(i => i.equipped)
@@ -905,7 +914,7 @@ export class Character {
 
   /** Same shape as equippedBonusSum, but over traits -- always active, no equipped filter. */
   private traitBonusSum(
-    field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus",
+    field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus" | "abilityCheckBonus",
   ): number {
     return this.traits.reduce((sum, t) => sum + (t[field] ?? 0), 0)
   }
@@ -928,6 +937,11 @@ export class Character {
   /** Sum of savingThrowBonus across every currently-equipped inventory item (e.g. a Ring of Protection) and every trait. */
   equipmentSavingThrowBonus(): number {
     return this.equippedBonusSum("savingThrowBonus") + this.traitBonusSum("savingThrowBonus")
+  }
+
+  /** Sum of abilityCheckBonus across every currently-equipped inventory item (e.g. a Stone of Good Luck) and every trait. Applied by rollAbilityCheck in ability-check mode only -- the save-mode counterpart is equipmentSavingThrowBonus. */
+  equipmentAbilityCheckBonus(): number {
+    return this.equippedBonusSum("abilityCheckBonus") + this.traitBonusSum("abilityCheckBonus")
   }
 
   /** Adds a permanent trait bonus. Always pushes -- unlike addCondition, two traits can legitimately share a name. */

@@ -15,6 +15,7 @@ import {
   type Resource,
 } from "./character.js"
 import {
+  ABILITY_KEYS,
   abilityKeyFromName,
   findArmor2024,
   findBackground2024,
@@ -26,6 +27,7 @@ import {
   parseArmorClassDisplay,
   parseCoreTraitsTable,
   parseEquipmentChoice,
+  parseFeatAbilityIncrease,
   parseHitDieSize,
   parseHPIncreaseTrait,
   parseSkillChoice,
@@ -100,6 +102,7 @@ interface Open5eArmor {
 
 interface Open5eFeat {
   name: string
+  benefits: { desc: string }[]
 }
 
 /** Parses a background's "Ability Scores" benefit desc (e.g. "Intelligence, Wisdom, Charisma") into Ability keys. */
@@ -512,6 +515,86 @@ function validateFeatAbilityScoreIncrease(
   }
 }
 
+/**
+ * Applies a non-ASI feat's built-in "half-feat" ability score increase, if it has one (see
+ * parseFeatAbilityIncrease). Unlike validateFeatAbilityScoreIncrease's ASI rule -- which throws
+ * if a choice would exceed 20, since the caller must pick a *different* valid split -- a half-feat
+ * can still be taken past that cap: the SRD's own "to a maximum of 20" phrasing means the
+ * increase itself is silently skipped (the feat's other benefits still apply), not that the feat
+ * becomes unselectable.
+ */
+function applyHalfFeatIncrease(
+  character: Character,
+  featData: Open5eFeat,
+  featAbilityChoice: Ability | undefined,
+): void {
+  const increase = parseFeatAbilityIncrease(featData.benefits)
+  if (!increase) {
+    if (featAbilityChoice) {
+      throw new Error(
+        `"${featData.name}" has no built-in ability score increase -- featAbilityChoice doesn't apply`,
+      )
+    }
+    return
+  }
+
+  if (increase.requiresSavingThrowGap) {
+    const eligible = ABILITY_KEYS.filter(
+      a => !(character.savingThrowProficiencies ?? []).includes(a),
+    )
+    if (eligible.length === 0) {
+      throw new Error(
+        `"${featData.name}" requires an ability "${character.name}" lacks saving throw proficiency in, but they're proficient in all six.`,
+      )
+    }
+    if (!featAbilityChoice) {
+      throw new Error(
+        `"${featData.name}" requires featAbilityChoice -- one of: ${eligible.join(", ")}`,
+      )
+    }
+    if (!eligible.includes(featAbilityChoice)) {
+      throw new Error(
+        `"${featAbilityChoice}" isn't eligible for "${featData.name}" -- choose one of: ${eligible.join(", ")} (abilities "${character.name}" already has saving throw proficiency in are excluded)`,
+      )
+    }
+    if (character.abilityScores[featAbilityChoice] < 20) {
+      character.abilityScores[featAbilityChoice] += 1
+    }
+    character.savingThrowProficiencies = [
+      ...(character.savingThrowProficiencies ?? []),
+      featAbilityChoice,
+    ]
+    return
+  }
+
+  if (increase.abilities.length === 1) {
+    const [ability] = increase.abilities
+    if (featAbilityChoice && featAbilityChoice !== ability) {
+      throw new Error(
+        `"${featData.name}" only grants +1 to "${ability}" -- featAbilityChoice "${featAbilityChoice}" doesn't apply`,
+      )
+    }
+    if (character.abilityScores[ability] < 20) {
+      character.abilityScores[ability] += 1
+    }
+    return
+  }
+
+  if (!featAbilityChoice) {
+    throw new Error(
+      `"${featData.name}" grants +1 to one of: ${increase.abilities.join(", ")} -- pass featAbilityChoice`,
+    )
+  }
+  if (!increase.abilities.includes(featAbilityChoice)) {
+    throw new Error(
+      `"${featAbilityChoice}" isn't one of "${featData.name}"'s eligible abilities: ${increase.abilities.join(", ")}`,
+    )
+  }
+  if (character.abilityScores[featAbilityChoice] < 20) {
+    character.abilityScores[featAbilityChoice] += 1
+  }
+}
+
 export interface LevelUpResult {
   newLevel: number
   hpGained: number
@@ -536,6 +619,7 @@ export function resolveLevelUp(
     subclass?: string
     featChoice?: string
     abilityScoreIncrease?: Partial<Record<Ability, number>>
+    featAbilityChoice?: Ability
   },
 ): LevelUpResult {
   if (!character.characterClass) {
@@ -586,7 +670,8 @@ export function resolveLevelUp(
         `"${character.characterClass}" doesn't grant a feat choice at level ${summary.newLevel}`,
       )
     }
-    const resolvedFeatName = (findFeat2024(options.featChoice) as Open5eFeat).name
+    const featData = findFeat2024(options.featChoice) as Open5eFeat
+    const resolvedFeatName = featData.name
     if (resolvedFeatName === "Ability Score Improvement") {
       if (!options.abilityScoreIncrease) {
         throw new Error(
@@ -604,6 +689,8 @@ export function resolveLevelUp(
       throw new Error(
         `abilityScoreIncrease only applies to the "Ability Score Improvement" feat, not "${resolvedFeatName}"`,
       )
+    } else {
+      applyHalfFeatIncrease(character, featData, options.featAbilityChoice)
     }
     character.addFeat(resolvedFeatName)
   }

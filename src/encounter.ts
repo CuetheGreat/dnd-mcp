@@ -4,6 +4,16 @@ import {
   type Condition,
 } from "./character.js"
 
+/**
+ * A combatant's position relative to whoever's turn it was when last declared, DM-declared -- see
+ * Encounter.setZone. Not automatically re-anchored: once declared, the label doesn't track whose
+ * turn it currently is, so a value declared on one combatant's turn can read as stale relative to
+ * a later turn's actor, same as it can go stale if the combatant simply repositions. A reader
+ * shouldn't assume "melee"/"near"/"far" is still accurate once the turn has moved on from whoever
+ * it was declared against.
+ */
+export type Zone = "melee" | "near" | "far"
+
 export interface Combatant {
   name: string
   ac: number
@@ -23,12 +33,37 @@ export interface Combatant {
    * (via `tickConditionsList`), just without a backing Character to persist them to.
    */
   conditions?: Condition[]
+  /**
+   * DM-declared position, undefined until first declared via Encounter.setZone. Purely
+   * descriptive -- never auto-derived, never feeds back into character_attack's withinFiveFeet or
+   * any other mechanic. Persists across turns until explicitly re-declared; can go stale both if
+   * the combatant repositions and if the active turn simply moves on to someone else (see Zone).
+   */
+  zone?: Zone
+  /**
+   * Size category (e.g. "Small", "Medium"), for a size-aware visual cue -- sourced at
+   * start_encounter from the SRD monster's `size` field (monster-backed) or the persisted
+   * character's species SIZE trait (persisted-character-backed). Undefined for a fully ad-hoc
+   * combatant, or when the source lookup fails/is ambiguous (best-effort, see index.ts).
+   */
+  sizeCategory?: string
+}
+
+/** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */
+export interface UpcomingTurn {
+  combatant: Combatant
+  /** Absolute round number this turn falls in. */
+  round: number
+  /** True when this entry is the first turn of a new round, relative to the previous entry (or the current turn for the first entry). */
+  startsNewRound: boolean
 }
 
 export class Encounter {
   combatants: Combatant[]
   turnIndex: number
   round: number
+  /** Monotonic counter bumped by every mutating method below, so callers can detect state changes cheaply without diffing the full encounter. */
+  version: number
 
   constructor(combatants: Combatant[]) {
     if (combatants.length === 0) {
@@ -51,6 +86,7 @@ export class Encounter {
     )
     this.turnIndex = 0
     this.round = 1
+    this.version = 0
   }
 
   /** Returns the combatants sorted by initiative, descending. */
@@ -58,9 +94,36 @@ export class Encounter {
     return [...this.combatants].sort((a, b) => b.initiative - a.initiative)
   }
 
+  /** The combatant an absolute (unbounded, ever-incrementing) turn index maps to in the roster. */
+  private combatantAt(turnIndex: number): Combatant {
+    return this.combatants[turnIndex % this.combatants.length]
+  }
+
   getCurrentTurn(): Combatant {
-    let turn = this.turnIndex % this.combatants.length
-    return this.combatants[turn]
+    return this.combatantAt(this.turnIndex)
+  }
+
+  /**
+   * Walks forward from `fromTurnIndex` to the next combatant at hp > 0, skipping any at 0 hp and
+   * bounded to one full lap so an all-downed roster can't loop forever. Pure: never touches
+   * `this.turnIndex`/`this.round`. Returns the new absolute turn index and how many round
+   * rollovers the walk crossed (0 or 1). If nobody conscious is found within one lap it returns
+   * wherever the scan ended -- the same fallthrough `nextTurn` has always had. Shared by
+   * `nextTurn` (which applies the deltas) and `upcomingTurns` (which simulates it forward).
+   */
+  private scanForward(fromTurnIndex: number): { turnIndex: number; roundsAdvanced: number } {
+    let turnIndex = fromTurnIndex
+    let roundsAdvanced = 0
+    for (let i = 0; i < this.combatants.length; i++) {
+      turnIndex++
+      if (turnIndex % this.combatants.length === 0) {
+        roundsAdvanced++
+      }
+      if (this.combatantAt(turnIndex).hp > 0) {
+        return { turnIndex, roundsAdvanced }
+      }
+    }
+    return { turnIndex, roundsAdvanced }
   }
 
   /**
@@ -71,16 +134,39 @@ export class Encounter {
    * hard block here.
    */
   nextTurn(): Combatant {
-    for (let i = 0; i < this.combatants.length; i++) {
-      this.turnIndex++
-      if (this.turnIndex % this.combatants.length === 0) {
-        this.round++
-      }
-      if (this.getCurrentTurn().hp > 0) {
-        return this.getCurrentTurn()
-      }
-    }
+    this.version++
+    const { turnIndex, roundsAdvanced } = this.scanForward(this.turnIndex)
+    this.turnIndex = turnIndex
+    this.round += roundsAdvanced
     return this.getCurrentTurn()
+  }
+
+  /**
+   * The next `count` turns after the current one, computed with the same skip-the-downed /
+   * one-lap scan `nextTurn` uses -- without mutating encounter state. Each entry carries the
+   * absolute round it falls in and whether it opens a new round. Returns `[]` when one or zero
+   * combatants are conscious (a lone survivor has no meaningful "next" -- the scan would wrap a
+   * full lap back to them and list them `count` times). With two or more conscious, always
+   * returns exactly `count` entries, repeating a combatant when it acts again within the window.
+   */
+  upcomingTurns(count = 3): UpcomingTurn[] {
+    if (this.combatants.filter(c => c.hp > 0).length <= 1) {
+      return []
+    }
+    const result: UpcomingTurn[] = []
+    let turnIndex = this.turnIndex
+    let round = this.round
+    for (let i = 0; i < count; i++) {
+      const scan = this.scanForward(turnIndex)
+      turnIndex = scan.turnIndex
+      round += scan.roundsAdvanced
+      result.push({
+        combatant: this.combatantAt(turnIndex),
+        round,
+        startsNewRound: scan.roundsAdvanced > 0,
+      })
+    }
+    return result
   }
 
   applyDamage(targetName: string, damage: number): Combatant {
@@ -89,6 +175,7 @@ export class Encounter {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
     target.hp = Math.max(0, target.hp - damage)
+    this.version++
     return target
   }
 
@@ -99,6 +186,7 @@ export class Encounter {
     }
     target.hp = Math.min(target.maxHp, target.hp + amount)
 
+    this.version++
     return target
   }
 
@@ -114,6 +202,40 @@ export class Encounter {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
     target.hp = Math.max(0, hp)
+
+    this.version++
+    return target
+  }
+
+  /**
+   * Directly sets a combatant's conditions, overwriting the list entirely (no merge). Mirrors
+   * setHp -- it's the sync point a caller uses when conditions were already correctly computed
+   * elsewhere (a persisted Character's addCondition/removeCondition/tickConditions), so the
+   * in-combat Combatant.conditions doesn't drift from that value.
+   */
+  setConditions(targetName: string, conditions: Condition[]): Combatant {
+    const target = this.combatants.find(c => c.name === targetName)
+    if (!target) {
+      throw new Error(`Combatant "${targetName}" not found.`)
+    }
+    target.conditions = conditions
+
+    this.version++
+    return target
+  }
+
+  /**
+   * Directly sets a combatant's zone, overwriting any previous value. Mirrors setHp/setConditions
+   * structurally -- unlike addCondition/removeCondition, this works for any combatant (persisted
+   * or ad-hoc): zone has no Character-side field to drift from, so there's no second source of
+   * truth to protect.
+   */
+  setZone(targetName: string, zone: Zone): Combatant {
+    const target = this.combatants.find(c => c.name === targetName)
+    if (!target) {
+      throw new Error(`Combatant "${targetName}" not found.`)
+    }
+    target.zone = zone
 
     return target
   }
@@ -131,6 +253,7 @@ export class Encounter {
   ): Combatant {
     const combatant = this.findAdHocCombatant(combatantName)
     combatant.conditions = addConditionToList(combatant.conditions ?? [], name, options)
+    this.version++
     return combatant
   }
 
@@ -142,6 +265,7 @@ export class Encounter {
   removeCondition(combatantName: string, name: string, options?: { levels?: number }): Combatant {
     const combatant = this.findAdHocCombatant(combatantName)
     combatant.conditions = removeConditionFromList(combatant.conditions ?? [], name, options)
+    this.version++
     return combatant
   }
 

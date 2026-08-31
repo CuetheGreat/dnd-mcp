@@ -46,10 +46,11 @@ describe("Encounter", () => {
       );
     });
 
-    test("starts at round 1, turnIndex 0", () => {
+    test("starts at round 1, turnIndex 0, version 0", () => {
       const e = new Encounter([makeCombatant()]);
       assert.equal(e.round, 1);
       assert.equal(e.turnIndex, 0);
+      assert.equal(e.version, 0);
     });
 
     test("throws for an empty combatants array", () => {
@@ -173,6 +174,125 @@ describe("Encounter", () => {
     });
   });
 
+  describe("upcomingTurns", () => {
+    // Initiative values only set the order (constructor sorts desc); higher = earlier.
+    function fiveInOrder(overrides: Record<string, Partial<Combatant>> = {}) {
+      return new Encounter([
+        makeCombatant({ name: "A", initiative: 50, ...overrides.A }),
+        makeCombatant({ name: "B", initiative: 40, ...overrides.B }),
+        makeCombatant({ name: "C", initiative: 30, ...overrides.C }),
+        makeCombatant({ name: "D", initiative: 20, ...overrides.D }),
+        makeCombatant({ name: "E", initiative: 10, ...overrides.E }),
+      ]);
+    }
+
+    test("returns the next `count` turns in initiative order, same round, no new-round flag", () => {
+      const e = fiveInOrder(); // current turn is A, round 1
+      const queue = e.upcomingTurns();
+
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["B", "C", "D"],
+      );
+      assert.ok(queue.every(t => t.round === 1));
+      assert.ok(queue.every(t => t.startsNewRound === false));
+    });
+
+    test("marks the round rollover when the current turn is last in initiative order", () => {
+      const e = fiveInOrder();
+      for (let i = 0; i < 4; i++) e.nextTurn(); // advance to E, still round 1
+
+      const queue = e.upcomingTurns();
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["A", "B", "C"],
+      );
+      assert.equal(queue[0].startsNewRound, true);
+      assert.equal(queue[0].round, 2);
+      assert.equal(queue[1].startsNewRound, false);
+      assert.equal(queue[1].round, 2);
+    });
+
+    test("skips a mid-order downed combatant", () => {
+      const e = fiveInOrder({ C: { hp: 0 } }); // current turn A
+      assert.deepEqual(
+        e.upcomingTurns().map(t => t.combatant.name),
+        ["B", "D", "E"],
+      );
+    });
+
+    test("increments the round once when the scan wraps past downed combatants at the end of the order", () => {
+      const e = fiveInOrder({ D: { hp: 0 }, E: { hp: 0 } });
+      for (let i = 0; i < 2; i++) e.nextTurn(); // advance to C, round 1
+
+      const queue = e.upcomingTurns(2);
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["A", "B"],
+      );
+      // The wrap past D and E rolls the round exactly once, not once per skipped combatant.
+      assert.equal(queue[0].round, 2);
+      assert.equal(queue[0].startsNewRound, true);
+      assert.equal(queue[1].round, 2);
+    });
+
+    test("keeps repeats and stays `count` long when only two combatants are conscious", () => {
+      const e = fiveInOrder({ C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } }); // A and B conscious, current A
+      const queue = e.upcomingTurns(3);
+
+      assert.deepEqual(
+        queue.map(t => t.combatant.name),
+        ["B", "A", "B"],
+      );
+      assert.equal(queue.length, 3);
+      assert.equal(queue[1].startsNewRound, true); // A acts again next round
+      assert.equal(queue[1].round, 2);
+    });
+
+    test("guard boundary: two conscious fills the queue, one conscious returns []", () => {
+      const twoConscious = fiveInOrder({ C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } });
+      assert.equal(twoConscious.upcomingTurns(3).length, 3);
+
+      const oneConscious = fiveInOrder({ B: { hp: 0 }, C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } });
+      assert.deepEqual(oneConscious.upcomingTurns(3), []);
+    });
+
+    test("returns [] when every combatant is downed", () => {
+      const e = fiveInOrder({
+        A: { hp: 0 },
+        B: { hp: 0 },
+        C: { hp: 0 },
+        D: { hp: 0 },
+        E: { hp: 0 },
+      });
+      assert.deepEqual(e.upcomingTurns(), []);
+    });
+
+    test("honors the `count` argument at its edges", () => {
+      const e = fiveInOrder();
+      assert.equal(e.upcomingTurns(1).length, 1);
+      assert.deepEqual(e.upcomingTurns(0), []);
+
+      // With 2+ conscious, a count far larger than the roster still returns exactly `count`
+      // entries (repeats), no error.
+      const twoConscious = fiveInOrder({ C: { hp: 0 }, D: { hp: 0 }, E: { hp: 0 } });
+      assert.equal(twoConscious.upcomingTurns(12).length, 12);
+    });
+
+    test("does not mutate encounter state", () => {
+      const e = fiveInOrder();
+      const turnIndexBefore = e.turnIndex;
+      const roundBefore = e.round;
+      const currentBefore = e.getCurrentTurn().name;
+
+      e.upcomingTurns(5);
+
+      assert.equal(e.turnIndex, turnIndexBefore);
+      assert.equal(e.round, roundBefore);
+      assert.equal(e.getCurrentTurn().name, currentBefore);
+    });
+  });
+
   describe("isCombatOver", () => {
     test("false while more than one team has a conscious combatant", () => {
       const e = new Encounter([
@@ -255,6 +375,36 @@ describe("Encounter", () => {
     test("throws for an unknown combatant name", () => {
       const e = new Encounter([makeCombatant({ name: "A" })]);
       assert.throws(() => e.setHp("Ghost", 1));
+    });
+  });
+
+  describe("setConditions", () => {
+    test("sets conditions directly and returns the updated combatant", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      const result = e.setConditions("A", [{ name: "Poisoned" }]);
+      assert.deepEqual(result.conditions, [{ name: "Poisoned" }]);
+      assert.deepEqual(e.combatants[0].conditions, [{ name: "Poisoned" }]);
+    });
+
+    test("overwrites the existing conditions list entirely, not merged", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", conditions: [{ name: "Prone" }] }),
+      ]);
+      const result = e.setConditions("A", [{ name: "Poisoned" }]);
+      assert.deepEqual(result.conditions, [{ name: "Poisoned" }]);
+    });
+
+    test("an empty array clears the combatant's conditions", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", conditions: [{ name: "Prone" }] }),
+      ]);
+      const result = e.setConditions("A", []);
+      assert.deepEqual(result.conditions, []);
+    });
+
+    test("throws for an unknown combatant name", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.setConditions("Ghost", []));
     });
   });
 
@@ -356,6 +506,124 @@ describe("Encounter", () => {
       const e = new Encounter([withThem]);
       assert.equal(e.combatants[0].monsterName, "Goblin");
       assert.equal(e.combatants[0].team, "enemies");
+    });
+  });
+
+  describe("setZone", () => {
+    test("sets zone and returns the updated combatant", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      const result = e.setZone("A", "melee");
+      assert.equal(result.zone, "melee");
+      assert.equal(e.combatants[0].zone, "melee");
+    });
+
+    test("re-declaring overwrites the previous value", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.setZone("A", "far");
+      const result = e.setZone("A", "near");
+      assert.equal(result.zone, "near");
+    });
+
+    test("a freshly constructed Encounter's combatants all start with zone: undefined", () => {
+      const e = new Encounter([makeCombatant({ name: "A" }), makeCombatant({ name: "B" })]);
+      assert.equal(e.combatants[0].zone, undefined);
+      assert.equal(e.combatants[1].zone, undefined);
+    });
+
+    test("nextTurn/applyDamage/heal/etc. leave an already-set zone untouched", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "A", hp: 10 }),
+        makeCombatant({ name: "B", hp: 10 }),
+      ]);
+      e.setZone("A", "melee");
+      e.applyDamage("A", 3);
+      e.heal("A", 1);
+      e.nextTurn();
+      assert.equal(e.combatants[0].zone, "melee");
+    });
+
+    test("throws for an unknown combatant name", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.setZone("Ghost", "melee"));
+    });
+
+    test("works for a persisted-character combatant, unlike addCondition/removeCondition", () => {
+      const e = new Encounter([makeCombatant({ name: "Nott", isPersistedCharacter: true })]);
+      const result = e.setZone("Nott", "near");
+      assert.equal(result.zone, "near");
+    });
+  });
+
+  describe("version", () => {
+    test("nextTurn increments version by 1", () => {
+      const e = new Encounter([makeCombatant({ name: "A" }), makeCombatant({ name: "B" })]);
+      e.nextTurn();
+      assert.equal(e.version, 1);
+    });
+
+    test("applyDamage increments version by 1", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.applyDamage("A", 1);
+      assert.equal(e.version, 1);
+    });
+
+    test("heal increments version by 1", () => {
+      const e = new Encounter([makeCombatant({ name: "A", hp: 3, maxHp: 10 })]);
+      e.heal("A", 1);
+      assert.equal(e.version, 1);
+    });
+
+    test("setHp increments version by 1", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.setHp("A", 5);
+      assert.equal(e.version, 1);
+    });
+
+    test("setConditions increments version by 1", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.setConditions("A", [{ name: "Prone" }]);
+      assert.equal(e.version, 1);
+    });
+
+    test("addCondition increments version by 1", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.addCondition("A", "Prone");
+      assert.equal(e.version, 1);
+    });
+
+    test("removeCondition increments version by 1", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.addCondition("A", "Prone");
+      e.removeCondition("A", "Prone");
+      assert.equal(e.version, 2);
+    });
+
+    test("accumulates across multiple mutations of different kinds", () => {
+      const e = new Encounter([makeCombatant({ name: "A" }), makeCombatant({ name: "B" })]);
+      e.applyDamage("A", 1);
+      e.heal("A", 1);
+      e.nextTurn();
+      assert.equal(e.version, 3);
+    });
+
+    test("read-only methods leave version unchanged", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      e.getCurrentTurn();
+      e.getInitiativeOrder();
+      e.isCombatOver();
+      e.totalXPEarned();
+      assert.equal(e.version, 0);
+    });
+
+    test("a throwing call does not increment version", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.setHp("Ghost", 1));
+      assert.throws(() => e.applyDamage("Ghost", 1));
+      assert.throws(() => e.heal("Ghost", 1));
+      assert.throws(() => e.setConditions("Ghost", []));
+      assert.throws(() => e.addCondition("Ghost", "Prone"));
+      assert.throws(() => e.removeCondition("Ghost", "Prone"));
+      assert.equal(e.version, 0);
     });
   });
 });

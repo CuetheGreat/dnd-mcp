@@ -18,8 +18,10 @@ import {
   parseCoreTraitsTable,
   parseSkillChoice,
   parseEquipmentChoice,
+  parseSizeCategory,
   findSpeciesHPTrait,
   parseHPIncreaseTrait,
+  parseFeatAbilityIncrease,
   splitEquipmentItems,
   SKILL_NAMES,
   listClasses2024,
@@ -261,6 +263,47 @@ describe("abilityKeyFromName", () => {
   });
 });
 
+describe("parseFeatAbilityIncrease", () => {
+  test("detects a single fixed eligible ability (Great Weapon Master)", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "Increase your Strength score by 1, to a maximum of 20." },
+      { desc: "Some other benefit." },
+    ]);
+    assert.deepEqual(result, { abilities: ["str"], requiresSavingThrowGap: false });
+  });
+
+  test("detects a two-ability choice (Athlete)", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "Increase your Strength or Dexterity score by 1, to a maximum of 20." },
+    ]);
+    assert.deepEqual(result, { abilities: ["str", "dex"], requiresSavingThrowGap: false });
+  });
+
+  test("detects a three-ability choice (Elemental Adept)", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 20." },
+    ]);
+    assert.deepEqual(result, { abilities: ["int", "wis", "cha"], requiresSavingThrowGap: false });
+  });
+
+  test("detects Resilient's saving-throw-gap phrasing", () => {
+    const result = parseFeatAbilityIncrease([
+      {
+        desc: "Choose one ability in which you lack saving throw proficiency. Increase the chosen ability score by 1, to a maximum of 20.",
+      },
+      { desc: "You gain saving throw proficiency with the chosen ability." },
+    ]);
+    assert.deepEqual(result, { abilities: [], requiresSavingThrowGap: true });
+  });
+
+  test("returns null for a feat with no ability score increase", () => {
+    const result = parseFeatAbilityIncrease([
+      { desc: "When you roll Initiative, you can add your Proficiency Bonus to the roll." },
+    ]);
+    assert.equal(result, null);
+  });
+});
+
 describe("parseSpeedFeet", () => {
   test("extracts the leading integer", () => {
     assert.equal(parseSpeedFeet("30 feet"), 30);
@@ -466,6 +509,49 @@ describe("findSpeciesHPTrait", () => {
       }
       assert.equal(findSpeciesHPTrait(traits), undefined, `${name}: expected no HP trait`);
     }
+  });
+});
+
+const EXPECTED_SIZE_BY_SPECIES: Record<string, string | undefined> = {
+  Dragonborn: "Medium",
+  Dwarf: "Medium",
+  Elf: "Medium",
+  Gnome: "Small",
+  Goliath: "Medium",
+  Halfling: "Small",
+  Human: undefined,
+  Orc: "Medium",
+  Tiefling: undefined,
+};
+
+describe("parseSizeCategory", () => {
+  test("extracts \"Small\" from Halfling's SIZE trait", () => {
+    const halfling = speciesTraits().find(s => s.name === "Halfling")!;
+    const sizeTrait = halfling.traits.find(t => t.name === "Size")!;
+    assert.equal(parseSizeCategory(sizeTrait.desc), "Small");
+  });
+
+  test("parses every real cached species to its expected value (undefined for a dual-choice size)", () => {
+    const all = speciesTraits();
+    assert.equal(all.length, 9);
+    for (const { name, traits } of all) {
+      const sizeTrait = traits.find(t => t.name === "Size");
+      assert.ok(sizeTrait, `${name}: expected a Size trait`);
+      assert.ok(name in EXPECTED_SIZE_BY_SPECIES, `${name}: no expectation recorded -- update EXPECTED_SIZE_BY_SPECIES`);
+      assert.equal(parseSizeCategory(sizeTrait!.desc), EXPECTED_SIZE_BY_SPECIES[name], `${name}: unexpected size category`);
+    }
+  });
+
+  test("returns undefined, not \"Medium\", for Human's and Tiefling's dual-choice SIZE desc", () => {
+    for (const name of ["Human", "Tiefling"]) {
+      const species = speciesTraits().find(s => s.name === name)!;
+      const sizeTrait = species.traits.find(t => t.name === "Size")!;
+      assert.equal(parseSizeCategory(sizeTrait.desc), undefined);
+    }
+  });
+
+  test("throws for a genuinely unparseable desc", () => {
+    assert.throws(() => parseSizeCategory("6 feet tall"), /Could not parse size category/);
   });
 });
 

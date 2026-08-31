@@ -64,6 +64,7 @@ import {
   findFeat2024,
   findMagicItem2024,
   findSpecies2024,
+  parseSizeCategory,
   findSpell2024,
   findSubclass2024,
   findWeapon2024,
@@ -549,7 +550,7 @@ server.registerTool(
   {
     title: "Roll an ability check or saving throw for a character",
     description:
-      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier, including any equipped items' savingThrowBonus when isSavingThrow is true. Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
+      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier. Folds in equipped items'/traits' abilityCheckBonus on a check and their savingThrowBonus when isSavingThrow is true (a Stone of Good Luck carries both). Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
@@ -757,7 +758,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.takeDamage(amount)
     save(character)
-    syncEncounterHp(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -781,7 +782,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
     save(character)
-    syncEncounterHp(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -804,7 +805,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
     save(character)
-    syncEncounterHp(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         {
@@ -853,6 +854,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.addCondition(conditionData.name, { level, roundsRemaining })
     save(character)
+    syncEncounterConditions(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
     }
@@ -881,6 +883,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.removeCondition(conditionData.name, { levels })
     save(character)
+    syncEncounterConditions(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
     }
@@ -901,6 +904,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.tickConditions()
     save(character)
+    syncEncounterConditions(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
     }
@@ -972,7 +976,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, hitDieSize, { roll })
     save(character)
-    syncEncounterHp(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         {
@@ -1018,7 +1022,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.longRest()
     save(character)
-    syncEncounterHp(character)
+    syncEncounterHpAndConditions(character)
     return {
       content: [
         {
@@ -1107,7 +1111,7 @@ server.registerTool(
     for (const { name, character } of resolved) {
       character.longRest()
       save(character)
-      syncEncounterHp(character)
+      syncEncounterHpAndConditions(character)
       results.push({
         name,
         hp: character.hp,
@@ -1200,6 +1204,13 @@ const inventoryItemBonusSchema = {
     .int()
     .optional()
     .describe("Flat bonus to all saving throws while equipped, e.g. a Ring of Protection's +1"),
+  abilityCheckBonus: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      "Flat bonus to all ability checks while equipped, e.g. a Stone of Good Luck's +1 (which also carries savingThrowBonus: 1). Separate from savingThrowBonus -- pass both for a Luckstone, only the save bonus for a Ring of Protection.",
+    ),
 }
 
 server.registerTool(
@@ -1215,7 +1226,7 @@ server.registerTool(
       ...inventoryItemBonusSchema,
     }).strict(),
   },
-  async ({ name, itemName, equipped, slot, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
+  async ({ name, itemName, equipped, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
     const character = loadOrThrow(name)
     const result = character.addItem({
       name: itemName,
@@ -1224,6 +1235,7 @@ server.registerTool(
       attackBonus,
       damageBonus,
       savingThrowBonus,
+      abilityCheckBonus,
       equipped,
     })
     save(character)
@@ -1304,6 +1316,7 @@ const traitBonusSchema = {
   attackBonus: z.number().int().optional().describe("Flat attack roll bonus"),
   damageBonus: z.number().int().optional().describe("Flat damage bonus, e.g. the Dueling fighting style's +2"),
   savingThrowBonus: z.number().int().optional().describe("Flat bonus to all saving throws"),
+  abilityCheckBonus: z.number().int().optional().describe("Flat bonus to all ability checks (unconditional traits only)"),
 }
 
 server.registerTool(
@@ -1322,9 +1335,9 @@ server.registerTool(
       ...traitBonusSchema,
     }).strict(),
   },
-  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
+  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
     const character = loadOrThrow(name)
-    character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus })
+    character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus })
     save(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
@@ -1460,9 +1473,14 @@ server.registerTool(
         .describe(
           "Required only when featChoice is \"Ability Score Improvement\": one ability +2, or two abilities +1 each (that feat's own rule -- distinct from a background's +3-total split).",
         ),
+      featAbilityChoice: abilitySchema
+        .optional()
+        .describe(
+          "Which ability gets the +1 from a half-feat (e.g. Great Weapon Master, Athlete, Resilient) that grants a built-in ability score increase. Required only when the chosen feat offers a choice among 2+ abilities, or (for Resilient) among abilities the character lacks saving throw proficiency in; a feat with exactly one eligible ability (e.g. Great Weapon Master -> Strength only) applies automatically without this.",
+        ),
     }).strict(),
   },
-  async ({ name, hitDieSize, roll, subclass, featChoice, abilityScoreIncrease }) => {
+  async ({ name, hitDieSize, roll, subclass, featChoice, abilityScoreIncrease, featAbilityChoice }) => {
     const character = loadOrThrow(name)
     const result = resolveLevelUp(character, {
       hitDieSize,
@@ -1470,6 +1488,7 @@ server.registerTool(
       subclass,
       featChoice,
       abilityScoreIncrease,
+      featAbilityChoice,
     })
     save(character)
     return { content: [{ type: "text", text: JSON.stringify(result) }] }
@@ -1510,6 +1529,42 @@ function syncEncounterHp(character: Character): void {
 }
 
 /**
+ * Keeps every tracked encounter's cached conditions for a persisted-character combatant in sync
+ * whenever a character_* handler mutates Character.conditions -- directly (character_add_condition/
+ * character_remove_condition/character_tick_conditions), or where hp is already synced through a
+ * different path (encounter_apply_damage/encounter_heal's persisted branches, via setHp/
+ * Encounter.heal directly). Handlers that mutate both hp and conditions together call
+ * syncEncounterHpAndConditions instead, which shares this same cross-encounter search for both
+ * fields in one pass. Searches ALL tracked encounters, mirroring syncEncounterHp, for the same
+ * split-party reason. Silently no-ops when no tracked encounter has a matching combatant.
+ */
+function syncEncounterConditions(character: Character): void {
+  for (const encounter of encounterStore.findEncounterWithCombatant(character.name)) {
+    const combatant = encounter.combatants.find((c) => c.name === character.name)
+    if (!combatant || !combatant.isPersistedCharacter) continue
+    encounter.setConditions(character.name, character.conditions)
+  }
+}
+
+/**
+ * Keeps both the cached hp and conditions in sync across every tracked encounter for a
+ * persisted-character combatant -- the sync point for handlers that mutate both together (taking
+ * damage, healing, a death save, spending hit dice, a rest). Every current caller of hp sync also
+ * needs conditions sync (takeDamage()/heal() auto-toggle "Unconscious", rollDeathSave() clears it
+ * on a critical, longRest() reduces Exhaustion), so this replaces what would otherwise be two
+ * separate calls re-scanning the same combatant list. See syncEncounterConditions for the
+ * conditions-only case.
+ */
+function syncEncounterHpAndConditions(character: Character): void {
+  for (const encounter of encounterStore.findEncounterWithCombatant(character.name)) {
+    const combatant = encounter.combatants.find((c) => c.name === character.name)
+    if (!combatant || !combatant.isPersistedCharacter) continue
+    encounter.setHp(character.name, character.hp)
+    encounter.setConditions(character.name, character.conditions)
+  }
+}
+
+/**
  * Resolves a combatant by name across every tracked encounter, preferring the active one --
  * mirrors syncEncounterHp's cross-encounter search so target/damage-type lookups don't only see
  * whichever encounter happens to be active (the same split-party scenario multi-encounter support
@@ -1527,12 +1582,29 @@ function findCombatantAnywhere(name: string): Combatant | null {
   return null
 }
 
+/**
+ * Best-effort size category for a persisted-character combatant, sourced from their species' SIZE
+ * trait -- a visual nicety, not a hard requirement, so any failure (no race set, an unmatched
+ * species name, a missing SIZE trait, or a dual-choice species parseSizeCategory can't resolve)
+ * falls back to undefined instead of aborting start_encounter for every combatant.
+ */
+function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
+  if (!race) return undefined
+  try {
+    const species = findSpecies2024(race) as { traits: Array<{ name: string; desc: string }> }
+    const sizeTrait = species.traits.find(t => t.name === "Size")
+    return sizeTrait ? parseSizeCategory(sizeTrait.desc) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 server.registerTool(
   "start_encounter",
   {
     title: "Start a combat encounter",
     description:
-      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter, making it active. More than one encounter can be tracked at once (e.g. a split party fighting two separate battles) -- pass name to label this one for later reference via list_encounters/switch_encounter; omit it for an auto-generated name (\"Encounter 1\", \"Encounter 2\", ...). Refuses if an encounter with this exact name is already tracked. Calling this again does NOT replace or discard any previously tracked encounter (even one left over from an earlier fight you forgot to end) -- it always adds a new one. Call end_encounter or discard_encounter first if the intent is to close out the prior fight rather than run it alongside a new one.",
+      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter, making it active. More than one encounter can be tracked at once (e.g. a split party fighting two separate battles) -- pass name to label this one for later reference via list_encounters/switch_encounter; omit it for an auto-generated name (\"Encounter 1\", \"Encounter 2\", ...). Refuses if an encounter with this exact name is already tracked. Calling this again does NOT replace or discard any previously tracked encounter (even one left over from an earlier fight you forgot to end) -- it always adds a new one. Call end_encounter or discard_encounter first if the intent is to close out the prior fight rather than run it alongside a new one. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
     inputSchema: z.object({
       name: z.string().min(1).optional().describe("Name for this encounter. Omit for an auto-generated name."),
       combatants: z
@@ -1625,6 +1697,7 @@ server.registerTool(
           xp: 0,
           team: c.team,
           conditions: char.conditions,
+          sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
         }
       } else if (c.monster) {
         const monster = findMonster(c.monster) as {
@@ -1633,6 +1706,7 @@ server.registerTool(
           armor_class: Array<{ value: number }>
           xp: number
           dexterity: number
+          size: string
         }
         const initiativeRoll = rollD20({
           modifier: abilityModifier(monster.dexterity),
@@ -1647,6 +1721,7 @@ server.registerTool(
           xp: monster.xp,
           monsterName: monster.name,
           team: c.team,
+          sizeCategory: monster.size,
         }
       } else {
         if (c.hp === undefined || c.maxHp === undefined || c.ac === undefined) {
@@ -1681,6 +1756,9 @@ server.registerTool(
             round: encounter.round,
             combatants: encounter.combatants,
             currentTurn: encounter.getCurrentTurn(),
+            upcoming: encounter.upcomingTurns(),
+            combatOver: encounter.isCombatOver(),
+            version: encounter.version,
           }),
         },
       ],
@@ -1692,7 +1770,8 @@ server.registerTool(
   "get_encounter",
   {
     title: "Get the current encounter state",
-    description: "Return the current combat encounter's turn order and state.",
+    description:
+      "Return the current combat encounter's turn order and state, including currentTurn, combatOver, and `upcoming` -- the next 3 turns computed with the real skip-the-downed turn logic, each tagged with its round and whether it opens a new round.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1705,6 +1784,8 @@ server.registerTool(
           text: JSON.stringify({
             name: encounterStore.getActiveName(),
             ...currentEncounter,
+            currentTurn: currentEncounter.getCurrentTurn(),
+            upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
           }),
         },
@@ -1718,7 +1799,7 @@ server.registerTool(
   {
     title: "Advance to the next turn",
     description:
-      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them.",
+      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1729,9 +1810,9 @@ server.registerTool(
       const character = loadOrThrow(endingCombatant.name)
       character.tickConditions()
       save(character)
-      endingCombatant.conditions = character.conditions
+      currentEncounter.setConditions(endingCombatant.name, character.conditions)
     } else if (endingCombatant.conditions) {
-      endingCombatant.conditions = tickConditionsList(endingCombatant.conditions)
+      currentEncounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions))
     }
 
     currentEncounter.nextTurn()
@@ -1744,7 +1825,9 @@ server.registerTool(
             round: currentEncounter.round,
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
+            upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1780,7 +1863,7 @@ server.registerTool(
       character.takeDamage(amount)
       save(character)
       updatedCombatant = currentEncounter.setHp(name, character.hp)
-      syncEncounterHp(character)
+      syncEncounterHpAndConditions(character)
     } else {
       updatedCombatant = currentEncounter.applyDamage(name, amount)
     }
@@ -1792,6 +1875,7 @@ server.registerTool(
           text: JSON.stringify({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1819,7 +1903,7 @@ server.registerTool(
       const character = loadOrThrow(name)
       character.heal(amount)
       save(character)
-      syncEncounterHp(character)
+      syncEncounterHpAndConditions(character)
     }
 
     return {
@@ -1829,6 +1913,7 @@ server.registerTool(
           text: JSON.stringify({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
           }),
         },
       ],
@@ -1899,6 +1984,28 @@ server.registerTool(
     return {
       content: [
         { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
+  "encounter_set_zone",
+  {
+    title: "Declare a combatant's position in the current encounter",
+    description:
+      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. Purely descriptive: it never changes character_attack's withinFiveFeet or any other mechanic, and persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
+    inputSchema: z.object({
+      combatantName: z.string().describe("Name of the combatant in the active encounter"),
+      zone: z.enum(["melee", "near", "far"]).describe("The combatant's declared position"),
+    }).strict(),
+  },
+  async ({ combatantName, zone }) => {
+    const currentEncounter = encounterStore.getActive()
+    const combatant = currentEncounter.setZone(combatantName, zone)
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ combatantName, zone: combatant.zone }) },
       ],
     }
   },
