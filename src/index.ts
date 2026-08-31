@@ -1913,6 +1913,30 @@ server.registerTool(
 )
 
 server.registerTool(
+  "encounter_set_zone",
+  {
+    title: "Declare a combatant's position in the current encounter",
+    description:
+      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it currently is. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. Purely descriptive: it never changes character_attack's withinFiveFeet or any other mechanic, and persists until re-declared, so re-call this whenever a combatant's position actually changes.",
+    inputSchema: z.object({
+      combatantName: z.string().describe("Name of the combatant in the active encounter"),
+      zone: z.enum(["melee", "near", "far"]).describe("The combatant's declared position"),
+    }).strict(),
+  },
+  async ({ combatantName, zone }) => {
+    if (!currentEncounter) {
+      throw new Error("No encounter is currently active.")
+    }
+    const combatant = currentEncounter.setZone(combatantName, zone)
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ combatantName, zone: combatant.zone }) },
+      ],
+    }
+  },
+)
+
+server.registerTool(
   "check_damage_type",
   {
     title: "Check a target's resistance to a damage type",
