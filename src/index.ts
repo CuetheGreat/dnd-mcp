@@ -547,7 +547,7 @@ server.registerTool(
   {
     title: "Roll an ability check or saving throw for a character",
     description:
-      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier, including any equipped items' savingThrowBonus when isSavingThrow is true. Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
+      "Load a saved character and roll a d20-based ability check or saving throw using their stored modifier. Folds in equipped items'/traits' abilityCheckBonus on a check and their savingThrowBonus when isSavingThrow is true (a Stone of Good Luck carries both). Set isSavingThrow: true for a saving throw -- especially against an incapacitated character (Paralyzed/Stunned/Unconscious/Petrified/Incapacitated), where the default ability-check mode throws instead of resolving the save.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
@@ -1204,6 +1204,13 @@ const inventoryItemBonusSchema = {
     .int()
     .optional()
     .describe("Flat bonus to all saving throws while equipped, e.g. a Ring of Protection's +1"),
+  abilityCheckBonus: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      "Flat bonus to all ability checks while equipped, e.g. a Stone of Good Luck's +1 (which also carries savingThrowBonus: 1). Separate from savingThrowBonus -- pass both for a Luckstone, only the save bonus for a Ring of Protection.",
+    ),
 }
 
 server.registerTool(
@@ -1219,7 +1226,7 @@ server.registerTool(
       ...inventoryItemBonusSchema,
     }).strict(),
   },
-  async ({ name, itemName, equipped, slot, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
+  async ({ name, itemName, equipped, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
     const character = loadOrThrow(name)
     const result = character.addItem({
       name: itemName,
@@ -1228,6 +1235,7 @@ server.registerTool(
       attackBonus,
       damageBonus,
       savingThrowBonus,
+      abilityCheckBonus,
       equipped,
     })
     save(character)
@@ -1308,6 +1316,7 @@ const traitBonusSchema = {
   attackBonus: z.number().int().optional().describe("Flat attack roll bonus"),
   damageBonus: z.number().int().optional().describe("Flat damage bonus, e.g. the Dueling fighting style's +2"),
   savingThrowBonus: z.number().int().optional().describe("Flat bonus to all saving throws"),
+  abilityCheckBonus: z.number().int().optional().describe("Flat bonus to all ability checks (unconditional traits only)"),
 }
 
 server.registerTool(
@@ -1326,9 +1335,9 @@ server.registerTool(
       ...traitBonusSchema,
     }).strict(),
   },
-  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus }) => {
+  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
     const character = loadOrThrow(name)
-    character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus })
+    character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus })
     save(character)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
