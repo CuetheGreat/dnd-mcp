@@ -23,14 +23,18 @@ export function srdSlugify(name: string): string {
     .replace(/^-+|-+$/g, "")
 }
 
-function findResource(category: string, name: string): unknown {
+/**
+ * Looks up `<dir>/<category>/<slug>.json` by exact slug, then by fuzzy match. Shared with
+ * srd2024.ts; `notFoundLabel` is the prefix of the "not found" error (e.g. `SRD monster`).
+ */
+export function findResourceIn(dir: string, category: string, notFoundLabel: string, name: string): unknown {
   const slug = srdSlugify(name)
-  const filePath = path.join(srdDir, category, `${slug}.json`)
+  const filePath = path.join(dir, category, `${slug}.json`)
   if (fs.existsSync(filePath)) {
     return JSON.parse(fs.readFileSync(filePath, "utf-8"))
   }
 
-  const categoryDir = path.join(srdDir, category)
+  const categoryDir = path.join(dir, category)
   const slugs = fs
     .readdirSync(categoryDir)
     .filter(file => file.endsWith(".json"))
@@ -40,7 +44,11 @@ function findResource(category: string, name: string): unknown {
     return JSON.parse(fs.readFileSync(path.join(categoryDir, `${match}.json`), "utf-8"))
   }
 
-  throw new Error(`SRD ${category.replace(/s$/, "")} "${name}" not found`)
+  throw new Error(`${notFoundLabel} "${name}" not found`)
+}
+
+function findResource(category: string, name: string): unknown {
+  return findResourceIn(srdDir, category, `SRD ${category.replace(/s$/, "")}`, name)
 }
 
 export function findMonster(name: string): unknown {

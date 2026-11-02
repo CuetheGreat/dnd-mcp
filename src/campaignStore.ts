@@ -19,7 +19,8 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
-import { atomicWriteFileSync } from "./atomicWrite.js"
+import { slugifyName } from "./slug.js"
+import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import { Campaign, type CampaignOptions } from "./campaign.js"
 
 const dataDir = path.join(
@@ -35,31 +36,11 @@ interface ActivePointer {
 }
 
 export function slugify(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/\s+/g, "_")
-    .replace(/[^\w\-]+/g, "")
-
-  if (!slug) {
-    throw new Error(`Campaign name "${name}" doesn't produce a usable slug`)
-  }
-
-  return slug
+  return slugifyName(name, "Campaign")
 }
 
 function campaignFilePath(name: string): string {
   return path.join(campaignsDir, `${slugify(name)}.json`)
-}
-
-/** Parses JSON from disk, rethrowing a clear, file-naming error instead of a raw SyntaxError -- a corrupt file should be diagnosable, not brick every campaign tool with an opaque parse error. */
-function readJson<T>(filePath: string): T {
-  const raw = fs.readFileSync(filePath, "utf-8")
-  try {
-    return JSON.parse(raw) as T
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    throw new Error(`Failed to parse ${filePath} as JSON -- the file may be corrupted. (${message})`)
-  }
 }
 
 function readActivePointer(): ActivePointer | null {

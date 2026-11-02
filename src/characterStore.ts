@@ -1,7 +1,8 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
-import { atomicWriteFileSync } from "./atomicWrite.js"
+import { slugifyName } from "./slug.js"
+import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import { Character, type CharacterOptions } from "./character.js"
 
 const charactersDir = path.join(
@@ -10,16 +11,7 @@ const charactersDir = path.join(
 )
 
 export function slugify(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/\s+/g, "_")
-    .replace(/[^\w\-]+/g, "")
-
-  if (!slug) {
-    throw new Error(`Character name "${name}" doesn't produce a usable slug`)
-  }
-
-  return slug
+  return slugifyName(name, "Character")
 }
 
 export function save(character: Character): void {
@@ -36,9 +28,7 @@ export function load(name: string): Character {
     throw new Error(`Character file not found: ${filePath}`)
   }
 
-  const file = fs.readFileSync(filePath, "utf-8")
-  const json = JSON.parse(file) as CharacterOptions
-  return Character.fromJSON(json)
+  return Character.fromJSON(readJson<CharacterOptions>(filePath))
 }
 
 export function exists(name: string): boolean {
@@ -61,10 +51,7 @@ export function listCharacters(): Character[] {
     .readdirSync(charactersDir)
     .filter(file => file.endsWith(".json"))
     .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(charactersDir, file), "utf-8"),
-      ) as CharacterOptions
-      return Character.fromJSON(data)
+      return Character.fromJSON(readJson<CharacterOptions>(path.join(charactersDir, file)))
     })
 }
 

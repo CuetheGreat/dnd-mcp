@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { atomicWriteFileSync } from "./atomicWrite.js";
+import { atomicWriteFileSync, readJson } from "./atomicWrite.js";
 
 let scratchDir: string;
 
@@ -45,5 +45,24 @@ describe("atomicWriteFileSync", () => {
     atomicWriteFileSync(filePath, "data");
     const entries = fs.readdirSync(dir);
     assert.deepEqual(entries, ["out.json"]);
+  });
+});
+
+describe("readJson", () => {
+  test("a corrupt file throws an error naming the file", () => {
+    scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "readjson-"));
+    const file = path.join(scratchDir, "bad.json");
+    fs.writeFileSync(file, "{ not json");
+    assert.throws(() => readJson(file), /Failed to parse.*bad\.json.*corrupted/);
+  });
+});
+
+describe("atomicWriteFileSync failure", () => {
+  test("leaves no temp file behind when the write fails", () => {
+    scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "atomic-"));
+    const target = path.join(scratchDir, "dir.json");
+    fs.mkdirSync(target); // renaming a file over a directory fails
+    assert.throws(() => atomicWriteFileSync(target, "x"));
+    assert.deepEqual(fs.readdirSync(scratchDir), ["dir.json"]);
   });
 });
