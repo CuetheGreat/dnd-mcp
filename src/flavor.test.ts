@@ -8,6 +8,7 @@ import {
   D20_ROLL_FLAVOR,
   GENERIC_CHECK_FLAVOR,
   GENERIC_ROLL_FLAVOR,
+  IMMUNE_HIT_FLAVOR,
   SAVING_THROW_FLAVOR,
   flavorForAttack,
   flavorForCheck,
@@ -105,6 +106,12 @@ describe("flavorForGenericCheck", () => {
 });
 
 describe("flavorForAttack", () => {
+  test("a hit that does no damage (immune target) never reads as a damaging blow", () => {
+    const damage: DamageRollResult = { notation: "1d8", rolls: [8], modifier: 0, critical: true, flatBonus: 0, total: 0 };
+    const result: AttackResult = { roll: d20({ total: 25, isCriticalHit: true }), targetAC: 14, hit: true, damage };
+    assert.ok(IMMUNE_HIT_FLAVOR.includes(flavorForAttack(result, "str")));
+  });
+
   test("a clean hit well above AC picks a strong-success attack line", () => {
     const result: AttackResult = { roll: d20({ total: 20 }), targetAC: 14, hit: true, damage: null };
     const flavor = flavorForAttack(result, "dex");
@@ -186,5 +193,24 @@ describe("flavorForDamage", () => {
       total: 24, // doubled by vulnerable, but the dice themselves were max
     };
     assert.ok(DAMAGE_ROLL_FLAVOR.criticalSuccess.includes(flavorForDamage(result)));
+  });
+});
+
+describe("flavor text", () => {
+  // dm-persona.md / the server instructions ban the "not X, but Y" reframe outright.
+  test("no line uses the banned \"not ... but ...\" construction", () => {
+    const tables = [
+      ...Object.values(ABILITY_CHECK_FLAVOR),
+      ...Object.values(SAVING_THROW_FLAVOR),
+      ...Object.values(ATTACK_FLAVOR),
+      DEATH_SAVE_FLAVOR,
+      GENERIC_CHECK_FLAVOR,
+      GENERIC_ROLL_FLAVOR,
+      D20_ROLL_FLAVOR,
+      DAMAGE_ROLL_FLAVOR,
+    ];
+    const lines = [...tables.flatMap(table => Object.values(table).flat()), ...IMMUNE_HIT_FLAVOR];
+    const banned = lines.filter(line => /\bnot\b[^.]*\bbut\b/i.test(line));
+    assert.deepEqual(banned, []);
   });
 });

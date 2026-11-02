@@ -5,6 +5,9 @@ data/
 
 # Local agent/editor tooling state -- session checkpoints, worktrees, machine-specific
 # MCP configs with absolute paths. Not source, not portable across machines.
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/dm/
 .codex/
 .DS_Store

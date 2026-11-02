@@ -90,14 +90,14 @@ export const ABILITY_CHECK_FLAVOR: Record<Ability, FlavorTable> = {
   dex: {
     criticalSuccess: [
       "Every movement lands exactly where you meant it to -- flawless.",
-      "You slip through with effortless, showy precision.",
+      "You slip through with effortless precision.",
     ],
     strongSuccess: [
       "Quick and controlled, you make it look easy.",
       "Your reflexes carry you through cleanly.",
     ],
     marginalSuccess: [
-      "You wobble but recover just in time.",
+      "It gets messy, but you recover just in time.",
       "It's clumsy, but you make it work.",
     ],
     failure: [
@@ -178,7 +178,7 @@ export const ABILITY_CHECK_FLAVOR: Record<Ability, FlavorTable> = {
   cha: {
     criticalSuccess: [
       "Your words land perfectly -- exactly the right tone, exactly the right moment.",
-      "You win the room over completely, with room to spare.",
+      "You win everyone over completely, with room to spare.",
     ],
     strongSuccess: [
       "You make your case well and it clearly lands.",
@@ -190,10 +190,10 @@ export const ABILITY_CHECK_FLAVOR: Record<Ability, FlavorTable> = {
     ],
     failure: [
       "Your words don't land the way you hoped.",
-      "The room isn't buying it.",
+      "Nobody is buying it.",
     ],
     criticalFailure: [
-      "You badly misjudge the moment and the room turns on you.",
+      "You badly misjudge the moment and the mood turns against you.",
       "Whatever you meant to say comes out all wrong.",
     ],
   },
@@ -232,7 +232,7 @@ export const SAVING_THROW_FLAVOR: Record<Ability, FlavorTable> = {
       "Quick reflexes get you out of the worst of it.",
     ],
     marginalSuccess: [
-      "You're not fast enough to fully escape it, but you avoid the worst.",
+      "You get partly clear and avoid the worst of it.",
       "You get partly clear, catching a glancing effect.",
     ],
     failure: [
@@ -469,6 +469,12 @@ export const ATTACK_FLAVOR: Record<Ability, FlavorTable> = {
   },
 }
 
+/** A hit that does no damage (an immune target) -- the roll-quality tables would otherwise narrate a blow that did nothing. */
+export const IMMUNE_HIT_FLAVOR: string[] = [
+  "The blow lands, but it does nothing to them.",
+  "You connect cleanly, and they don't even flinch.",
+]
+
 export const DEATH_SAVE_FLAVOR: FlavorTable = {
   criticalSuccess: [
     "A sudden gasp -- their eyes snap open and they claw back from the brink entirely.",
@@ -520,7 +526,7 @@ export const DAMAGE_ROLL_FLAVOR: FlavorTable = {
   criticalSuccess: ["The blow lands with devastating force.", "A brutal, maximal hit."],
   strongSuccess: ["A powerful hit, well above average damage.", "The strike lands hard."],
   marginalSuccess: ["A middling hit -- solid, unremarkable damage.", "An average amount of damage gets through."],
-  failure: ["A glancing hit, doing little damage.", "The blow barely tells."],
+  failure: ["A glancing hit, doing little damage.", "The blow barely registers."],
   criticalFailure: ["A weak, barely-there hit.", "The strike does almost nothing."],
 }
 
@@ -549,6 +555,9 @@ export function flavorForGenericCheck(result: CheckResult): string {
 
 /** Flavor for a `character.attack` result. */
 export function flavorForAttack(result: AttackResult, ability: Ability): string {
+  if (result.hit && result.damage?.total === 0) {
+    return pick(IMMUNE_HIT_FLAVOR)
+  }
   const tier = tierFromMargin(
     result.hit,
     result.roll.isCriticalHit,
