@@ -11,7 +11,7 @@ import {
   getBBEGToneMismatchNote,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
-import { listBBEGs } from "./lore.js";
+import { listBBEGs, listLocations, listNPCs, listQuestHooks } from "./lore.js";
 
 describe("dedupeByName", () => {
   test("keeps the first occurrence and drops later items with the same name", () => {
@@ -130,5 +130,29 @@ describe("getSeedAndBBEGTone / bbegOverride tone-mismatch check", () => {
         `${seed.id}'s tone "${seed.tone}" isn't in CAMPAIGN_TONES`,
       );
     }
+  });
+});
+
+describe("lore references", () => {
+  // find* falls back to fuzzy matching, so a typo'd reference would silently load the wrong entry -- pin exact names.
+  test("every seed's and BBEG's lore references resolve by exact name", () => {
+    const seeds = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../campaign-seeds.json"), "utf-8")) as {
+      id: string; bbeg: string; startingLocations: string[];
+    }[];
+    const bbegs = listBBEGs();
+    const names = (items: { name: string }[]) => new Set(items.map(i => i.name));
+    const npcs = names(listNPCs()), locations = names(listLocations()), hooks = names(listQuestHooks()), bbegNames = names(bbegs);
+    const missing: string[] = [];
+    const need = (set: Set<string>, name: string, where: string) => { if (!set.has(name)) missing.push(`${where}: "${name}"`); };
+    for (const seed of seeds) {
+      need(bbegNames, seed.bbeg, `seed ${seed.id} bbeg`);
+      seed.startingLocations.forEach(l => need(locations, l, `seed ${seed.id} startingLocation`));
+    }
+    for (const bbeg of bbegs) {
+      need(hooks, bbeg.hook, `bbeg ${bbeg.name} hook`);
+      bbeg.minions.forEach(m => need(npcs, m, `bbeg ${bbeg.name} minion`));
+      bbeg.tiedLocations.forEach(l => need(locations, l, `bbeg ${bbeg.name} tiedLocation`));
+    }
+    assert.deepEqual(missing, []);
   });
 });

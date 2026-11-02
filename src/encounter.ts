@@ -69,9 +69,17 @@ export class Encounter {
     if (combatants.length === 0) {
       throw new Error("Encounter requires at least one combatant.")
     }
+    const names = new Set<string>()
     for (const c of combatants) {
+      if (names.has(c.name)) {
+        throw new Error(`Duplicate combatant name "${c.name}" -- give each combatant a unique name (e.g. "${c.name} 1", "${c.name} 2").`)
+      }
+      names.add(c.name)
       if (c.maxHp <= 0) {
         throw new Error(`Combatant "${c.name}"'s maxHp must be positive, got ${c.maxHp}.`)
+      }
+      if (c.hp > c.maxHp) {
+        throw new Error(`Combatant "${c.name}"'s hp (${c.hp}) can't exceed maxHp (${c.maxHp}).`)
       }
       if (c.hp < 0) {
         throw new Error(`Combatant "${c.name}"'s hp can't be negative, got ${c.hp}.`)
@@ -170,6 +178,7 @@ export class Encounter {
   }
 
   applyDamage(targetName: string, damage: number): Combatant {
+    if (damage < 0) throw new Error(`Damage can't be negative, got ${damage}.`)
     const target = this.combatants.find(c => c.name === targetName)
     if (!target) {
       throw new Error(`Combatant "${targetName}" not found.`)
@@ -180,6 +189,7 @@ export class Encounter {
   }
 
   heal(targetName: string, amount: number): Combatant {
+    if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
     const target = this.combatants.find(c => c.name === targetName)
     if (!target) {
       throw new Error(`Combatant "${targetName}" not found.`)
@@ -237,6 +247,7 @@ export class Encounter {
     }
     target.zone = zone
 
+    this.version++
     return target
   }
 
@@ -361,7 +372,7 @@ export function encounterMultiplier(monsterCount: number, partySize: number): nu
   ]
   const shiftedTiers =
     partySize <= 2
-      ? [1.5, 2, 2.5, 3, 4, 4]
+      ? [1.5, 2, 2.5, 3, 4, 5]
       : partySize >= 6
         ? [0.5, 1, 1.5, 2, 2.5, 3]
         : tiers.map(t => t.base)

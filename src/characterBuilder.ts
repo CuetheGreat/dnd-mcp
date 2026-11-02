@@ -133,9 +133,9 @@ function validateAbilityScoreIncrease(
         `"${ability}" is not an eligible ability for this background (eligible: ${[...eligible].join(", ")})`,
       )
     }
-    if (amount > 2) {
+    if (!Number.isInteger(amount) || amount < 1 || amount > 2) {
       throw new Error(
-        `Ability score increase for "${ability}" cannot exceed +2, got +${amount}`,
+        `Ability score increase for "${ability}" must be +1 or +2, got ${amount}`,
       )
     }
     total += amount
@@ -611,6 +611,7 @@ export interface LevelUpResult {
  * (e.g. a freeform-created character); when it does, the hit die is resolved from SRD data
  * and any caller-supplied `hitDieSize` is ignored.
  */
+// Mutates `character` before validating the subclass/feat/score options: a caller that catches a throw must discard the character, not save it.
 export function resolveLevelUp(
   character: Character,
   options: {

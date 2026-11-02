@@ -1,6 +1,6 @@
 /**
  * Covers the campaign-tool handler logic added/changed in index.ts for multi-campaign support
- * (start_campaign's per-name collision check, delete_campaign's optional name, list_campaigns,
+ * (start_campaign's per-name collision check, delete_campaign, list_campaigns,
  * switch_campaign). index.ts itself can't be imported in tests (it calls server.connect(transport)
  * at module load and hangs on stdin, per CLAUDE.md), so this replicates each handler's logic
  * directly against the same campaignStore/Campaign primitives they call.
@@ -88,13 +88,9 @@ function startCampaign(
 }
 
 // Mirrors index.ts's delete_campaign handler.
-function deleteCampaign(name?: string): string {
-  const targetName = name ?? getActiveName();
-  if (!targetName) {
-    throw new Error("No active campaign. Start one with start_campaign or switch_campaign.");
-  }
-  deleteNamed(targetName);
-  return targetName;
+function deleteCampaign(name: string): string {
+  deleteNamed(name);
+  return name;
 }
 
 // Mirrors index.ts's list_campaigns handler.
@@ -152,11 +148,11 @@ describe("start_campaign tone-mismatch response", () => {
   });
 });
 
-describe("delete_campaign optional name", () => {
-  test("deleting with no name deletes the active campaign and clears the pointer", () => {
+describe("delete_campaign", () => {
+  test("deleting the active campaign by name clears the pointer", () => {
     startCampaign("Active Campaign");
 
-    const deleted = deleteCampaign();
+    const deleted = deleteCampaign("Active Campaign");
 
     assert.equal(deleted, "Active Campaign");
     assert.equal(getActiveName(), null);
@@ -175,10 +171,6 @@ describe("delete_campaign optional name", () => {
 
   test("deleting a name that doesn't exist throws", () => {
     assert.throws(() => deleteCampaign("Never Existed"), /No campaign named/);
-  });
-
-  test("deleting with no name and no active campaign throws", () => {
-    assert.throws(() => deleteCampaign(), /No active campaign/);
   });
 });
 

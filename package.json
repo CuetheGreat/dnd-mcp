@@ -15,7 +15,11 @@
     "fetch-srd": "tsx scripts/fetchSrd.ts"
   },
   "files": [
-    "dist"
+    "dist",
+    "srd",
+    "srd2024",
+    "lore",
+    "campaign-seeds.json"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

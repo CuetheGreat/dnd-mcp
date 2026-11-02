@@ -22,6 +22,19 @@ function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
 
 describe("Encounter", () => {
   describe("constructor", () => {
+    test("rejects duplicate combatant names", () => {
+      assert.throws(
+        () => new Encounter([makeCombatant({ name: "Goblin" }), makeCombatant({ name: "Goblin" })]),
+        /Duplicate combatant name "Goblin"/,
+      );
+    });
+
+    test("applyDamage and heal reject negative amounts", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.applyDamage("A", -5), /negative/);
+      assert.throws(() => e.heal("A", -5), /negative/);
+    });
+
     test("sorts combatants by initiative, descending", () => {
       const e = new Encounter([
         makeCombatant({ name: "A", initiative: 5 }),
@@ -644,7 +657,7 @@ describe("encounterMultiplier", () => {
   test("shifts up a tier for a small party (1-2)", () => {
     assert.equal(encounterMultiplier(1, 2), 1.5);
     assert.equal(encounterMultiplier(2, 1), 2);
-    assert.equal(encounterMultiplier(15, 2), 4);
+    assert.equal(encounterMultiplier(15, 2), 5);
   });
 
   test("shifts down a tier for a large party (6+)", () => {

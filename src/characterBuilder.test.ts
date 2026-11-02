@@ -136,7 +136,18 @@ describe("buildCharacterFromSRD", () => {
           ...baseOptions,
           abilityScoreIncrease: { int: 3 },
         }),
-      /cannot exceed \+2/,
+      /must be \+1 or \+2/,
+    );
+  });
+
+  test("throws on a negative increase even when the total is +3", () => {
+    assert.throws(
+      () =>
+        buildCharacterFromSRD({
+          ...baseOptions,
+          abilityScoreIncrease: { int: 2, wis: 2, cha: -1 },
+        }),
+      /must be \+1 or \+2/,
     );
   });
 

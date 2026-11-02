@@ -64,7 +64,27 @@ describe("xpThresholdForLevel", () => {
   });
 });
 
+describe("condition input validation", () => {
+  test("addConditionToList rejects a level or roundsRemaining below 1", () => {
+    assert.throws(() => addConditionToList([], "Exhaustion", { level: -3 }), /level must be at least 1/);
+    assert.throws(() => addConditionToList([], "Poisoned", { roundsRemaining: 0 }), /roundsRemaining must be at least 1/);
+  });
+
+  test("removeConditionFromList rejects levels below 1", () => {
+    const exhausted = [{ name: "Exhaustion", level: 3 }];
+    assert.throws(() => removeConditionFromList(exhausted, "Exhaustion", { levels: -4 }), /levels must be at least 1/);
+  });
+});
+
 describe("Character", () => {
+  test("takeDamage and heal reject negative amounts", () => {
+    const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 3, ac: 15 });
+    assert.throws(() => c.takeDamage(-5), /negative/);
+    assert.throws(() => c.heal(-5), /negative/);
+    assert.equal(c.hp, 3);
+    assert.equal(c.tempHP, 0);
+  });
+
   describe("constructor", () => {
     test("hp defaults to maxHP when not provided", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });

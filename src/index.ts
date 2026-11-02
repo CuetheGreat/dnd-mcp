@@ -15,7 +15,7 @@ import {
   getActiveName as getActiveCampaignName,
   setActive as setActiveCampaign,
 } from "./campaignStore.js"
-import { Character, abilityModifier, tickConditionsList, characterSummary, type Resource } from "./character.js"
+import { Character, tickConditionsList, characterSummary, type Resource } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
 import {
@@ -26,7 +26,8 @@ import {
   rollDamage,
   rollNotation,
 } from "./dice.js"
-import { Encounter, suggestEncounterDifficulty, type Combatant } from "./encounter.js"
+import { type Encounter, suggestEncounterDifficulty, type Combatant } from "./encounter.js"
+import { assertNotInEncounter, awardEncounterXP, startEncounter } from "./encounterService.js"
 import {
   flavorForAttack,
   flavorForCheck,
@@ -62,7 +63,6 @@ import {
   findFeat2024,
   findMagicItem2024,
   findSpecies2024,
-  parseSizeCategory,
   findSpell2024,
   findSubclass2024,
   findWeapon2024,
@@ -536,6 +536,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
+    assertNotInEncounter(currentEncounter, name)
     deleteCharacter(name)
     return {
       content: [{ type: "text", text: JSON.stringify({ name, deleted: true }) }],
@@ -752,7 +753,7 @@ server.registerTool(
       "Load a saved character, reduce their hp (clamped at 0), and save the result.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().int().describe("Amount of damage to apply"),
+      amount: z.number().int().min(0).describe("Amount of damage to apply"),
     }).strict(),
   },
   async ({ name, amount }) => {
@@ -776,7 +777,7 @@ server.registerTool(
       "Load a saved character, increase their hp (clamped at maxHP), and save the result.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().int().describe("Amount to heal"),
+      amount: z.number().int().min(0).describe("Amount to heal"),
     }).strict(),
   },
   async ({ name, amount }) => {
@@ -839,6 +840,8 @@ server.registerTool(
       level: z
         .number()
         .int()
+        .min(1)
+        .max(6)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": the level to add (default 1). Stacks onto an existing Exhaustion level, capped at 6.',
@@ -846,6 +849,7 @@ server.registerTool(
       roundsRemaining: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
     }).strict(),
@@ -873,6 +877,7 @@ server.registerTool(
       levels: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
@@ -934,7 +939,7 @@ server.registerTool(
       "Load a saved character, grant temporary hit points, and save. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Absorbed by character_take_damage/character_attack damage before real hp.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().int().describe("Amount of temporary hit points to grant"),
+      amount: z.number().int().min(0).describe("Amount of temporary hit points to grant"),
       source: z
         .string()
         .optional()
@@ -1066,8 +1071,8 @@ function resolvePartyCharacters(
     let character: Character
     try {
       character = loadOrThrow(name)
-    } catch {
-      skipped.push(name)
+    } catch (err) {
+      skipped.push(`${name} (${err instanceof Error ? err.message : String(err)})`)
       continue
     }
     seenSlugs.add(slug)
@@ -1137,7 +1142,7 @@ server.registerTool(
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       resourceName: z.string().describe('Resource name, e.g. "Rage"'),
-      max: z.number().int().describe("Maximum uses"),
+      max: z.number().int().min(1).describe("Maximum uses"),
       recharge: rechargeSchema,
     }).strict(),
   },
@@ -1538,23 +1543,6 @@ function syncEncounterHpAndConditions(character: Character): void {
   currentEncounter.setConditions(character.name, character.conditions)
 }
 
-/**
- * Best-effort size category for a persisted-character combatant, sourced from their species' SIZE
- * trait -- a visual nicety, not a hard requirement, so any failure (no race set, an unmatched
- * species name, a missing SIZE trait, or a dual-choice species parseSizeCategory can't resolve)
- * falls back to undefined instead of aborting start_encounter for every combatant.
- */
-function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
-  if (!race) return undefined
-  try {
-    const species = findSpecies2024(race) as { traits: Array<{ name: string; desc: string }> }
-    const sizeTrait = species.traits.find(t => t.name === "Size")
-    return sizeTrait ? parseSizeCategory(sizeTrait.desc) : undefined
-  } catch {
-    return undefined
-  }
-}
-
 server.registerTool(
   "start_encounter",
   {
@@ -1634,72 +1622,7 @@ server.registerTool(
         .map(({ name }) => ({ name, modifier: 0, xp: 0 }))
       effectiveCombatants = [...combatants, ...partyAdditions]
     }
-    const mappedCombatants = effectiveCombatants.map(c => {
-      if (exists(c.name)) {
-        const char = loadOrThrow(c.name)
-        const { name, hp, maxHP: maxHp } = char
-        const ac = char.effectiveAC()
-        const initiativeRoll = rollD20({
-          modifier: char.abilityModifier("dex"),
-        })
-        return {
-          name,
-          hp,
-          maxHp,
-          ac,
-          initiative: initiativeRoll.total,
-          isPersistedCharacter: true,
-          xp: 0,
-          team: c.team,
-          conditions: char.conditions,
-          sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
-        }
-      } else if (c.monster) {
-        const monster = findMonster(c.monster) as {
-          name: string
-          hit_points: number
-          armor_class: Array<{ value: number }>
-          xp: number
-          dexterity: number
-          size: string
-        }
-        const initiativeRoll = rollD20({
-          modifier: abilityModifier(monster.dexterity),
-        })
-        return {
-          name: c.name,
-          hp: monster.hit_points,
-          maxHp: monster.hit_points,
-          ac: monster.armor_class[0].value,
-          initiative: initiativeRoll.total,
-          isPersistedCharacter: false,
-          xp: monster.xp,
-          monsterName: monster.name,
-          team: c.team,
-          sizeCategory: monster.size,
-        }
-      } else {
-        if (c.hp === undefined || c.maxHp === undefined || c.ac === undefined) {
-          throw new Error(
-            `Ad-hoc combatant "${c.name}" must have hp, maxHp, and ac defined (or a monster name).`,
-          )
-        }
-        const { name, hp, maxHp, ac } = c
-        const initiativeRoll = rollD20({ modifier: c.modifier })
-        return {
-          name,
-          hp,
-          maxHp,
-          ac,
-          initiative: initiativeRoll.total,
-          isPersistedCharacter: false,
-          xp: c.xp ?? 0,
-          team: c.team,
-        }
-      }
-    })
-
-    currentEncounter = new Encounter(mappedCombatants)
+    currentEncounter = startEncounter(currentEncounter, effectiveCombatants)
     return {
       content: [
         {
@@ -1798,7 +1721,7 @@ server.registerTool(
       "Reduce a combatant's hp in the current encounter (clamped at 0).",
     inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
-      amount: z.number().int().describe("Amount of damage to apply"),
+      amount: z.number().int().min(0).describe("Amount of damage to apply"),
     }).strict(),
   },
   async ({ name, amount }) => {
@@ -1848,7 +1771,7 @@ server.registerTool(
       "Increase a combatant's hp in the current encounter (clamped at maxHp).",
     inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
-      amount: z.number().int().describe("Amount to heal"),
+      amount: z.number().int().min(0).describe("Amount to heal"),
     }).strict(),
   },
   async ({ name, amount }) => {
@@ -1892,6 +1815,8 @@ server.registerTool(
       level: z
         .number()
         .int()
+        .min(1)
+        .max(6)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": the level to add (default 1). Stacks onto an existing Exhaustion level, capped at 6.',
@@ -1899,6 +1824,7 @@ server.registerTool(
       roundsRemaining: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
     }).strict(),
@@ -1932,6 +1858,7 @@ server.registerTool(
       levels: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
@@ -1984,7 +1911,7 @@ server.registerTool(
       "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual matched SRD text, so check those before trusting a true value if the attack's weapon/damage source might not meet a stated condition. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
-      damageType: z.string().describe('Damage type, e.g. "fire"'),
+      damageType: z.string().min(3).describe('Damage type, e.g. "fire"'),
     }).strict(),
   },
   async ({ targetName, damageType }) => {
@@ -2045,7 +1972,7 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -2053,14 +1980,11 @@ server.registerTool(
       throw new Error("No encounter is currently active.")
     }
     const encounter = currentEncounter
-    const total = encounter.totalXPEarned()
-    encounter.combatants.forEach(combatant => {
-      if (combatant.isPersistedCharacter && combatant.hp > 0) {
-        const character = loadOrThrow(combatant.name)
-        character.xp += total
-        save(character)
-      }
-    })
+    // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
+    // clearing the encounter right after the award means a later failure can't be retried into a second payout.
+    const campaign = campaignExists() ? loadCampaign() : null
+    const { total, xpEach } = awardEncounterXP(encounter)
+    currentEncounter = null
 
     const survivingCharacters = encounter.combatants
       .filter(c => c.isPersistedCharacter && c.hp > 0)
@@ -2070,9 +1994,7 @@ server.registerTool(
       .map(c => c.name)
 
     let defeatedNPCs: string[] = []
-    if (campaignExists()) {
-      const campaign = loadCampaign()
-
+    if (campaign) {
       defeatedNPCs = encounter.combatants
         .filter(
           c => !c.isPersistedCharacter && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name),
@@ -2097,14 +2019,13 @@ server.registerTool(
       saveCampaign(campaign)
     }
 
-    currentEncounter = null
-
     return {
       content: [
         {
           type: "text",
           text: JSON.stringify({
             totalXPEarned: total,
+            xpPerSurvivor: xpEach,
             survivingCharacters,
             defeatedNPCs,
           }),
@@ -2156,13 +2077,14 @@ server.registerTool(
     inputSchema: z.object({
       partyLevels: z
         .array(z.number().int())
+        .min(1)
         .optional()
         .describe("Each party member's level, e.g. [3, 3, 3, 4]. Omit to derive from the active campaign's partyMembers."),
       monsters: z
         .array(
           z.object({
             name: z.string().describe('SRD monster name, e.g. "Goblin"'),
-            count: z.number().int().describe("How many of this monster"),
+            count: z.number().int().min(1).max(100).describe("How many of this monster"),
           }),
         )
         .describe("Monsters in the encounter"),
@@ -2717,9 +2639,8 @@ server.registerTool(
   async ({ limit, fullLog }) => {
     const campaign = loadCampaign()
     const fullJSON = campaign.toJSON()
-    const partyRoster = resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) =>
-      characterSummary(character),
-    )
+    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
+    const partyRoster = resolved.map(({ character }) => characterSummary(character))
     return {
       content: [
         {
@@ -2729,6 +2650,7 @@ server.registerTool(
             log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
             logTotalCount: campaign.log.length,
             partyRoster,
+            ...(skipped.length > 0 ? { partySkipped: skipped } : {}),
           }),
         },
       ],
@@ -2891,7 +2813,7 @@ server.registerTool(
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().describe("Price in gp"),
+            price: z.number().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -2972,7 +2894,7 @@ server.registerTool(
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().describe("Price in gp"),
+            price: z.number().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -3192,19 +3114,15 @@ server.registerTool(
   {
     title: "Delete a campaign",
     description:
-      "Delete a saved campaign by name, or the active campaign if name is omitted. If the deleted campaign was active, the active pointer is cleared -- start_campaign or switch_campaign is needed before other campaign tools work again.",
+      "Delete a saved campaign by name. If the deleted campaign was active, the active pointer is cleared -- start_campaign or switch_campaign is needed before other campaign tools work again.",
     inputSchema: z.object({
-      name: z.string().optional().describe("Name of the campaign to delete. Defaults to the active campaign."),
+      name: z.string().describe("Name of the campaign to delete (see list_campaigns). Required: deleting is irreversible, so there is no default."),
     }).strict(),
   },
   async ({ name }) => {
-    const targetName = name ?? getActiveCampaignName()
-    if (!targetName) {
-      throw new Error("No active campaign. Start one with start_campaign or switch_campaign.")
-    }
-    deleteCampaignNamed(targetName)
+    deleteCampaignNamed(name)
     return {
-      content: [{ type: "text", text: `Campaign "${targetName}" deleted.` }],
+      content: [{ type: "text", text: `Campaign "${name}" deleted.` }],
     }
   }
 )

@@ -48,6 +48,8 @@ export function addConditionToList(
   name: string,
   options?: { level?: number; roundsRemaining?: number },
 ): Condition[] {
+  if ((options?.level ?? 1) < 1) throw new Error(`Condition level must be at least 1, got ${options?.level}.`)
+  if ((options?.roundsRemaining ?? 1) < 1) throw new Error(`roundsRemaining must be at least 1, got ${options?.roundsRemaining}.`)
   const existing = conditions.find(c => c.name === name)
   if (name === "Exhaustion") {
     const increase = options?.level ?? 1
@@ -83,6 +85,7 @@ export function removeConditionFromList(
   name: string,
   options?: { levels?: number },
 ): Condition[] {
+  if ((options?.levels ?? 1) < 1) throw new Error(`levels must be at least 1, got ${options?.levels}.`)
   if (name === "Exhaustion" && options?.levels !== undefined) {
     const existing = conditions.find(c => c.name === "Exhaustion")
     if (!existing) return conditions
@@ -737,6 +740,7 @@ export class Character {
    * representations disagree. Returns the resulting hp.
    */
   takeDamage(amount: number): number {
+    if (amount < 0) throw new Error(`Damage can't be negative, got ${amount}.`)
     const absorbed = Math.min(this.tempHP, amount)
     this.tempHP -= absorbed
     this.hp = Math.max(this.hp - (amount - absorbed), 0)
@@ -782,6 +786,7 @@ export class Character {
    * above 0. Returns the resulting hp.
    */
   heal(amount: number): number {
+    if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
     this.hp = Math.min(this.hp + amount, this.maxHP)
     this.deathSaveSuccesses = 0
     this.deathSaveFailures = 0
@@ -815,7 +820,8 @@ export class Character {
     }
     const newLevel = currentLevel + 1
     const hitDieResult = roll ? rollDie(hitDieSize) : Math.floor(hitDieSize / 2) + 1
-    const hpGained = hitDieResult + this.abilityModifier("con")
+    // 5e: a level never grants less than 1 hp, even with a negative Constitution modifier.
+    const hpGained = Math.max(1, hitDieResult + this.abilityModifier("con"))
 
     this.level = newLevel
     this.maxHP += hpGained
@@ -1047,6 +1053,7 @@ export class Character {
 
   /** Adds a new named resource pool at full, or updates an existing one's max/recharge (clamping current down if max shrank below it). */
   addResource(name: string, max: number, recharge: Resource["recharge"]): void {
+    if (max < 1) throw new Error(`Resource max must be at least 1, got ${max}.`)
     const existing = this.resources.find(r => r.name === name)
     if (existing) {
       existing.max = max
@@ -1086,12 +1093,12 @@ export class Character {
   }
 
   /**
-   * Spends gold. Returns false without mutating state if `amount` is less than 1 or exceeds the
+   * Spends gold. Returns false without mutating state if `amount` is not positive or exceeds the
    * current balance -- running out of gold is normal gameplay state to branch on, not a rule
    * violation, mirroring useResource's convention.
    */
   spendGold(amount: number): boolean {
-    if (amount < 1 || amount > this.gold) {
+    if (amount <= 0 || amount > this.gold) {
       return false
     }
     this.gold -= amount
