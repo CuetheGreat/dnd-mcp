@@ -32,6 +32,11 @@ describe("srdLookup / srdList routing", () => {
     assert.equal((srdLookup("spell", "Fireball") as { name: string }).name, "Fireball");
     assert.equal(srdList("magic_item").ruleset, "2024");
     assert.equal(srdList("magic_item", "2014").ruleset, "2014");
+    const page = srdList("magic_item", undefined, 10, 5);
+    assert.equal(page.entries.length, 10);
+    assert.equal(page.offset, 5);
+    assert.ok(page.total > 800);
+    assert.deepEqual(page.entries[0], srdList("magic_item").entries[5]);
   });
 
   test("a category missing from the chosen ruleset says which ones exist", () => {

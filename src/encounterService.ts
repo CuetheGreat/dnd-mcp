@@ -431,15 +431,14 @@ export function loadEncounterSnapshot(file = snapshotFile): Encounter | null {
 }
 
 /**
- * The encounter view's direct HP edit: moves a combatant to `hp` as damage or healing, so a saved
- * character goes through their sheet's rules (temp HP, death saves) like any other damage.
+ * The encounter view's HP buttons: a negative delta is damage, a positive one healing, so a saved
+ * character goes through their sheet's rules (temp HP, death saves) like any other damage. A change,
+ * not a target value, so two quick clicks count twice.
  */
-export function setHpInEncounter(encounter: Encounter, name: string, hp: number): Combatant {
-  const combatant = encounter.combatantNamed(name)
-  const delta = hp - combatant.hp
+export function adjustHpInEncounter(encounter: Encounter, name: string, delta: number): Combatant {
   if (delta < 0) return applyEncounterDamage(encounter, name, -delta)
   if (delta > 0) return healInEncounter(encounter, name, delta)
-  return combatant
+  return encounter.combatantNamed(name)
 }
 
 /** The encounter view's condition toggle: removes the condition if present, adds it otherwise, on the sheet for a saved character. */

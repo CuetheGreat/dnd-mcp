@@ -8,7 +8,7 @@
   The live encounter view, served as an MCP App (ui://dnd/encounter). Self-contained on purpose:
   no external scripts, fonts or bundler. It speaks the MCP Apps postMessage protocol directly:
   ui/initialize handshake, then on every ui/notifications/tool-result it re-reads get_encounter and
-  re-renders. HP and condition edits go through the app-only ui_set_hp / ui_toggle_condition tools,
+  re-renders. HP and condition edits go through the app-only ui_adjust_hp / ui_toggle_condition tools,
   so they hit the same encounter (and character sheets) the DM's tools do.
 -->
 <style>
@@ -161,10 +161,10 @@
       chips.append(el("span", { className: "chip add" }, input))
       const tags = [c.isDead ? "dead" : down ? (c.isPersistedCharacter ? "dying" : "down") : "", c.zone || ""].filter(Boolean).join(" · ")
       const hp = el("div", { className: "hp" },
-        el("button", { textContent: "−", title: "1 damage", onclick: () => act("ui_set_hp", { name: c.name, hp: Math.max(0, c.hp - 1) }) }),
+        el("button", { textContent: "−", title: "1 damage", onclick: () => act("ui_adjust_hp", { name: c.name, delta: -1 }) }),
         ` ${c.hp}/${c.maxHp} `,
         c.tempHp ? el("span", { className: "temp", title: "Temporary HP: damage comes off these first", textContent: `+${c.tempHp} ` }) : "",
-        el("button", { textContent: "+", title: "Heal 1", onclick: () => act("ui_set_hp", { name: c.name, hp: Math.min(c.maxHp, c.hp + 1) }) }),
+        el("button", { textContent: "+", title: "Heal 1", onclick: () => act("ui_adjust_hp", { name: c.name, delta: 1 }) }),
         el("div", { className: "tag", textContent: `AC ${c.ac}` }))
       ledger.append(el("li", { className: `row${c.name === current ? " current" : ""}${out ? " out" : ""}` },
         el("div", { className: "init", textContent: c.initiative }),

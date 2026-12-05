@@ -89,9 +89,11 @@ export function srdLookup(category: string, name: string, ruleset?: Ruleset, det
   return category === "monster" && detail === "brief" ? monsterStatBlock(entry) : entry
 }
 
-export function srdList(category: string, ruleset?: Ruleset): { ruleset: Ruleset; entries: unknown[] } {
+/** One page of a category (2024 magic items alone are 874 entries); pass offset + limit for the next page. */
+export function srdList(category: string, ruleset?: Ruleset, limit = 100, offset = 0): { ruleset: Ruleset; total: number; offset: number; entries: unknown[] } {
   const { source: s, ruleset: chosen } = source(category, ruleset)
-  return { ruleset: chosen, entries: s.list() }
+  const all = s.list()
+  return { ruleset: chosen, total: all.length, offset, entries: all.slice(offset, offset + limit) }
 }
 
 /** Lore kinds; campaign_seed is the premise gallery start_campaign seeds from. */

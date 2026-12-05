@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, setHpInEncounter, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, adjustHpInEncounter, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 
@@ -272,17 +272,18 @@ describe("encounter view edits", () => {
     save(hero);
     const encounter = startEncounter(null, [{ name: hero.name, modifier: 0 }, { name: "Rat", monster: "Rat", modifier: 0 }]);
     assert.equal(encounter.combatantNamed(hero.name).tempHp, 5);
-    setHpInEncounter(encounter, hero.name, 7); // 3 damage, all absorbed by temp HP
+    adjustHpInEncounter(encounter, hero.name, -3); // 3 damage, all absorbed by temp HP
     assert.equal(encounter.combatantNamed(hero.name).tempHp, 2);
     assert.equal(encounter.combatantNamed(hero.name).hp, 10);
   });
 
-  test("setting HP lower is damage and higher is healing, through a saved character's sheet", () => {
+  test("a negative change is damage and a positive one healing, through a saved character's sheet; repeats add up", () => {
     const hero = persisted("EV Hero");
     const encounter = new Encounter([combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 }), combatant({ name: "Rat" })]);
-    assert.equal(setHpInEncounter(encounter, hero.name, 4).hp, 4);
-    assert.equal(load(hero.name).hp, 4);
-    assert.equal(setHpInEncounter(encounter, hero.name, 9).hp, 9);
+    adjustHpInEncounter(encounter, hero.name, -1);
+    assert.equal(adjustHpInEncounter(encounter, hero.name, -1).hp, 8); // two quick clicks, two damage
+    assert.equal(load(hero.name).hp, 8);
+    assert.equal(adjustHpInEncounter(encounter, hero.name, 1).hp, 9);
     assert.equal(load(hero.name).hp, 9);
   });
 

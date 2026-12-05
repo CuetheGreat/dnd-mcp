@@ -34,7 +34,7 @@ import {
   applyEncounterDamage,
   encounterAttack,
   loadEncounterSnapshot,
-  setHpInEncounter,
+  adjustHpInEncounter,
   toggleConditionInEncounter,
   saveEncounterSnapshot,
   assertNotInEncounter,
@@ -1688,16 +1688,16 @@ server.registerTool(
 )
 
 server.registerTool(
-  "ui_set_hp",
+  "ui_adjust_hp",
   {
     _meta: VIEW_ONLY,
-    title: "Set a combatant's HP (encounter view)",
+    title: "Adjust a combatant's HP (encounter view)",
     description: "Used by the encounter view's HP buttons; the DM should use encounter_attack, encounter_apply_damage or encounter_heal instead.",
-    inputSchema: z.object({ name: z.string(), hp: z.number().int().min(0) }).strict(),
+    inputSchema: z.object({ name: z.string(), delta: z.number().int().describe("Negative for damage, positive for healing") }).strict(),
   },
-  async ({ name, hp }) => {
+  async ({ name, delta }) => {
     assertEncounterActive(currentEncounter)
-    const combatant = setHpInEncounter(currentEncounter, name, hp)
+    const combatant = adjustHpInEncounter(currentEncounter, name, delta)
     return reply(hpText(combatant.name, combatant.hp, combatant.maxHp), combatant)
   },
 )
@@ -1976,13 +1976,15 @@ server.registerTool(
   {
     title: "List SRD entries in a category",
     description:
-      "List the names in one SRD category (same categories and ruleset defaults as srd_lookup). Monsters include challenge rating; magic items include rarity.",
+      "List the names in one SRD category (same categories and ruleset defaults as srd_lookup). Monsters include challenge rating; magic items include rarity. Paged: total tells you how many there are.",
     inputSchema: z.object({
       category: z.enum(SRD_CATEGORIES).describe("What kind of entry"),
       ruleset: z.enum(["2014", "2024"]).optional().describe("Which SRD edition; defaults as in srd_lookup"),
+      limit: z.number().int().min(1).max(500).default(100).describe("Max entries to return"),
+      offset: z.number().int().min(0).default(0).describe("Entries to skip (for the next page, add limit)"),
     }).strict(),
   },
-  async ({ category, ruleset }) => json(srdList(category, ruleset)),
+  async ({ category, ruleset, limit, offset }) => json(srdList(category, ruleset, limit, offset)),
 )
 
 server.registerTool(
