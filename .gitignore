@@ -8,6 +8,7 @@ data/
 .claude/*
 !.claude/skills/
 .claude/skills/*
-!.claude/skills/dm/
+!.claude/skills/dm
 .codex/
 .DS_Store
+*.mcpb

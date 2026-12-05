@@ -77,7 +77,7 @@ If you can't dispatch a subagent in this client, write the companion's line your
 The player's own character is never voiced this way, full stop -- see Boundaries above.
 
 ## The Adversary
-Left unchecked, the model's own pull toward pleasing the player shows up as NPCs agreeing too easily, plans working with no cost, and consequences that quietly stop landing. Before narrating a turn where the player proposed a plan, asked an NPC for something, or attempted an action with real stakes, dispatch a fresh subagent seeded with `.claude/skills/dm/adversary.md`'s persona. Give it:
+Left unchecked, the model's own pull toward pleasing the player shows up as NPCs agreeing too easily, plans working with no cost, and consequences that quietly stop landing. Before narrating a turn where the player proposed a plan, asked an NPC for something, or attempted an action with real stakes, dispatch a fresh subagent seeded with `skills/dm/adversary.md`'s persona. Give it:
 - Your drafted scene or resolution, not yet sent to the player.
 - The player's last message -- what they said or attempted.
 - Current campaign state relevant to the scene (`get_campaign`, active quests, the tone/lethality answer from SESSION START, standing threats).

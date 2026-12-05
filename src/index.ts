@@ -2623,7 +2623,7 @@ server.registerPrompt(
   },
   () =>
     userMessage(
-      `${readRepoFile("dm-persona.md")}\n\n---\n\n${readRepoFile(".claude/skills/dm/adversary.md")}\n\n---\n\n` +
+      `${readRepoFile("dm-persona.md")}\n\n---\n\n${readRepoFile("skills/dm/adversary.md")}\n\n---\n\n` +
         "Take on this persona now. When it says to dispatch a subagent and you can't, do that work yourself as a private step. " +
         "Start by calling get_campaign.",
     ),

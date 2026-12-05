@@ -17,9 +17,26 @@ The repo ships a `.mcp.json`, so opening Claude Code in this folder offers to en
 
 The Dungeon Master persona ("Ael") comes with it as a project skill: type `/dm` to start a session.
 
-### Claude Desktop
+To use it from any folder instead, install it as a plugin (server plus `/dm` skill) from your clone:
 
-Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config), with your real path:
+```
+/plugin marketplace add /absolute/path/to/dnd_mcp
+/plugin install dnd-mcp@dnd-mcp
+```
+
+The plugin keeps games in `~/dnd-mcp`, not the repo's `data/`.
+
+### Claude Desktop (bundle)
+
+```bash
+npm run pack   # builds dnd_mcp.mcpb
+```
+
+Double-click `dnd_mcp.mcpb` (or drag it into Settings → Extensions). Claude Desktop asks where to keep your games; the default is `~/dnd-mcp`. Start a session from the `dm` prompt.
+
+### Claude Desktop (from source)
+
+Or add this to `claude_desktop_config.json` (Settings → Developer → Edit Config), with your real path:
 
 ```json
 {
@@ -50,7 +67,7 @@ A running server keeps the code it started with. After pulling changes or editin
 
 ## Where your data lives
 
-Characters and campaigns are JSON files under `data/` (gitignored). Set `DND_MCP_DATA_DIR` in the server's environment to keep them somewhere else. Back up that folder to back up your games.
+Characters and campaigns are JSON files under `data/` (gitignored) when run from the repo, or `~/dnd-mcp` (configurable) from the plugin or the Desktop bundle. Set `DND_MCP_DATA_DIR` in the server's environment to keep them somewhere else. Back up that folder to back up your games.
 
 ## What's in the box
 
