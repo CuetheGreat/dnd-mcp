@@ -196,3 +196,56 @@ export function uniformPick<T>(entries: T[]): T {
   }
   return entries[Math.floor(Math.random() * entries.length)]
 }
+
+/** How likely the answer is to be yes, before the dice. */
+export const ORACLE_LIKELIHOODS = ["very_unlikely", "unlikely", "even", "likely", "very_likely"] as const
+export type OracleLikelihood = (typeof ORACLE_LIKELIHOODS)[number]
+
+const ORACLE_YES_CHANCE: Record<OracleLikelihood, number> = {
+  very_unlikely: 15,
+  unlikely: 30,
+  even: 50,
+  likely: 70,
+  very_likely: 85,
+}
+
+const ORACLE_EVENTS = [
+  "an NPC makes a move of their own",
+  "a complication arrives",
+  "an active quest thread advances",
+  "an active quest thread suffers a setback",
+  "something from the past resurfaces",
+  "an unexpected opportunity appears",
+]
+
+export interface OracleResult {
+  roll: number
+  likelihood: OracleLikelihood
+  yesChance: number
+  answer: "yes, and" | "yes" | "no" | "no, but"
+  /** Set on doubles (11, 22, ... 99): something else happens too, prompted by this focus. */
+  randomEvent?: string
+}
+
+/**
+ * Answers a yes/no question about the world from a d100, so the dice -- not the DM's wish to
+ * please -- decide. Yes on a roll at or under the likelihood's chance; the most extreme fifth of
+ * each band intensifies it ("yes, and" / "no, but"); doubles add a random event.
+ */
+export function oracleResult(roll: number, likelihood: OracleLikelihood, pickEvent: () => string = () => uniformPick(ORACLE_EVENTS)): OracleResult {
+  const yesChance = ORACLE_YES_CHANCE[likelihood]
+  const answer =
+    roll <= Math.ceil(yesChance / 5)
+      ? "yes, and"
+      : roll <= yesChance
+        ? "yes"
+        : roll > 100 - Math.floor((100 - yesChance) / 5)
+          ? "no, but"
+          : "no"
+  const isDouble = roll < 100 && roll % 11 === 0
+  return { roll, likelihood, yesChance, answer, ...(isDouble ? { randomEvent: pickEvent() } : {}) }
+}
+
+export function rollOracle(likelihood: OracleLikelihood): OracleResult {
+  return oracleResult(rollDie(100), likelihood)
+}

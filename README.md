@@ -41,11 +41,12 @@ A running server keeps the code it started with. After pulling changes or editin
 
 ## Your first session
 
-1. Start the DM: `/dm` in Claude Code, or in Claude Desktop just ask Claude to start a D&D campaign.
+1. Start the DM: `/dm` in Claude Code. In Claude Desktop, pick the server's `dm` prompt from the prompt menu (or just ask Claude to start a D&D campaign). `recap` and `new_character` prompts are there too.
 2. The DM loads the campaign. If none exists yet, it helps you start one, optionally from the premise gallery in `campaign-seeds.json`.
-3. Session zero: the DM asks how dark and lethal you want the game, plus any hard limits. Answer honestly; it's recorded and respected from then on.
+3. Session zero: the DM asks how dark and lethal you want the game, plus your lines (never appears) and veils (happens off-screen). It's stored on the campaign and respected from then on.
 4. Make a character. Point-buy or rolled scores, any 2024 SRD species/class/background (`create_character_from_srd`).
-5. Play. The DM narrates, then stops and waits for you at every decision. Combat runs one turn at a time with real initiative.
+5. Play. The DM narrates, then stops and waits for you at every decision. Every roll is shown as a line like `d20 14 + 5 = 19 vs AC 15 → hit`. Combat runs one turn at a time with real initiative.
+6. Stop whenever you like: the DM closes the session with a recap, and next time opens with a "previously on".
 
 ## Where your data lives
 
@@ -56,7 +57,8 @@ Characters and campaigns are JSON files under `data/` (gitignored). Set `DND_MCP
 - **Dice:** any `NdM+K` notation, d20 rolls with advantage/disadvantage, checks against a DC, damage with crits/resistance/vulnerability.
 - **Characters:** creation from the 2024 SRD, checks and saves, attacks, damage/healing with temp HP and death saves, conditions with durations, rests and hit dice, inventory and equipment bonuses, class resources, level-up, gold and shopping.
 - **Encounters:** initiative and turn order, HP/conditions synced with character sheets, melee/near/far zones, XP awards, encounter difficulty.
-- **Campaign memory:** summary, timestamped log, quests, NPCs, locations, party roster. Several campaigns can exist, with one active.
+- **Campaign memory:** summary, session recaps, stakes and lines/veils, timestamped log, quests, NPCs with motives, locations, secrets the party hasn't found, party roster. Several campaigns can exist, with one active. An in-progress fight survives a restart.
+- **Oracle:** yes/no questions about the world answered by the dice, so the DM doesn't just tell you what you want to hear.
 - **Reference:** SRD monsters, conditions, equipment, magic items (2014), plus 2024 classes, subclasses, species, backgrounds, feats, weapons, gear, spells.
 - **Lore library:** hand-authored NPCs, locations, quest hooks and villains (`lore/`) for the DM to draw on.
 

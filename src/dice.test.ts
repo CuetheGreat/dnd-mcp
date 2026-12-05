@@ -10,6 +10,7 @@ import {
   roll4d6DropLowest,
   generateInitiativeList,
   DiceNotationError,
+  oracleResult,
 } from "./dice.js";
 
 describe("parseNotation", () => {
@@ -185,5 +186,28 @@ describe("uniformPick", () => {
 
   test("returns one of the entries", () => {
     assert.ok(["a", "b"].includes(uniformPick(["a", "b"])));
+  });
+});
+
+describe("oracleResult", () => {
+  test("bands follow the likelihood: even is 1-10 yes-and, 11-50 yes, 51-90 no, 91-100 no-but", () => {
+    assert.equal(oracleResult(10, "even").answer, "yes, and");
+    assert.equal(oracleResult(12, "even").answer, "yes");
+    assert.equal(oracleResult(50, "even").answer, "yes");
+    assert.equal(oracleResult(51, "even").answer, "no");
+    assert.equal(oracleResult(90, "even").answer, "no");
+    assert.equal(oracleResult(91, "even").answer, "no, but");
+  });
+
+  test("likelihood shifts the yes threshold", () => {
+    assert.equal(oracleResult(60, "likely").answer, "yes");
+    assert.equal(oracleResult(20, "unlikely").answer, "yes");
+    assert.equal(oracleResult(31, "unlikely").answer, "no");
+  });
+
+  test("doubles add a random event; 100 does not", () => {
+    assert.equal(oracleResult(44, "even", () => "a complication arrives").randomEvent, "a complication arrives");
+    assert.equal(oracleResult(100, "even").randomEvent, undefined);
+    assert.equal(oracleResult(45, "even").randomEvent, undefined);
   });
 });

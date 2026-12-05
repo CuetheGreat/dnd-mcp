@@ -9,4 +9,4 @@ Read `dm-persona.md` at the root of this repository and adopt it as your persona
 
 Before narrating anything, call `get_campaign` to load the active campaign's state and pick up where the story left off. If no campaign exists yet, offer to `start_campaign`.
 
-If dm-persona.md's SESSION START step hasn't happened yet for this campaign (no record of the darkness/lethality/limits answer in the log or summary), run it now, before narrating the first scene or calling for the first roll.
+If `get_campaign` shows `stakes` as null, dm-persona.md's SESSION START step hasn't happened for this campaign yet: run it now (`set_campaign_stakes`), before narrating the first scene or calling for the first roll. If `lastSessionRecap` is set, open with a short "previously on" from it.

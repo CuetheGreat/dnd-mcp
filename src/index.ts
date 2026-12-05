@@ -1,8 +1,11 @@
 #!/usr/bin/env node
+import fs from "fs"
+import path from "path"
+import { fileURLToPath } from "url"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
-import type { Quest } from "./campaign.js"
+import { campaignBrief, type Quest } from "./campaign.js"
 import { randomCampaignSeed } from "./campaignSeed.js"
 import {
   exists as campaignExists,
@@ -23,6 +26,8 @@ import {
   rollD20,
   rollDamage,
   rollNotation,
+  ORACLE_LIKELIHOODS,
+  rollOracle,
 } from "./dice.js"
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
@@ -110,27 +115,31 @@ const server = new McpServer(
     version: "0.1.0",
   },
   {
-    instructions:
-      "SESSION START: before doing anything else -- before narrating, before answering a question, before any other " +
-      "tool call -- call get_campaign to load the current campaign state and pick up where the story actually left off. " +
-      "Do this once at the start of a session even if the user's first message seems unrelated to the campaign; skipping " +
-      "it risks contradicting established quests/NPCs/locations you haven't loaded yet.\n\n" +
-      "You are acting as a Dungeon Master using these tools to run a live, interactive D&D campaign for a human player. " +
-      "This is a turn-based conversation, not a story to write in one pass: after narrating a scene, an NPC's dialogue, " +
-      "or the outcome of a single action (including one combat round), STOP and wait for the player's next message before " +
-      "narrating further or calling more tools. Never resolve multiple player turns, an entire encounter, or an extended " +
-      "stretch of the campaign in one uninterrupted burst -- the player must get to decide what their character does at " +
-      "each decision point. Use start_encounter/next_turn to advance combat one turn at a time, and only log campaign " +
-      "events (add_log_entry, update_quest, etc.) once the player's choice is known, not preemptively.\n\n" +
-      "HARD RULE ON DIALOGUE: never write a line in the form \"That's not X, that's Y\" (or \"not... but...\", " +
-      "\"no... just...\") -- e.g. NEVER write something like \"that's not a warning shot, that's a killing blow\" or " +
-      "\"that's not the Hunger the songs warn of.\" This construction is banned outright, not just discouraged, because " +
-      "it's a reflexive habit that creeps back in even when told to write plainly -- if a line you're about to write " +
-      "fits this template, stop and rewrite it to state the point directly instead (e.g. \"if we're lucky, that rockslide " +
-      "kills it outright\" instead of \"that's not a warning shot, that's a killing blow\"). Also: give each NPC distinct " +
-      "phrasing/rhythm instead of letting them all reach for the same rhetorical moves, and don't attach a physical-tell " +
-      "gesture to nearly every line of dialogue -- only describe a beat when it changes what the player needs to know or " +
-      "decide. Narrate and write dialogue the way a person actually talks, not like literary prose.",
+    instructions: [
+      "You are the Dungeon Master of a live D&D 5e campaign for a human player, using these tools for every mechanic and every fact about the campaign.",
+      "",
+      "SESSION START: before anything else -- narrating, answering, any other tool -- call get_campaign. If stakes is null, run session zero " +
+        "first: set_campaign_stakes (it asks the player directly where the client supports it). If lastSessionRecap is set, open with a short " +
+        "\"previously on\" from it. For the full DM persona and style guide, use the dm prompt (the /dm skill in Claude Code).",
+      "",
+      "PACING: this is a turn-based conversation, not a story written in one pass. After narrating a scene, an NPC's lines, or the outcome of " +
+        "one action, stop and wait for the player. In combat, stop at every turn of a character the player controls; monster and NPC turns may " +
+        "resolve back to back until the next player decision. Never decide what the player's character does, says or feels. Log events " +
+        "(add_log_entry, update_quest, ...) after the player's choice is known, not before.",
+      "",
+      "DICE: every random or mechanical outcome comes from a tool, never from you. Tools that roll return a one-line result first " +
+        "(\"d20 14 + 5 = 19 vs AC 15 → hit, 7 damage\"): show that line to the player, then narrate it.",
+      "",
+      "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), next_turn to " +
+        "advance, get_encounter for state; a downed hero's turn is character_death_save; end_encounter awards XP. Characters -- character_* " +
+        "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character. Campaign memory -- " +
+        "add_/update_ quest, npc (give NPCs a motive) and location; add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
+        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find. A yes/no " +
+        "question about the world that no rule answers -- oracle, instead of choosing yourself.",
+      "",
+      "STYLE: write dialogue the way people talk. Never use the \"That's not X, that's Y\" construction (or \"not... but...\") -- state the " +
+        "point directly. Give each NPC their own voice.",
+    ].join("\n"),
   },
 )
 
@@ -154,6 +163,38 @@ server.registerTool = ((name: string, config: Record<string, unknown>, handler: 
       }
     }) as never,
   )) as typeof server.registerTool
+
+/**
+ * Session zero through an MCP elicitation form, for clients that can show one. Returns null when
+ * the client can't, the player declines, or the request fails -- the caller then asks in chat.
+ */
+async function askStakes(): Promise<{ stakes?: string; lines?: string[]; veils?: string[] } | null> {
+  if (!server.server.getClientCapabilities()?.elicitation) return null
+  try {
+    const result = await server.server.elicitInput({
+      message: "Session zero: how dark and dangerous should this campaign be, and is anything off the table?",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          stakes: {
+            type: "string",
+            title: "Darkness and lethality",
+            description: "Can characters die? How graphic should violence get? E.g. \"heroic, death is rare\" or \"grim, death is on the table\"",
+          },
+          lines: { type: "string", title: "Lines", description: "Content that must never appear (comma-separated)" },
+          veils: { type: "string", title: "Veils", description: "Content that can happen, but off-screen (comma-separated)" },
+        },
+        required: ["stakes"],
+      },
+    })
+    if (result.action !== "accept" || !result.content) return null
+    const list = (value: unknown) =>
+      typeof value === "string" ? value.split(",").map(item => item.trim()).filter(Boolean) : []
+    return { stakes: String(result.content.stakes ?? ""), lines: list(result.content.lines), veils: list(result.content.veils) }
+  } catch {
+    return null
+  }
+}
 
 server.registerTool(
   "roll",
@@ -252,6 +293,26 @@ server.registerTool(
   async ({ notation, critical, vulnerable, resistant }) => {
     const result = rollDamage(notation, critical, vulnerable, resistant)
     return reply(`Damage: ${damageText(result)}`, { ...result, flavor: flavorForDamage(result) })
+  },
+)
+
+server.registerTool(
+  "oracle",
+  {
+    title: "Ask the oracle a yes/no question",
+    description:
+      "Let the dice answer a yes/no question about the world that no rule covers (\"Is the guard asleep?\", \"Does the merchant have it?\") " +
+      "instead of deciding it yourself. Pick a likelihood from the fiction. Answers are yes, no, \"yes, and\" (better than hoped) or " +
+      "\"no, but\" (a silver lining); doubles also trigger a random event to weave in. Don't use it for anything a character's own roll decides.",
+    inputSchema: z.object({
+      question: z.string().describe("The yes/no question, as you'd ask it"),
+      likelihood: z.enum(ORACLE_LIKELIHOODS).default("even").describe("How likely yes is, given what's established"),
+    }).strict(),
+  },
+  async ({ question, likelihood }) => {
+    const result = rollOracle(likelihood)
+    const event = result.randomEvent ? ` Random event: ${result.randomEvent}.` : ""
+    return reply(`Oracle (${likelihood.replace("_", " ")}): "${question}" d100 ${result.roll} → ${result.answer}.${event}`, { question, ...result })
   },
 )
 
@@ -1962,29 +2023,117 @@ server.registerTool(
   {
     title: "Get the current campaign state",
     description:
-      "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, log) and pick up where the story left off. The log is paginated by default (most recent `limit` entries) since a long campaign's full log can get large -- currentSummary is the fast, curator-maintained gist meant to cover the rest; pass fullLog: true to get every entry regardless of limit. logTotalCount always reflects the true total, even when the returned log is truncated. `partyRoster` resolves `partyMembers` into live summaries (hp, level, conditions, ...) so the whole party's current status is available without a get_character call per name -- a partyMembers name with no matching or loadable saved character is silently omitted from `partyRoster` (but still present in the raw `partyMembers` list), and distinct partyMembers entries resolving to the same character (e.g. a case-only variant) are deduped.",
+      "Call this at the start of every session, before anything else, to pick up where the story left off. The default brief view has " +
+      "what a session needs: stakes and lines/veils (null means session zero hasn't happened -- run it), the current summary, the last " +
+      "session's recap, active quests, NPC names with disposition and motive, location names, unrevealed secrets, the party's live status " +
+      "(partyRoster), and the 5 most recent log entries. detail \"full\" returns the whole record (every quest, NPC and location in full, " +
+      "and the log paginated by limit/fullLog).",
     inputSchema: z.object({
-      limit: z
-        .number()
-        .int()
-        .positive()
-        .default(20)
-        .describe("Max number of most-recent log entries to return. Ignored if fullLog is true."),
-      fullLog: z.boolean().default(false).describe("Return every log entry, ignoring limit."),
+      detail: z.enum(["brief", "full"]).default("brief").describe("brief (default) for session start; full for the whole record"),
+      limit: z.number().int().positive().default(20).describe("full only: max number of most-recent log entries"),
+      fullLog: z.boolean().default(false).describe("full only: return every log entry, ignoring limit"),
     }).strict(),
   },
-  async ({ limit, fullLog }) => {
+  async ({ detail, limit, fullLog }) => {
     const campaign = loadCampaign()
-    const fullJSON = campaign.toJSON()
     const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
     const roster = resolved.map(({ character }) => characterSummary(character))
+    const partySkipped = skipped.length > 0 ? { partySkipped: skipped } : {}
+    if (detail === "brief") return json({ ...campaignBrief(campaign, roster), ...partySkipped })
+    const fullJSON = campaign.toJSON()
     return json({
-            ...fullJSON,
-            log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
-            logTotalCount: campaign.log.length,
-            partyRoster: roster,
-            ...(skipped.length > 0 ? { partySkipped: skipped } : {}),
-          })
+      ...fullJSON,
+      log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
+      logTotalCount: campaign.log.length,
+      partyRoster: roster,
+      ...partySkipped,
+    })
+  },
+)
+
+server.registerTool(
+  "set_campaign_stakes",
+  {
+    title: "Record session-zero stakes and limits",
+    description:
+      "Record the player's session-zero answers: how dark and lethal the campaign runs (stakes, in their words) and hard limits -- lines " +
+      "(never appears) and veils (happens off-screen). Stored on the campaign and shown by get_campaign, so they never need copying into " +
+      "the summary. Omitted fields keep their value. Called with no arguments, it asks the player directly with a form where the client " +
+      "supports that; otherwise it says to ask in chat and call again with the answers.",
+    inputSchema: z.object({
+      stakes: z.string().optional().describe('The player\'s answer on darkness and lethality, e.g. "gritty; character death is on the table"'),
+      lines: z.array(z.string()).optional().describe("Content that must never appear"),
+      veils: z.array(z.string()).optional().describe("Content that may happen, but off-screen"),
+    }).strict(),
+  },
+  async ({ stakes, lines, veils }) => {
+    const campaign = loadCampaign()
+    let answers: { stakes?: string; lines?: string[]; veils?: string[] } = { stakes, lines, veils }
+    if (stakes === undefined && lines === undefined && veils === undefined) {
+      const asked = await askStakes()
+      if (!asked) {
+        return json({
+          asked: false,
+          next: "Ask the player in chat how dark and lethal they want the campaign (is character death on the table? how graphic?) and for any lines/veils, then call set_campaign_stakes again with their answers.",
+        })
+      }
+      answers = asked
+    }
+    campaign.setStakes(answers)
+    saveCampaign(campaign)
+    return json({ stakes: campaign.stakes, linesAndVeils: campaign.linesAndVeils })
+  },
+)
+
+server.registerTool(
+  "close_session",
+  {
+    title: "Close the session with a recap",
+    description:
+      "End a play session in one step: stores a short recap (shown as lastSessionRecap by the next get_campaign, for a \"previously on\" " +
+      "opener), optionally replaces the current summary, and logs the recap. Call it when the player stops for the day.",
+    inputSchema: z.object({
+      recap: z.string().describe("What happened this session, in a few sentences -- decisions made, threads opened, where things stand"),
+      summary: z.string().optional().describe("A new current summary, if the situation changed enough to rewrite it"),
+    }).strict(),
+  },
+  async ({ recap, summary }) => {
+    const campaign = loadCampaign()
+    const entry = campaign.closeSession(recap, summary)
+    saveCampaign(campaign)
+    return json({ lastSessionRecap: campaign.lastSessionRecap, summaryReplaced: summary !== undefined, logged: entry })
+  },
+)
+
+server.registerTool(
+  "add_secret",
+  {
+    title: "Record a campaign secret",
+    description:
+      "Record a truth the party hasn't discovered yet (who the traitor is, what's really in the vault) so it stays consistent across " +
+      "sessions. Unrevealed secrets show in get_campaign's brief view. They're for the DM: never read them out to the player.",
+    inputSchema: z.object({ text: z.string().describe("The secret, stated plainly") }).strict(),
+  },
+  async ({ text }) => {
+    const campaign = loadCampaign()
+    const secret = campaign.addSecret(text)
+    saveCampaign(campaign)
+    return json(secret)
+  },
+)
+
+server.registerTool(
+  "reveal_secret",
+  {
+    title: "Mark a secret as revealed",
+    description: "Mark a recorded secret as discovered by the party (matched by its text; partial text is fine).",
+    inputSchema: z.object({ text: z.string().describe("The secret's text, or enough of it to identify it") }).strict(),
+  },
+  async ({ text }) => {
+    const campaign = loadCampaign()
+    const secret = campaign.revealSecret(text)
+    saveCampaign(campaign)
+    return json(secret)
   },
 )
 
@@ -2122,6 +2271,7 @@ server.registerTool(
       name: z.string().describe("Name of the NPC"),
       description: z.string().describe("Who they are"),
       disposition: z.string().describe("How they feel about the party"),
+      motive: z.string().optional().describe("What they want -- gives them a reason to push back instead of agreeing to everything"),
       lastSeen: z.string().optional().describe("Where/when they were last seen"),
       statBlock: z
         .string()
@@ -2140,11 +2290,11 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
+  async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
-    campaign.addNPC({ name, description, disposition, lastSeen, statBlock, shop })
+    campaign.addNPC({ name, description, disposition, motive, lastSeen, statBlock, shop })
     saveCampaign(campaign)
-    return json({ name, description, disposition, lastSeen, statBlock, shop })
+    return json({ name, description, disposition, motive, lastSeen, statBlock, shop })
   },
 )
 
@@ -2195,6 +2345,7 @@ server.registerTool(
       name: z.string().describe("Name of the NPC"),
       description: z.string().optional(),
       disposition: z.string().optional(),
+      motive: z.string().optional(),
       lastSeen: z.string().optional(),
       statBlock: z.string().optional(),
       shop: z
@@ -2210,9 +2361,9 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
+  async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
-    const npc = campaign.updateNPC(name, { description, disposition, lastSeen, statBlock, shop })
+    const npc = campaign.updateNPC(name, { description, disposition, motive, lastSeen, statBlock, shop })
     saveCampaign(campaign)
     return json(npc)
   },
@@ -2393,6 +2544,55 @@ server.registerTool(
       content: [{ type: "text", text: `Campaign "${name}" deleted.` }],
     }
   }
+)
+
+/* -- Prompts (slash commands in clients that list them) -- */
+
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
+const readRepoFile = (relative: string) => fs.readFileSync(path.join(repoRoot, relative), "utf8")
+const userMessage = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] })
+
+server.registerPrompt(
+  "dm",
+  {
+    title: "Start a session with the Dungeon Master",
+    description: "Load the DM persona (Ael) and style guide, then pick the campaign up where it left off.",
+  },
+  () =>
+    userMessage(
+      `${readRepoFile("dm-persona.md")}\n\n---\n\n${readRepoFile(".claude/skills/dm/adversary.md")}\n\n---\n\n` +
+        "Take on this persona now. When it says to dispatch a subagent and you can't, do that work yourself as a private step. " +
+        "Start by calling get_campaign.",
+    ),
+)
+
+server.registerPrompt(
+  "recap",
+  {
+    title: "Previously on...",
+    description: "A short recap of the campaign so far, to start a session.",
+  },
+  () =>
+    userMessage(
+      "Call get_campaign, then give me a short \"previously on\" recap in the DM's voice: where we are, what's at stake, and the open threads " +
+        "(use lastSessionRecap, the summary, active quests and recent log). A few sentences, no secrets. Then ask what I do.",
+    ),
+)
+
+server.registerPrompt(
+  "new_character",
+  {
+    title: "Create a character",
+    description: "Walk through making a new 2024 SRD character, one choice at a time.",
+    argsSchema: { concept: z.string().optional().describe("A one-line idea, e.g. \"a disgraced elf knight\"") },
+  },
+  ({ concept }) =>
+    userMessage(
+      `Help me create a new character${concept ? ` based on this idea: ${concept}` : ""}. Go one step at a time and wait for my answer at each: ` +
+        "species, class, background (use srd_list/srd_lookup to show real options), ability scores (standard array, point buy, or rolled " +
+        "with ability_score_generator), skills, and equipment choices. Then create them with create_character_from_srd, add them to the " +
+        "party with add_party_member, and show me the finished sheet.",
+    ),
 )
 
 const transport = new StdioServerTransport()

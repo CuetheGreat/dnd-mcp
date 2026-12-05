@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Campaign } from "./campaign.js";
+import { Campaign, campaignBrief } from "./campaign.js";
 
 function makeCampaign(): Campaign {
   return new Campaign({ name: "The Ember Hollow Saga" });
@@ -346,5 +346,54 @@ describe("party", () => {
     const c = makeCampaign();
     c.addPartyMember("Kael");
     assert.deepEqual(c.toJSON().partyMembers, ["Kael"]);
+  });
+});
+
+describe("session state: stakes, recap, secrets", () => {
+  test("a save from before these fields existed still loads, with empty defaults", () => {
+    const old = Campaign.fromJSON({ name: "Old Save", currentSummary: "s", quests: [], npcs: [], locations: [], log: [], partyMembers: [] });
+    assert.equal(old.stakes, undefined);
+    assert.deepEqual(old.secrets, []);
+  });
+
+  test("stakes, lines and veils, recap and secrets round-trip through JSON", () => {
+    const campaign = new Campaign({ name: "Round Trip" });
+    campaign.setStakes({ stakes: "Grim; death is on the table", lines: ["harm to children"] });
+    campaign.setStakes({ veils: ["torture"] });
+    campaign.closeSession("The party reached the cairn.", "At the cairn's door.");
+    campaign.addSecret("The innkeeper is the cult's courier");
+    const restored = Campaign.fromJSON(JSON.parse(JSON.stringify(campaign)));
+    assert.equal(restored.stakes, "Grim; death is on the table");
+    assert.deepEqual(restored.linesAndVeils, { lines: ["harm to children"], veils: ["torture"] });
+    assert.equal(restored.lastSessionRecap, "The party reached the cairn.");
+    assert.equal(restored.currentSummary, "At the cairn's door.");
+    assert.match(restored.log.at(-1)!.text, /^Session recap: /);
+    assert.deepEqual(restored.secrets, [{ text: "The innkeeper is the cult's courier", revealed: false }]);
+  });
+
+  test("revealSecret fuzzy-matches unrevealed secrets and refuses unknown ones", () => {
+    const campaign = new Campaign({ name: "Secrets" });
+    campaign.addSecret("The innkeeper is the cult's courier");
+    assert.equal(campaign.revealSecret("innkeeper").revealed, true);
+    assert.throws(() => campaign.revealSecret("innkeeper"), /No unrevealed secret/);
+  });
+});
+
+describe("campaignBrief", () => {
+  test("keeps what a session needs and drops the bulk", () => {
+    const campaign = new Campaign({ name: "Brief" });
+    campaign.addQuest({ name: "Open", status: "active", notes: "n" });
+    campaign.addQuest({ name: "Done", status: "completed", notes: "n" });
+    campaign.addNPC({ name: "Mira", description: "A long description ".repeat(20), disposition: "wary", motive: "Pay off the guild" });
+    campaign.addSecret("hidden");
+    for (let i = 0; i < 12; i++) campaign.addLogEntry(`entry ${i}`);
+    const brief = campaignBrief(campaign, ["roster"]);
+    assert.deepEqual(brief.activeQuests.map(q => q.name), ["Open"]);
+    assert.deepEqual(brief.npcs, [{ name: "Mira", disposition: "wary", motive: "Pay off the guild" }]);
+    assert.deepEqual(brief.unrevealedSecrets, ["hidden"]);
+    assert.equal(brief.recentLog.length, 5);
+    assert.equal(brief.logTotalCount, 12);
+    assert.equal(brief.stakes, null);
+    assert.deepEqual(brief.partyRoster, ["roster"]);
   });
 });
