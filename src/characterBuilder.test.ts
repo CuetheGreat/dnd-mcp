@@ -224,7 +224,7 @@ describe("buildCharacterFromSRD", () => {
   });
 
   describe("equipment choices", () => {
-    test("resolves the class and background equipment letters into an itemized, equipped inventory", () => {
+    test("resolves the class and background equipment letters into an itemized, equipped inventory, with coins as gold", () => {
       const built = buildCharacterFromSRD(baseOptions);
       assert.deepEqual(
         built.inventory,
@@ -236,15 +236,26 @@ describe("buildCharacterFromSRD", () => {
           "20 Arrows",
           "Quiver",
           "Dungeoneer's Pack",
-          "11 GP",
           "Calligrapher's Supplies",
           "Book (prayers)",
           "Holy Symbol",
           "Parchment (10 sheets)",
           "Robe",
-          "8 GP",
         ].map(name => ({ name, equipped: true })),
       );
+      assert.equal(built.gold, 19);
+    });
+
+    test("an all-gold equipment option becomes gold, not an inventory item", () => {
+      const built = buildCharacterFromSRD({
+        ...baseOptions,
+        class: "Fighter",
+        skillProficiencies: ["Acrobatics", "Perception"],
+        classEquipmentChoice: "C",
+        armor: undefined,
+      });
+      assert.equal(built.gold, 155 + 8);
+      assert.ok(!built.inventory?.some(i => /GP$/.test(i.name)));
     });
 
     test("throws for an invalid class equipment letter", () => {

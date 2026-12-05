@@ -6,6 +6,7 @@
  * character.ts notes for why the derived fields here are descriptive, not mechanic-driving.
  */
 
+import { equipmentCostInGold } from "./srd.js"
 import {
   abilityModifier,
   type Ability,
@@ -342,6 +343,18 @@ export function buildCharacterFromSRD(
 
   const seededResource = seedClassResource(classData.name, 1)
 
+  // Coin entries in the equipment text ("4 GP") are starting gold, not items.
+  const startingItems: string[] = []
+  let gold = 0
+  for (const item of [...splitEquipmentItems(classEquipment), ...splitEquipmentItems(backgroundEquipment)]) {
+    const coins = /^(\d+)\s*(CP|SP|EP|GP|PP)$/i.exec(item)
+    if (coins) {
+      gold += equipmentCostInGold({ cost: { quantity: parseInt(coins[1], 10), unit: coins[2].toLowerCase() } })
+    } else {
+      startingItems.push(item)
+    }
+  }
+
   return {
     name: options.name,
     abilityScores: finalScores,
@@ -355,10 +368,8 @@ export function buildCharacterFromSRD(
     speed,
     proficiencies,
     savingThrowProficiencies,
-    inventory: [
-      ...splitEquipmentItems(classEquipment),
-      ...splitEquipmentItems(backgroundEquipment),
-    ].map(name => ({ name, equipped: true })),
+    inventory: startingItems.map(name => ({ name, equipped: true })),
+    gold,
     resources: seededResource ? [{ ...seededResource, current: seededResource.max }] : [],
   }
 }
