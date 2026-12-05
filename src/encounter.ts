@@ -47,6 +47,8 @@ export interface Combatant {
    * combatant, or when the source lookup fails/is ambiguous (best-effort, see index.ts).
    */
   sizeCategory?: string
+  /** A persisted character who has died (synced from Character.isDead()). A downed-but-alive character still gets turns, to roll death saves. */
+  isDead?: boolean
 }
 
 /** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */
@@ -112,7 +114,15 @@ export class Encounter {
   }
 
   /**
-   * Walks forward from `fromTurnIndex` to the next combatant at hp > 0, skipping any at 0 hp and
+   * Whether a combatant gets a turn: anyone above 0 hp, plus a persisted character at 0 hp who
+   * isn't dead (they roll death saves on their turn). A monster/ad-hoc combatant at 0 hp is out.
+   */
+  private takesTurn(c: Combatant): boolean {
+    return c.hp > 0 || (c.isPersistedCharacter && !c.isDead)
+  }
+
+  /**
+   * Walks forward from `fromTurnIndex` to the next combatant that takes a turn (see takesTurn),
    * bounded to one full lap so an all-downed roster can't loop forever. Pure: never touches
    * `this.turnIndex`/`this.round`. Returns the new absolute turn index and how many round
    * rollovers the walk crossed (0 or 1). If nobody conscious is found within one lap it returns
@@ -127,7 +137,7 @@ export class Encounter {
       if (turnIndex % this.combatants.length === 0) {
         roundsAdvanced++
       }
-      if (this.combatantAt(turnIndex).hp > 0) {
+      if (this.takesTurn(this.combatantAt(turnIndex))) {
         return { turnIndex, roundsAdvanced }
       }
     }
@@ -135,7 +145,7 @@ export class Encounter {
   }
 
   /**
-   * Advances to the next turn, skipping any combatant at 0 hp -- bounded to one full lap so an
+   * Advances to the next turn, skipping any combatant that doesn't take a turn (see takesTurn) -- bounded to one full lap so an
    * all-downed encounter can't loop forever. `round` still increments correctly on every wrap
    * even while skipping. If nobody conscious is found within one lap, just returns wherever the
    * scan lands rather than throwing -- isCombatOver() is the signal to call end_encounter, not a
@@ -158,7 +168,7 @@ export class Encounter {
    * returns exactly `count` entries, repeating a combatant when it acts again within the window.
    */
   upcomingTurns(count = 3): UpcomingTurn[] {
-    if (this.combatants.filter(c => c.hp > 0).length <= 1) {
+    if (this.combatants.filter(c => this.takesTurn(c)).length <= 1) {
       return []
     }
     const result: UpcomingTurn[] = []

@@ -510,11 +510,15 @@ export class Character {
    * Rolls a flat d20 death saving throw (DC 10, no modifiers -- 5e death saves never get one).
    * A nat 20 revives the character to 1 hp and resets both counters, rather than just
    * counting as an extra success. A nat 1 counts as two failures. Both counters cap at 3.
-   * Throws if the character isn't currently unconscious, or is already dead.
+   * Throws if the character isn't currently unconscious, is already dead, or is stable (3
+   * successes -- they stop rolling until damage restarts their death saves, see takeDamage).
    */
   rollDeathSave(): { roll: D20RollResult; success: boolean } {
     if (this.isDead()) {
       throw new Error(`${this.name} is dead and cannot make death saves.`)
+    }
+    if (this.deathSaveSuccesses >= 3) {
+      throw new Error(`${this.name} is stable and doesn't make death saves.`)
     }
     if (!this.isUnconscious()) {
       throw new Error(
@@ -753,6 +757,7 @@ export class Character {
     if (this.hp === 0) {
       // 5e: damage at 0 hp is a failed death save (two on a critical); damage >= max hp kills outright.
       if (remaining > 0 && !this.isDead()) {
+        this.deathSaveSuccesses = 0 // a stable character hit again starts dying again
         this.deathSaveFailures =
           remaining >= this.maxHP ? 3 : Math.min(this.deathSaveFailures + (options?.critical ? 2 : 1), 3)
       }

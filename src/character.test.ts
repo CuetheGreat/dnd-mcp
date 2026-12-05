@@ -2181,3 +2181,27 @@ describe("levelUp on a downed character", () => {
     assert.equal(c.isUnconscious(), true);
   });
 });
+
+describe("stable characters", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  const stable = () => {
+    const c = new Character({ name: "Stable", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.deathSaveSuccesses = 3;
+    return c;
+  };
+
+  test("a stable character can't roll death saves (so can't die from them)", () => {
+    const c = stable();
+    assert.throws(() => c.rollDeathSave(), /stable/);
+    assert.equal(c.isDead(), false);
+  });
+
+  test("damage to a stable character restarts death saves: successes reset, one failure added", () => {
+    const c = stable();
+    c.takeDamage(2);
+    assert.equal(c.deathSaveSuccesses, 0);
+    assert.equal(c.deathSaveFailures, 1);
+    assert.doesNotThrow(() => c.rollDeathSave());
+  });
+});

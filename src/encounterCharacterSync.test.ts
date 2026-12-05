@@ -446,3 +446,14 @@ describe("syncEncounterCombatant carries max hp and AC", () => {
     assert.equal(combatant.hp, character.hp);
   });
 });
+
+describe("syncEncounterCombatant carries isDead", () => {
+  test("a character who dies mid-fight is marked dead on their combatant", () => {
+    const character = makePersistedCharacter("Dies Sync");
+    const encounter = new Encounter([asCombatant(character), asCombatant(makePersistedCharacter("Lives Sync"))]);
+    character.takeDamage(30); // massive damage
+    save(character);
+    syncEncounterCombatant(encounter, character);
+    assert.equal(encounter.combatants.find(c => c.name === "Dies Sync")!.isDead, true);
+  });
+});

@@ -13,7 +13,7 @@
  */
 
 import type { Ability, AttackResult } from "./character.js"
-import { parseNotation, type CheckResult, type D20RollResult, type DamageRollResult, type RollResult } from "./dice.js"
+import { parseNotation, uniformPick, type CheckResult, type D20RollResult, type DamageRollResult, type RollResult } from "./dice.js"
 
 export type OutcomeTier =
   | "criticalSuccess"
@@ -56,10 +56,6 @@ export function tierFromQuality(total: number, min: number, max: number): Outcom
   if (percentile >= QUALITY_MARGINAL) return "marginalSuccess"
   if (percentile >= QUALITY_FAILURE) return "failure"
   return "criticalFailure"
-}
-
-function pick(variants: string[]): string {
-  return variants[Math.floor(Math.random() * variants.length)]
 }
 
 type FlavorTable = Record<OutcomeTier, string[]>
@@ -539,7 +535,7 @@ export function flavorForCheck(result: CheckResult, ability: Ability, isSavingTh
     result.roll.total - result.dc,
   )
   const table = isSavingThrow ? SAVING_THROW_FLAVOR[ability] : ABILITY_CHECK_FLAVOR[ability]
-  return pick(table[tier])
+  return uniformPick(table[tier])
 }
 
 /** Flavor for a bare `rollCheck` result with no character/ability attached (the `roll_check` tool). */
@@ -550,13 +546,13 @@ export function flavorForGenericCheck(result: CheckResult): string {
     result.roll.isCriticalMiss,
     result.roll.total - result.dc,
   )
-  return pick(GENERIC_CHECK_FLAVOR[tier])
+  return uniformPick(GENERIC_CHECK_FLAVOR[tier])
 }
 
 /** Flavor for a `character.attack` result. */
 export function flavorForAttack(result: AttackResult, ability: Ability): string {
   if (result.hit && result.damage?.total === 0) {
-    return pick(IMMUNE_HIT_FLAVOR)
+    return uniformPick(IMMUNE_HIT_FLAVOR)
   }
   const tier = tierFromMargin(
     result.hit,
@@ -564,7 +560,7 @@ export function flavorForAttack(result: AttackResult, ability: Ability): string 
     result.roll.isCriticalMiss,
     result.roll.total - result.targetAC,
   )
-  return pick(ATTACK_FLAVOR[ability][tier])
+  return uniformPick(ATTACK_FLAVOR[ability][tier])
 }
 
 /** Flavor for a `character.rollDeathSave` outcome (fixed DC 10, no ability). */
@@ -575,7 +571,7 @@ export function flavorForDeathSave(outcome: { roll: D20RollResult; success: bool
     outcome.roll.isCriticalMiss,
     outcome.roll.total - 10,
   )
-  return pick(DEATH_SAVE_FLAVOR[tier])
+  return uniformPick(DEATH_SAVE_FLAVOR[tier])
 }
 
 /** Flavor for a bare `rollNotation` result (the `roll` tool) -- no target number, banded by quality. */
@@ -584,13 +580,13 @@ export function flavorForRoll(result: RollResult): string {
   const min = count * 1 + result.modifier
   const max = count * sides + result.modifier
   const tier = tierFromQuality(result.total, min, max)
-  return pick(GENERIC_ROLL_FLAVOR[tier])
+  return uniformPick(GENERIC_ROLL_FLAVOR[tier])
 }
 
 /** Flavor for a bare `rollD20` result (the `roll_d20` tool) -- no DC, banded on the die face itself. */
 export function flavorForD20(result: D20RollResult): string {
   const tier = tierFromQuality(result.chosen, 1, 20)
-  return pick(D20_ROLL_FLAVOR[tier])
+  return uniformPick(D20_ROLL_FLAVOR[tier])
 }
 
 /** Flavor for a `rollDamage` result (the `roll_damage` tool) -- no target number, banded by quality. */
@@ -605,7 +601,7 @@ export function flavorForDamage(result: DamageRollResult): string {
   const preScaledTotal = result.rolls.reduce((sum, r) => sum + r, 0) + result.modifier + result.flatBonus
   const tier = tierFromQuality(preScaledTotal, min, max)
   if (result.critical && (tier === "failure" || tier === "criticalFailure" || tier === "marginalSuccess")) {
-    return pick(DAMAGE_ROLL_FLAVOR.strongSuccess)
+    return uniformPick(DAMAGE_ROLL_FLAVOR.strongSuccess)
   }
-  return pick(DAMAGE_ROLL_FLAVOR[tier])
+  return uniformPick(DAMAGE_ROLL_FLAVOR[tier])
 }

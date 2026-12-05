@@ -58,6 +58,7 @@ export function resolveCombatant(c: CombatantInput): Combatant {
       team: c.team,
       conditions: char.conditions,
       sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
+      isDead: char.isDead(),
     }
   }
   if (c.monster) {
@@ -153,6 +154,7 @@ export function syncEncounterCombatant(encounter: Encounter | null, character: C
   if (!encounter || !combatant) return
   combatant.maxHp = character.maxHP
   combatant.ac = character.effectiveAC()
+  combatant.isDead = character.isDead()
   encounter.setHp(character.name, character.hp)
   encounter.setConditions(character.name, character.conditions)
 }

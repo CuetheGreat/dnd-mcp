@@ -706,3 +706,29 @@ describe("totalXPEarned with teams", () => {
     assert.equal(encounter.totalXPEarned(), 25);
   });
 });
+
+describe("turn order with downed combatants", () => {
+  const base = { ac: 10, maxHp: 10, xp: 0 };
+  const roster = () => new Encounter([
+    { ...base, name: "Starter", hp: 10, initiative: 30, isPersistedCharacter: false, team: "enemies" },
+    { ...base, name: "Dying Hero", hp: 0, initiative: 20, isPersistedCharacter: true, team: "party" },
+    { ...base, name: "Dead Hero", hp: 0, initiative: 15, isPersistedCharacter: true, isDead: true, team: "party" },
+    { ...base, name: "Downed Orc", hp: 0, initiative: 12, isPersistedCharacter: false, team: "enemies" },
+    { ...base, name: "Ally", hp: 10, initiative: 10, isPersistedCharacter: true, team: "party" },
+  ]);
+
+  test("a downed-but-alive persisted character still gets a turn (to roll death saves)", () => {
+    const encounter = roster();
+    assert.equal(encounter.nextTurn().name, "Dying Hero");
+  });
+
+  test("a dead persisted character and a downed monster are skipped", () => {
+    const encounter = roster();
+    encounter.nextTurn();
+    assert.equal(encounter.nextTurn().name, "Ally");
+  });
+
+  test("upcomingTurns uses the same rule", () => {
+    assert.deepEqual(roster().upcomingTurns(3).map(t => t.combatant.name), ["Dying Hero", "Ally", "Starter"]);
+  });
+});
