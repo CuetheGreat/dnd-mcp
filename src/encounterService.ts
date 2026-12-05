@@ -6,12 +6,25 @@
  * client. No MCP/transport imports.
  */
 
+import fs from "fs"
+import path from "path"
+import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import type { Campaign } from "./campaign.js"
-import { abilityModifier, tickConditionsList, type Character } from "./character.js"
+import {
+  abilityModifier,
+  resolveAttack,
+  tickConditionsList,
+  type Ability,
+  type AttackResult,
+  type Character,
+} from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
-import { rollD20 } from "./dice.js"
-import { Encounter, type Combatant } from "./encounter.js"
-import { findMonster } from "./srd.js"
+import { rollCheck, rollD20, rollDamage, type CheckResult } from "./dice.js"
+import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
+import { dataDir } from "./paths.js"
+import { findMonster, monsterStatBlock, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { attackLine, checkLine, damageText, hpText } from "./summary.js"
 import { findSpecies2024, parseSizeCategory } from "./srd2024.js"
 
 /** One raw combatant as passed to start_encounter, before it's resolved to a persisted character, SRD monster, or ad-hoc entry. */
@@ -237,4 +250,167 @@ export function endEncounterLogText(encounter: Encounter, total: number, defeate
     `Fallen: ${names(party.filter(c => c.isDead))}. ` +
     `Defeated: ${defeatedEnemies.length > 0 ? defeatedEnemies.join(", ") : "none"}.`
   )
+}
+
+export interface EncounterAttackInput {
+  attacker: string
+  target: string
+  /** Persisted-character attacker: the attack's ability and damage dice, as character_attack takes them. */
+  ability?: Ability
+  damageNotation?: string
+  proficient?: boolean
+  /** Monster attacker: the SRD action to use (fuzzy-matched against its stat block). */
+  action?: string
+  advantage?: boolean
+  disadvantage?: boolean
+  vulnerable?: boolean
+  resistant?: boolean
+  immune?: boolean
+  /** Only consulted when the target has no zone; a target in the "melee" zone is within 5 ft. */
+  withinFiveFeet?: boolean
+}
+
+export interface EncounterAttackOutcome {
+  line: string
+  attack?: AttackResult
+  save?: CheckResult & { ability: string; onSave: string }
+  damageTotal: number
+  target: Combatant
+  combatOver: boolean
+  version: number
+}
+
+function statBlockFor(combatant: Combatant): MonsterStatBlock | undefined {
+  return combatant.monsterName ? monsterStatBlock(findMonster(combatant.monsterName)) : undefined
+}
+
+function monsterAction(block: MonsterStatBlock, name: string): MonsterAction {
+  const names = block.actions.map(a => a.name)
+  const match = names.find(n => n.toLowerCase() === name.trim().toLowerCase()) ?? fuzzyMatch(name, names)
+  if (!match) throw new Error(`${block.name} has no action "${name}". Actions: ${names.join(", ")}.`)
+  return block.actions.find(a => a.name === match)!
+}
+
+const ABILITY_KEYS: Record<string, Ability> = { str: "str", dex: "dex", con: "con", int: "int", wis: "wis", cha: "cha" }
+
+/**
+ * Resolves one attack (or one target's save against a monster action) entirely inside the
+ * encounter: the target's AC and conditions come from its combatant, a monster's to-hit, damage
+ * and save DC come from its SRD stat block, "within 5 ft" comes from the target's zone, and any
+ * damage goes through applyEncounterDamage -- so a persisted target's sheet is updated too. An
+ * effect that hits several creatures is resolved once per target.
+ */
+export function encounterAttack(encounter: Encounter, input: EncounterAttackInput): EncounterAttackOutcome {
+  const attacker = encounter.combatantNamed(input.attacker)
+  const target = encounter.combatantNamed(input.target)
+  const withinFiveFeet = target.zone ? target.zone === "melee" : (input.withinFiveFeet ?? false)
+  const flags = {
+    advantage: input.advantage,
+    disadvantage: input.disadvantage,
+    vulnerable: input.vulnerable,
+    resistant: input.resistant,
+    immune: input.immune,
+  }
+
+  let attack: AttackResult | undefined
+  let save: EncounterAttackOutcome["save"]
+  let damageTotal = 0
+  let line: string
+
+  if (attacker.isPersistedCharacter) {
+    if (!input.ability || !input.damageNotation) {
+      throw new Error(`${attacker.name} is a saved character: pass ability and damageNotation (e.g. "str", "1d8+3").`)
+    }
+    attack = loadOrThrow(attacker.name).attack(input.ability, input.damageNotation, target.ac, {
+      ...flags,
+      proficient: input.proficient,
+      targetConditions: target.conditions,
+      withinFiveFeet,
+    })
+    damageTotal = attack.damage?.total ?? 0
+    line = attackLine(attacker.name, attack, target.name)
+  } else {
+    const block = statBlockFor(attacker)
+    if (!block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll_damage and apply with encounter_apply_damage.`)
+    if (!input.action) throw new Error(`Pass action, one of: ${block.actions.map(a => a.name).join(", ")}.`)
+    const action = monsterAction(block, input.action)
+    if (action.toHit !== undefined) {
+      const [first, ...extra] = action.damage
+      if (!first) throw new Error(`${action.name} has no damage dice: ${action.desc}`)
+      attack = resolveAttack({
+        ...flags,
+        attackerName: attacker.name,
+        attackerConditions: attacker.conditions ?? [],
+        modifier: action.toHit,
+        targetAC: target.ac,
+        damageNotation: first.split(" ")[0],
+        targetConditions: target.conditions,
+        withinFiveFeet,
+      })
+      if (attack.damage) {
+        // Extra components ("+ 2d6 fire") share the hit's crit; the flags apply to every component.
+        const extras = extra.map(d => rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, input.resistant))
+        damageTotal = input.immune ? 0 : attack.damage.total + extras.reduce((sum, d) => sum + d.total, 0)
+        line = attackLine(attacker.name, attack, target.name) + extras.map(d => ` + ${damageText(d)}`).join("")
+      } else {
+        line = attackLine(attacker.name, attack, target.name)
+      }
+    } else if (action.dc) {
+      const ability = ABILITY_KEYS[action.dc.ability]
+      let result: CheckResult
+      if (target.isPersistedCharacter) {
+        const character = loadOrThrow(target.name)
+        result = character.rollAbilityCheck(ability, action.dc.value, {
+          isSavingThrow: true,
+          proficient: character.savingThrowProficiencies?.includes(ability) ?? false,
+        })
+      } else {
+        const targetBlock = statBlockFor(target)
+        result = rollCheck(action.dc.value, { modifier: targetBlock ? abilityModifier(targetBlock.abilities[ability]) : 0 })
+      }
+      save = { ...result, ability, onSave: action.dc.onSave }
+      const rolled = action.damage.map(d => rollDamage(d.split(" ")[0], false, input.vulnerable, input.resistant))
+      const full = input.immune ? 0 : rolled.reduce((sum, d) => sum + d.total, 0)
+      damageTotal = !result.success ? full : action.dc.onSave === "half" ? Math.floor(full / 2) : 0
+      line =
+        checkLine(`${target.name} ${ability} save vs ${attacker.name}'s ${action.name}`, result) +
+        (rolled.length > 0 ? `, takes ${damageTotal}${result.success && action.dc.onSave === "half" ? " (half)" : ""} of ${rolled.map(damageText).join(" + ")}` : "")
+    } else {
+      throw new Error(`${action.name} isn't an attack or a save -- resolve its parts one call at a time: ${action.desc}`)
+    }
+  }
+
+  const updated = damageTotal > 0 ? applyEncounterDamage(encounter, target.name, damageTotal, { critical: attack?.damage?.critical }) : target
+  return {
+    line: `${line} → ${hpText(updated.name, updated.hp, updated.maxHp)}`,
+    ...(attack ? { attack } : {}),
+    ...(save ? { save } : {}),
+    damageTotal,
+    target: updated,
+    combatOver: encounter.isCombatOver(),
+    version: encounter.version,
+  }
+}
+
+const snapshotFile = path.join(dataDir, "active-encounter.json")
+
+/** Writes the active encounter to disk (or removes the file when there is none), so a restart mid-fight resumes it. */
+export function saveEncounterSnapshot(encounter: Encounter | null, file = snapshotFile): void {
+  if (!encounter) {
+    fs.rmSync(file, { force: true })
+    return
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  atomicWriteFileSync(file, JSON.stringify(encounter))
+}
+
+/** The saved encounter, or null if none -- an unreadable snapshot is reported on stderr and ignored rather than blocking startup. */
+export function loadEncounterSnapshot(file = snapshotFile): Encounter | null {
+  if (!fs.existsSync(file)) return null
+  try {
+    return Encounter.fromJSON(readJson<EncounterSnapshot>(file))
+  } catch (error) {
+    console.error(`Ignoring unreadable encounter snapshot ${file}: ${(error as Error).message}`)
+    return null
+  }
 }

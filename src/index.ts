@@ -27,6 +27,9 @@ import {
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
   applyEncounterDamage,
+  encounterAttack,
+  loadEncounterSnapshot,
+  saveEncounterSnapshot,
   assertNotInEncounter,
   awardEncounterXP,
   endEncounterLogText,
@@ -83,7 +86,17 @@ function turnSummary(encounter: Encounter): string {
   })
 }
 
-let currentEncounter: Encounter | null = null
+// Restored from disk so a server restart mid-fight resumes it; every tool call that changes it re-saves (see the registerTool wrapper).
+let currentEncounter: Encounter | null = loadEncounterSnapshot()
+let savedEncounter: { encounter: Encounter | null; version: number } = { encounter: currentEncounter, version: currentEncounter?.version ?? 0 }
+
+/** Saves the active encounter if it was replaced, ended or changed since the last save. */
+function persistEncounterIfChanged(): void {
+  const version = currentEncounter?.version ?? 0
+  if (currentEncounter === savedEncounter.encounter && version === savedEncounter.version) return
+  saveEncounterSnapshot(currentEncounter)
+  savedEncounter = { encounter: currentEncounter, version }
+}
 
 /** Saves a character, then copies its hp/max hp/AC/conditions into the active fight (a no-op outside one). Every character_* tool saves through this. */
 function saveAndSync(character: Character): void {
@@ -122,9 +135,10 @@ const server = new McpServer(
 )
 
 // Every registration below gets its annotations (and always-load hint) from toolMeta's naming
-// rules, so no call site repeats them.
+// rules, so no call site repeats them, and saves the encounter after any call that changed it
+// (even one that threw part-way, so a partial change isn't lost on restart).
 const registerToolRaw = server.registerTool.bind(server)
-server.registerTool = ((name: string, config: Record<string, unknown>, handler: unknown) =>
+server.registerTool = ((name: string, config: Record<string, unknown>, handler: (...args: unknown[]) => unknown) =>
   registerToolRaw(
     name,
     {
@@ -132,7 +146,13 @@ server.registerTool = ((name: string, config: Record<string, unknown>, handler: 
       annotations: { title: config.title as string | undefined, ...toolAnnotations(name) },
       ...(ALWAYS_LOAD.has(name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
     },
-    handler as never,
+    (async (...args: unknown[]) => {
+      try {
+        return await handler(...args)
+      } finally {
+        persistEncounterIfChanged()
+      }
+    }) as never,
   )) as typeof server.registerTool
 
 server.registerTool(
@@ -645,7 +665,7 @@ server.registerTool(
   {
     title: "Make an attack for a character",
     description:
-      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus.",
+      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
@@ -1536,6 +1556,39 @@ server.registerTool(
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
           })
+  },
+)
+
+server.registerTool(
+  "encounter_attack",
+  {
+    title: "Resolve an attack in the current encounter",
+    description:
+      "Resolve one attack inside the current encounter in a single call: rolls to hit against the target's real AC (with advantage/disadvantage " +
+      "from both sides' conditions), rolls damage, and applies it to the target (syncing a saved character's sheet). A saved-character attacker " +
+      "passes ability and damageNotation. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
+      "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
+      "or no damage. Multiattack and area effects: call once per attack or per target. A target in the melee zone counts as within 5 ft " +
+      "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",
+    inputSchema: z.object({
+      attacker: z.string().describe("Combatant making the attack"),
+      target: z.string().describe("Combatant being attacked"),
+      ability: abilitySchema.optional().describe("Saved-character attacker: ability for the attack roll"),
+      damageNotation: z.string().optional().describe('Saved-character attacker: damage dice, e.g. "1d8+3"'),
+      proficient: z.boolean().default(true).describe("Saved-character attacker: add their proficiency bonus"),
+      action: z.string().optional().describe('Monster attacker: SRD action name, e.g. "Scimitar", "Fire Breath"'),
+      advantage: z.boolean().default(false).describe("Extra advantage from the situation (conditions are applied automatically)"),
+      disadvantage: z.boolean().default(false).describe("Extra disadvantage from the situation"),
+      vulnerable: z.boolean().default(false).describe("Target is vulnerable to this damage (check_damage_type tells you)"),
+      resistant: z.boolean().default(false).describe("Target resists this damage"),
+      immune: z.boolean().default(false).describe("Target is immune to this damage"),
+      withinFiveFeet: z.boolean().default(false).describe("Only used when the target has no zone set"),
+    }).strict(),
+  },
+  async input => {
+    assertEncounterActive(currentEncounter)
+    const { line, ...outcome } = encounterAttack(currentEncounter, input)
+    return reply(line, outcome)
   },
 )
 

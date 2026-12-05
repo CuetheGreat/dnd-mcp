@@ -398,6 +398,84 @@ export interface AttackResult {
   damage: DamageRollResult | null
 }
 
+/**
+ * One attack roll against a target, shared by Character.attack and a monster's attack in
+ * encounterService: the attacker's own conditions (incapacitated, advantage/disadvantage,
+ * Exhaustion's -2 per level), the target's conditions (advantage/disadvantage, Prone by range,
+ * auto-crit within 5 ft), d20 vs AC, and the damage roll on a hit. `modifier` is the attack bonus
+ * before any Exhaustion penalty.
+ */
+export function resolveAttack(options: {
+  attackerName: string
+  attackerConditions: Condition[]
+  modifier: number
+  targetAC: number
+  damageNotation: string
+  damageBonus?: number
+  advantage?: boolean
+  disadvantage?: boolean
+  vulnerable?: boolean
+  resistant?: boolean
+  immune?: boolean
+  targetConditions?: Condition[]
+  withinFiveFeet?: boolean
+}): AttackResult {
+  const {
+    attackerName,
+    attackerConditions,
+    targetAC,
+    damageNotation,
+    damageBonus = 0,
+    advantage,
+    disadvantage,
+    vulnerable,
+    resistant,
+    immune,
+    targetConditions,
+    withinFiveFeet = false,
+  } = options
+  const selfEffects = activeConditionEffects(attackerConditions)
+  if (selfEffects.some(e => e.incapacitated)) {
+    throw new Error(`${attackerName} is incapacitated and cannot attack.`)
+  }
+  const selfAdvantage = selfEffects.some(e => e.advantageOnAttacks)
+  const selfDisadvantage = selfEffects.some(e => e.disadvantageOnAttacks)
+
+  let targetAdvantage = false
+  let targetDisadvantage = false
+  let autoCrit = false
+  for (const condition of targetConditions ?? []) {
+    if (condition.name === "Prone") {
+      if (withinFiveFeet) {
+        targetAdvantage = true
+      } else {
+        targetDisadvantage = true
+      }
+      continue
+    }
+    const effect = TARGET_CONDITION_EFFECTS[condition.name]
+    if (!effect) continue
+    if (effect.attackerAdvantage) targetAdvantage = true
+    if (effect.attackerDisadvantage) targetDisadvantage = true
+    if (effect.autoCritWithinFiveFeet) autoCrit = true
+  }
+
+  const exhaustion = attackerConditions.find(c => c.name === "Exhaustion")?.level ?? 0
+  const check = rollCheck(targetAC, {
+    modifier: options.modifier - 2 * exhaustion,
+    advantage: advantage || selfAdvantage || targetAdvantage,
+    disadvantage: disadvantage || selfDisadvantage || targetDisadvantage,
+  })
+  const hit = check.roll.isCriticalHit || (check.success && !check.roll.isCriticalMiss)
+  const isCrit = check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
+  const damage = hit ? rollDamage(damageNotation, isCrit, vulnerable, resistant, damageBonus) : null
+  if (damage && immune) {
+    damage.total = 0
+  }
+
+  return { roll: check.roll, targetAC, hit, damage }
+}
+
 /** Rounds to the copper (0.01gp) so repeated half-price sales don't accumulate float drift like 12.149999999. */
 function roundGold(gp: number): number {
   return Math.round(gp * 100) / 100
@@ -689,56 +767,22 @@ export class Character {
       withinFiveFeet = false,
     } = options ?? {}
 
-    if (this.isIncapacitated()) {
-      throw new Error(`${this.name} is incapacitated and cannot attack.`)
-    }
-
-    const selfEffects = activeConditionEffects(this.conditions)
-    const selfAdvantage = selfEffects.some(e => e.advantageOnAttacks)
-    const selfDisadvantage = selfEffects.some(e => e.disadvantageOnAttacks)
-
-    let targetAdvantage = false
-    let targetDisadvantage = false
-    let autoCrit = false
-    for (const condition of targetConditions ?? []) {
-      if (condition.name === "Prone") {
-        if (withinFiveFeet) {
-          targetAdvantage = true
-        } else {
-          targetDisadvantage = true
-        }
-        continue
-      }
-      const effect = TARGET_CONDITION_EFFECTS[condition.name]
-      if (!effect) continue
-      if (effect.attackerAdvantage) targetAdvantage = true
-      if (effect.attackerDisadvantage) targetDisadvantage = true
-      if (effect.autoCritWithinFiveFeet) autoCrit = true
-    }
-
-    let modifier =
-      this.abilityModifier(ability) +
-      (proficient ? this.proficiencyBonus : 0) +
-      this.equipmentAttackBonus()
-    modifier -= 2 * this.exhaustionLevel()
-
-    const check = rollCheck(targetAC, {
-      modifier,
-      advantage: advantage || selfAdvantage || targetAdvantage,
-      disadvantage: disadvantage || selfDisadvantage || targetDisadvantage,
+    return resolveAttack({
+      attackerName: this.name,
+      attackerConditions: this.conditions,
+      modifier:
+        this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0) + this.equipmentAttackBonus(),
+      targetAC,
+      damageNotation,
+      damageBonus: this.equipmentDamageBonus(),
+      advantage,
+      disadvantage,
+      vulnerable,
+      resistant,
+      immune,
+      targetConditions,
+      withinFiveFeet,
     })
-    const hit =
-      check.roll.isCriticalHit || (check.success && !check.roll.isCriticalMiss)
-    const isCrit =
-      check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
-    const damage = hit
-      ? rollDamage(damageNotation, isCrit, vulnerable, resistant, this.equipmentDamageBonus())
-      : null
-    if (damage && immune) {
-      damage.total = 0
-    }
-
-    return { roll: check.roll, targetAC, hit, damage }
   }
 
   /**

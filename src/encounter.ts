@@ -61,6 +61,13 @@ export interface UpcomingTurn {
   startsNewRound: boolean
 }
 
+export interface EncounterSnapshot {
+  combatants: Combatant[]
+  turnIndex: number
+  round: number
+  version: number
+}
+
 export class Encounter {
   combatants: Combatant[]
   turnIndex: number
@@ -275,6 +282,20 @@ export class Encounter {
     combatant.conditions = removeConditionFromList(combatant.conditions ?? [], name, options)
     this.version++
     return combatant
+  }
+
+  /** Plain data for a snapshot file; fromJSON restores it exactly (turn, round, version included). */
+  toJSON(): EncounterSnapshot {
+    return { combatants: this.combatants, turnIndex: this.turnIndex, round: this.round, version: this.version }
+  }
+
+  /** Rebuilds a saved encounter, re-running the constructor's roster checks, then restoring its turn state. */
+  static fromJSON(snapshot: EncounterSnapshot): Encounter {
+    const encounter = new Encounter(snapshot.combatants)
+    encounter.turnIndex = snapshot.turnIndex
+    encounter.round = snapshot.round
+    encounter.version = snapshot.version
+    return encounter
   }
 
   /** Finds a combatant by exact name, or throws with the closest name as a suggestion. */

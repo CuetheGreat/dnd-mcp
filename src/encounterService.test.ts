@@ -1,4 +1,4 @@
-import { describe, test, afterEach } from "node:test";
+import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
@@ -6,13 +6,16 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { assertNotInEncounter, awardEncounterXP, startEncounter } from "./encounterService.js";
+import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, startEncounter } from "./encounterService.js";
+import { load } from "./characterStore.js";
+import os from "os";
 
 const charactersDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data/characters");
 
 // Only delete the files this test creates -- never the whole directory (real saved characters live there).
 const createdNames: string[] = [];
 afterEach(() => {
+  mock.restoreAll();
   for (const name of createdNames) {
     fs.rmSync(path.join(charactersDir, `${slugify(name)}.json`), { force: true });
   }
@@ -155,5 +158,73 @@ describe("awardEncounterXP", () => {
     assert.deepEqual(result.survivors.sort(), ["Down", "Up"]);
     assert.equal(result.xpEach, 25);
     assert.deepEqual(saved.sort(), ["Down", "Up"]);
+  });
+});
+
+describe("encounterAttack", () => {
+  const goblin = (overrides: Partial<Combatant> = {}) =>
+    combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 7, maxHp: 7, xp: 50, ...overrides });
+
+  test("a monster's SRD attack hits a saved character and updates their sheet", () => {
+    const hero = persisted("EA Hero");
+    const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    mock.method(Math, "random", () => 0.99); // every die rolls its max: a nat 20
+    const outcome = encounterAttack(encounter, { attacker: "Goblin", target: hero.name, action: "scimitar" });
+    assert.equal(outcome.attack?.hit, true);
+    assert.equal(outcome.attack?.damage?.critical, true);
+    assert.equal(outcome.damageTotal, 14); // crit 2d6+2 at max; hp then clamps at 0
+    assert.equal(load(hero.name).hp, 0);
+    assert.match(outcome.line, /^Goblin attacks EA Hero: d20 20 \+ 4 = 24 \(nat 20\) vs AC 12 → critical hit/);
+  });
+
+  test("a save action halves damage on a successful save", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Dragon", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }),
+      combatant({ name: "Orc", monsterName: "Orc", ac: 13, hp: 15, maxHp: 15 }),
+    ]);
+    mock.method(Math, "random", () => 0.99); // save: 20 + 1 = 21 vs DC 21; breath: 18d6 = 108
+    const outcome = encounterAttack(encounter, { attacker: "Dragon", target: "Orc", action: "Fire Breath" });
+    assert.equal(outcome.save?.success, true);
+    assert.equal(outcome.damageTotal, 54);
+    assert.equal(outcome.target.hp, 0);
+    assert.match(outcome.line, /takes 54 \(half\)/);
+  });
+
+  test("a prone target in the melee zone grants advantage; out of melee, disadvantage", () => {
+    const make = (zone: "melee" | "near") =>
+      new Encounter([goblin(), combatant({ name: "Orc", monsterName: "Orc", ac: 13, hp: 15, maxHp: 15, zone, conditions: [{ name: "Prone" }] })]);
+    assert.equal(encounterAttack(make("melee"), { attacker: "Goblin", target: "Orc", action: "Scimitar" }).attack?.roll.mode, "advantage");
+    assert.equal(encounterAttack(make("near"), { attacker: "Goblin", target: "Orc", action: "Scimitar" }).attack?.roll.mode, "disadvantage");
+  });
+
+  test("an unknown action lists the real ones; a saved attacker needs ability and dice", () => {
+    const hero = persisted("EA Archer");
+    const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    assert.throws(() => encounterAttack(encounter, { attacker: "Goblin", target: hero.name, action: "Fireball" }), /no action "Fireball". Actions: Scimitar, Shortbow/);
+    assert.throws(() => encounterAttack(encounter, { attacker: hero.name, target: "Goblin" }), /pass ability and damageNotation/);
+  });
+});
+
+describe("encounter snapshots", () => {
+  test("a saved encounter comes back with its turn, round and version; null removes the file", () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+    const encounter = new Encounter([combatant({ name: "A", initiative: 20 }), combatant({ name: "B", initiative: 10 })]);
+    encounter.nextTurn();
+    encounter.applyDamage("A", 3);
+    saveEncounterSnapshot(encounter, file);
+    const restored = loadEncounterSnapshot(file)!;
+    assert.equal(restored.getCurrentTurn().name, "B");
+    assert.equal(restored.round, encounter.round);
+    assert.equal(restored.version, encounter.version);
+    assert.equal(restored.combatants.find(c => c.name === "A")!.hp, 7);
+    saveEncounterSnapshot(null, file);
+    assert.equal(loadEncounterSnapshot(file), null);
+  });
+
+  test("an unreadable snapshot is ignored, not fatal", () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+    fs.writeFileSync(file, "{not json");
+    mock.method(console, "error", () => {});
+    assert.equal(loadEncounterSnapshot(file), null);
   });
 });
