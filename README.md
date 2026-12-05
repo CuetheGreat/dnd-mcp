@@ -24,7 +24,7 @@ To use it from any folder instead, install it as a plugin (server plus `/dm` ski
 /plugin install dnd-mcp@dnd-mcp
 ```
 
-The plugin keeps games in `~/dnd-mcp`, not the repo's `data/`.
+Run `npm install` in the clone first: the plugin runs from the clone, using its `node_modules`. It keeps games in Claude Code's own data folder for the plugin, not the repo's `data/`.
 
 ### Claude Desktop (bundle)
 
@@ -32,7 +32,7 @@ The plugin keeps games in `~/dnd-mcp`, not the repo's `data/`.
 npm run pack   # builds dnd_mcp.mcpb
 ```
 
-Double-click `dnd_mcp.mcpb` (or drag it into Settings → Extensions). Claude Desktop asks where to keep your games; the default is `~/dnd-mcp`. Start a session from the `dm` prompt.
+Double-click `dnd_mcp.mcpb` (or drag it into Settings → Extensions). Claude Desktop asks you to pick a folder for your games. Start a session from the `dm` prompt.
 
 ### Claude Desktop (from source)
 
@@ -67,7 +67,7 @@ A running server keeps the code it started with. After pulling changes or editin
 
 ## Where your data lives
 
-Characters and campaigns are JSON files under `data/` (gitignored) when run from the repo, or `~/dnd-mcp` (configurable) from the plugin or the Desktop bundle. Set `DND_MCP_DATA_DIR` in the server's environment to keep them somewhere else. Back up that folder to back up your games.
+Characters and campaigns are JSON files under `data/` (gitignored) when run from the repo, in the folder you picked for the Desktop bundle, or the plugin's data folder under Claude Code. Set `DND_MCP_DATA_DIR` in the server's environment to keep them somewhere else. Back up that folder to back up your games.
 
 ## What's in the box
 
