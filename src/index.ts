@@ -35,6 +35,8 @@ import {
   encounterAttack,
   loadEncounterSnapshot,
   adjustHpInEncounter,
+  depositLoot,
+  lootCombatant,
   toggleConditionInEncounter,
   saveEncounterSnapshot,
   assertNotInEncounter,
@@ -62,7 +64,7 @@ import {
   flavorForGenericCheck,
   flavorForRoll,
 } from "./flavor.js"
-import { generateEquipmentLoot, generateMagicItemLoot } from "./loot.js"
+import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type CreatureLoot } from "./loot.js"
 import {
   equipmentCostInGold,
   findCondition,
@@ -71,7 +73,7 @@ import {
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, rollText, turnLine } from "./summary.js"
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootLine, rollText, turnLine } from "./summary.js"
 
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
@@ -1388,6 +1390,33 @@ server.registerTool(
     character.addItem({ name: result.name, ruleset: result.ruleset })
     saveAndSync(character)
     return json({ ...result, characterName, inventory: character.inventory })
+  },
+)
+
+server.registerTool(
+  "loot_creature",
+  {
+    title: "Search a defeated creature",
+    description:
+      "When a player searches a body: rolls what this creature was carrying -- the armor its stat block lists, the weapons it attacks " +
+      "with, coins by challenge rating, and a small chance of a magic item (beasts carry nothing). During a fight, target is a downed " +
+      "combatant, searched once only: loot before end_encounter. A living creature can't be looted this way -- that's a Sleight of Hand " +
+      "check. With no fight active, target is an SRD monster name (nothing records that it was searched). Pass lootedBy to put the items " +
+      "and coins straight onto that character's sheet. Returns a line to show the player.",
+    inputSchema: z.object({
+      target: z.string().describe("A downed combatant in the current fight, or an SRD monster name when no fight is active"),
+      lootedBy: z.string().optional().describe("Saved character who takes the loot (items into inventory, coins into gold)"),
+    }).strict(),
+  },
+  async ({ target, lootedBy }) => {
+    let loot: CreatureLoot & { note?: string }
+    if (currentEncounter) {
+      loot = lootCombatant(currentEncounter, target, lootedBy)
+    } else {
+      loot = lootCreature(findMonster(target))
+      if (lootedBy) depositLoot(loot, lootedBy, null)
+    }
+    return reply(lootLine(loot, lootedBy), { ...loot, ...(lootedBy ? { lootedBy } : {}) })
   },
 )
 

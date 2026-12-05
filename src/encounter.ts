@@ -52,6 +52,8 @@ export interface Combatant {
   isDead?: boolean
   /** A persisted character's temporary HP (synced from Character.tempHP), shown by the encounter view. */
   tempHp?: number
+  /** Set once the body has been searched (loot_creature), so it can't be looted twice. */
+  looted?: boolean
 }
 
 /** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */
@@ -298,6 +300,21 @@ export class Encounter {
     encounter.round = snapshot.round
     encounter.version = snapshot.version
     return encounter
+  }
+
+  /** Records that a downed creature has been searched; refuses a second search, a saved character, or one still standing. */
+  markLooted(name: string): Combatant {
+    const combatant = this.combatantNamed(name)
+    if (combatant.isPersistedCharacter) {
+      throw new Error(`${combatant.name} is a saved character; trade with character_remove_item/character_add_item instead.`)
+    }
+    if (combatant.hp > 0) {
+      throw new Error(`${combatant.name} is still standing. Lifting something from a living creature is a Sleight of Hand check.`)
+    }
+    if (combatant.looted) throw new Error(`${combatant.name} has already been searched.`)
+    combatant.looted = true
+    this.version++
+    return combatant
   }
 
   /** Finds a combatant by exact name, or throws with the closest name as a suggestion. */

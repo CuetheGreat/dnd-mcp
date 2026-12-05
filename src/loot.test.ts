@@ -1,7 +1,7 @@
-import { describe, test } from "node:test";
+import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { generateMagicItemLoot, generateEquipmentLoot } from "./loot.js";
-import { listMagicItems, listEquipment } from "./srd.js";
+import { generateMagicItemLoot, generateEquipmentLoot, lootCreature } from "./loot.js";
+import { findMonster, listMagicItems, listEquipment } from "./srd.js";
 import { listMagicItems2024, listEquipment2024 } from "./srd2024.js";
 
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
@@ -105,5 +105,41 @@ describe("generateEquipmentLoot with ruleset: \"2024\" (opt-in)", () => {
       assert.ok(EQUIPMENT_NAMES_2024.has(result.name), `${result.name} should be cached 2024 equipment`);
       assert.equal(result.ruleset, "2024");
     }
+  });
+});
+
+describe("lootCreature", () => {
+  afterEach(() => mock.restoreAll());
+  const high = () => mock.method(Math, "random", () => 0.99); // dice at max, magic-item roll misses
+
+  test("a goblin drops the weapons it attacks with and the armor it wears", () => {
+    high();
+    const loot = lootCreature(findMonster("goblin"));
+    assert.deepEqual(loot.items.map(i => i.name).sort(), ["Leather Armor", "Scimitar", "Shield", "Shortbow"]);
+    assert.ok(loot.items.every(i => EQUIPMENT_NAMES.has(i.name)));
+  });
+
+  test("a beast carries nothing, not even by luck", () => {
+    mock.method(Math, "random", () => 0);
+    assert.deepEqual(lootCreature(findMonster("wolf")), { creature: "Wolf", items: [], gp: 0 });
+  });
+
+  test("weapon names written the other way round still match (Light Crossbow -> Crossbow, light)", () => {
+    high();
+    assert.ok(lootCreature(findMonster("bandit")).items.some(i => i.name === "Crossbow, light"));
+  });
+
+  test("coins grow with challenge rating", () => {
+    high();
+    assert.equal(lootCreature(findMonster("goblin")).gp, 0.6); // CR 1/4: 1d6 sp
+    assert.equal(lootCreature(findMonster("bandit-captain")).gp, 12); // CR 2: 2d6 gp
+    assert.equal(lootCreature(findMonster("gladiator")).gp, 300); // CR 5: 5d6 x 10 gp
+  });
+
+  test("a coin carrier can carry a magic item", () => {
+    mock.method(Math, "random", () => 0);
+    const magic = lootCreature(findMonster("gladiator")).items.filter(i => i.rarity);
+    assert.equal(magic.length, 1);
+    assert.ok(MAGIC_ITEM_NAMES.has(magic[0].name));
   });
 });

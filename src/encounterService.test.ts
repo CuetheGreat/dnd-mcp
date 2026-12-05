@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, adjustHpInEncounter, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 
@@ -238,6 +238,34 @@ describe("encounterAttack", () => {
     assert.equal(free.save?.roll.modifier, 6); // Dex save +6, not the +0 Dex modifier
     const paralyzed = encounterAttack(dragons([{ name: "Paralyzed" }]), { attacker: "Breather", target: "Target", action: "Fire Breath" });
     assert.equal(paralyzed.save?.success, false);
+  });
+});
+
+describe("lootCombatant", () => {
+  const downedGoblin = () => combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 });
+
+  test("a downed goblin's gear and coins go onto the looter's sheet, once", () => {
+    const hero = persisted("LT Hero");
+    const encounter = new Encounter([downedGoblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    mock.method(Math, "random", () => 0.99);
+    const before = encounter.version;
+    const loot = lootCombatant(encounter, "Goblin", hero.name);
+    assert.ok(encounter.version > before); // so the fight is re-saved with the looted flag
+    assert.equal(loot.gp, 0.6);
+    const sheet = load(hero.name);
+    assert.deepEqual(sheet.inventory.map(i => i.name).sort(), ["Leather Armor", "Scimitar", "Shield", "Shortbow"]);
+    assert.equal(sheet.gold, 0.6);
+    assert.throws(() => lootCombatant(encounter, "Goblin", hero.name), /already been searched/);
+  });
+
+  test("a creature still standing, or a saved character, can't be looted", () => {
+    const hero = persisted("LT Victim");
+    const encounter = new Encounter([
+      combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 3, maxHp: 7 }),
+      combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 0, maxHp: 10 }),
+    ]);
+    assert.throws(() => lootCombatant(encounter, "Goblin"), /still standing.*Sleight of Hand/);
+    assert.throws(() => lootCombatant(encounter, hero.name), /saved character/);
   });
 });
 

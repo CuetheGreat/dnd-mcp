@@ -24,6 +24,7 @@ import { rollCheck, rollD20, rollDamage, type CheckResult } from "./dice.js"
 import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
+import { lootCreature, type CreatureLoot } from "./loot.js"
 import { findCondition, findMonster, monsterStatBlock, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
 import { findSpecies2024, parseSizeCategory } from "./srd2024.js"
@@ -455,4 +456,26 @@ export function toggleConditionInEncounter(encounter: Encounter, name: string, c
   save(character)
   syncEncounterCombatant(encounter, character)
   return encounter.combatantNamed(name)
+}
+
+/**
+ * loot_creature in a fight: marks the downed combatant searched (once only), rolls what it carried
+ * from its SRD monster, and with lootedBy puts the items and coins on that character's sheet.
+ */
+export function lootCombatant(encounter: Encounter, name: string, lootedBy?: string): CreatureLoot & { note?: string } {
+  const combatant = encounter.markLooted(name)
+  const loot: CreatureLoot & { note?: string } = combatant.monsterName
+    ? { ...lootCreature(findMonster(combatant.monsterName)), creature: combatant.name }
+    : { creature: combatant.name, items: [], gp: 0, note: "Not an SRD monster: hand out whatever it carried with character_add_item." }
+  if (lootedBy) depositLoot(loot, lootedBy, encounter)
+  return loot
+}
+
+/** Puts looted items and coins on a saved character's sheet (and the fight, if they're in it). */
+export function depositLoot(loot: CreatureLoot, characterName: string, encounter: Encounter | null): void {
+  const character = loadOrThrow(characterName)
+  for (const item of loot.items) character.addItem({ name: item.name, ruleset: item.ruleset })
+  if (loot.gp > 0) character.addGold(loot.gp)
+  save(character)
+  syncEncounterCombatant(encounter, character)
 }
