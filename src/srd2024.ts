@@ -6,11 +6,10 @@
  * rather than being folded into srd.ts. No MCP/transport imports, no network access.
  */
 
-import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 import type { Ability } from "./character.js"
-import { findResourceIn, srdSlugify } from "./srd.js"
+import { byName, findResourceIn, readCategory, srdSlugify } from "./srd.js"
 
 const srd2024Dir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -22,17 +21,7 @@ function findResource(category: string, label: string, name: string): unknown {
 }
 
 function listResourceNames(category: string): string[] {
-  const categoryDir = path.join(srd2024Dir, category)
-  return fs
-    .readdirSync(categoryDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
-      ) as { name: string }
-      return data.name
-    })
-    .sort()
+  return readCategory<{ name: string }>(srd2024Dir, category).map(d => d.name).sort()
 }
 
 export function findClass2024(name: string): unknown {
@@ -82,17 +71,9 @@ export function findMagicItem2024(name: string): unknown {
  * srd.ts's listMagicItems() shape exactly, sourced from srd2024/ instead.
  */
 export function listMagicItems2024(): { name: string; rarity: string }[] {
-  const categoryDir = path.join(srd2024Dir, "magic-items")
-  return fs
-    .readdirSync(categoryDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
-      ) as { name: string; rarity: { name: string } }
-      return { name: data.name, rarity: data.rarity.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string; rarity: { name: string } }>(srd2024Dir, "magic-items")
+    .map(d => ({ name: d.name, rarity: d.rarity.name }))
+    .sort(byName)
 }
 
 /**
@@ -102,17 +83,7 @@ export function listMagicItems2024(): { name: string; rarity: string }[] {
  * "equipment" bucket is a superset), so no armor/weapons-directory merge is needed here.
  */
 export function listEquipment2024(): { name: string }[] {
-  const categoryDir = path.join(srd2024Dir, "equipment")
-  return fs
-    .readdirSync(categoryDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
-      ) as { name: string }
-      return { name: data.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string }>(srd2024Dir, "equipment").map(d => ({ name: d.name })).sort(byName)
 }
 
 export function listClasses2024(): string[] {

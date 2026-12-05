@@ -15,6 +15,13 @@ import { fileURLToPath } from "url";
 import { Character, tickConditionsList } from "./character.js";
 import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
+import {
+  applyEncounterDamage as applyDamage,
+  endTurn as endTurnAndTick,
+  healInEncounter as heal,
+  syncEncounterConditions,
+  syncEncounterHpAndConditions,
+} from "./encounterService.js";
 
 const charactersDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -56,53 +63,6 @@ function asCombatant(character: Character, overrides: Partial<Combatant> = {}): 
     xp: 0,
     ...overrides,
   };
-}
-
-// Mirrors index.ts's encounter_apply_damage handler. For a persisted character, Character.
-// takeDamage() (not Encounter.applyDamage()'s independent raw subtraction) is the source of
-// truth for the resulting hp, since it absorbs tempHP first -- matches the real handler's branch.
-function applyDamage(encounter: Encounter, name: string, amount: number) {
-  const combatant = encounter.combatants.find(c => c.name === name)!;
-  if (combatant.isPersistedCharacter) {
-    const character = loadOrThrow(name);
-    character.takeDamage(amount);
-    save(character);
-    const updated = encounter.setHp(name, character.hp);
-    syncEncounterConditions(encounter, character);
-    return updated;
-  }
-  return encounter.applyDamage(name, amount);
-}
-
-// Mirrors index.ts's encounter_heal handler.
-function heal(encounter: Encounter, name: string, amount: number) {
-  const updated = encounter.heal(name, amount);
-  if (updated.isPersistedCharacter) {
-    const character = loadOrThrow(name);
-    character.heal(amount);
-    save(character);
-    syncEncounterConditions(encounter, character);
-  }
-  return updated;
-}
-
-// Mirrors index.ts's findPersistedCombatant helper.
-function findPersistedCombatant(encounter: Encounter, character: Character): Combatant | undefined {
-  const combatant = encounter.combatants.find(c => c.name === character.name);
-  return combatant?.isPersistedCharacter ? combatant : undefined;
-}
-
-// Mirrors index.ts's syncEncounterConditions helper.
-function syncEncounterConditions(encounter: Encounter | null, character: Character) {
-  if (!encounter || !findPersistedCombatant(encounter, character)) return;
-  encounter.setConditions(character.name, character.conditions);
-}
-
-// Mirrors index.ts's syncEncounterHpAndConditions helper.
-function syncEncounterHpAndConditions(encounter: Encounter | null, character: Character) {
-  if (!encounter || !findPersistedCombatant(encounter, character)) return;
-  encounter.setHp(character.name, character.hp);
-  encounter.setConditions(character.name, character.conditions);
 }
 
 // Mirrors index.ts's character_take_damage handler (post-fix, with the
@@ -178,22 +138,6 @@ function characterTickConditions(encounter: Encounter | null, name: string) {
   save(character);
   syncEncounterConditions(encounter, character);
   return character;
-}
-
-// Mirrors index.ts's next_turn handler's condition-ticking branch (post-fix: the ad-hoc branch
-// routes through encounter.setConditions() rather than a direct field assignment, so this
-// mutation participates in Encounter.version like the persisted branch already does).
-function endTurnAndTick(encounter: Encounter) {
-  const endingCombatant = encounter.getCurrentTurn();
-  if (endingCombatant.isPersistedCharacter) {
-    const character = loadOrThrow(endingCombatant.name);
-    character.tickConditions();
-    save(character);
-    encounter.setConditions(endingCombatant.name, character.conditions);
-  } else if (endingCombatant.conditions) {
-    encounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions));
-  }
-  encounter.nextTurn();
 }
 
 describe("encounter damage/heal syncing to a persisted character", () => {
@@ -472,5 +416,19 @@ describe("next_turn's condition-ticking sync", () => {
     endTurnAndTick(encounter);
 
     assert.throws(() => loadOrThrow("Goblin"));
+  });
+});
+
+describe("encounter_heal on a dead persisted character", () => {
+  test("throws and changes neither the saved character nor the combatant", () => {
+    const character = makePersistedCharacter("Fallen Sync");
+    character.takeDamage(10);
+    character.deathSaveFailures = 3;
+    save(character);
+    const encounter = new Encounter([asCombatant(character), asCombatant(makePersistedCharacter("Other Sync"))]);
+
+    assert.throws(() => heal(encounter, "Fallen Sync", 5), /dead/);
+    assert.equal(encounter.combatants.find(c => c.name === "Fallen Sync")!.hp, 0);
+    assert.equal(loadOrThrow("Fallen Sync").isDead(), true);
   });
 });

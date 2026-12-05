@@ -58,7 +58,7 @@ describe("slugify", () => {
 
   test("throws when the result would be empty", () => {
     assert.throws(() => slugify(""));
-    assert.throws(() => slugify("山田"));
+    assert.throws(() => slugify("!!!"));
   });
 });
 

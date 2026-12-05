@@ -10,42 +10,10 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Campaign } from "./campaign.js";
 import { Encounter } from "./encounter.js";
+import { endEncounterLogText as composeEndEncounterLogText, markDefeatedNPCs as bridgeNPCFates } from "./encounterService.js";
 
 function makeCampaign(): Campaign {
   return new Campaign({ name: "The Ember Hollow Saga" });
-}
-
-// Mirrors index.ts's end_encounter handler's NPC-fate-bridging step.
-function bridgeNPCFates(encounter: Encounter, campaign: Campaign): string[] {
-  const defeatedNPCs = encounter.combatants
-    .filter(
-      c => !c.isPersistedCharacter && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name),
-    )
-    .map(c => c.name);
-  for (const name of defeatedNPCs) {
-    campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." });
-  }
-  return defeatedNPCs;
-}
-
-// Mirrors index.ts's end_encounter handler's log-entry composition step (post richer-logging).
-function composeEndEncounterLogText(encounter: Encounter, total: number): string {
-  const survivingCharacters = encounter.combatants
-    .filter(c => c.isPersistedCharacter && c.hp > 0)
-    .map(c => c.name);
-  const fallenPartyMembers = encounter.combatants
-    .filter(c => c.isPersistedCharacter && c.hp <= 0)
-    .map(c => c.name);
-  const allDefeatedEnemies = encounter.combatants
-    .filter(c => !c.isPersistedCharacter && c.hp <= 0)
-    .map(c => c.monsterName ?? c.name);
-
-  return (
-    `Encounter ended: ${total} XP earned. ` +
-    `Survivors: ${survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"}. ` +
-    `Fallen: ${fallenPartyMembers.length > 0 ? fallenPartyMembers.join(", ") : "none"}. ` +
-    `Defeated: ${allDefeatedEnemies.length > 0 ? allDefeatedEnemies.join(", ") : "none"}.`
-  );
 }
 
 describe("end_encounter's NPC-fate-bridging sync", () => {

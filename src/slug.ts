@@ -10,7 +10,7 @@ export function slugifyName(name: string, kind: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/\s+/g, "_")
-    .replace(/[^\w\-]+/g, "")
+    .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "")
 
   if (!slug) {
     throw new Error(`${kind} name "${name}" doesn't produce a usable slug`)

@@ -398,6 +398,11 @@ export interface AttackResult {
   damage: DamageRollResult | null
 }
 
+/** Rounds to the copper (0.01gp) so repeated half-price sales don't accumulate float drift like 12.149999999. */
+function roundGold(gp: number): number {
+  return Math.round(gp * 100) / 100
+}
+
 export class Character {
   name: string
   abilityScores: AbilityScores
@@ -783,10 +788,12 @@ export class Character {
   /**
    * Increases hp, clamped at maxHP. Also clears both death save counters, since regaining
    * any hp -- even 1 -- ends the dying state in 5e, and removes "Unconscious" once hp rises
-   * above 0. Returns the resulting hp.
+   * above 0. Returns the resulting hp. Throws for a dead character -- healing doesn't revive the
+   * dead (and longRest()/spendHitDice() heal through here, so they refuse too).
    */
   heal(amount: number): number {
     if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
+    if (this.isDead()) throw new Error(`${this.name} is dead and can't be healed.`)
     this.hp = Math.min(this.hp + amount, this.maxHP)
     this.deathSaveSuccesses = 0
     this.deathSaveFailures = 0
@@ -864,8 +871,8 @@ export class Character {
       roll ? rollDie(hitDieSize) : Math.floor(hitDieSize / 2) + 1,
     )
     const hpGained = rolls.reduce((sum, r) => sum + Math.max(r + conMod, 0), 0)
-    this.hitDiceRemaining -= count
     this.heal(hpGained)
+    this.hitDiceRemaining -= count
     return { rolls, hpGained }
   }
 
@@ -1089,19 +1096,19 @@ export class Character {
     if (amount < 0) {
       throw new Error(`addGold amount must be non-negative, got ${amount}.`)
     }
-    this.gold += amount
+    this.gold = roundGold(this.gold + amount)
   }
 
   /**
-   * Spends gold. Returns false without mutating state if `amount` is not positive or exceeds the
+   * Spends gold. Returns false without mutating state if `amount` is negative or exceeds the
    * current balance -- running out of gold is normal gameplay state to branch on, not a rule
    * violation, mirroring useResource's convention.
    */
   spendGold(amount: number): boolean {
-    if (amount <= 0 || amount > this.gold) {
+    if (amount < 0 || amount > this.gold) {
       return false
     }
-    this.gold -= amount
+    this.gold = roundGold(this.gold - amount)
     return true
   }
 

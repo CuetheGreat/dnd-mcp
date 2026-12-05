@@ -694,3 +694,15 @@ describe("suggestEncounterDifficulty", () => {
     assert.throws(() => suggestEncounterDifficulty([21], [10]), /No XP threshold/);
   });
 });
+
+describe("totalXPEarned with teams", () => {
+  test("a downed ally on the party's team pays no XP; a downed enemy does", () => {
+    const base = { ac: 10, maxHp: 10, initiative: 10 };
+    const encounter = new Encounter([
+      { ...base, name: "Hero", hp: 10, isPersistedCharacter: true, xp: 0, team: "party" },
+      { ...base, name: "Wolf", hp: 0, isPersistedCharacter: false, xp: 50, team: "party" },
+      { ...base, name: "Goblin", hp: 0, isPersistedCharacter: false, xp: 25, team: "enemies" },
+    ]);
+    assert.equal(encounter.totalXPEarned(), 25);
+  });
+});

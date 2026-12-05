@@ -47,6 +47,17 @@ export function findResourceIn(dir: string, category: string, notFoundLabel: str
   throw new Error(`${notFoundLabel} "${name}" not found`)
 }
 
+/** Every entry in `<dir>/<category>/`, parsed. Shared with srd2024.ts's list helpers. */
+export function readCategory<T>(dir: string, category: string): T[] {
+  const categoryDir = path.join(dir, category)
+  return fs
+    .readdirSync(categoryDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => JSON.parse(fs.readFileSync(path.join(categoryDir, file), "utf-8")) as T)
+}
+
+export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+
 function findResource(category: string, name: string): unknown {
   return findResourceIn(srdDir, category, `SRD ${category.replace(/s$/, "")}`, name)
 }
@@ -91,17 +102,7 @@ export function equipmentCostInGold(equipment: unknown): number {
 
 /** 15 entries -- small enough to enumerate, unlike monsters/equipment/magic-items. */
 export function listConditions(): string[] {
-  const conditionsDir = path.join(srdDir, "conditions")
-  return fs
-    .readdirSync(conditionsDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(conditionsDir, file), "utf-8"),
-      ) as { name: string }
-      return data.name
-    })
-    .sort()
+  return readCategory<{ name: string }>(srdDir, "conditions").map(d => d.name).sort()
 }
 
 /**
@@ -109,30 +110,12 @@ export function listConditions(): string[] {
  * set (with rarity) to weighted-pick from. Computed at call time; not a hot path.
  */
 export function listMagicItems(): { name: string; rarity: string }[] {
-  const magicItemsDir = path.join(srdDir, "magic-items")
-  return fs
-    .readdirSync(magicItemsDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(magicItemsDir, file), "utf-8"),
-      ) as { name: string; rarity: { name: string } }
-      return { name: data.name, rarity: data.rarity.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string; rarity: { name: string } }>(srdDir, "magic-items")
+    .map(d => ({ name: d.name, rarity: d.rarity.name }))
+    .sort(byName)
 }
 
 /** 237 entries -- same call-time-computed approach as listMagicItems, for loot.ts's mundane-gear roll. */
 export function listEquipment(): { name: string }[] {
-  const equipmentDir = path.join(srdDir, "equipment")
-  return fs
-    .readdirSync(equipmentDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(equipmentDir, file), "utf-8"),
-      ) as { name: string }
-      return { name: data.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string }>(srdDir, "equipment").map(d => ({ name: d.name })).sort(byName)
 }

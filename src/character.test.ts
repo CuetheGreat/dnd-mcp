@@ -1642,9 +1642,9 @@ describe("Character", () => {
       assert.equal(c.gold, 10);
     });
 
-    test("spendGold with amount 0 or negative returns false and does not increase gold", () => {
+    test("spendGold(0) succeeds (a free item); a negative amount returns false and does not increase gold", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, gold: 10 });
-      assert.equal(c.spendGold(0), false);
+      assert.equal(c.spendGold(0), true);
       assert.equal(c.spendGold(-5), false);
       assert.equal(c.gold, 10);
     });
@@ -2077,5 +2077,37 @@ describe("Character", () => {
       assert.equal(characterSummary(c).isUnconscious, true);
       assert.equal(characterSummary(c).isDead, false);
     });
+  });
+});
+
+describe("death sticks", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  function deadCharacter(): Character {
+    const c = new Character({ name: "Dead", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.deathSaveFailures = 3;
+    return c;
+  }
+
+  test("heal() throws for a dead character and leaves them dead", () => {
+    const c = deadCharacter();
+    assert.throws(() => c.heal(5), /dead/);
+    assert.equal(c.isDead(), true);
+    assert.equal(c.hp, 0);
+  });
+
+  test("longRest() doesn't revive a dead character", () => {
+    const c = deadCharacter();
+    assert.throws(() => c.longRest(), /dead/);
+    assert.equal(c.isDead(), true);
+  });
+});
+
+describe("gold rounding", () => {
+  test("repeated fractional sales don't drift", () => {
+    const c = new Character({ name: "G", abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 });
+    c.addGold(0.1);
+    c.addGold(0.2);
+    assert.equal(c.gold, 0.3);
   });
 });

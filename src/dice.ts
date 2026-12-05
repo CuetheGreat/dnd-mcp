@@ -145,7 +145,8 @@ export function rollDamage(
   const rolls = Array.from({ length: critical ? count * 2 : count }, () =>
     rollDie(sides),
   )
-  const total = rolls.reduce((sum, r) => sum + r, 0) + modifier + flatBonus
+  // A big negative modifier (e.g. "1d4-3") can't deal negative damage.
+  const total = Math.max(0, rolls.reduce((sum, r) => sum + r, 0) + modifier + flatBonus)
   if (vulnerable && resistant) {
     return { notation, rolls, modifier, critical, flatBonus, total }
   } else if (vulnerable) {

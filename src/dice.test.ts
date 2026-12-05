@@ -167,3 +167,12 @@ describe("generateInitiativeList", () => {
     assert.ok(result.sortedList[0].initiative >= 1 && result.sortedList[0].initiative <= 20);
   });
 });
+
+describe("rollDamage floor", () => {
+  test("a big negative modifier never deals negative damage", () => {
+    for (let i = 0; i < 20; i++) {
+      assert.equal(rollDamage("1d2-5").total, 0);
+      assert.equal(rollDamage("1d2-5", false, false, true).total, 0);
+    }
+  });
+});

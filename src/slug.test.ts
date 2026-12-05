@@ -9,6 +9,12 @@ describe("slugifyName", () => {
   });
 
   test("throws when nothing usable is left", () => {
-    assert.throws(() => slugifyName("李!", "Campaign"), /Campaign name "李!" doesn't produce a usable slug/);
+    assert.throws(() => slugifyName("!?", "Campaign"), /Campaign name "!\?" doesn't produce a usable slug/);
+  });
+
+  test("keeps letters that have no ASCII base instead of dropping them", () => {
+    assert.equal(slugifyName("Ægir", "Character"), "ægir");
+    assert.equal(slugifyName("山田", "Character"), "山田");
+    assert.notEqual(slugifyName("Ægir", "Character"), slugifyName("Gir", "Character"));
   });
 });

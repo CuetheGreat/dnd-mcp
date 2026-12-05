@@ -15,7 +15,7 @@ import {
   getActiveName as getActiveCampaignName,
   setActive as setActiveCampaign,
 } from "./campaignStore.js"
-import { Character, tickConditionsList, characterSummary, type Resource } from "./character.js"
+import { Character, characterSummary } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
 import {
@@ -26,8 +26,26 @@ import {
   rollDamage,
   rollNotation,
 } from "./dice.js"
-import { type Encounter, suggestEncounterDifficulty, type Combatant } from "./encounter.js"
-import { assertNotInEncounter, awardEncounterXP, startEncounter } from "./encounterService.js"
+import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
+import {
+  applyEncounterDamage,
+  assertNotInEncounter,
+  awardEncounterXP,
+  endEncounterLogText,
+  endTurn,
+  healInEncounter,
+  markDefeatedNPCs,
+  startEncounter,
+  syncEncounterConditions,
+  syncEncounterHpAndConditions,
+} from "./encounterService.js"
+import {
+  expandCombatantsWithParty,
+  partyLongRest,
+  partyShortRest,
+  resolvePartyCharacters,
+  resolvePartyLevels,
+} from "./party.js"
 import {
   flavorForAttack,
   flavorForCheck,
@@ -75,6 +93,11 @@ import {
   listWeapons2024,
 } from "./srd2024.js"
 
+/** The standard tool result: one text block holding the value as JSON. */
+function json(value: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] }
+}
+
 const server = new McpServer(
   {
     name: "dnd-mcp",
@@ -117,9 +140,7 @@ server.registerTool(
   },
   async ({ notation }) => {
     const result = rollNotation(notation)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForRoll(result) }) }],
-    }
+    return json({ ...result, flavor: flavorForRoll(result) })
   },
 )
 
@@ -147,9 +168,7 @@ server.registerTool(
   },
   async ({ modifier, advantage, disadvantage }) => {
     const result = rollD20({ modifier, advantage, disadvantage })
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForD20(result) }) }],
-    }
+    return json({ ...result, flavor: flavorForD20(result) })
   },
 )
 
@@ -178,9 +197,7 @@ server.registerTool(
   },
   async ({ dc, modifier, advantage, disadvantage }) => {
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForGenericCheck(result) }) }],
-    }
+    return json({ ...result, flavor: flavorForGenericCheck(result) })
   },
 )
 
@@ -207,9 +224,7 @@ server.registerTool(
   },
   async ({ notation, critical, vulnerable, resistant }) => {
     const result = rollDamage(notation, critical, vulnerable, resistant)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForDamage(result) }) }],
-    }
+    return json({ ...result, flavor: flavorForDamage(result) })
   },
 )
 
@@ -223,9 +238,7 @@ server.registerTool(
   },
   async () => {
     const result = roll4d6DropLowest()
-    return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
-    }
+    return json(result)
   },
 )
 
@@ -259,7 +272,7 @@ server.registerTool(
       return { name, modifier }
     })
     const result = generateInitiativeList(resolved)
-    return { content: [{ type: "text", text: JSON.stringify(result) }] }
+    return json(result)
   },
 )
 
@@ -402,11 +415,7 @@ server.registerTool(
     const character = new Character({ ...built, isPlayerCharacter })
     save(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...character.toJSON(), classFeatureProgressions }) },
-      ],
-    }
+    return json({ ...character.toJSON(), classFeatureProgressions })
   },
 )
 
@@ -439,9 +448,7 @@ server.registerTool(
           "if that's the intent."
       }
     }
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, persona, ...(warning ? { warning } : {}) }) }],
-    }
+    return json({ name, persona, ...(warning ? { warning } : {}) })
   },
 )
 
@@ -462,9 +469,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.isPlayerCharacter = isPlayerCharacter
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, isPlayerCharacter: character.isPlayerCharacter }) }],
-    }
+    return json({ name, isPlayerCharacter: character.isPlayerCharacter })
   },
 )
 
@@ -493,11 +498,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             ...character.toJSON(),
             isDead: character.isDead(),
             isUnconscious: character.isUnconscious(),
@@ -505,10 +506,7 @@ server.registerTool(
             exhaustionLevel: character.exhaustionLevel(),
             effectiveSpeed: character.effectiveSpeed(),
             effectiveAC: character.effectiveAC(),
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -522,7 +520,7 @@ server.registerTool(
   },
   async () => {
     const summaries = listCharacters().map(characterSummary)
-    return { content: [{ type: "text", text: JSON.stringify(summaries) }] }
+    return json(summaries)
   },
 )
 
@@ -538,9 +536,7 @@ server.registerTool(
   async ({ name }) => {
     assertNotInEncounter(currentEncounter, name)
     deleteCharacter(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, deleted: true }) }],
-    }
+    return json({ name, deleted: true })
   },
 )
 
@@ -630,14 +626,7 @@ server.registerTool(
       requiresSight,
       requiresHearing,
     })
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ ...result, flavor: flavorForCheck(result, ability, isSavingThrow) }),
-        },
-      ],
-    }
+    return json({ ...result, flavor: flavorForCheck(result, ability, isSavingThrow) })
   },
 )
 
@@ -716,9 +705,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     let resolvedTargetConditions: { name: string }[]
     if (targetName) {
-      if (!currentEncounter) {
-        throw new Error("No encounter is currently active.")
-      }
+      assertEncounterActive(currentEncounter)
       const targetCombatant = currentEncounter.combatants.find(c => c.name === targetName)
       if (!targetCombatant) {
         throw new Error(`Combatant "${targetName}" not found.`)
@@ -737,11 +724,7 @@ server.registerTool(
       targetConditions: resolvedTargetConditions,
       withinFiveFeet,
     })
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...result, flavor: flavorForAttack(result, ability) }) },
-      ],
-    }
+    return json({ ...result, flavor: flavorForAttack(result, ability) })
   },
 )
 
@@ -760,7 +743,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.takeDamage(amount)
     save(character)
-    syncEncounterHpAndConditions(character)
+    syncEncounterHpAndConditions(currentEncounter, character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -784,7 +767,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
     save(character)
-    syncEncounterHpAndConditions(character)
+    syncEncounterHpAndConditions(currentEncounter, character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -807,12 +790,8 @@ server.registerTool(
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
     save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    syncEncounterHpAndConditions(currentEncounter, character)
+    return json({
             name: character.name,
             hp: character.hp,
             deathSaveSuccesses: character.deathSaveSuccesses,
@@ -821,10 +800,7 @@ server.registerTool(
             isDead: character.isDead(),
             roll: outcome.roll,
             flavor: flavorForDeathSave(outcome),
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -859,10 +835,8 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.addCondition(conditionData.name, { level, roundsRemaining })
     save(character)
-    syncEncounterConditions(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
-    }
+    syncEncounterConditions(currentEncounter, character)
+    return json({ name, conditions: character.conditions })
   },
 )
 
@@ -889,10 +863,8 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.removeCondition(conditionData.name, { levels })
     save(character)
-    syncEncounterConditions(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
-    }
+    syncEncounterConditions(currentEncounter, character)
+    return json({ name, conditions: character.conditions })
   },
 )
 
@@ -910,10 +882,8 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.tickConditions()
     save(character)
-    syncEncounterConditions(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
-    }
+    syncEncounterConditions(currentEncounter, character)
+    return json({ name, conditions: character.conditions })
   },
 )
 
@@ -951,14 +921,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const tempHP = character.addTempHP(amount, { source, expiresIn })
     save(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, tempHP, tempHPSource: character.tempHPSource, tempHPExpiry: character.tempHPExpiry }),
-        },
-      ],
-    }
+    return json({ name, tempHP, tempHPSource: character.tempHPSource, tempHPExpiry: character.tempHPExpiry })
   },
 )
 
@@ -982,15 +945,8 @@ server.registerTool(
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, hitDieSize, { roll })
     save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining }),
-        },
-      ],
-    }
+    syncEncounterHpAndConditions(currentEncounter, character)
+    return json({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining })
   },
 )
 
@@ -1008,9 +964,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.shortRest()
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, resources: character.resources }) }],
-    }
+    return json({ name, resources: character.resources })
   },
 )
 
@@ -1028,58 +982,16 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.longRest()
     save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    syncEncounterHpAndConditions(currentEncounter, character)
+    return json({
             name,
             hp: character.hp,
             hitDiceRemaining: character.hitDiceRemaining,
             exhaustionLevel: character.exhaustionLevel(),
             resources: character.resources,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
-
-/**
- * Resolves campaign.partyMembers to their saved characters by slug identity, deduping distinct
- * partyMembers strings that resolve to the same character file (e.g. "Grog"/"GROG"/"Grog!" all
- * slugify to the same saved record) rather than comparing raw strings -- two partyMembers entries
- * differing only in case/punctuation would otherwise double-apply whatever this result feeds into
- * (e.g. a double Exhaustion reduction from two party_long_rest passes over one character). Also
- * skips (rather than throws for) a name whose file exists but fails to load/parse, so one corrupt
- * character doesn't abort every other caller's roster/rest/difficulty result.
- */
-function resolvePartyCharacters(
-  partyMembers: string[],
-): { resolved: { name: string; character: Character }[]; skipped: string[] } {
-  const seenSlugs = new Set<string>()
-  const resolved: { name: string; character: Character }[] = []
-  const skipped: string[] = []
-  for (const name of partyMembers) {
-    const slug = slugify(name)
-    if (seenSlugs.has(slug)) continue
-    if (!exists(name)) {
-      skipped.push(name)
-      continue
-    }
-    let character: Character
-    try {
-      character = loadOrThrow(name)
-    } catch (err) {
-      skipped.push(`${name} (${err instanceof Error ? err.message : String(err)})`)
-      continue
-    }
-    seenSlugs.add(slug)
-    resolved.push({ name, character })
-  }
-  return { resolved, skipped }
-}
 
 server.registerTool(
   "party_short_rest",
@@ -1090,15 +1002,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const campaign = loadCampaign()
-    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
-    const rested: { name: string; resources: Resource[] }[] = []
-    for (const { name, character } of resolved) {
-      character.shortRest()
-      save(character)
-      rested.push({ name, resources: character.resources })
-    }
-    return { content: [{ type: "text", text: JSON.stringify({ rested, skipped }) }] }
+    return json(partyShortRest(loadCampaign()))
   },
 )
 
@@ -1111,21 +1015,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const campaign = loadCampaign()
-    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
-    const results: { name: string; hp: number; hitDiceRemaining: number; exhaustionLevel: number }[] = []
-    for (const { name, character } of resolved) {
-      character.longRest()
-      save(character)
-      syncEncounterHpAndConditions(character)
-      results.push({
-        name,
-        hp: character.hp,
-        hitDiceRemaining: character.hitDiceRemaining,
-        exhaustionLevel: character.exhaustionLevel(),
-      })
-    }
-    return { content: [{ type: "text", text: JSON.stringify({ results, skipped }) }] }
+    return json(partyLongRest(loadCampaign(), currentEncounter))
   },
 )
 
@@ -1150,9 +1040,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.addResource(resourceName, max, recharge)
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, resources: character.resources }) }],
-    }
+    return json({ name, resources: character.resources })
   },
 )
 
@@ -1174,14 +1062,7 @@ server.registerTool(
     if (success) {
       save(character)
     }
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, success, resource: character.getResource(resourceName) }),
-        },
-      ],
-    }
+    return json({ name, success, resource: character.getResource(resourceName) })
   },
 )
 
@@ -1245,11 +1126,7 @@ server.registerTool(
       equipped,
     })
     save(character)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ name, inventory: character.inventory, ...result }) },
-      ],
-    }
+    return json({ name, inventory: character.inventory, ...result })
   },
 )
 
@@ -1268,11 +1145,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const result = character.equipItem(itemName)
     save(character)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ name, inventory: character.inventory, ...result }) },
-      ],
-    }
+    return json({ name, inventory: character.inventory, ...result })
   },
 )
 
@@ -1290,9 +1163,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.unequipItem(itemName)
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, inventory: character.inventory }) }],
-    }
+    return json({ name, inventory: character.inventory })
   },
 )
 
@@ -1311,9 +1182,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.removeItem(itemName)
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, inventory: character.inventory }) }],
-    }
+    return json({ name, inventory: character.inventory })
   },
 )
 
@@ -1345,9 +1214,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus })
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
-    }
+    return json({ name, traits: character.traits })
   },
 )
 
@@ -1366,9 +1233,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.removeTrait(traitName)
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
-    }
+    return json({ name, traits: character.traits })
   },
 )
 
@@ -1389,16 +1254,12 @@ server.registerTool(
     const result =
       kind === "equipment" ? generateEquipmentLoot(ruleset) : generateMagicItemLoot(partyLevel, ruleset)
     if (!characterName) {
-      return { content: [{ type: "text", text: JSON.stringify(result) }] }
+      return json(result)
     }
     const character = loadOrThrow(characterName)
     character.addItem({ name: result.name, ruleset: result.ruleset })
     save(character)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...result, characterName, inventory: character.inventory }) },
-      ],
-    }
+    return json({ ...result, characterName, inventory: character.inventory })
   },
 )
 
@@ -1415,9 +1276,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.grantInspiration()
     save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, hasInspiration: character.hasInspiration }) }],
-    }
+    return json({ name, hasInspiration: character.hasInspiration })
   },
 )
 
@@ -1437,9 +1296,7 @@ server.registerTool(
     if (success) {
       save(character)
     }
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, success }) }],
-    }
+    return json({ name, success })
   },
 )
 
@@ -1497,7 +1354,7 @@ server.registerTool(
       featAbilityChoice,
     })
     save(character)
-    return { content: [{ type: "text", text: JSON.stringify(result) }] }
+    return json(result)
   },
 )
 
@@ -1505,42 +1362,10 @@ server.registerTool(
 
 let currentEncounter: Encounter | null = null
 
-/** Shared lookup behind syncEncounterConditions/syncEncounterHpAndConditions: the persisted-character combatant matching this character's name in the given encounter, or undefined if there isn't one. */
-function findPersistedCombatant(encounter: Encounter, character: Character): Combatant | undefined {
-  const combatant = encounter.combatants.find((c) => c.name === character.name)
-  return combatant?.isPersistedCharacter ? combatant : undefined
-}
-
-/**
- * Keeps the active encounter's cached conditions for a persisted-character combatant in sync
- * whenever a character_* handler mutates Character.conditions -- directly (character_add_condition/
- * character_remove_condition/character_tick_conditions), or where hp is already synced through a
- * different path (encounter_apply_damage/encounter_heal's persisted branches, via setHp/
- * Encounter.heal directly). Handlers that mutate both hp and conditions together call
- * syncEncounterHpAndConditions instead, which shares this same guard/lookup for both fields in one
- * pass. Silently no-ops when there's no active encounter, or the encounter has no combatant
- * matching this character's name: that's the common case (most character_* calls happen outside
- * combat, or target a character not in the current fight), so it must be cheap and silent, never
- * an error.
- */
-function syncEncounterConditions(character: Character): void {
-  if (!currentEncounter || !findPersistedCombatant(currentEncounter, character)) return
-  currentEncounter.setConditions(character.name, character.conditions)
-}
-
-/**
- * Keeps both the active encounter's cached hp and conditions in sync for a persisted-character
- * combatant, in a single lookup -- the sync point for handlers that mutate both together (taking
- * damage, healing, a death save, spending hit dice, a rest). Every current caller of hp sync also
- * needs conditions sync (takeDamage()/heal() auto-toggle "Unconscious", rollDeathSave() clears it
- * on a critical, longRest() reduces Exhaustion), so this replaces what would otherwise be two
- * separate calls re-scanning the same combatant list. See syncEncounterConditions for the
- * conditions-only case.
- */
-function syncEncounterHpAndConditions(character: Character): void {
-  if (!currentEncounter || !findPersistedCombatant(currentEncounter, character)) return
-  currentEncounter.setHp(character.name, character.hp)
-  currentEncounter.setConditions(character.name, character.conditions)
+function assertEncounterActive(encounter: Encounter | null): asserts encounter is Encounter {
+  if (!encounter) {
+    throw new Error("No encounter is currently active.")
+  }
 }
 
 server.registerTool(
@@ -1613,31 +1438,16 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatants, includeParty }) => {
-    let effectiveCombatants = combatants
-    if (includeParty) {
-      const campaign = loadCampaign()
-      const explicitSlugs = new Set(combatants.map(c => slugify(c.name)))
-      const partyAdditions = resolvePartyCharacters(campaign.partyMembers)
-        .resolved.filter(({ name }) => !explicitSlugs.has(slugify(name)))
-        .map(({ name }) => ({ name, modifier: 0, xp: 0 }))
-      effectiveCombatants = [...combatants, ...partyAdditions]
-    }
+    const effectiveCombatants = expandCombatantsWithParty(combatants, includeParty, includeParty ? loadCampaign() : null)
     currentEncounter = startEncounter(currentEncounter, effectiveCombatants)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             round: currentEncounter.round,
             combatants: currentEncounter.combatants,
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1650,23 +1460,14 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             ...currentEncounter,
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1679,37 +1480,18 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
 
-    const endingCombatant = currentEncounter.getCurrentTurn()
-    if (endingCombatant.isPersistedCharacter) {
-      const character = loadOrThrow(endingCombatant.name)
-      character.tickConditions()
-      save(character)
-      currentEncounter.setConditions(endingCombatant.name, character.conditions)
-    } else if (endingCombatant.conditions) {
-      currentEncounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions))
-    }
+    endTurn(currentEncounter)
 
-    currentEncounter.nextTurn()
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             round: currentEncounter.round,
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1725,41 +1507,15 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, amount }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
 
-    const combatant = currentEncounter.combatants.find(c => c.name === name)
-    if (!combatant) {
-      throw new Error(`Combatant "${name}" not found.`)
-    }
+    const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount)
 
-    // For a persisted character, Character.takeDamage() is the source of truth for the
-    // resulting hp (it absorbs tempHP first) -- setHp() syncs the in-combat Combatant to that
-    // value rather than letting applyDamage()'s independent raw subtraction diverge from it.
-    let updatedCombatant
-    if (combatant.isPersistedCharacter) {
-      const character = loadOrThrow(name)
-      character.takeDamage(amount)
-      save(character)
-      updatedCombatant = currentEncounter.setHp(name, character.hp)
-      syncEncounterConditions(character)
-    } else {
-      updatedCombatant = currentEncounter.applyDamage(name, amount)
-    }
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1775,31 +1531,15 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, amount }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
 
-    const updatedCombatant = currentEncounter.heal(name, amount)
+    const updatedCombatant = healInEncounter(currentEncounter, name, amount)
 
-    if (updatedCombatant.isPersistedCharacter) {
-      const character = loadOrThrow(name)
-      character.heal(amount)
-      save(character)
-      syncEncounterConditions(character)
-    }
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1830,19 +1570,13 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatantName, condition, level, roundsRemaining }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
     const conditionData = findCondition(condition) as { name: string }
     const combatant = currentEncounter.addCondition(combatantName, conditionData.name, {
       level,
       roundsRemaining,
     })
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
-      ],
-    }
+    return json({ combatantName, conditions: combatant.conditions })
   },
 )
 
@@ -1866,16 +1600,10 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatantName, condition, levels }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
     const conditionData = findCondition(condition) as { name: string }
     const combatant = currentEncounter.removeCondition(combatantName, conditionData.name, { levels })
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
-      ],
-    }
+    return json({ combatantName, conditions: combatant.conditions })
   },
 )
 
@@ -1891,15 +1619,9 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatantName, zone }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
     const combatant = currentEncounter.setZone(combatantName, zone)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ combatantName, zone: combatant.zone }) },
-      ],
-    }
+    return json({ combatantName, zone: combatant.zone })
   },
 )
 
@@ -1915,29 +1637,20 @@ server.registerTool(
     }).strict(),
   },
   async ({ targetName, damageType }) => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
     const target = currentEncounter.combatants.find(c => c.name === targetName)
     if (!target) {
       throw new Error(`Combatant "${targetName}" not found.`)
     }
     if (!target.monsterName) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
+      return json({
               resistant: false,
               resistantDetail: null,
               vulnerable: false,
               vulnerableDetail: null,
               immune: false,
               immuneDetail: null,
-            }),
-          },
-        ],
-      }
+            })
     }
     const monster = findMonster(target.monsterName) as {
       damage_resistances: string[]
@@ -1949,21 +1662,14 @@ server.registerTool(
     const resistantDetail = findMatch(monster.damage_resistances)
     const vulnerableDetail = findMatch(monster.damage_vulnerabilities)
     const immuneDetail = findMatch(monster.damage_immunities)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             resistant: resistantDetail !== null,
             resistantDetail,
             vulnerable: vulnerableDetail !== null,
             vulnerableDetail,
             immune: immuneDetail !== null,
             immuneDetail,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1976,62 +1682,27 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
     const encounter = currentEncounter
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
     // clearing the encounter right after the award means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
-    const { total, xpEach } = awardEncounterXP(encounter)
+    const { total, xpEach, survivors: survivingCharacters } = awardEncounterXP(encounter)
     currentEncounter = null
-
-    const survivingCharacters = encounter.combatants
-      .filter(c => c.isPersistedCharacter && c.hp > 0)
-      .map(c => c.name)
-    const fallenPartyMembers = encounter.combatants
-      .filter(c => c.isPersistedCharacter && c.hp <= 0)
-      .map(c => c.name)
 
     let defeatedNPCs: string[] = []
     if (campaign) {
-      defeatedNPCs = encounter.combatants
-        .filter(
-          c => !c.isPersistedCharacter && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name),
-        )
-        .map(c => c.name)
-      for (const name of defeatedNPCs) {
-        campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
-      }
-
-      // Prefer a tracked NPC's own name over its monsterName (e.g. a stat-block reference like
-      // "Bandit Captain") so the log reads "Grung the Butcher" rather than the generic monster type.
-      const allDefeatedEnemies = encounter.combatants
-        .filter(c => !c.isPersistedCharacter && c.hp <= 0)
-        .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
-
-      campaign.addLogEntry(
-        `Encounter ended: ${total} XP earned. ` +
-        `Survivors: ${survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"}. ` +
-        `Fallen: ${fallenPartyMembers.length > 0 ? fallenPartyMembers.join(", ") : "none"}. ` +
-        `Defeated: ${allDefeatedEnemies.length > 0 ? allDefeatedEnemies.join(", ") : "none"}.`,
-      )
+      defeatedNPCs = markDefeatedNPCs(encounter, campaign)
+      campaign.addLogEntry(endEncounterLogText(encounter, total, defeatedNPCs))
       saveCampaign(campaign)
     }
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             totalXPEarned: total,
             xpPerSurvivor: xpEach,
             survivingCharacters,
             defeatedNPCs,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -2044,29 +1715,11 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    if (!currentEncounter) {
-      throw new Error("No encounter is currently active.")
-    }
+    assertEncounterActive(currentEncounter)
     currentEncounter = null
-    return {
-      content: [{ type: "text", text: JSON.stringify({ discarded: true }) }],
-    }
+    return json({ discarded: true })
   },
 )
-
-/** Derives partyLevels for suggest_encounter_difficulty from the active campaign's partyMembers, when the caller omits it explicitly. */
-function resolvePartyLevelsFromCampaign(): number[] {
-  const campaign = loadCampaign()
-  const levels = resolvePartyCharacters(campaign.partyMembers)
-    .resolved.map(({ character }) => character.level)
-    .filter((level): level is number => level !== undefined)
-  if (levels.length === 0) {
-    throw new Error(
-      "No partyMembers resolved to a saved character with a level set -- pass partyLevels explicitly.",
-    )
-  }
-  return levels
-}
 
 server.registerTool(
   "suggest_encounter_difficulty",
@@ -2091,13 +1744,13 @@ server.registerTool(
     }).strict(),
   },
   async ({ partyLevels, monsters }) => {
-    const resolvedPartyLevels = partyLevels ?? resolvePartyLevelsFromCampaign()
+    const resolvedPartyLevels = partyLevels ?? resolvePartyLevels(loadCampaign())
     const monsterXPs = monsters.flatMap(({ name, count }) => {
       const monster = findMonster(name) as { xp: number }
       return Array(count).fill(monster.xp)
     })
     const result = suggestEncounterDifficulty(resolvedPartyLevels, monsterXPs)
-    return { content: [{ type: "text", text: JSON.stringify(result) }] }
+    return json(result)
   },
 )
 
@@ -2114,9 +1767,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const monster = findMonster(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(monster) }],
-    }
+    return json(monster)
   },
 )
 
@@ -2131,9 +1782,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const equipment = findEquipment(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(equipment) }],
-    }
+    return json(equipment)
   },
 )
 
@@ -2148,9 +1797,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const magicItem = findMagicItem(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(magicItem) }],
-    }
+    return json(magicItem)
   },
 )
 
@@ -2164,7 +1811,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findCondition(name)) }] }
+    return json(findCondition(name))
   },
 )
 
@@ -2176,7 +1823,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listConditions()) }] }
+    return json(listConditions())
   },
 )
 
@@ -2192,7 +1839,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findClass2024(name)) }] }
+    return json(findClass2024(name))
   },
 )
 
@@ -2204,7 +1851,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listClasses2024()) }] }
+    return json(listClasses2024())
   },
 )
 
@@ -2218,7 +1865,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findSubclass2024(name)) }] }
+    return json(findSubclass2024(name))
   },
 )
 
@@ -2230,7 +1877,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listSubclasses2024()) }] }
+    return json(listSubclasses2024())
   },
 )
 
@@ -2244,7 +1891,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findSpecies2024(name)) }] }
+    return json(findSpecies2024(name))
   },
 )
 
@@ -2256,7 +1903,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listSpecies2024()) }] }
+    return json(listSpecies2024())
   },
 )
 
@@ -2270,7 +1917,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findBackground2024(name)) }] }
+    return json(findBackground2024(name))
   },
 )
 
@@ -2282,7 +1929,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listBackgrounds2024()) }] }
+    return json(listBackgrounds2024())
   },
 )
 
@@ -2296,7 +1943,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findFeat2024(name)) }] }
+    return json(findFeat2024(name))
   },
 )
 
@@ -2308,7 +1955,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listFeats2024()) }] }
+    return json(listFeats2024())
   },
 )
 
@@ -2323,7 +1970,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findWeapon2024(name)) }] }
+    return json(findWeapon2024(name))
   },
 )
 
@@ -2335,7 +1982,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listWeapons2024()) }] }
+    return json(listWeapons2024())
   },
 )
 
@@ -2350,7 +1997,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findEquipment2024(name)) }] }
+    return json(findEquipment2024(name))
   },
 )
 
@@ -2365,7 +2012,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findSpell2024(name)) }] }
+    return json(findSpell2024(name))
   },
 )
 
@@ -2379,7 +2026,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findMagicItem2024(name)) }] }
+    return json(findMagicItem2024(name))
   },
 )
 
@@ -2391,7 +2038,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listMagicItems2024()) }] }
+    return json(listMagicItems2024())
   },
 )
 
@@ -2406,9 +2053,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listNPCs()) }],
-    }
+    return json(listNPCs())
   },
 )
 
@@ -2422,9 +2067,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findNPC(name)) }],
-    }
+    return json(findNPC(name))
   },
 )
 
@@ -2437,9 +2080,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listLocations()) }],
-    }
+    return json(listLocations())
   },
 )
 
@@ -2453,9 +2094,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findLocation(name)) }],
-    }
+    return json(findLocation(name))
   },
 )
 
@@ -2468,9 +2107,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listQuestHooks()) }],
-    }
+    return json(listQuestHooks())
   },
 )
 
@@ -2484,9 +2121,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findQuestHook(name)) }],
-    }
+    return json(findQuestHook(name))
   },
 )
 
@@ -2499,9 +2134,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listBBEGs()) }],
-    }
+    return json(listBBEGs())
   },
 )
 
@@ -2515,9 +2148,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findBBEG(name)) }],
-    }
+    return json(findBBEG(name))
   },
 )
 
@@ -2530,9 +2161,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listCampaignSeeds()) }],
-    }
+    return json(listCampaignSeeds())
   },
 )
 
@@ -2574,11 +2203,7 @@ server.registerTool(
     const toneMismatch =
       seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
 
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) }) },
-      ],
-    }
+    return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) })
   },
 )
 
@@ -2592,9 +2217,7 @@ server.registerTool(
   async () => {
     const activeName = getActiveCampaignName()
     const campaigns = listCampaignsStore().map(c => ({ ...c, active: c.name === activeName }))
-    return {
-      content: [{ type: "text", text: JSON.stringify({ campaigns }) }],
-    }
+    return json({ campaigns })
   },
 )
 
@@ -2614,9 +2237,7 @@ server.registerTool(
     }
     const campaign = loadCampaignNamed(name)
     setActiveCampaign(campaign.name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(campaign) }],
-    }
+    return json(campaign)
   },
 )
 
@@ -2640,21 +2261,14 @@ server.registerTool(
     const campaign = loadCampaign()
     const fullJSON = campaign.toJSON()
     const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
-    const partyRoster = resolved.map(({ character }) => characterSummary(character))
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    const roster = resolved.map(({ character }) => characterSummary(character))
+    return json({
             ...fullJSON,
             log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
             logTotalCount: campaign.log.length,
-            partyRoster,
+            partyRoster: roster,
             ...(skipped.length > 0 ? { partySkipped: skipped } : {}),
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -2672,9 +2286,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.setSummary(summary)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ currentSummary: campaign.currentSummary }) }],
-    }
+    return json({ currentSummary: campaign.currentSummary })
   },
 )
 
@@ -2691,9 +2303,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const entry = campaign.addLogEntry(text)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(entry) }],
-    }
+    return json(entry)
   },
 )
 
@@ -2711,9 +2321,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const result = campaign.trimLog(keepLastN)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
-    }
+    return json(result)
   },
 )
 
@@ -2743,9 +2351,7 @@ server.registerTool(
     }
     campaign.addQuest(quest)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(quest) }],
-    }
+    return json(quest)
   },
 )
 
@@ -2770,9 +2376,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const quest = campaign.updateQuest(name, { status, notes, escalationStage })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(quest) }],
-    }
+    return json(quest)
   },
 )
 
@@ -2789,9 +2393,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removeQuest(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
-    }
+    return json({ name, removed: true })
   },
 )
 
@@ -2826,14 +2428,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.addNPC({ name, description, disposition, lastSeen, statBlock, shop })
     saveCampaign(campaign)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, description, disposition, lastSeen, statBlock, shop }),
-        },
-      ],
-    }
+    return json({ name, description, disposition, lastSeen, statBlock, shop })
   },
 )
 
@@ -2854,9 +2449,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.addPartyMember(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ partyMembers: campaign.partyMembers }) }],
-    }
+    return json({ partyMembers: campaign.partyMembers })
   },
 )
 
@@ -2873,9 +2466,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removePartyMember(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ partyMembers: campaign.partyMembers }) }],
-    }
+    return json({ partyMembers: campaign.partyMembers })
   },
 )
 
@@ -2907,9 +2498,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const npc = campaign.updateNPC(name, { description, disposition, lastSeen, statBlock, shop })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(npc) }],
-    }
+    return json(npc)
   },
 )
 
@@ -2926,9 +2515,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removeNPC(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
-    }
+    return json({ name, removed: true })
   },
 )
 
@@ -2962,20 +2549,13 @@ server.registerTool(
     }
     character.addItem({ name: itemName })
     save(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             characterName,
             itemName,
             price: listing.price,
             goldRemaining: character.gold,
             inventory: character.inventory,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -3016,20 +2596,13 @@ server.registerTool(
     character.removeItem(itemName)
     character.addGold(resolvedPrice)
     save(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             name,
             itemName,
             price: resolvedPrice,
             gold: character.gold,
             inventory: character.inventory,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -3048,9 +2621,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.addLocation({ name, description, notes })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, description, notes }) }],
-    }
+    return json({ name, description, notes })
   },
 )
 
@@ -3069,9 +2640,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const location = campaign.updateLocation(name, { description, notes })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(location) }],
-    }
+    return json(location)
   },
 )
 
@@ -3088,9 +2657,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removeLocation(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
-    }
+    return json({ name, removed: true })
   },
 )
 
@@ -3102,9 +2669,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(randomCampaignSeed()) }],
-    }
+    return json(randomCampaignSeed())
   }
 )
 

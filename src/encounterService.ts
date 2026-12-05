@@ -6,7 +6,8 @@
  * client. No MCP/transport imports.
  */
 
-import { abilityModifier, type Character } from "./character.js"
+import type { Campaign } from "./campaign.js"
+import { abilityModifier, tickConditionsList, type Character } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import { rollD20 } from "./dice.js"
 import { Encounter, type Combatant } from "./encounter.js"
@@ -133,4 +134,109 @@ export function awardEncounterXP(
     persist(character)
   }
   return { total, xpEach, survivors: survivors.map(c => c.name) }
+}
+
+/** The persisted-character combatant matching this character's name in the given encounter, or undefined if there isn't one. */
+export function findPersistedCombatant(encounter: Encounter, character: Character): Combatant | undefined {
+  const combatant = encounter.combatants.find(c => c.name === character.name)
+  return combatant?.isPersistedCharacter ? combatant : undefined
+}
+
+/**
+ * Copies a persisted character's conditions onto its combatant in the active encounter, after a
+ * character_* tool changed them. Silently no-ops with no encounter, or when the character isn't in
+ * it -- the common case, since most character_* calls happen outside combat.
+ */
+export function syncEncounterConditions(encounter: Encounter | null, character: Character): void {
+  if (!encounter || !findPersistedCombatant(encounter, character)) return
+  encounter.setConditions(character.name, character.conditions)
+}
+
+/** Like syncEncounterConditions, plus hp -- for tools that change both (damage, healing, death saves, rests). */
+export function syncEncounterHpAndConditions(encounter: Encounter | null, character: Character): void {
+  if (!encounter || !findPersistedCombatant(encounter, character)) return
+  encounter.setHp(character.name, character.hp)
+  encounter.setConditions(character.name, character.conditions)
+}
+
+/** Finds a combatant by name or throws. */
+function combatantOrThrow(encounter: Encounter, name: string): Combatant {
+  const combatant = encounter.combatants.find(c => c.name === name)
+  if (!combatant) {
+    throw new Error(`Combatant "${name}" not found.`)
+  }
+  return combatant
+}
+
+/**
+ * encounter_apply_damage. For a persisted character, Character.takeDamage() is the source of truth
+ * (it absorbs tempHP first): the character is saved, then the combatant is synced to it.
+ */
+export function applyEncounterDamage(encounter: Encounter, name: string, amount: number): Combatant {
+  if (!combatantOrThrow(encounter, name).isPersistedCharacter) {
+    return encounter.applyDamage(name, amount)
+  }
+  const character = loadOrThrow(name)
+  character.takeDamage(amount)
+  save(character)
+  syncEncounterHpAndConditions(encounter, character)
+  return combatantOrThrow(encounter, name)
+}
+
+/**
+ * encounter_heal. Same order as applyEncounterDamage: heal and save the character first (which
+ * throws for a dead one), then sync the combatant -- so a refused heal changes nothing.
+ */
+export function healInEncounter(encounter: Encounter, name: string, amount: number): Combatant {
+  if (!combatantOrThrow(encounter, name).isPersistedCharacter) {
+    return encounter.heal(name, amount)
+  }
+  const character = loadOrThrow(name)
+  character.heal(amount)
+  save(character)
+  syncEncounterHpAndConditions(encounter, character)
+  return combatantOrThrow(encounter, name)
+}
+
+/** next_turn: ticks the timed conditions of the combatant whose turn is ending (saving a persisted character), then advances. */
+export function endTurn(encounter: Encounter): void {
+  const ending = encounter.getCurrentTurn()
+  if (ending.isPersistedCharacter) {
+    const character = loadOrThrow(ending.name)
+    character.tickConditions()
+    save(character)
+    encounter.setConditions(ending.name, character.conditions)
+  } else if (ending.conditions) {
+    encounter.setConditions(ending.name, tickConditionsList(ending.conditions))
+  }
+  encounter.nextTurn()
+}
+
+/** end_encounter: sets a baseline lastSeen on every campaign NPC that fell in the fight (matched by combatant name). Returns their names. */
+export function markDefeatedNPCs(encounter: Encounter, campaign: Campaign): string[] {
+  const defeated = encounter.combatants
+    .filter(c => !c.isPersistedCharacter && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name))
+    .map(c => c.name)
+  for (const name of defeated) {
+    campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
+  }
+  return defeated
+}
+
+/**
+ * end_encounter's baseline campaign log line. A tracked NPC is named by its own name rather than
+ * its monsterName (e.g. "Grung the Butcher", not "Bandit Captain").
+ */
+export function endEncounterLogText(encounter: Encounter, total: number, defeatedNPCs: string[] = []): string {
+  const names = (list: Combatant[]) => (list.length > 0 ? list.map(c => c.name).join(", ") : "none")
+  const party = encounter.combatants.filter(c => c.isPersistedCharacter)
+  const defeatedEnemies = encounter.combatants
+    .filter(c => !c.isPersistedCharacter && c.hp <= 0)
+    .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
+  return (
+    `Encounter ended: ${total} XP earned. ` +
+    `Survivors: ${names(party.filter(c => c.hp > 0))}. ` +
+    `Fallen: ${names(party.filter(c => c.hp <= 0))}. ` +
+    `Defeated: ${defeatedEnemies.length > 0 ? defeatedEnemies.join(", ") : "none"}.`
+  )
 }
