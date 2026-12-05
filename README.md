@@ -56,7 +56,7 @@ Characters and campaigns are JSON files under `data/` (gitignored). Set `DND_MCP
 
 - **Dice:** any `NdM+K` notation, d20 rolls with advantage/disadvantage, checks against a DC, damage with crits/resistance/vulnerability.
 - **Characters:** creation from the 2024 SRD, checks and saves, attacks, damage/healing with temp HP and death saves, conditions with durations, rests and hit dice, inventory and equipment bonuses, class resources, level-up, gold and shopping.
-- **Encounters:** initiative and turn order, HP/conditions synced with character sheets, melee/near/far zones, XP awards, encounter difficulty.
+- **Encounters:** initiative and turn order, one-call attacks (monsters attack from their real stat blocks), HP/conditions synced with character sheets, melee/near/far zones, XP awards, encounter difficulty. In clients that render MCP Apps (Claude Desktop and claude.ai, for example), fights also show a live tracker of initiative, HP, conditions and zones, with HP and condition controls.
 - **Campaign memory:** summary, session recaps, stakes and lines/veils, timestamped log, quests, NPCs with motives, locations, secrets the party hasn't found, party roster. Several campaigns can exist, with one active. An in-progress fight survives a restart.
 - **Oracle:** yes/no questions about the world answered by the dice, so the DM doesn't just tell you what you want to hear.
 - **Reference:** SRD monsters, conditions, equipment, magic items (2014), plus 2024 classes, subclasses, species, backgrounds, feats, weapons, gear, spells.

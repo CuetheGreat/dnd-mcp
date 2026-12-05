@@ -34,6 +34,8 @@ import {
   applyEncounterDamage,
   encounterAttack,
   loadEncounterSnapshot,
+  setHpInEncounter,
+  toggleConditionInEncounter,
   saveEncounterSnapshot,
   assertNotInEncounter,
   awardEncounterXP,
@@ -90,6 +92,9 @@ function turnSummary(encounter: Encounter): string {
     combatOver: encounter.isCombatOver(),
   })
 }
+
+/** The repo (or installed package) root, where dm-persona.md, the skills and ui/ live. */
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
 // Restored from disk so a server restart mid-fight resumes it; every tool call that changes it re-saves (see the registerTool wrapper).
 let currentEncounter: Encounter | null = loadEncounterSnapshot()
@@ -153,7 +158,10 @@ server.registerTool = ((name: string, config: Record<string, unknown>, handler: 
     {
       ...config,
       annotations: { title: config.title as string | undefined, ...toolAnnotations(name) },
-      ...(ALWAYS_LOAD.has(name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
+      _meta: {
+        ...(config._meta as Record<string, unknown> | undefined),
+        ...(ALWAYS_LOAD.has(name) ? { "anthropic/alwaysLoad": true } : {}),
+      },
     },
     (async (...args: unknown[]) => {
       try {
@@ -163,6 +171,28 @@ server.registerTool = ((name: string, config: Record<string, unknown>, handler: 
       }
     }) as never,
   )) as typeof server.registerTool
+
+/* -- Encounter view (MCP Apps): an interactive initiative tracker in clients that render apps -- */
+
+const ENCOUNTER_VIEW_URI = "ui://dnd/encounter"
+const MCP_APP_MIME = "text/html;profile=mcp-app"
+/** Tools whose results the encounter view shows; clients without MCP Apps support ignore this and keep the text reply. */
+const ENCOUNTER_VIEW = { ui: { resourceUri: ENCOUNTER_VIEW_URI } }
+/** Tools only the view calls: hidden from the model by clients that support MCP Apps. */
+const VIEW_ONLY = { ui: { resourceUri: ENCOUNTER_VIEW_URI, visibility: ["app"] } }
+
+server.registerResource(
+  "encounter-view",
+  ENCOUNTER_VIEW_URI,
+  {
+    title: "Encounter tracker",
+    description: "Live initiative order, HP, conditions and zones for the current fight.",
+    mimeType: MCP_APP_MIME,
+  },
+  async uri => ({
+    contents: [{ uri: uri.href, mimeType: MCP_APP_MIME, text: fs.readFileSync(path.join(repoRoot, "ui/encounter.html"), "utf8") }],
+  }),
+)
 
 /**
  * Session zero through an MCP elicitation form, for clients that can show one. Returns null when
@@ -1468,6 +1498,7 @@ function assertEncounterActive(encounter: Encounter | null): asserts encounter i
 server.registerTool(
   "start_encounter",
   {
+    _meta: ENCOUNTER_VIEW,
     title: "Start a combat encounter",
     description:
       "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
@@ -1551,6 +1582,7 @@ server.registerTool(
 server.registerTool(
   "get_encounter",
   {
+    _meta: ENCOUNTER_VIEW,
     title: "Get the current encounter state",
     description:
       "Return the current combat encounter's turn order and state, including currentTurn, combatOver, and `upcoming` -- the next 3 turns computed with the real turn logic, each tagged with its round and whether it opens a new round. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
@@ -1571,6 +1603,7 @@ server.registerTool(
 server.registerTool(
   "next_turn",
   {
+    _meta: ENCOUNTER_VIEW,
     title: "Advance to the next turn",
     description:
       "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
@@ -1623,6 +1656,7 @@ server.registerTool(
 server.registerTool(
   "encounter_attack",
   {
+    _meta: ENCOUNTER_VIEW,
     title: "Resolve an attack in the current encounter",
     description:
       "Resolve one attack inside the current encounter in a single call: rolls to hit against the target's real AC (with advantage/disadvantage " +
@@ -1650,6 +1684,36 @@ server.registerTool(
     assertEncounterActive(currentEncounter)
     const { line, ...outcome } = encounterAttack(currentEncounter, input)
     return reply(line, outcome)
+  },
+)
+
+server.registerTool(
+  "ui_set_hp",
+  {
+    _meta: VIEW_ONLY,
+    title: "Set a combatant's HP (encounter view)",
+    description: "Used by the encounter view's HP buttons; the DM should use encounter_attack, encounter_apply_damage or encounter_heal instead.",
+    inputSchema: z.object({ name: z.string(), hp: z.number().int().min(0) }).strict(),
+  },
+  async ({ name, hp }) => {
+    assertEncounterActive(currentEncounter)
+    const combatant = setHpInEncounter(currentEncounter, name, hp)
+    return reply(hpText(combatant.name, combatant.hp, combatant.maxHp), combatant)
+  },
+)
+
+server.registerTool(
+  "ui_toggle_condition",
+  {
+    _meta: VIEW_ONLY,
+    title: "Toggle a combatant's condition (encounter view)",
+    description: "Used by the encounter view's condition chips; the DM should use encounter_add_condition or character_add_condition instead.",
+    inputSchema: z.object({ name: z.string(), condition: z.string() }).strict(),
+  },
+  async ({ name, condition }) => {
+    assertEncounterActive(currentEncounter)
+    const combatant = toggleConditionInEncounter(currentEncounter, name, condition)
+    return reply(conditionsText(combatant.name, combatant.conditions), combatant)
   },
 )
 
@@ -2548,7 +2612,6 @@ server.registerTool(
 
 /* -- Prompts (slash commands in clients that list them) -- */
 
-const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const readRepoFile = (relative: string) => fs.readFileSync(path.join(repoRoot, relative), "utf8")
 const userMessage = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] })
 

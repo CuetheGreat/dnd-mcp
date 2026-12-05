@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, startEncounter } from "./encounterService.js";
+import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, setHpInEncounter, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 
@@ -226,5 +226,26 @@ describe("encounter snapshots", () => {
     fs.writeFileSync(file, "{not json");
     mock.method(console, "error", () => {});
     assert.equal(loadEncounterSnapshot(file), null);
+  });
+});
+
+describe("encounter view edits", () => {
+  test("setting HP lower is damage and higher is healing, through a saved character's sheet", () => {
+    const hero = persisted("EV Hero");
+    const encounter = new Encounter([combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 }), combatant({ name: "Rat" })]);
+    assert.equal(setHpInEncounter(encounter, hero.name, 4).hp, 4);
+    assert.equal(load(hero.name).hp, 4);
+    assert.equal(setHpInEncounter(encounter, hero.name, 9).hp, 9);
+    assert.equal(load(hero.name).hp, 9);
+  });
+
+  test("toggling a condition adds then removes it, on the sheet for a saved character", () => {
+    const hero = persisted("EV Toggler");
+    const encounter = new Encounter([combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 }), combatant({ name: "Rat" })]);
+    assert.deepEqual(toggleConditionInEncounter(encounter, hero.name, "prone").conditions?.map(c => c.name), ["Prone"]);
+    assert.equal(load(hero.name).hasCondition("Prone"), true);
+    assert.deepEqual(toggleConditionInEncounter(encounter, hero.name, "Prone").conditions, []);
+    assert.deepEqual(toggleConditionInEncounter(encounter, "Rat", "Poisoned").conditions?.map(c => c.name), ["Poisoned"]);
+    assert.deepEqual(toggleConditionInEncounter(encounter, "Rat", "Poisoned").conditions, []);
   });
 });

@@ -23,7 +23,7 @@ import { rollCheck, rollD20, rollDamage, type CheckResult } from "./dice.js"
 import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
-import { findMonster, monsterStatBlock, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { findCondition, findMonster, monsterStatBlock, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
 import { findSpecies2024, parseSizeCategory } from "./srd2024.js"
 
@@ -413,4 +413,32 @@ export function loadEncounterSnapshot(file = snapshotFile): Encounter | null {
     console.error(`Ignoring unreadable encounter snapshot ${file}: ${(error as Error).message}`)
     return null
   }
+}
+
+/**
+ * The encounter view's direct HP edit: moves a combatant to `hp` as damage or healing, so a saved
+ * character goes through their sheet's rules (temp HP, death saves) like any other damage.
+ */
+export function setHpInEncounter(encounter: Encounter, name: string, hp: number): Combatant {
+  const combatant = encounter.combatantNamed(name)
+  const delta = hp - combatant.hp
+  if (delta < 0) return applyEncounterDamage(encounter, name, -delta)
+  if (delta > 0) return healInEncounter(encounter, name, delta)
+  return combatant
+}
+
+/** The encounter view's condition toggle: removes the condition if present, adds it otherwise, on the sheet for a saved character. */
+export function toggleConditionInEncounter(encounter: Encounter, name: string, condition: string): Combatant {
+  const combatant = encounter.combatantNamed(name)
+  const conditionName = (findCondition(condition) as { name: string }).name
+  const has = (combatant.conditions ?? []).some(c => c.name === conditionName)
+  if (!combatant.isPersistedCharacter) {
+    return has ? encounter.removeCondition(name, conditionName) : encounter.addCondition(name, conditionName)
+  }
+  const character = loadOrThrow(name)
+  if (has) character.removeCondition(conditionName)
+  else character.addCondition(conditionName)
+  save(character)
+  syncEncounterCombatant(encounter, character)
+  return encounter.combatantNamed(name)
 }
