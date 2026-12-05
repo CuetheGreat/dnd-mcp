@@ -1414,7 +1414,7 @@ server.registerTool(
       loot = lootCombatant(currentEncounter, target, lootedBy)
     } else {
       loot = lootCreature(findMonster(target))
-      if (lootedBy) depositLoot(loot, lootedBy, null)
+      if (lootedBy) depositLoot(loot, loadOrThrow(lootedBy), null)
     }
     return reply(lootLine(loot, lootedBy), { ...loot, ...(lootedBy ? { lootedBy } : {}) })
   },

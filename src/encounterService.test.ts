@@ -258,6 +258,14 @@ describe("lootCombatant", () => {
     assert.throws(() => lootCombatant(encounter, "Goblin", hero.name), /already been searched/);
   });
 
+  test("a misspelled looter is refused before the body is marked searched", () => {
+    const hero = persisted("LT Typo");
+    const encounter = new Encounter([downedGoblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    assert.throws(() => lootCombatant(encounter, "Goblin", "LT Tpyo"), /does not exist/);
+    assert.equal(encounter.combatantNamed("Goblin").looted, undefined);
+    assert.ok(lootCombatant(encounter, "Goblin", hero.name).items.length > 0);
+  });
+
   test("a creature still standing, or a saved character, can't be looted", () => {
     const hero = persisted("LT Victim");
     const encounter = new Encounter([

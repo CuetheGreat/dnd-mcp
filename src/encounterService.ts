@@ -463,17 +463,18 @@ export function toggleConditionInEncounter(encounter: Encounter, name: string, c
  * from its SRD monster, and with lootedBy puts the items and coins on that character's sheet.
  */
 export function lootCombatant(encounter: Encounter, name: string, lootedBy?: string): CreatureLoot & { note?: string } {
+  // Load the looter before marking the body searched, so a misspelled name doesn't lose the loot.
+  const looter = lootedBy ? loadOrThrow(lootedBy) : undefined
   const combatant = encounter.markLooted(name)
   const loot: CreatureLoot & { note?: string } = combatant.monsterName
     ? { ...lootCreature(findMonster(combatant.monsterName)), creature: combatant.name }
     : { creature: combatant.name, items: [], gp: 0, note: "Not an SRD monster: hand out whatever it carried with character_add_item." }
-  if (lootedBy) depositLoot(loot, lootedBy, encounter)
+  if (looter) depositLoot(loot, looter, encounter)
   return loot
 }
 
 /** Puts looted items and coins on a saved character's sheet (and the fight, if they're in it). */
-export function depositLoot(loot: CreatureLoot, characterName: string, encounter: Encounter | null): void {
-  const character = loadOrThrow(characterName)
+export function depositLoot(loot: CreatureLoot, character: Character, encounter: Encounter | null): void {
   for (const item of loot.items) character.addItem({ name: item.name, ruleset: item.ruleset })
   if (loot.gp > 0) character.addGold(loot.gp)
   save(character)
