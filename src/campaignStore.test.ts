@@ -138,13 +138,13 @@ describe("list", () => {
     second.setSummary("Summary two.");
     save(second);
 
-    const names = list().map(c => c.name).sort();
+    const names = list().campaigns.map(c => c.name).sort();
     assert.deepEqual(names, ["First Listed", "Second Listed"]);
-    assert.equal(list().find(c => c.name === "First Listed")?.currentSummary, "Summary one.");
+    assert.equal(list().campaigns.find(c => c.name === "First Listed")?.currentSummary, "Summary one.");
   });
 
   test("returns an empty list when nothing is saved", () => {
-    assert.deepEqual(list(), []);
+    assert.deepEqual(list(), { campaigns: [], skipped: [] });
   });
 });
 
@@ -248,7 +248,7 @@ describe("legacy data/campaign.json migration", () => {
   test("list() also triggers migration, so a caller can't see 'no campaigns' while an unmigrated legacy file exists", () => {
     writeLegacyCampaign("Legacy Via List");
 
-    const names = list().map(c => c.name);
+    const names = list().campaigns.map(c => c.name);
 
     assert.ok(names.includes("Legacy Via List"));
     assert.equal(fs.existsSync(legacyCampaignFile), false);
@@ -286,10 +286,14 @@ describe("corrupt on-disk state produces diagnosable errors", () => {
     assert.throws(() => getActiveName(), /Failed to parse.*active-campaign\.json.*corrupted/);
   });
 
-  test("a corrupt per-campaign file throws naming the file, not a raw SyntaxError", () => {
+  test("a corrupt per-campaign file is listed in skipped, naming the file, without hiding the others", () => {
     save(makeCampaign("Corruptible"));
+    save(makeCampaign("Still Readable"));
     fs.writeFileSync(path.join(campaignsDir, "corruptible.json"), "{not valid json");
 
-    assert.throws(() => list(), /Failed to parse.*corruptible\.json.*corrupted/);
+    const { campaigns, skipped } = list();
+    assert.deepEqual(campaigns.map(c => c.name), ["Still Readable"]);
+    assert.equal(skipped.length, 1);
+    assert.match(skipped[0], /Failed to parse.*corruptible\.json.*corrupted/);
   });
 });

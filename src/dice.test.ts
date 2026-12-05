@@ -6,6 +6,7 @@ import {
   rollD20,
   rollCheck,
   rollDamage,
+  uniformPick,
   roll4d6DropLowest,
   generateInitiativeList,
   DiceNotationError,
@@ -174,5 +175,15 @@ describe("rollDamage floor", () => {
       assert.equal(rollDamage("1d2-5").total, 0);
       assert.equal(rollDamage("1d2-5", false, false, true).total, 0);
     }
+  });
+});
+
+describe("uniformPick", () => {
+  test("throws on an empty list instead of returning undefined", () => {
+    assert.throws(() => uniformPick([]), /no entries/);
+  });
+
+  test("returns one of the entries", () => {
+    assert.ok(["a", "b"].includes(uniformPick(["a", "b"])));
   });
 });

@@ -3,6 +3,8 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { readJson } from "./atomicWrite.js"
+import { uniformPick } from "./dice.js"
 import type { CampaignOptions, NPC, Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook } from "./lore.js"
 import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
@@ -30,7 +32,7 @@ function readSeeds(): CampaignSeed[] {
   if (!fs.existsSync(seedFile)) {
     throw new Error("No campaign-seeds.json found at the project root.")
   }
-  return JSON.parse(fs.readFileSync(seedFile, "utf-8"))
+  return readJson<CampaignSeed[]>(seedFile)
 }
 
 function findSeed(id: string): CampaignSeed {
@@ -57,12 +59,8 @@ export function dedupeByName<T extends { name: string }>(items: T[]): T[] {
   })
 }
 
-function randomItemFromArray<T>(array: T[]): T {
-  return array[Math.floor(Math.random() * array.length)]
-}
-
 export function randomCampaignSeed(): CampaignSeed {
-  return randomItemFromArray(readSeeds())
+  return uniformPick(readSeeds())
 }
 
 /**

@@ -1,10 +1,7 @@
 /**
  * Covers the NPC-fate-bridging step index.ts's end_encounter handler implements: any campaign NPC
- * whose combatant dropped to 0 hp gets a baseline `lastSeen` note. index.ts itself can't be
- * imported in tests (it calls server.connect(transport) at module load and hangs on stdin, per
- * CLAUDE.md), so this replicates that step directly against the same Campaign/Encounter
- * primitives it calls -- purely in-memory, so unlike campaignStore.test.ts this never touches the
- * real data/campaign.json and needs no backup/restore around it.
+ * whose combatant dropped to 0 hp gets a baseline `lastSeen` note. Uses the real
+ * markDefeatedNPCs/endEncounterLogText from encounterService.ts, purely in-memory.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

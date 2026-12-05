@@ -1,5 +1,6 @@
 /** Pure loot-generation logic built on srd.ts's/srd2024.ts's cached SRD data. No MCP/transport imports. */
 
+import { uniformPick } from "./dice.js"
 import { listEquipment, listMagicItems } from "./srd.js"
 import { listEquipment2024, listMagicItems2024 } from "./srd2024.js"
 
@@ -52,13 +53,6 @@ function weightedPick<T>(entries: [T, number][]): T {
     if (roll <= 0) return value
   }
   return entries[entries.length - 1][0]
-}
-
-function uniformPick<T>(entries: T[]): T {
-  if (entries.length === 0) {
-    throw new Error("uniformPick called with no entries.")
-  }
-  return entries[Math.floor(Math.random() * entries.length)]
 }
 
 /**

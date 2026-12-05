@@ -9,7 +9,7 @@ import type { Campaign } from "./campaign.js"
 import type { Character, Resource } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import type { Encounter } from "./encounter.js"
-import { syncEncounterHpAndConditions } from "./encounterService.js"
+import { syncEncounterCombatant } from "./encounterService.js"
 
 /**
  * Resolves partyMembers to their saved characters by slug identity, deduping entries that resolve
@@ -65,7 +65,7 @@ export function partyLongRest(campaign: Campaign, encounter: Encounter | null = 
     }
     character.longRest()
     save(character)
-    syncEncounterHpAndConditions(encounter, character)
+    syncEncounterCombatant(encounter, character)
     results.push({
       name,
       hp: character.hp,

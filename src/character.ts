@@ -742,15 +742,28 @@ export class Character {
    * Also adds the "Unconscious" condition once hp reaches 0, unless the character is already
    * dead (e.g. from Exhaustion 6) -- keeps the conditions list in sync with
    * isUnconscious()/isDead() rather than letting the two "is this character down"
-   * representations disagree. Returns the resulting hp.
+   * representations disagree. Damage to a character already at 0 hp adds death-save failures
+   * instead (see the comments inside). Returns the resulting hp.
    */
-  takeDamage(amount: number): number {
+  takeDamage(amount: number, options?: { critical?: boolean }): number {
     if (amount < 0) throw new Error(`Damage can't be negative, got ${amount}.`)
     const absorbed = Math.min(this.tempHP, amount)
     this.tempHP -= absorbed
-    this.hp = Math.max(this.hp - (amount - absorbed), 0)
+    const remaining = amount - absorbed
+    if (this.hp === 0) {
+      // 5e: damage at 0 hp is a failed death save (two on a critical); damage >= max hp kills outright.
+      if (remaining > 0 && !this.isDead()) {
+        this.deathSaveFailures =
+          remaining >= this.maxHP ? 3 : Math.min(this.deathSaveFailures + (options?.critical ? 2 : 1), 3)
+      }
+      return this.hp
+    }
+    const overflow = remaining - this.hp
+    this.hp = Math.max(this.hp - remaining, 0)
     if (this.hp === 0 && !this.isDead()) {
       this.addCondition("Unconscious")
+      // 5e massive damage: what's left after dropping to 0 is at least max hp -> instant death.
+      if (overflow >= this.maxHP) this.deathSaveFailures = 3
     }
     return this.hp
   }
@@ -832,7 +845,8 @@ export class Character {
 
     this.level = newLevel
     this.maxHP += hpGained
-    this.hp += hpGained
+    // A downed (or dead) character stays at 0 -- gaining max hp doesn't heal them.
+    if (this.hp > 0) this.hp += hpGained
     this.proficiencyBonus = proficiencyBonusForLevel(newLevel)
     this.hitDiceRemaining += 1
 

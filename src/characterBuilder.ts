@@ -644,7 +644,7 @@ export function resolveLevelUp(
     const perLevel = hpTrait ? parseHPIncreaseTrait(hpTrait.desc).perLevel : 0
     if (perLevel > 0) {
       character.maxHP += perLevel
-      character.hp += perLevel
+      if (character.hp > 0) character.hp += perLevel
       summary.hpGained += perLevel
     }
   }

@@ -2111,3 +2111,73 @@ describe("gold rounding", () => {
     assert.equal(c.gold, 0.3);
   });
 });
+
+describe("damage at 0 hp", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  const downed = () => {
+    const c = new Character({ name: "Down", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    return c;
+  };
+
+  test("a hit on a downed character is one failed death save", () => {
+    const c = downed();
+    c.takeDamage(3);
+    assert.equal(c.deathSaveFailures, 1);
+    assert.equal(c.hp, 0);
+  });
+
+  test("a critical hit on a downed character is two failed death saves", () => {
+    const c = downed();
+    c.takeDamage(3, { critical: true });
+    assert.equal(c.deathSaveFailures, 2);
+  });
+
+  test("damage at 0 hp equal to max hp kills outright", () => {
+    const c = downed();
+    c.takeDamage(10);
+    assert.equal(c.isDead(), true);
+  });
+
+  test("massive damage: leftover damage after dropping to 0 >= max hp kills outright", () => {
+    const c = new Character({ name: "Massive", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(20);
+    assert.equal(c.isDead(), true);
+  });
+
+  test("dropping to 0 with less leftover than max hp is only unconscious", () => {
+    const c = new Character({ name: "Survives", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(19);
+    assert.equal(c.isUnconscious(), true);
+    assert.equal(c.deathSaveFailures, 0);
+  });
+
+  test("temp hp absorbing the whole hit on a downed character adds no failure", () => {
+    const c = downed();
+    c.addTempHP(5);
+    c.takeDamage(3);
+    assert.equal(c.deathSaveFailures, 0);
+  });
+});
+
+describe("levelUp on a downed character", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+
+  test("a dead character stays dead at 0 hp, with max hp still raised", () => {
+    const c = new Character({ name: "DeadLv", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.deathSaveFailures = 3;
+    c.levelUp(8);
+    assert.equal(c.hp, 0);
+    assert.ok(c.maxHP > 10);
+    assert.equal(c.isDead(), true);
+  });
+
+  test("an unconscious character stays unconscious at 0 hp", () => {
+    const c = new Character({ name: "DownLv", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.levelUp(8);
+    assert.equal(c.hp, 0);
+    assert.equal(c.isUnconscious(), true);
+  });
+});

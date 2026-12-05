@@ -32,7 +32,7 @@ export interface CombatantInput {
  * species name, a missing SIZE trait, or a dual-choice species parseSizeCategory can't resolve)
  * falls back to undefined instead of aborting start_encounter for every combatant.
  */
-function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
+export function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
   if (!race) return undefined
   try {
     const species = findSpecies2024(race) as { traits: Array<{ name: string; desc: string }> }
@@ -143,18 +143,16 @@ export function findPersistedCombatant(encounter: Encounter, character: Characte
 }
 
 /**
- * Copies a persisted character's conditions onto its combatant in the active encounter, after a
- * character_* tool changed them. Silently no-ops with no encounter, or when the character isn't in
- * it -- the common case, since most character_* calls happen outside combat.
+ * Copies a persisted character's live state (hp, max hp, effective AC, conditions) onto its
+ * combatant in the active encounter, after any character_* tool saved it -- so a mid-fight heal,
+ * level-up, or equipped shield shows up in the fight. Silently no-ops with no encounter, or when the
+ * character isn't in it -- the common case, since most character_* calls happen outside combat.
  */
-export function syncEncounterConditions(encounter: Encounter | null, character: Character): void {
-  if (!encounter || !findPersistedCombatant(encounter, character)) return
-  encounter.setConditions(character.name, character.conditions)
-}
-
-/** Like syncEncounterConditions, plus hp -- for tools that change both (damage, healing, death saves, rests). */
-export function syncEncounterHpAndConditions(encounter: Encounter | null, character: Character): void {
-  if (!encounter || !findPersistedCombatant(encounter, character)) return
+export function syncEncounterCombatant(encounter: Encounter | null, character: Character): void {
+  const combatant = encounter && findPersistedCombatant(encounter, character)
+  if (!encounter || !combatant) return
+  combatant.maxHp = character.maxHP
+  combatant.ac = character.effectiveAC()
   encounter.setHp(character.name, character.hp)
   encounter.setConditions(character.name, character.conditions)
 }
@@ -172,14 +170,19 @@ function combatantOrThrow(encounter: Encounter, name: string): Combatant {
  * encounter_apply_damage. For a persisted character, Character.takeDamage() is the source of truth
  * (it absorbs tempHP first): the character is saved, then the combatant is synced to it.
  */
-export function applyEncounterDamage(encounter: Encounter, name: string, amount: number): Combatant {
+export function applyEncounterDamage(
+  encounter: Encounter,
+  name: string,
+  amount: number,
+  options?: { critical?: boolean },
+): Combatant {
   if (!combatantOrThrow(encounter, name).isPersistedCharacter) {
     return encounter.applyDamage(name, amount)
   }
   const character = loadOrThrow(name)
-  character.takeDamage(amount)
+  character.takeDamage(amount, options)
   save(character)
-  syncEncounterHpAndConditions(encounter, character)
+  syncEncounterCombatant(encounter, character)
   return combatantOrThrow(encounter, name)
 }
 
@@ -194,7 +197,7 @@ export function healInEncounter(encounter: Encounter, name: string, amount: numb
   const character = loadOrThrow(name)
   character.heal(amount)
   save(character)
-  syncEncounterHpAndConditions(encounter, character)
+  syncEncounterCombatant(encounter, character)
   return combatantOrThrow(encounter, name)
 }
 

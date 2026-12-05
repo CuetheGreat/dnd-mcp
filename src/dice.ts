@@ -188,3 +188,11 @@ export function generateInitiativeList(
   const sorted = rolls.sort((a, b) => b.initiative - a.initiative)
   return { sortedList: sorted }
 }
+
+/** Picks one entry uniformly at random. Throws on an empty list rather than returning undefined. */
+export function uniformPick<T>(entries: T[]): T {
+  if (entries.length === 0) {
+    throw new Error("uniformPick called with no entries.")
+  }
+  return entries[Math.floor(Math.random() * entries.length)]
+}

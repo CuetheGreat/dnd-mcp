@@ -1,10 +1,8 @@
 /**
  * Covers the party-roster-aware behavior index.ts's party_short_rest/party_long_rest,
  * get_campaign, start_encounter (includeParty), and suggest_encounter_difficulty handlers
- * implement on top of Campaign.partyMembers -- index.ts itself can't be imported in tests (it
- * calls server.connect(transport) at module load and hangs on stdin, per CLAUDE.md), so this
- * replicates each handler's logic directly against the same Character/characterStore/Campaign/
- * Encounter primitives they call. Campaign objects here are used purely in-memory (like
+ * implement on top of Campaign.partyMembers, via the real functions in party.ts. Campaign
+ * objects here are used purely in-memory (like
  * encounterCampaignSync.test.ts) since none of this logic touches campaignStore/campaign.json;
  * characters are real, disk-backed characterStore records (like encounterCharacterSync.test.ts)
  * since the rest tools actually save to them.

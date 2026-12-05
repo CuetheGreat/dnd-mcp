@@ -1,7 +1,7 @@
 /** Read-only lookups against the hand-authored narrative content library (see lore/). No MCP/transport imports, no network access. */
 
-import fs from "fs"
 import path from "path"
+import { readJson } from "./atomicWrite.js"
 import { fileURLToPath } from "url"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import type { CampaignTone } from "./campaignTone.js"
@@ -61,7 +61,7 @@ export interface LoreBBEG {
 
 function readCategory<T>(fileName: string): T[] {
   const filePath = path.join(loreDir, fileName)
-  return JSON.parse(fs.readFileSync(filePath, "utf-8"))
+  return readJson<T[]>(filePath)
 }
 
 function findByName<T extends { name: string }>(

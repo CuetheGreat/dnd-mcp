@@ -2,7 +2,7 @@ import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 import { slugifyName } from "./slug.js"
-import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
+import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Character, type CharacterOptions } from "./character.js"
 
 const charactersDir = path.join(
@@ -44,15 +44,10 @@ export function loadOrThrow(name: string): Character {
   return load(name)
 }
 
-/** Every saved character, loaded via Character.fromJSON like load() -- for a roster listing. */
-export function listCharacters(): Character[] {
-  fs.mkdirSync(charactersDir, { recursive: true })
-  return fs
-    .readdirSync(charactersDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      return Character.fromJSON(readJson<CharacterOptions>(path.join(charactersDir, file)))
-    })
+/** Every saved character, for a roster listing. Unreadable files are reported in `skipped` (see readAllJson). */
+export function listCharacters(): { characters: Character[]; skipped: string[] } {
+  const { items, skipped } = readAllJson<CharacterOptions>(charactersDir)
+  return { characters: items.map(json => Character.fromJSON(json)), skipped }
 }
 
 export function deleteCharacter(name: string): void {

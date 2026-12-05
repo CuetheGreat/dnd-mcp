@@ -2,18 +2,16 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
-import { Campaign, type Quest } from "./campaign.js"
-import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed, getBBEGToneMismatchNote } from "./campaignSeed.js"
+import type { Quest } from "./campaign.js"
+import { listCampaignSeeds, randomCampaignSeed } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
   save as saveCampaign,
-  existsNamed as campaignExistsNamed,
-  loadNamed as loadCampaignNamed,
   deleteNamed as deleteCampaignNamed,
   list as listCampaignsStore,
-  getActiveName as getActiveCampaignName,
-  setActive as setActiveCampaign,
+  startCampaign,
+  switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
@@ -36,8 +34,7 @@ import {
   healInEncounter,
   markDefeatedNPCs,
   startEncounter,
-  syncEncounterConditions,
-  syncEncounterHpAndConditions,
+  syncEncounterCombatant,
 } from "./encounterService.js"
 import {
   expandCombatantsWithParty,
@@ -96,6 +93,14 @@ import {
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] }
+}
+
+let currentEncounter: Encounter | null = null
+
+/** Saves a character, then copies its hp/max hp/AC/conditions into the active fight (a no-op outside one). Every character_* tool saves through this. */
+function saveAndSync(character: Character): void {
+  save(character)
+  syncEncounterCombatant(currentEncounter, character)
 }
 
 const server = new McpServer(
@@ -307,7 +312,7 @@ server.registerTool(
   async ({ name, abilityScores, maxHP, ac, isPlayerCharacter }) => {
     if (!exists(name)) {
       const character = new Character({ name, abilityScores, maxHP, ac, isPlayerCharacter })
-      save(character)
+      saveAndSync(character)
       return {
         content: [
           { type: "text", text: `Character "${name}" created and saved.` },
@@ -413,7 +418,7 @@ server.registerTool(
       backgroundEquipmentChoice,
     })
     const character = new Character({ ...built, isPlayerCharacter })
-    save(character)
+    saveAndSync(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
     return json({ ...character.toJSON(), classFeatureProgressions })
   },
@@ -436,7 +441,7 @@ server.registerTool(
   async ({ name, voice, quirks, motivation, bondToPlayer }) => {
     const character = loadOrThrow(name)
     const persona = character.setPersona({ voice, quirks, motivation, bondToPlayer })
-    save(character)
+    saveAndSync(character)
     let warning: string | undefined
     if (campaignExists()) {
       const campaign = loadCampaign()
@@ -468,7 +473,7 @@ server.registerTool(
   async ({ name, isPlayerCharacter }) => {
     const character = loadOrThrow(name)
     character.isPlayerCharacter = isPlayerCharacter
-    save(character)
+    saveAndSync(character)
     return json({ name, isPlayerCharacter: character.isPlayerCharacter })
   },
 )
@@ -515,12 +520,12 @@ server.registerTool(
   {
     title: "List all saved characters",
     description:
-      "List every saved character's roster summary (name, isPlayerCharacter, level, hp, maxHP, ac, conditions, isDead, isUnconscious) -- for browsing what exists without a get_character call per name.",
+      "List every saved character's roster summary (name, isPlayerCharacter, level, hp, maxHP, ac, conditions, isDead, isUnconscious) as `characters` -- for browsing what exists without a get_character call per name. An unreadable character file is named in `skipped` instead of failing the whole list.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const summaries = listCharacters().map(characterSummary)
-    return json(summaries)
+    const { characters, skipped } = listCharacters()
+    return json({ characters: characters.map(characterSummary), ...(skipped.length > 0 ? { skipped } : {}) })
   },
 )
 
@@ -733,17 +738,20 @@ server.registerTool(
   {
     title: "Apply damage to a character",
     description:
-      "Load a saved character, reduce their hp (clamped at 0), and save the result.",
+      "Load a saved character, reduce their hp (clamped at 0), and save the result. Temp hp absorbs damage first. A hit on a character already at 0 hp adds a failed death save (two on a critical); damage at or past max hp after reaching 0 kills outright (5e massive damage).",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       amount: z.number().int().min(0).describe("Amount of damage to apply"),
+      critical: z
+        .boolean()
+        .default(false)
+        .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
     }).strict(),
   },
-  async ({ name, amount }) => {
+  async ({ name, amount, critical }) => {
     const character = loadOrThrow(name)
-    const newHP = character.takeDamage(amount)
-    save(character)
-    syncEncounterHpAndConditions(currentEncounter, character)
+    const newHP = character.takeDamage(amount, { critical })
+    saveAndSync(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -766,8 +774,7 @@ server.registerTool(
   async ({ name, amount }) => {
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
-    save(character)
-    syncEncounterHpAndConditions(currentEncounter, character)
+    saveAndSync(character)
     return {
       content: [
         { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
@@ -789,8 +796,7 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
-    save(character)
-    syncEncounterHpAndConditions(currentEncounter, character)
+    saveAndSync(character)
     return json({
             name: character.name,
             hp: character.hp,
@@ -834,8 +840,7 @@ server.registerTool(
     const conditionData = findCondition(condition) as { name: string }
     const character = loadOrThrow(name)
     character.addCondition(conditionData.name, { level, roundsRemaining })
-    save(character)
-    syncEncounterConditions(currentEncounter, character)
+    saveAndSync(character)
     return json({ name, conditions: character.conditions })
   },
 )
@@ -862,8 +867,7 @@ server.registerTool(
     const conditionData = findCondition(condition) as { name: string }
     const character = loadOrThrow(name)
     character.removeCondition(conditionData.name, { levels })
-    save(character)
-    syncEncounterConditions(currentEncounter, character)
+    saveAndSync(character)
     return json({ name, conditions: character.conditions })
   },
 )
@@ -881,8 +885,7 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.tickConditions()
-    save(character)
-    syncEncounterConditions(currentEncounter, character)
+    saveAndSync(character)
     return json({ name, conditions: character.conditions })
   },
 )
@@ -920,7 +923,7 @@ server.registerTool(
   async ({ name, amount, source, expiresIn }) => {
     const character = loadOrThrow(name)
     const tempHP = character.addTempHP(amount, { source, expiresIn })
-    save(character)
+    saveAndSync(character)
     return json({ name, tempHP, tempHPSource: character.tempHPSource, tempHPExpiry: character.tempHPExpiry })
   },
 )
@@ -944,8 +947,7 @@ server.registerTool(
   async ({ name, count, hitDieSize, roll }) => {
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, hitDieSize, { roll })
-    save(character)
-    syncEncounterHpAndConditions(currentEncounter, character)
+    saveAndSync(character)
     return json({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining })
   },
 )
@@ -963,7 +965,7 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.shortRest()
-    save(character)
+    saveAndSync(character)
     return json({ name, resources: character.resources })
   },
 )
@@ -981,8 +983,7 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.longRest()
-    save(character)
-    syncEncounterHpAndConditions(currentEncounter, character)
+    saveAndSync(character)
     return json({
             name,
             hp: character.hp,
@@ -1039,7 +1040,7 @@ server.registerTool(
   async ({ name, resourceName, max, recharge }) => {
     const character = loadOrThrow(name)
     character.addResource(resourceName, max, recharge)
-    save(character)
+    saveAndSync(character)
     return json({ name, resources: character.resources })
   },
 )
@@ -1060,7 +1061,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const success = character.useResource(resourceName, amount)
     if (success) {
-      save(character)
+      saveAndSync(character)
     }
     return json({ name, success, resource: character.getResource(resourceName) })
   },
@@ -1125,7 +1126,7 @@ server.registerTool(
       abilityCheckBonus,
       equipped,
     })
-    save(character)
+    saveAndSync(character)
     return json({ name, inventory: character.inventory, ...result })
   },
 )
@@ -1144,7 +1145,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     const result = character.equipItem(itemName)
-    save(character)
+    saveAndSync(character)
     return json({ name, inventory: character.inventory, ...result })
   },
 )
@@ -1162,7 +1163,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     character.unequipItem(itemName)
-    save(character)
+    saveAndSync(character)
     return json({ name, inventory: character.inventory })
   },
 )
@@ -1181,7 +1182,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     character.removeItem(itemName)
-    save(character)
+    saveAndSync(character)
     return json({ name, inventory: character.inventory })
   },
 )
@@ -1213,7 +1214,7 @@ server.registerTool(
   async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
     const character = loadOrThrow(name)
     character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus })
-    save(character)
+    saveAndSync(character)
     return json({ name, traits: character.traits })
   },
 )
@@ -1232,7 +1233,7 @@ server.registerTool(
   async ({ name, traitName }) => {
     const character = loadOrThrow(name)
     character.removeTrait(traitName)
-    save(character)
+    saveAndSync(character)
     return json({ name, traits: character.traits })
   },
 )
@@ -1258,7 +1259,7 @@ server.registerTool(
     }
     const character = loadOrThrow(characterName)
     character.addItem({ name: result.name, ruleset: result.ruleset })
-    save(character)
+    saveAndSync(character)
     return json({ ...result, characterName, inventory: character.inventory })
   },
 )
@@ -1275,7 +1276,7 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.grantInspiration()
-    save(character)
+    saveAndSync(character)
     return json({ name, hasInspiration: character.hasInspiration })
   },
 )
@@ -1294,7 +1295,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     const success = character.useInspiration()
     if (success) {
-      save(character)
+      saveAndSync(character)
     }
     return json({ name, success })
   },
@@ -1353,14 +1354,13 @@ server.registerTool(
       abilityScoreIncrease,
       featAbilityChoice,
     })
-    save(character)
+    saveAndSync(character)
     return json(result)
   },
 )
 
 /* -- Encounter Tooling -- */
 
-let currentEncounter: Encounter | null = null
 
 function assertEncounterActive(encounter: Encounter | null): asserts encounter is Encounter {
   if (!encounter) {
@@ -1500,16 +1500,20 @@ server.registerTool(
   {
     title: "Apply damage to a combatant in the current encounter",
     description:
-      "Reduce a combatant's hp in the current encounter (clamped at 0).",
+      "Reduce a combatant's hp in the current encounter (clamped at 0). For a persisted character this goes through character_take_damage's rules (temp hp, death-save failures at 0 hp, massive damage).",
     inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
       amount: z.number().int().min(0).describe("Amount of damage to apply"),
+      critical: z
+        .boolean()
+        .default(false)
+        .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
     }).strict(),
   },
-  async ({ name, amount }) => {
+  async ({ name, amount, critical }) => {
     assertEncounterActive(currentEncounter)
 
-    const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount)
+    const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical })
 
     return json({
             ...updatedCombatant,
@@ -2188,21 +2192,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
-    if (campaignExistsNamed(name)) {
-      throw new Error(`A campaign named "${name}" already exists.`)
-    }
-    if (bbegOverride && !seedId) {
-      throw new Error(
-        "bbegOverride requires seedId -- pass a seedId from list_campaign_seeds, or omit bbegOverride to start blank.",
-      )
-    }
-    const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
-    const campaign = new Campaign({ name, ...seed })
-    saveCampaign(campaign)
-
-    const toneMismatch =
-      seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
-
+    const { campaign, toneMismatch } = startCampaign(name, seedId, bbegOverride)
     return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) })
   },
 )
@@ -2215,9 +2205,8 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const activeName = getActiveCampaignName()
-    const campaigns = listCampaignsStore().map(c => ({ ...c, active: c.name === activeName }))
-    return json({ campaigns })
+    const { campaigns, skipped } = listCampaignsStore()
+    return json({ campaigns, ...(skipped.length > 0 ? { skipped } : {}) })
   },
 )
 
@@ -2232,12 +2221,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    if (!campaignExistsNamed(name)) {
-      throw new Error(`No campaign named "${name}" found.`)
-    }
-    const campaign = loadCampaignNamed(name)
-    setActiveCampaign(campaign.name)
-    return json(campaign)
+    return json(switchCampaign(name))
   },
 )
 
@@ -2548,7 +2532,7 @@ server.registerTool(
       )
     }
     character.addItem({ name: itemName })
-    save(character)
+    saveAndSync(character)
     return json({
             characterName,
             itemName,
@@ -2595,7 +2579,7 @@ server.registerTool(
 
     character.removeItem(itemName)
     character.addGold(resolvedPrice)
-    save(character)
+    saveAndSync(character)
     return json({
             name,
             itemName,

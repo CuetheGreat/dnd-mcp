@@ -3,6 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { readJson } from "./atomicWrite.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 
 const srdDir = path.join(
@@ -31,7 +32,7 @@ export function findResourceIn(dir: string, category: string, notFoundLabel: str
   const slug = srdSlugify(name)
   const filePath = path.join(dir, category, `${slug}.json`)
   if (fs.existsSync(filePath)) {
-    return JSON.parse(fs.readFileSync(filePath, "utf-8"))
+    return readJson(filePath)
   }
 
   const categoryDir = path.join(dir, category)
@@ -41,7 +42,7 @@ export function findResourceIn(dir: string, category: string, notFoundLabel: str
     .map(file => file.slice(0, -".json".length))
   const match = fuzzyMatch(slug, slugs)
   if (match) {
-    return JSON.parse(fs.readFileSync(path.join(categoryDir, `${match}.json`), "utf-8"))
+    return readJson(path.join(categoryDir, `${match}.json`))
   }
 
   throw new Error(`${notFoundLabel} "${name}" not found`)
@@ -53,7 +54,7 @@ export function readCategory<T>(dir: string, category: string): T[] {
   return fs
     .readdirSync(categoryDir)
     .filter(file => file.endsWith(".json"))
-    .map(file => JSON.parse(fs.readFileSync(path.join(categoryDir, file), "utf-8")) as T)
+    .map(file => readJson<T>(path.join(categoryDir, file)))
 }
 
 export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)

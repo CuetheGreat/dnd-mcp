@@ -20,8 +20,9 @@ import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 import { slugifyName } from "./slug.js"
-import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
+import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Campaign, type CampaignOptions } from "./campaign.js"
+import { getBBEGToneMismatchNote, loadCampaignSeed } from "./campaignSeed.js"
 
 const dataDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -122,17 +123,25 @@ export function deleteNamed(name: string): void {
   }
 }
 
-/** Every saved campaign's name and current summary, for a roster listing. Doesn't indicate which is active -- see getActiveName(). */
-export function list(): { name: string; currentSummary: string }[] {
+/**
+ * Every saved campaign's name, current summary, and whether it's the active one, for a roster
+ * listing (list_campaigns). Unreadable files are reported in `skipped` (see readAllJson).
+ */
+export function list(): {
+  campaigns: { name: string; currentSummary: string; active: boolean }[]
+  skipped: string[]
+} {
   migrateLegacyCampaignIfPresent()
-  fs.mkdirSync(campaignsDir, { recursive: true })
-  return fs
-    .readdirSync(campaignsDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const json = readJson<CampaignOptions>(path.join(campaignsDir, file))
-      return { name: json.name, currentSummary: json.currentSummary ?? "" }
-    })
+  const activeName = getActiveNameRaw()
+  const { items, skipped } = readAllJson<CampaignOptions>(campaignsDir)
+  return {
+    campaigns: items.map(json => ({
+      name: json.name,
+      currentSummary: json.currentSummary ?? "",
+      active: json.name === activeName,
+    })),
+    skipped,
+  }
 }
 
 export function exists(): boolean {
@@ -152,4 +161,37 @@ export function load(): Campaign {
     throw new Error("No active campaign. Start one with start_campaign or switch_campaign.")
   }
   return loadNamed(name)
+}
+
+/**
+ * start_campaign: creates a new campaign and makes it active, seeded from campaign-seeds.json when
+ * seedId is given (bbegOverride swaps in a different BBEG and requires seedId). Refuses a name
+ * that's already taken. toneMismatch is a non-blocking note when bbegOverride's tone differs from
+ * the seed's.
+ */
+export function startCampaign(
+  name: string,
+  seedId?: string,
+  bbegOverride?: string,
+): { campaign: Campaign; toneMismatch?: string } {
+  if (existsNamed(name)) {
+    throw new Error(`A campaign named "${name}" already exists.`)
+  }
+  if (bbegOverride && !seedId) {
+    throw new Error(
+      "bbegOverride requires seedId -- pass a seedId from list_campaign_seeds, or omit bbegOverride to start blank.",
+    )
+  }
+  const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
+  const campaign = new Campaign({ name, ...seed })
+  save(campaign)
+  const toneMismatch = seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
+  return { campaign, toneMismatch }
+}
+
+/** switch_campaign: makes a saved campaign active (by its stored name) and returns it. Throws if no campaign has that name. */
+export function switchCampaign(name: string): Campaign {
+  const campaign = loadNamed(name)
+  setActive(campaign.name)
+  return campaign
 }

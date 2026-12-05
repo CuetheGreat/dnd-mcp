@@ -115,10 +115,10 @@ describe("listCharacters", () => {
     save(makeCharacter("Grog"));
     save(makeCharacter("Pike"));
 
-    const names = listCharacters().map(c => c.name);
+    const names = listCharacters().characters.map(c => c.name);
     assert.ok(names.includes("Grog"));
     assert.ok(names.includes("Pike"));
-    assert.ok(listCharacters().every(c => c instanceof Character));
+    assert.ok(listCharacters().characters.every(c => c instanceof Character));
   });
 
   test("ignores a stray non-.json file in the characters directory", () => {
@@ -129,6 +129,19 @@ describe("listCharacters", () => {
       assert.doesNotThrow(() => listCharacters());
     } finally {
       fs.rmSync(strayFile, { force: true });
+    }
+  });
+
+  test("a corrupt character file is reported in skipped instead of hiding every other character", () => {
+    save(makeCharacter("Grog"));
+    const corruptFile = path.join(charactersDir, "zz_corrupt_list_test.json");
+    fs.writeFileSync(corruptFile, "{not valid json");
+    try {
+      const { characters, skipped } = listCharacters();
+      assert.ok(characters.some(c => c.name === "Grog"));
+      assert.ok(skipped.some(s => /Failed to parse.*zz_corrupt_list_test\.json/.test(s)));
+    } finally {
+      fs.rmSync(corruptFile, { force: true });
     }
   });
 });
