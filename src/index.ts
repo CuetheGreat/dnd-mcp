@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import type { Quest } from "./campaign.js"
-import { listCampaignSeeds, randomCampaignSeed } from "./campaignSeed.js"
+import { randomCampaignSeed } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
@@ -15,7 +15,7 @@ import {
 } from "./campaignStore.js"
 import { Character, characterSummary } from "./character.js"
 import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
-import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
+import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
   generateInitiativeList,
   roll4d6DropLowest,
@@ -54,46 +54,33 @@ import {
 } from "./flavor.js"
 import { generateEquipmentLoot, generateMagicItemLoot } from "./loot.js"
 import {
-  findBBEG,
-  findLocation,
-  findNPC,
-  findQuestHook,
-  listBBEGs,
-  listLocations,
-  listNPCs,
-  listQuestHooks,
-} from "./lore.js"
-import {
   equipmentCostInGold,
   findCondition,
   findEquipment,
-  findMagicItem,
   findMonster,
-  listConditions,
 } from "./srd.js"
-import {
-  findBackground2024,
-  findClass2024,
-  findEquipment2024,
-  findFeat2024,
-  findMagicItem2024,
-  findSpecies2024,
-  findSpell2024,
-  findSubclass2024,
-  findWeapon2024,
-  listBackgrounds2024,
-  listClasses2024,
-  listFeats2024,
-  listMagicItems2024,
-  listSpecies2024,
-  listSubclasses2024,
-  listWeapons2024,
-} from "./srd2024.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
+import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, rollText, turnLine } from "./summary.js"
 
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] }
+}
+
+/** A result for a roll or state change: a readable line to show the player (see summary.ts), then the full JSON. */
+function reply(line: string, value: unknown) {
+  return { content: [{ type: "text" as const, text: line }, ...json(value).content] }
+}
+
+/** The turn-order line for an encounter's current state. */
+function turnSummary(encounter: Encounter): string {
+  return turnLine({
+    round: encounter.round,
+    current: encounter.getCurrentTurn(),
+    upcoming: encounter.upcomingTurns().map(u => u.combatant),
+    combatOver: encounter.isCombatOver(),
+  })
 }
 
 let currentEncounter: Encounter | null = null
@@ -160,7 +147,7 @@ server.registerTool(
   },
   async ({ notation }) => {
     const result = rollNotation(notation)
-    return json({ ...result, flavor: flavorForRoll(result) })
+    return reply(rollText(result), { ...result, flavor: flavorForRoll(result) })
   },
 )
 
@@ -188,7 +175,7 @@ server.registerTool(
   },
   async ({ modifier, advantage, disadvantage }) => {
     const result = rollD20({ modifier, advantage, disadvantage })
-    return json({ ...result, flavor: flavorForD20(result) })
+    return reply(d20Text(result), { ...result, flavor: flavorForD20(result) })
   },
 )
 
@@ -217,7 +204,7 @@ server.registerTool(
   },
   async ({ dc, modifier, advantage, disadvantage }) => {
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
-    return json({ ...result, flavor: flavorForGenericCheck(result) })
+    return reply(checkLine("Check", result), { ...result, flavor: flavorForGenericCheck(result) })
   },
 )
 
@@ -244,7 +231,7 @@ server.registerTool(
   },
   async ({ notation, critical, vulnerable, resistant }) => {
     const result = rollDamage(notation, critical, vulnerable, resistant)
-    return json({ ...result, flavor: flavorForDamage(result) })
+    return reply(`Damage: ${damageText(result)}`, { ...result, flavor: flavorForDamage(result) })
   },
 )
 
@@ -382,7 +369,7 @@ server.registerTool(
       skillProficiencies: z
         .array(z.string())
         .describe(
-          "Skill names chosen from the class's eligible list (see lookup_class) -- must match its required count exactly, e.g. Fighter needs 2.",
+          "Skill names chosen from the class's eligible list (see srd_lookup class) -- must match its required count exactly, e.g. Fighter needs 2.",
         ),
       toolProficiencies: z
         .array(z.string())
@@ -646,7 +633,10 @@ server.registerTool(
       requiresSight,
       requiresHearing,
     })
-    return json({ ...result, flavor: flavorForCheck(result, ability, isSavingThrow) })
+    return reply(
+      checkLine(`${character.name} ${skill ?? ability} ${isSavingThrow ? "save" : "check"}`, result),
+      { ...result, flavor: flavorForCheck(result, ability, isSavingThrow) },
+    )
   },
 )
 
@@ -741,7 +731,7 @@ server.registerTool(
       targetConditions: resolvedTargetConditions,
       withinFiveFeet,
     })
-    return json({ ...result, flavor: flavorForAttack(result, ability) })
+    return reply(attackLine(character.name, result, targetName), { ...result, flavor: flavorForAttack(result, ability) })
   },
 )
 
@@ -764,11 +754,14 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.takeDamage(amount, { critical })
     saveAndSync(character)
-    return {
-      content: [
-        { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
-      ],
-    }
+    return reply(hpText(character.name, newHP, character.maxHP), {
+      name: character.name,
+      hp: newHP,
+      maxHP: character.maxHP,
+      tempHP: character.tempHP,
+      deathSaveFailures: character.deathSaveFailures,
+      isDead: character.isDead(),
+    })
   },
 )
 
@@ -787,11 +780,14 @@ server.registerTool(
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
     saveAndSync(character)
-    return {
-      content: [
-        { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
-      ],
-    }
+    return reply(hpText(character.name, newHP, character.maxHP), {
+      name: character.name,
+      hp: newHP,
+      maxHP: character.maxHP,
+      tempHP: character.tempHP,
+      deathSaveFailures: character.deathSaveFailures,
+      isDead: character.isDead(),
+    })
   },
 )
 
@@ -809,7 +805,14 @@ server.registerTool(
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
     saveAndSync(character)
-    return json({
+    return reply(
+      deathSaveLine(character.name, outcome.roll, {
+        hp: character.hp,
+        successes: character.deathSaveSuccesses,
+        failures: character.deathSaveFailures,
+        isDead: character.isDead(),
+      }),
+      {
             name: character.name,
             hp: character.hp,
             deathSaveSuccesses: character.deathSaveSuccesses,
@@ -818,7 +821,8 @@ server.registerTool(
             isDead: character.isDead(),
             roll: outcome.roll,
             flavor: flavorForDeathSave(outcome),
-          })
+          },
+    )
   },
 )
 
@@ -853,7 +857,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.addCondition(conditionData.name, { level, roundsRemaining })
     saveAndSync(character)
-    return json({ name, conditions: character.conditions })
+    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
   },
 )
 
@@ -880,7 +884,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.removeCondition(conditionData.name, { levels })
     saveAndSync(character)
-    return json({ name, conditions: character.conditions })
+    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
   },
 )
 
@@ -898,7 +902,7 @@ server.registerTool(
     const character = loadOrThrow(name)
     character.tickConditions()
     saveAndSync(character)
-    return json({ name, conditions: character.conditions })
+    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
   },
 )
 
@@ -1118,7 +1122,7 @@ server.registerTool(
   {
     title: "Add an item to a character's inventory",
     description:
-      "Load a saved character, add a named item to their inventory (optionally with mechanical bonuses while equipped), and save. Use lookup_magic_item/lookup_equipment first to decide what bonuses (if any) an item should carry -- this tool doesn't parse item text automatically.",
+      "Load a saved character, add a named item to their inventory (optionally with mechanical bonuses while equipped), and save. Use srd_lookup (magic_item or equipment) first to decide what bonuses (if any) an item should carry -- this tool doesn't parse item text automatically.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe('Name of the item, e.g. "Ring of Protection"'),
@@ -1255,7 +1259,7 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses). A deposited item\'s ruleset is preserved on the inventory entry, so a later lookup_magic_item vs lookup_magic_item_2024 (or lookup_equipment) call on it doesn\'t have to guess.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
     inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
@@ -1336,13 +1340,13 @@ server.registerTool(
         .string()
         .optional()
         .describe(
-          "SRD 2024 subclass name (see lookup_subclass), e.g. \"Champion\" -- only valid at the class's subclass-grant level (3 for every cached class).",
+          "SRD 2024 subclass name (see srd_lookup subclass), e.g. \"Champion\" -- only valid at the class's subclass-grant level (3 for every cached class).",
         ),
       featChoice: z
         .string()
         .optional()
         .describe(
-          "SRD 2024 feat name (see lookup_feat) -- only valid at a level the class grants a feat choice (4/8/12/16, plus 6/14 for Fighter; 19 for an Epic Boon feat).",
+          "SRD 2024 feat name (see srd_lookup feat) -- only valid at a level the class grants a feat choice (4/8/12/16, plus 6/14 for Fighter; 19 for an Epic Boon feat).",
         ),
       abilityScoreIncrease: abilityIncreaseSchema
         .optional()
@@ -1430,7 +1434,7 @@ server.registerTool(
               .string()
               .optional()
               .describe(
-                "SRD monster name (see lookup_monster), e.g. \"Goblin\" -- resolves hp/ac/xp/initiative automatically instead of supplying them by hand. `name` stays the unique combat label (e.g. \"Goblin 1\") for multiple instances of the same monster.",
+                "SRD monster name (see srd_lookup monster), e.g. \"Goblin\" -- resolves hp/ac/xp/initiative automatically instead of supplying them by hand. `name` stays the unique combat label (e.g. \"Goblin 1\") for multiple instances of the same monster.",
               ),
             team: z
               .string()
@@ -1452,7 +1456,7 @@ server.registerTool(
   async ({ combatants, includeParty }) => {
     const effectiveCombatants = expandCombatantsWithParty(combatants, includeParty, includeParty ? loadCampaign() : null)
     currentEncounter = startEncounter(currentEncounter, effectiveCombatants)
-    return json({
+    return reply(turnSummary(currentEncounter), {
             round: currentEncounter.round,
             combatants: currentEncounter.combatants,
             currentTurn: currentEncounter.getCurrentTurn(),
@@ -1474,7 +1478,7 @@ server.registerTool(
   async () => {
     assertEncounterActive(currentEncounter)
 
-    return json({
+    return reply(turnSummary(currentEncounter), {
             ...currentEncounter,
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
@@ -1496,7 +1500,7 @@ server.registerTool(
 
     endTurn(currentEncounter)
 
-    return json({
+    return reply(turnSummary(currentEncounter), {
             round: currentEncounter.round,
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
@@ -1527,7 +1531,7 @@ server.registerTool(
 
     const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical })
 
-    return json({
+    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp), {
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
@@ -1551,7 +1555,7 @@ server.registerTool(
 
     const updatedCombatant = healInEncounter(currentEncounter, name, amount)
 
-    return json({
+    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp), {
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
@@ -1592,7 +1596,7 @@ server.registerTool(
       level,
       roundsRemaining,
     })
-    return json({ combatantName, conditions: combatant.conditions })
+    return reply(conditionsText(combatantName, combatant.conditions), { combatantName, conditions: combatant.conditions })
   },
 )
 
@@ -1619,7 +1623,7 @@ server.registerTool(
     assertEncounterActive(currentEncounter)
     const conditionData = findCondition(condition) as { name: string }
     const combatant = currentEncounter.removeCondition(combatantName, conditionData.name, { levels })
-    return json({ combatantName, conditions: combatant.conditions })
+    return reply(conditionsText(combatantName, combatant.conditions), { combatantName, conditions: combatant.conditions })
   },
 )
 
@@ -1767,415 +1771,81 @@ server.registerTool(
   },
 )
 
-/* -- SRD Reference Lookup Tooling -- */
+/* -- Reference Lookups (SRD rules + lore library) -- */
 
 server.registerTool(
-  "lookup_monster",
+  "srd_lookup",
   {
-    title: "Look up a monster",
-    description: "Look up a D&D 5e SRD monster's stat block by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the monster, e.g. \"Goblin\""),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const monster = findMonster(name)
-    return json(monster)
-  },
-)
-
-server.registerTool(
-  "lookup_equipment",
-  {
-    title: "Look up equipment",
-    description: "Look up a D&D 5e SRD weapon or piece of equipment by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the equipment, e.g. \"Longsword\""),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const equipment = findEquipment(name)
-    return json(equipment)
-  },
-)
-
-server.registerTool(
-  "lookup_magic_item",
-  {
-    title: "Look up a magic item",
-    description: "Look up a D&D 5e SRD magic item by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the magic item, e.g. \"Adamantine Armor\""),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const magicItem = findMagicItem(name)
-    return json(magicItem)
-  },
-)
-
-server.registerTool(
-  "lookup_condition",
-  {
-    title: "Look up a condition",
-    description: "Look up a D&D 5e SRD condition by name, e.g. \"Prone\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the condition, e.g. "Prone"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findCondition(name))
-  },
-)
-
-server.registerTool(
-  "list_conditions",
-  {
-    title: "List conditions",
-    description: "List the D&D 5e SRD condition names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listConditions())
-  },
-)
-
-/* -- SRD 2024 Reference Lookup Tooling (character creation: species/classes/backgrounds/feats) -- */
-
-server.registerTool(
-  "lookup_class",
-  {
-    title: "Look up a class",
-    description: "Look up a D&D 5e (2024) SRD base class by name, e.g. \"Fighter\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the class, e.g. "Fighter"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findClass2024(name))
-  },
-)
-
-server.registerTool(
-  "list_classes",
-  {
-    title: "List classes",
-    description: "List the D&D 5e (2024) SRD base class names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listClasses2024())
-  },
-)
-
-server.registerTool(
-  "lookup_subclass",
-  {
-    title: "Look up a subclass",
-    description: "Look up a D&D 5e (2024) SRD subclass by name, e.g. \"Champion\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the subclass, e.g. "Champion"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findSubclass2024(name))
-  },
-)
-
-server.registerTool(
-  "list_subclasses",
-  {
-    title: "List subclasses",
-    description: "List the D&D 5e (2024) SRD subclass names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listSubclasses2024())
-  },
-)
-
-server.registerTool(
-  "lookup_species",
-  {
-    title: "Look up a species",
-    description: "Look up a D&D 5e (2024) SRD species by name, e.g. \"Elf\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the species, e.g. "Elf"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findSpecies2024(name))
-  },
-)
-
-server.registerTool(
-  "list_species",
-  {
-    title: "List species",
-    description: "List the D&D 5e (2024) SRD species names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listSpecies2024())
-  },
-)
-
-server.registerTool(
-  "lookup_background",
-  {
-    title: "Look up a background",
-    description: "Look up a D&D 5e (2024) SRD background by name, e.g. \"Acolyte\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the background, e.g. "Acolyte"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findBackground2024(name))
-  },
-)
-
-server.registerTool(
-  "list_backgrounds",
-  {
-    title: "List backgrounds",
-    description: "List the D&D 5e (2024) SRD background names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listBackgrounds2024())
-  },
-)
-
-server.registerTool(
-  "lookup_feat",
-  {
-    title: "Look up a feat",
-    description: "Look up a D&D 5e (2024) SRD feat by name, e.g. \"Alert\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the feat, e.g. "Alert"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findFeat2024(name))
-  },
-)
-
-server.registerTool(
-  "list_feats",
-  {
-    title: "List feats",
-    description: "List the D&D 5e (2024) SRD feat names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listFeats2024())
-  },
-)
-
-server.registerTool(
-  "lookup_weapon",
-  {
-    title: "Look up a weapon",
+    title: "Look up an SRD rules entry",
     description:
-      "Look up a D&D 5e (2024) SRD weapon by name, e.g. \"Dagger\" -- includes ready-to-use damage dice notation.",
+      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated). Categories: monster and condition (2014 data); " +
+      "class, subclass, species, background, feat, weapon (with damage dice), armor, spell (2024 data); equipment and magic_item (both -- " +
+      "2024 by default; 2024 equipment is general gear such as tools and packs, while 2014 equipment also covers weapons and armor). " +
+      "A monster comes back as a compact stat block (AC, HP, speed, ability scores, attacks with to-hit/damage/save DC); pass " +
+      'detail: "full" for the raw entry with every ability\'s text.',
     inputSchema: z.object({
-      name: z.string().describe('Name of the weapon, e.g. "Dagger"'),
+      category: z.enum(SRD_CATEGORIES).describe("What kind of entry"),
+      name: z.string().describe('Entry name, e.g. "Goblin", "Fireball", "Champion"'),
+      ruleset: z.enum(["2014", "2024"]).optional().describe("Which SRD edition; defaults to the one cached for the category (2024 where both exist)"),
+      detail: z.enum(["brief", "full"]).default("brief").describe("Monsters only: compact stat block (brief) or the raw entry (full)"),
     }).strict(),
   },
-  async ({ name }) => {
-    return json(findWeapon2024(name))
-  },
+  async ({ category, name, ruleset, detail }) => json(srdLookup(category, name, ruleset, detail)),
 )
 
 server.registerTool(
-  "list_weapons",
+  "srd_list",
   {
-    title: "List weapons",
-    description: "List the D&D 5e (2024) SRD weapon names.",
+    title: "List SRD entries in a category",
+    description:
+      "List the names in one SRD category (same categories and ruleset defaults as srd_lookup). Monsters include challenge rating; magic items include rarity.",
+    inputSchema: z.object({
+      category: z.enum(SRD_CATEGORIES).describe("What kind of entry"),
+      ruleset: z.enum(["2014", "2024"]).optional().describe("Which SRD edition; defaults as in srd_lookup"),
+    }).strict(),
+  },
+  async ({ category, ruleset }) => json(srdList(category, ruleset)),
+)
+
+server.registerTool(
+  "lore_list",
+  {
+    title: "Browse the lore library",
+    description:
+      "Browse the hand-authored lore library, one page at a time: names plus a one-sentence summary. Kinds: npc, location, quest_hook, " +
+      "bbeg (villains and calamities, with GM-only true goals and escalation stages), campaign_seed (premises to start a campaign from -- " +
+      "pass a seed's name as start_campaign's seedId). These are reusable templates, separate from the live campaign: to bring an NPC or " +
+      "location into the story, add it with add_npc/add_location.",
+    inputSchema: z.object({
+      kind: z.enum(LORE_KINDS).describe("Which part of the library"),
+      limit: z.number().int().min(1).max(100).default(20).describe("Entries per page"),
+      offset: z.number().int().min(0).default(0).describe("Entries to skip (for the next page, add limit)"),
+    }).strict(),
+  },
+  async ({ kind, limit, offset }) => json(loreList(kind, limit, offset)),
+)
+
+server.registerTool(
+  "lore_find",
+  {
+    title: "Look up a lore library entry",
+    description: "Return one lore library entry in full, by name (or by id for a campaign_seed). Typos and partial names are tolerated.",
+    inputSchema: z.object({
+      kind: z.enum(LORE_KINDS).describe("Which part of the library"),
+      name: z.string().describe("Entry name (or campaign seed id)"),
+    }).strict(),
+  },
+  async ({ kind, name }) => json(loreFind(kind, name)),
+)
+
+server.registerTool(
+  "lore_random_seed",
+  {
+    title: "Pick a random campaign seed",
+    description: "Pick a random premise from the campaign seed gallery, for a player who wants the DM to choose.",
     inputSchema: z.object({}).strict(),
   },
-  async () => {
-    return json(listWeapons2024())
-  },
-)
-
-server.registerTool(
-  "lookup_gear",
-  {
-    title: "Look up adventuring gear",
-    description:
-      "Look up a D&D 5e (2024) SRD piece of general equipment by name (tools, packs, potions, wondrous items, etc.), e.g. \"Calligrapher's Supplies\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the item, e.g. "Calligrapher\'s Supplies"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findEquipment2024(name))
-  },
-)
-
-server.registerTool(
-  "lookup_spell",
-  {
-    title: "Look up a spell",
-    description:
-      "Look up a D&D 5e (2024) SRD spell by name, e.g. \"Fireball\" -- level, school, casting time, range, components, duration, and description.",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the spell, e.g. "Fireball"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findSpell2024(name))
-  },
-)
-
-server.registerTool(
-  "lookup_magic_item_2024",
-  {
-    title: "Look up a magic item (2024)",
-    description: "Look up a D&D 5e (2024) SRD magic item by name, e.g. \"Dragon Orb\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the magic item, e.g. "Dragon Orb"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findMagicItem2024(name))
-  },
-)
-
-server.registerTool(
-  "list_magic_items_2024",
-  {
-    title: "List magic items (2024)",
-    description: "List the D&D 5e (2024) SRD magic item names, each with its rarity.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listMagicItems2024())
-  },
-)
-
-/* -- Lore Library Tooling -- */
-
-server.registerTool(
-  "list_npcs",
-  {
-    title: "List NPCs",
-    description:
-      "List the authored NPC roster available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listNPCs())
-  },
-)
-
-server.registerTool(
-  "find_npc",
-  {
-    title: "Find an NPC",
-    description: "Look up a single authored NPC by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the NPC"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findNPC(name))
-  },
-)
-
-server.registerTool(
-  "list_locations",
-  {
-    title: "List locations",
-    description:
-      "List the authored location roster available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listLocations())
-  },
-)
-
-server.registerTool(
-  "find_location",
-  {
-    title: "Find a location",
-    description: "Look up a single authored location by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the location"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findLocation(name))
-  },
-)
-
-server.registerTool(
-  "list_quest_hooks",
-  {
-    title: "List quest hooks",
-    description:
-      "List the authored quest hook roster available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listQuestHooks())
-  },
-)
-
-server.registerTool(
-  "find_quest_hook",
-  {
-    title: "Find a quest hook",
-    description: "Look up a single authored quest hook by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the quest hook"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findQuestHook(name))
-  },
-)
-
-server.registerTool(
-  "list_bbegs",
-  {
-    title: "List BBEGs",
-    description:
-      "List the authored BBEG (final antagonist) roster -- each with a goal, minions, tied locations, and escalation stages -- available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listBBEGs())
-  },
-)
-
-server.registerTool(
-  "find_bbeg",
-  {
-    title: "Find a BBEG",
-    description: "Look up a single authored BBEG by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the BBEG"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return json(findBBEG(name))
-  },
-)
-
-server.registerTool(
-  "list_campaign_seeds",
-  {
-    title: "List campaign seeds",
-    description:
-      "List the authored campaign seed gallery (id + one-line teaser) to browse before starting a campaign. Pass a chosen id as start_campaign's seedId.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(listCampaignSeeds())
-  },
+  async () => json(randomCampaignSeed()),
 )
 
 /* -- Campaign Tooling -- */
@@ -2187,17 +1857,17 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_list (kind campaign_seed) first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from lore_list kind bbeg) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
         .string()
         .optional()
-        .describe("Id of a campaign seed from list_campaign_seeds. Omit to start blank."),
+        .describe("Id of a campaign seed from lore_list (kind campaign_seed). Omit to start blank."),
       bbegOverride: z
         .string()
         .optional()
-        .describe("Name of a BBEG from list_bbegs to slot into the seed instead of its default."),
+        .describe("Name of a BBEG from lore_list (kind bbeg) to slot into the seed instead of its default."),
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
@@ -2653,19 +2323,6 @@ server.registerTool(
     return json({ name, removed: true })
   },
 )
-
-server.registerTool(
-  "get_random_campaign_seed",
-  {
-    title: "Get a random campaign seed",
-    description: "Get a random campaign seed from the campaign seeds gallery.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return json(randomCampaignSeed())
-  }
-)
-
 
 server.registerTool(
   "delete_campaign",

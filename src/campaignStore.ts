@@ -176,7 +176,7 @@ export function startCampaign(
   }
   if (bbegOverride && !seedId) {
     throw new Error(
-      "bbegOverride requires seedId -- pass a seedId from list_campaign_seeds, or omit bbegOverride to start blank.",
+      "bbegOverride requires seedId -- pass a seedId from lore_list (kind campaign_seed), or omit bbegOverride to start blank.",
     )
   }
   const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}

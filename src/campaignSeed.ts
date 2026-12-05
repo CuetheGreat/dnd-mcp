@@ -35,7 +35,7 @@ function readSeeds(): CampaignSeed[] {
   return readJson<CampaignSeed[]>(seedFile)
 }
 
-function findSeed(id: string): CampaignSeed {
+export function findSeed(id: string): CampaignSeed {
   const normalized = id.trim().toLowerCase()
   const seed = readSeeds().find(s => s.id.toLowerCase() === normalized)
   if (!seed) {

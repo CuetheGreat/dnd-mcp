@@ -8,7 +8,7 @@
 const READ_ONLY = [
   /^(get|list|lookup|find|srd|lore)_/,
   /^roll/,
-  /^(oracle|suggest_encounter_difficulty|check_damage_type|initiative_list|ability_score_generator|character_ability_check|get_random_campaign_seed)$/,
+  /^(oracle|suggest_encounter_difficulty|check_damage_type|initiative_list|ability_score_generator|character_ability_check)$/,
 ]
 const DESTRUCTIVE = [/^(delete|remove)_/, /^(trim_log|discard_encounter)$/]
 const IDEMPOTENT = [/^(update|set)_/, /_set_/, /^switch_campaign$/]

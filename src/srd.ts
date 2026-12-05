@@ -120,3 +120,129 @@ export function listMagicItems(): { name: string; rarity: string }[] {
 export function listEquipment(): { name: string }[] {
   return readCategory<{ name: string }>(srdDir, "equipment").map(d => ({ name: d.name })).sort(byName)
 }
+
+/** Every cached 2014 monster's name and challenge rating, for srd_list. */
+export function listMonsters(): { name: string; cr: number }[] {
+  return readCategory<{ name: string; challenge_rating: number }>(srdDir, "monsters")
+    .map(d => ({ name: d.name, cr: d.challenge_rating }))
+    .sort(byName)
+}
+
+interface RawMonsterAction {
+  name: string
+  desc: string
+  attack_bonus?: number
+  dc?: { dc_type: { name: string }; dc_value: number; success_type: string }
+  damage?: Array<{ damage_dice?: string; damage_type?: { name: string } }>
+  usage?: { type: string; dice?: string; min_value?: number; times?: number }
+}
+
+interface RawMonster {
+  name: string
+  size: string
+  type: string
+  alignment: string
+  armor_class: Array<{ value: number }>
+  hit_points: number
+  hit_dice: string
+  speed: Record<string, string>
+  strength: number
+  dexterity: number
+  constitution: number
+  intelligence: number
+  wisdom: number
+  charisma: number
+  challenge_rating: number
+  xp: number
+  damage_vulnerabilities: string[]
+  damage_resistances: string[]
+  damage_immunities: string[]
+  condition_immunities: Array<{ name: string }>
+  senses: Record<string, string | number>
+  languages: string
+  special_abilities?: Array<{ name: string }>
+  actions?: RawMonsterAction[]
+  legendary_actions?: Array<{ name: string }>
+  reactions?: Array<{ name: string }>
+}
+
+export interface MonsterAction {
+  name: string
+  desc: string
+  toHit?: number
+  /** One entry per damage component, e.g. ["2d10+8 piercing", "2d6 fire"]. */
+  damage: string[]
+  dc?: { ability: string; value: number; onSave: string }
+  usage?: string
+}
+
+export interface MonsterStatBlock {
+  name: string
+  type: string
+  ac: number
+  hp: number
+  hitDice: string
+  speed: string
+  abilities: Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>
+  cr: number
+  xp: number
+  vulnerabilities: string[]
+  resistances: string[]
+  immunities: string[]
+  conditionImmunities: string[]
+  senses: string
+  languages: string
+  actions: MonsterAction[]
+  specialAbilities: string[]
+  legendaryActions: string[]
+  reactions: string[]
+}
+
+/**
+ * What a successful save does. The cached data marks some save-for-half actions (e.g. dragon
+ * breath) as success_type "none" while their text says "half as much damage", so the text wins.
+ */
+function saveOutcome(action: RawMonsterAction): string {
+  const type = action.dc?.success_type ?? "none"
+  return type === "none" && /half as much damage/i.test(action.desc) ? "half" : type
+}
+
+/**
+ * The parts of a cached 2014 monster a DM runs a fight from -- AC, HP, speed, ability scores, and
+ * attacks with to-hit/damage/save DC -- without the API's urls, indexes and proficiency arrays
+ * (about a third the size). Special/legendary/reaction abilities are listed by name; pass
+ * detail "full" to srd_lookup for their text.
+ */
+export function monsterStatBlock(raw: unknown): MonsterStatBlock {
+  const m = raw as RawMonster
+  const usageText = (u: RawMonsterAction["usage"]) =>
+    !u ? undefined : u.type === "recharge on roll" ? `recharge ${u.min_value}-6` : u.times ? `${u.times}/${u.type.replace("per ", "")}` : u.type
+  return {
+    name: m.name,
+    type: `${m.size} ${m.type}, ${m.alignment}`,
+    ac: m.armor_class[0]?.value ?? 10,
+    hp: m.hit_points,
+    hitDice: m.hit_dice,
+    speed: Object.entries(m.speed).map(([mode, value]) => `${mode} ${value}`).join(", "),
+    abilities: { str: m.strength, dex: m.dexterity, con: m.constitution, int: m.intelligence, wis: m.wisdom, cha: m.charisma },
+    cr: m.challenge_rating,
+    xp: m.xp,
+    vulnerabilities: m.damage_vulnerabilities,
+    resistances: m.damage_resistances,
+    immunities: m.damage_immunities,
+    conditionImmunities: m.condition_immunities.map(c => c.name),
+    senses: Object.entries(m.senses).map(([sense, value]) => `${sense.replace(/_/g, " ")} ${value}`).join(", "),
+    languages: m.languages,
+    actions: (m.actions ?? []).map(a => ({
+      name: a.name,
+      desc: a.desc,
+      ...(a.attack_bonus !== undefined ? { toHit: a.attack_bonus } : {}),
+      damage: (a.damage ?? []).filter(d => d.damage_dice).map(d => `${d.damage_dice}${d.damage_type ? ` ${d.damage_type.name.toLowerCase()}` : ""}`),
+      ...(a.dc ? { dc: { ability: a.dc.dc_type.name.toLowerCase(), value: a.dc.dc_value, onSave: saveOutcome(a) } } : {}),
+      ...(a.usage ? { usage: usageText(a.usage) } : {}),
+    })),
+    specialAbilities: (m.special_abilities ?? []).map(s => s.name),
+    legendaryActions: (m.legendary_actions ?? []).map(l => l.name),
+    reactions: (m.reactions ?? []).map(r => r.name),
+  }
+}

@@ -210,7 +210,7 @@ export interface InventoryItem {
   abilityCheckBonus?: number
   /**
    * Which SRD magic-items cache this item's name resolves against (e.g. as rolled by
-   * generate_loot) -- disambiguates a later lookup_magic_item vs lookup_magic_item_2024 call.
+   * generate_loot) -- tells a later srd_lookup call which ruleset to pass.
    * Undefined for items that never went through that path (unknown, not a "2014" default).
    */
   ruleset?: MagicItemRuleset

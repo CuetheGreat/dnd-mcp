@@ -60,8 +60,8 @@ function weightedPick<T>(entries: [T, number][]): T {
  * 2014 SRD's magic-items cache (srd.ts) by default, matching this function's existing behavior --
  * pass `ruleset: "2024"` to draw from the 2024 cache (srd2024.ts) instead. Returns the ruleset
  * actually used alongside the name/rarity, since a caller that didn't pass one explicitly still
- * needs to know which cache produced the result (e.g. to pick the matching lookup_magic_item vs
- * lookup_magic_item_2024 tool afterward). Returns just a name and rarity, no mechanical bonuses --
+ * needs to know which cache produced the result (e.g. to pass the matching ruleset to srd_lookup
+ * afterward). Returns just a name and rarity, no mechanical bonuses --
  * consistent with create_character_from_srd's unslotted-starting-gear convention (see
  * ROADMAP.md's "Inventory v1 boundaries" note). Throws if partyLevel is out of the valid 1-20
  * range, or if no items exist for the rolled rarity (shouldn't happen given the cached data, but

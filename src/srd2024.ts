@@ -20,7 +20,7 @@ function findResource(category: string, label: string, name: string): unknown {
   return findResourceIn(srd2024Dir, category, `SRD 2024 ${label}`, name)
 }
 
-function listResourceNames(category: string): string[] {
+export function listResourceNames(category: string): string[] {
   return readCategory<{ name: string }>(srd2024Dir, category).map(d => d.name).sort()
 }
 
