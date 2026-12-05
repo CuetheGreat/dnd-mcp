@@ -3,6 +3,7 @@ import {
   removeConditionFromList,
   type Condition,
 } from "./character.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
 
 /**
  * A combatant's position relative to whoever's turn it was when last declared, DM-declared -- see
@@ -190,10 +191,7 @@ export class Encounter {
 
   applyDamage(targetName: string, damage: number): Combatant {
     if (damage < 0) throw new Error(`Damage can't be negative, got ${damage}.`)
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.hp = Math.max(0, target.hp - damage)
     this.version++
     return target
@@ -201,10 +199,7 @@ export class Encounter {
 
   heal(targetName: string, amount: number): Combatant {
     if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.hp = Math.min(target.maxHp, target.hp + amount)
 
     this.version++
@@ -218,10 +213,7 @@ export class Encounter {
    * tempHP-aware takeDamage()), so the in-combat Combatant.hp doesn't drift from that value.
    */
   setHp(targetName: string, hp: number): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.hp = Math.max(0, hp)
 
     this.version++
@@ -235,10 +227,7 @@ export class Encounter {
    * in-combat Combatant.conditions doesn't drift from that value.
    */
   setConditions(targetName: string, conditions: Condition[]): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.conditions = conditions
 
     this.version++
@@ -252,10 +241,7 @@ export class Encounter {
    * truth to protect.
    */
   setZone(targetName: string, zone: Zone): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.zone = zone
 
     this.version++
@@ -291,11 +277,21 @@ export class Encounter {
     return combatant
   }
 
-  private findAdHocCombatant(name: string): Combatant {
+  /** Finds a combatant by exact name, or throws with the closest name as a suggestion. */
+  combatantNamed(name: string): Combatant {
     const combatant = this.combatants.find(c => c.name === name)
     if (!combatant) {
-      throw new Error(`Combatant "${name}" not found.`)
+      const suggestion = fuzzyMatch(name, this.combatants.map(c => c.name))
+      throw new Error(
+        `Combatant "${name}" not found.` +
+          (suggestion ? ` Did you mean "${suggestion}"?` : ` Combatants: ${this.combatants.map(c => c.name).join(", ")}.`),
+      )
     }
+    return combatant
+  }
+
+  private findAdHocCombatant(name: string): Combatant {
+    const combatant = this.combatantNamed(name)
     if (combatant.isPersistedCharacter) {
       throw new Error(
         `"${name}" is a persisted character -- use character_add_condition/character_remove_condition instead, which next_turn/targetName already sync onto this combatant.`,

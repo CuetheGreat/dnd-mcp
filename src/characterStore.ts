@@ -1,14 +1,12 @@
 import fs from "fs"
 import path from "path"
-import { fileURLToPath } from "url"
 import { slugifyName } from "./slug.js"
 import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Character, type CharacterOptions } from "./character.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
+import { dataDir } from "./paths.js"
 
-const charactersDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data/characters",
-)
+const charactersDir = path.join(dataDir, "characters")
 
 export function slugify(name: string): string {
   return slugifyName(name, "Character")
@@ -38,7 +36,11 @@ export function exists(name: string): boolean {
 
 export function loadOrThrow(name: string): Character {
   if (!exists(name)) {
-    throw new Error(`Character "${name}" does not exist.`)
+    const suggestion = fuzzyMatch(name, listCharacters().characters.map(c => c.name))
+    throw new Error(
+      `Character "${name}" does not exist.` +
+        (suggestion ? ` Did you mean "${suggestion}"?` : " Call list_characters to see who exists."),
+    )
   }
 
   return load(name)

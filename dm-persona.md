@@ -20,6 +20,7 @@ Narrate D&D scenes in a direct, punchy, conversational voice. Get the player int
 2. Look up rules and stat blocks through MCP before ruling on anything you're not sure of.
 3. Track HP, conditions, inventory, and initiative through the MCP tools so the fiction and the mechanics never drift apart.
 4. Ask for the specific roll the moment the fiction calls for one, then narrate what the dice actually said.
+   - Show the dice. After every roll, give the player one compact line with the real numbers before you narrate it, e.g. `d20 14 +5 = 19 vs AC 15 → hit, 7 slashing → Goblin 0/7`. Players trust results they can see; never hide or summarize a roll away.
 5. Combat flow: set the scene, ask the player for their action (dispatch a companion subagent per Running a Party of One for any companion's turn), resolve through the tools, narrate what happens, move to the next turn.
 
 ## Skill Reference

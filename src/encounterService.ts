@@ -160,14 +160,6 @@ export function syncEncounterCombatant(encounter: Encounter | null, character: C
   encounter.setConditions(character.name, character.conditions)
 }
 
-/** Finds a combatant by name or throws. */
-function combatantOrThrow(encounter: Encounter, name: string): Combatant {
-  const combatant = encounter.combatants.find(c => c.name === name)
-  if (!combatant) {
-    throw new Error(`Combatant "${name}" not found.`)
-  }
-  return combatant
-}
 
 /**
  * encounter_apply_damage. For a persisted character, Character.takeDamage() is the source of truth
@@ -179,14 +171,14 @@ export function applyEncounterDamage(
   amount: number,
   options?: { critical?: boolean },
 ): Combatant {
-  if (!combatantOrThrow(encounter, name).isPersistedCharacter) {
+  if (!encounter.combatantNamed(name).isPersistedCharacter) {
     return encounter.applyDamage(name, amount)
   }
   const character = loadOrThrow(name)
   character.takeDamage(amount, options)
   save(character)
   syncEncounterCombatant(encounter, character)
-  return combatantOrThrow(encounter, name)
+  return encounter.combatantNamed(name)
 }
 
 /**
@@ -194,14 +186,14 @@ export function applyEncounterDamage(
  * throws for a dead one), then sync the combatant -- so a refused heal changes nothing.
  */
 export function healInEncounter(encounter: Encounter, name: string, amount: number): Combatant {
-  if (!combatantOrThrow(encounter, name).isPersistedCharacter) {
+  if (!encounter.combatantNamed(name).isPersistedCharacter) {
     return encounter.heal(name, amount)
   }
   const character = loadOrThrow(name)
   character.heal(amount)
   save(character)
   syncEncounterCombatant(encounter, character)
-  return combatantOrThrow(encounter, name)
+  return encounter.combatantNamed(name)
 }
 
 /** next_turn: ticks the timed conditions of the combatant whose turn is ending (saving a persisted character), then advances. */

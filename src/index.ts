@@ -89,6 +89,7 @@ import {
   listSubclasses2024,
   listWeapons2024,
 } from "./srd2024.js"
+import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
@@ -132,6 +133,20 @@ const server = new McpServer(
       "decide. Narrate and write dialogue the way a person actually talks, not like literary prose.",
   },
 )
+
+// Every registration below gets its annotations (and always-load hint) from toolMeta's naming
+// rules, so no call site repeats them.
+const registerToolRaw = server.registerTool.bind(server)
+server.registerTool = ((name: string, config: Record<string, unknown>, handler: unknown) =>
+  registerToolRaw(
+    name,
+    {
+      ...config,
+      annotations: { title: config.title as string | undefined, ...toolAnnotations(name) },
+      ...(ALWAYS_LOAD.has(name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
+    },
+    handler as never,
+  )) as typeof server.registerTool
 
 server.registerTool(
   "roll",
@@ -711,10 +726,7 @@ server.registerTool(
     let resolvedTargetConditions: { name: string }[]
     if (targetName) {
       assertEncounterActive(currentEncounter)
-      const targetCombatant = currentEncounter.combatants.find(c => c.name === targetName)
-      if (!targetCombatant) {
-        throw new Error(`Combatant "${targetName}" not found.`)
-      }
+      const targetCombatant = currentEncounter.combatantNamed(targetName)
       resolvedTargetConditions = targetCombatant.conditions ?? []
     } else {
       resolvedTargetConditions = targetConditions.map(c => findCondition(c) as { name: string })
@@ -1364,7 +1376,7 @@ server.registerTool(
 
 function assertEncounterActive(encounter: Encounter | null): asserts encounter is Encounter {
   if (!encounter) {
-    throw new Error("No encounter is currently active.")
+    throw new Error("No encounter is active. Call start_encounter first.")
   }
 }
 
@@ -1642,10 +1654,7 @@ server.registerTool(
   },
   async ({ targetName, damageType }) => {
     assertEncounterActive(currentEncounter)
-    const target = currentEncounter.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = currentEncounter.combatantNamed(targetName)
     if (!target.monsterName) {
       return json({
               resistant: false,

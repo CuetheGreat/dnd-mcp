@@ -744,3 +744,13 @@ describe("opening turn", () => {
     assert.equal(encounter.round, 1);
   });
 });
+
+describe("combatant name suggestions", () => {
+  test("a misspelled combatant name suggests the real one", () => {
+    const encounter = new Encounter([
+      { name: "Goblin Archer", ac: 13, hp: 7, maxHp: 7, initiative: 12, isPersistedCharacter: false, xp: 50 },
+      { name: "Thorn", ac: 15, hp: 20, maxHp: 20, initiative: 8, isPersistedCharacter: true, xp: 0 },
+    ]);
+    assert.throws(() => encounter.applyDamage("Goblin Archr", 3), /Did you mean "Goblin Archer"\?/);
+  });
+});

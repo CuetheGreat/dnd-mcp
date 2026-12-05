@@ -1,70 +1,73 @@
 # dnd-mcp
 
-An MCP (Model Context Protocol) server exposing D&D dice-rolling and mechanics tools for LLM clients.
+A local MCP (Model Context Protocol) server that lets Claude run a D&D 5e campaign as your Dungeon Master. The server owns the mechanics — dice, character sheets, initiative, HP, conditions, XP, SRD rules lookups — and remembers the campaign between sessions. Claude narrates. Rolls come from the engine, never from the model's imagination.
 
-## Tools
+## Setup
 
-### Dice
+Requires Node.js 20+.
 
-- `roll` — roll dice using standard notation (e.g. `2d6+3`, `1d20`, `4d8-1`)
-- `roll_d20` — roll a d20 for an attack or ability check, with optional advantage/disadvantage
-- `roll_check` — roll a d20-based check/save/attack and compare the result against a target DC/AC
-- `roll_damage` — roll attack damage using standard dice notation, with optional critical hit (doubles the dice, not the modifier), resistance, and vulnerability
-- `ability_score_generator` — generate an ability score using the standard method (4d6, drop the lowest)
-- `initiative_list` — roll initiative for a group of combatants and return them sorted highest-first; a name matching a saved character uses their real dex modifier automatically
+```bash
+git clone <this repo> && cd dnd_mcp
+npm install
+```
 
-### Characters
+### Claude Code
 
-- `create_character` — create and save a new character (name, ability scores, HP, AC)
-- `get_character` — load and return a saved character's sheet
-- `character_ability_check` — roll an ability check or saving throw using a saved character's stored modifier
-- `character_attack` — roll an attack (with damage on a hit) using a saved character's stored modifier
-- `character_take_damage` / `character_heal` — apply damage or healing to a saved character, clamped at 0/max HP
-- `character_death_save` — roll a death saving throw for an unconscious character
+The repo ships a `.mcp.json`, so opening Claude Code in this folder offers to enable the `dnd_mcp` server. It runs straight from source (`npx tsx src/index.ts`), so there's no build step.
 
-### Encounters
+The Dungeon Master persona ("Ael") comes with it as a project skill: type `/dm` to start a session.
 
-- `start_encounter` — roll initiative and start tracking turn order/HP/XP for a group of combatants (a mix of saved characters and ad-hoc monsters/NPCs)
-- `get_encounter` — return the current encounter's state
-- `next_turn` — advance to the next combatant's turn
-- `encounter_apply_damage` / `encounter_heal` — apply damage or healing to a combatant in the current encounter (syncs to the real character sheet if they're a saved character)
-- `end_encounter` — end the encounter, awarding XP from defeated combatants to surviving saved characters
+### Claude Desktop
 
-### SRD lookups
+Add this to `claude_desktop_config.json` (Settings → Developer → Edit Config), with your real path:
 
-- `lookup_monster` — look up a D&D 5e SRD monster's stat block by name
-- `lookup_equipment` — look up a D&D 5e SRD weapon or piece of equipment by name
-- `lookup_magic_item` — look up a D&D 5e SRD magic item by name
+```json
+{
+  "mcpServers": {
+    "dnd_mcp": {
+      "command": "npx",
+      "args": ["tsx", "/absolute/path/to/dnd_mcp/src/index.ts"],
+      "cwd": "/absolute/path/to/dnd_mcp"
+    }
+  }
+}
+```
 
-### Lore library
+Restart Claude Desktop afterwards.
 
-A hand-authored roster (`lore/`) of NPCs, locations, quest hooks, and BBEGs to draw from when the story needs one — distinct from the SRD (rules reference) and from a live campaign's record of what's actually happened.
+### After changing the code
 
-- `list_npcs` / `find_npc` — browse or look up an authored NPC by name
-- `list_locations` / `find_location` — browse or look up an authored location by name
-- `list_quest_hooks` / `find_quest_hook` — browse or look up an authored quest hook by name
-- `list_bbegs` / `find_bbeg` — browse or look up a reusable antagonist (villain or impersonal calamity) by name, with its motivation, hook, minions, tied locations, and escalation stages
+A running server keeps the code it started with. After pulling changes or editing `src/`, reconnect the server (`/mcp` in Claude Code, or restart Claude Desktop) before playing.
 
-### Campaign
+## Your first session
 
-The live, evolving record of one specific playthrough — persisted to `data/campaign.json`, surviving across sessions and server restarts. Optionally started from a hand-authored premise gallery (`campaign-seeds.json`), each seed pairing a setting with a default `lore/bbegs.json` antagonist.
+1. Start the DM: `/dm` in Claude Code, or in Claude Desktop just ask Claude to start a D&D campaign.
+2. The DM loads the campaign. If none exists yet, it helps you start one, optionally from the premise gallery in `campaign-seeds.json`.
+3. Session zero: the DM asks how dark and lethal you want the game, plus any hard limits. Answer honestly; it's recorded and respected from then on.
+4. Make a character. Point-buy or rolled scores, any 2024 SRD species/class/background (`create_character_from_srd`).
+5. Play. The DM narrates, then stops and waits for you at every decision. Combat runs one turn at a time with real initiative.
 
-- `list_campaign_seeds` — browse the campaign seed gallery (id + one-line teaser) before starting
-- `start_campaign` — start a new campaign; pass a `seedId` from `list_campaign_seeds` to seed its setting and BBEG, optionally with `bbegOverride` (a name from `list_bbegs`) to pair the seed with a different antagonist; omit `seedId` to start blank
-- `get_campaign` — load the current campaign state; call this first at the start of every session
-- `update_campaign_summary` — overwrite the current "where we are" summary
-- `add_log_entry` — append a timestamped entry to the campaign's history
-- `add_quest` / `update_quest` — track a quest, its status (active/completed/failed), and its notes
-- `add_npc` / `update_npc` — track an NPC's live state (can carry an SRD `statBlock` for mechanics)
-- `add_location` / `update_location` — track a location's live state
+## Where your data lives
+
+Characters and campaigns are JSON files under `data/` (gitignored). Set `DND_MCP_DATA_DIR` in the server's environment to keep them somewhere else. Back up that folder to back up your games.
+
+## What's in the box
+
+- **Dice:** any `NdM+K` notation, d20 rolls with advantage/disadvantage, checks against a DC, damage with crits/resistance/vulnerability.
+- **Characters:** creation from the 2024 SRD, checks and saves, attacks, damage/healing with temp HP and death saves, conditions with durations, rests and hit dice, inventory and equipment bonuses, class resources, level-up, gold and shopping.
+- **Encounters:** initiative and turn order, HP/conditions synced with character sheets, melee/near/far zones, XP awards, encounter difficulty.
+- **Campaign memory:** summary, timestamped log, quests, NPCs, locations, party roster. Several campaigns can exist, with one active.
+- **Reference:** SRD monsters, conditions, equipment, magic items (2014), plus 2024 classes, subclasses, species, backgrounds, feats, weapons, gear, spells.
+- **Lore library:** hand-authored NPCs, locations, quest hooks and villains (`lore/`) for the DM to draw on.
 
 ## Development
 
 ```bash
-npm install
-npm run dev        # run the server directly against source via tsx
+npm run dev        # run the server from source (blocks on stdin, waiting for an MCP client)
 npm test           # run the test suite
-npm run build      # compile to dist/
+npm run build      # type-check and compile to dist/
 npm start          # run the compiled server
-npm run fetch-srd  # resync the local SRD data cache from dnd5eapi.co
+npm run fetch-srd  # resync the SRD cache from the public APIs
 ```
+
+See `CLAUDE.md` for the architecture.

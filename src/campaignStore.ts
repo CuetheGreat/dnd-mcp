@@ -18,16 +18,13 @@
 
 import fs from "fs"
 import path from "path"
-import { fileURLToPath } from "url"
 import { slugifyName } from "./slug.js"
 import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Campaign, type CampaignOptions } from "./campaign.js"
 import { getBBEGToneMismatchNote, loadCampaignSeed } from "./campaignSeed.js"
 
-const dataDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data",
-)
+import { dataDir } from "./paths.js"
+
 const campaignsDir = path.join(dataDir, "campaigns")
 const activePointerFile = path.join(dataDir, "active-campaign.json")
 const legacyCampaignFile = path.join(dataDir, "campaign.json")

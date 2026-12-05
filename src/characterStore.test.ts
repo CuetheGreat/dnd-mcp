@@ -159,3 +159,10 @@ describe("deleteCharacter", () => {
     assert.throws(() => deleteCharacter("Nobody"), /does not exist/);
   });
 });
+
+describe("loadOrThrow suggestions", () => {
+  test("a near-miss name suggests the saved character", () => {
+    save(makeCharacter("Zephyrine Quillfeather"));
+    assert.throws(() => loadOrThrow("Zephyrine Quilfeather"), /Did you mean "Zephyrine Quillfeather"\?/);
+  });
+});
