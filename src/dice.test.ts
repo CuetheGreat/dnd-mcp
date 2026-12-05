@@ -211,3 +211,12 @@ describe("oracleResult", () => {
     assert.equal(oracleResult(45, "even").randomEvent, undefined);
   });
 });
+
+describe("fixed damage", () => {
+  test("a plain number deals exactly that, with no dice to double on a crit", () => {
+    assert.equal(rollDamage("1").total, 1);
+    assert.equal(rollDamage("1", true).total, 1);
+    assert.equal(rollDamage("3", false, false, true).total, 1);
+    assert.deepEqual(rollDamage("2").rolls, []);
+  });
+});

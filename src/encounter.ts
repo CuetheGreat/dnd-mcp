@@ -35,9 +35,9 @@ export interface Combatant {
    */
   conditions?: Condition[]
   /**
-   * DM-declared position, undefined until first declared via Encounter.setZone. Purely
-   * descriptive -- never auto-derived, never feeds back into character_attack's withinFiveFeet or
-   * any other mechanic. Persists across turns until explicitly re-declared; can go stale both if
+   * DM-declared position, undefined until first declared via Encounter.setZone. Never
+   * auto-derived; encounter_attack reads a target's "melee" zone as within 5 ft (character_attack
+   * doesn't). Persists across turns until explicitly re-declared; can go stale both if
    * the combatant repositions and if the active turn simply moves on to someone else (see Zone).
    */
   zone?: Zone
@@ -50,6 +50,8 @@ export interface Combatant {
   sizeCategory?: string
   /** A persisted character who has died (synced from Character.isDead()). A downed-but-alive character still gets turns, to roll death saves. */
   isDead?: boolean
+  /** A persisted character's temporary HP (synced from Character.tempHP), shown by the encounter view. */
+  tempHp?: number
 }
 
 /** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */

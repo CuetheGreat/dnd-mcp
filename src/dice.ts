@@ -133,6 +133,12 @@ export interface DamageRollResult {
   total: number
 }
 
+/** Damage notation: dice ("1d6+2") or a fixed amount ("1", as some SRD creatures deal), which has no dice to roll or double. */
+export function parseDamageNotation(notation: string): ParsedNotation {
+  const fixed = /^\s*(\d+)\s*$/.exec(notation)
+  return fixed ? { count: 0, sides: 1, modifier: parseInt(fixed[1], 10) } : parseNotation(notation)
+}
+
 /** Rolls damage for an attack; on a critical hit the dice (not the modifier or flatBonus) are rolled twice. */
 export function rollDamage(
   notation: string,
@@ -141,7 +147,7 @@ export function rollDamage(
   resistant: boolean = false,
   flatBonus: number = 0,
 ): DamageRollResult {
-  const { count, sides, modifier } = parseNotation(notation)
+  const { count, sides, modifier } = parseDamageNotation(notation)
   const rolls = Array.from({ length: critical ? count * 2 : count }, () =>
     rollDie(sides),
   )

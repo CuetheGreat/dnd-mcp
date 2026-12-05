@@ -61,6 +61,8 @@
   .token.party { background: var(--accent-soft); }
   .empty, .error { color: var(--ink-soft); padding: 20px; text-align: center; }
   .error { color: var(--danger); }
+  .error-banner { border-color: var(--danger); background: var(--danger-soft); }
+  .temp { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -71,6 +73,7 @@
   let nextId = 1
   const pending = new Map()
   let state = null
+  let lastError = null // the last failed edit, shown until the next successful one
 
   const send = message => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*")
   const request = (method, params) =>
@@ -118,17 +121,11 @@
     try {
       const result = await callTool(name, args)
       if (result.isError) throw new Error(result.content[0].text)
+      lastError = null
     } catch (error) {
-      alertLine(error.message)
+      lastError = error.message
     }
     refresh()
-  }
-
-  function alertLine(text) {
-    const div = document.createElement("div")
-    div.className = "banner"
-    div.textContent = text
-    document.getElementById("root").prepend(div)
   }
 
   const el = (tag, props = {}, ...children) => {
@@ -146,6 +143,7 @@
     }
     const current = state.currentTurn && state.currentTurn.name
     root.append(el("header", {}, el("h1", { textContent: "Encounter" }), el("span", { className: "round", textContent: `Round ${state.round}` })))
+    if (lastError) root.append(el("div", { className: "banner error-banner", textContent: lastError }))
     if (state.combatOver) root.append(el("div", { className: "banner", textContent: "Combat is over." }))
 
     const ledger = el("ol")
@@ -165,6 +163,7 @@
       const hp = el("div", { className: "hp" },
         el("button", { textContent: "−", title: "1 damage", onclick: () => act("ui_set_hp", { name: c.name, hp: Math.max(0, c.hp - 1) }) }),
         ` ${c.hp}/${c.maxHp} `,
+        c.tempHp ? el("span", { className: "temp", title: "Temporary HP: damage comes off these first", textContent: `+${c.tempHp} ` }) : "",
         el("button", { textContent: "+", title: "Heal 1", onclick: () => act("ui_set_hp", { name: c.name, hp: Math.min(c.maxHp, c.hp + 1) }) }),
         el("div", { className: "tag", textContent: `AC ${c.ac}` }))
       ledger.append(el("li", { className: `row${c.name === current ? " current" : ""}${out ? " out" : ""}` },

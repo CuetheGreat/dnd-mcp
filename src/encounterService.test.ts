@@ -203,6 +203,42 @@ describe("encounterAttack", () => {
     assert.throws(() => encounterAttack(encounter, { attacker: "Goblin", target: hero.name, action: "Fireball" }), /no action "Fireball". Actions: Scimitar, Shortbow/);
     assert.throws(() => encounterAttack(encounter, { attacker: hero.name, target: "Goblin" }), /pass ability and damageNotation/);
   });
+
+  test("a creature whose attack deals a fixed amount (a rat's 1) can attack", () => {
+    const encounter = new Encounter([combatant({ name: "Rat", monsterName: "Rat", ac: 10, hp: 1, maxHp: 1 }), goblin()]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Rat", target: "Goblin", action: "Bite" });
+    assert.equal(outcome.damageTotal, 1); // fixed damage isn't doubled on a crit
+    assert.equal(outcome.target.hp, 6);
+  });
+
+  test("an attack's extra effect is returned as actionText and flagged in the line", () => {
+    const encounter = new Encounter([combatant({ name: "Spider", monsterName: "Giant Spider", ac: 14, hp: 26, maxHp: 26 }), goblin({ hp: 50, maxHp: 50 })]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Spider", target: "Goblin", action: "Bite" });
+    assert.match(outcome.actionText ?? "", /Constitution saving throw/);
+    assert.match(outcome.line, /extra effect: see actionText/);
+  });
+
+  test("damage that belongs to an attack's own save isn't applied on the hit", () => {
+    const encounter = new Encounter([combatant({ name: "Aboleth", monsterName: "Aboleth", ac: 17, hp: 135, maxHp: 135 }), goblin({ hp: 50, maxHp: 50 })]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Aboleth", target: "Goblin", action: "Tentacle" });
+    assert.equal(outcome.damageTotal, 29); // crit 2d6+5 at max = 4 dice of 6 + 5; the disease's 1d12 is left to its save
+  });
+
+  test("a monster target saves with its listed save bonus, and auto-fails Dex saves while paralyzed", () => {
+    const dragons = (conditions: { name: string }[] = []) =>
+      new Encounter([
+        combatant({ name: "Breather", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }),
+        combatant({ name: "Target", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256, conditions }),
+      ]);
+    mock.method(Math, "random", () => 0.99);
+    const free = encounterAttack(dragons(), { attacker: "Breather", target: "Target", action: "Fire Breath" });
+    assert.equal(free.save?.roll.modifier, 6); // Dex save +6, not the +0 Dex modifier
+    const paralyzed = encounterAttack(dragons([{ name: "Paralyzed" }]), { attacker: "Breather", target: "Target", action: "Fire Breath" });
+    assert.equal(paralyzed.save?.success, false);
+  });
 });
 
 describe("encounter snapshots", () => {
@@ -230,6 +266,17 @@ describe("encounter snapshots", () => {
 });
 
 describe("encounter view edits", () => {
+  test("a saved character's temporary HP shows on their combatant and follows their sheet", () => {
+    const hero = persisted("EV Temp");
+    hero.addTempHP(5);
+    save(hero);
+    const encounter = startEncounter(null, [{ name: hero.name, modifier: 0 }, { name: "Rat", monster: "Rat", modifier: 0 }]);
+    assert.equal(encounter.combatantNamed(hero.name).tempHp, 5);
+    setHpInEncounter(encounter, hero.name, 7); // 3 damage, all absorbed by temp HP
+    assert.equal(encounter.combatantNamed(hero.name).tempHp, 2);
+    assert.equal(encounter.combatantNamed(hero.name).hp, 10);
+  });
+
   test("setting HP lower is damage and higher is healing, through a saved character's sheet", () => {
     const hero = persisted("EV Hero");
     const encounter = new Encounter([combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 }), combatant({ name: "Rat" })]);

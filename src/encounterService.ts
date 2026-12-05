@@ -12,6 +12,7 @@ import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import type { Campaign } from "./campaign.js"
 import {
   abilityModifier,
+  saveConditionEffects,
   resolveAttack,
   tickConditionsList,
   type Ability,
@@ -72,6 +73,7 @@ export function resolveCombatant(c: CombatantInput): Combatant {
       conditions: char.conditions,
       sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
       isDead: char.isDead(),
+      ...(char.tempHP ? { tempHp: char.tempHP } : {}),
     }
   }
   if (c.monster) {
@@ -169,6 +171,7 @@ export function syncEncounterCombatant(encounter: Encounter | null, character: C
   combatant.maxHp = character.maxHP
   combatant.ac = character.effectiveAC()
   combatant.isDead = character.isDead()
+  combatant.tempHp = character.tempHP || undefined
   encounter.setHp(character.name, character.hp)
   encounter.setConditions(character.name, character.conditions)
 }
@@ -274,6 +277,8 @@ export interface EncounterAttackOutcome {
   line: string
   attack?: AttackResult
   save?: CheckResult & { ability: string; onSave: string }
+  /** A monster action's full text: effects beyond its damage dice (a poison save, knocking prone, a grapple) are in here for the DM to resolve. */
+  actionText?: string
   damageTotal: number
   target: Combatant
   combatOver: boolean
@@ -316,6 +321,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
   let save: EncounterAttackOutcome["save"]
   let damageTotal = 0
   let line: string
+  let monsterActionText: string | undefined
 
   if (attacker.isPersistedCharacter) {
     if (!input.ability || !input.damageNotation) {
@@ -334,6 +340,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     if (!block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll_damage and apply with encounter_apply_damage.`)
     if (!input.action) throw new Error(`Pass action, one of: ${block.actions.map(a => a.name).join(", ")}.`)
     const action = monsterAction(block, input.action)
+    monsterActionText = action.desc
     if (action.toHit !== undefined) {
       const [first, ...extra] = action.damage
       if (!first) throw new Error(`${action.name} has no damage dice: ${action.desc}`)
@@ -348,10 +355,12 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         withinFiveFeet,
       })
       if (attack.damage) {
-        // Extra components ("+ 2d6 fire") share the hit's crit; the flags apply to every component.
-        const extras = extra.map(d => rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, input.resistant))
+        // Extra components ("+ 2d6 fire") share the hit's crit; the flags apply to every component. An
+        // action with its own save (a rider) leaves those components to that save, which actionText describes.
+        const extras = (action.dc ? [] : extra).map(d => rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, input.resistant))
         damageTotal = input.immune ? 0 : attack.damage.total + extras.reduce((sum, d) => sum + d.total, 0)
         line = attackLine(attacker.name, attack, target.name) + extras.map(d => ` + ${damageText(d)}`).join("")
+        if (action.dc || /saving throw|prone|grappled|restrained/i.test(action.desc)) line += " (the hit has an extra effect: see actionText)"
       } else {
         line = attackLine(attacker.name, attack, target.name)
       }
@@ -366,7 +375,12 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         })
       } else {
         const targetBlock = statBlockFor(target)
-        result = rollCheck(action.dc.value, { modifier: targetBlock ? abilityModifier(targetBlock.abilities[ability]) : 0 })
+        const conditions = saveConditionEffects(target.conditions ?? [], ability)
+        result = rollCheck(action.dc.value, {
+          modifier: targetBlock ? (targetBlock.saves[ability] ?? abilityModifier(targetBlock.abilities[ability])) : 0,
+          disadvantage: conditions.disadvantage,
+        })
+        if (conditions.autoFail) result.success = false
       }
       save = { ...result, ability, onSave: action.dc.onSave }
       const rolled = action.damage.map(d => rollDamage(d.split(" ")[0], false, input.vulnerable, input.resistant))
@@ -385,6 +399,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     line: `${line} → ${hpText(updated.name, updated.hp, updated.maxHp)}`,
     ...(attack ? { attack } : {}),
     ...(save ? { save } : {}),
+    ...(attacker.isPersistedCharacter ? {} : { actionText: monsterActionText }),
     damageTotal,
     target: updated,
     combatOver: encounter.isCombatOver(),

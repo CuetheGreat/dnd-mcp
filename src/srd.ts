@@ -158,6 +158,7 @@ interface RawMonster {
   damage_resistances: string[]
   damage_immunities: string[]
   condition_immunities: Array<{ name: string }>
+  proficiencies?: Array<{ value: number; proficiency: { index: string } }>
   senses: Record<string, string | number>
   languages: string
   special_abilities?: Array<{ name: string }>
@@ -184,6 +185,8 @@ export interface MonsterStatBlock {
   hitDice: string
   speed: string
   abilities: Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>
+  /** Saving throw bonuses the block lists (proficient saves); other saves use the ability modifier. */
+  saves: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>>
   cr: number
   xp: number
   vulnerabilities: string[]
@@ -225,6 +228,11 @@ export function monsterStatBlock(raw: unknown): MonsterStatBlock {
     hitDice: m.hit_dice,
     speed: Object.entries(m.speed).map(([mode, value]) => `${mode} ${value}`).join(", "),
     abilities: { str: m.strength, dex: m.dexterity, con: m.constitution, int: m.intelligence, wis: m.wisdom, cha: m.charisma },
+    saves: Object.fromEntries(
+      (m.proficiencies ?? [])
+        .filter(p => p.proficiency.index.startsWith("saving-throw-"))
+        .map(p => [p.proficiency.index.slice("saving-throw-".length), p.value]),
+    ),
     cr: m.challenge_rating,
     xp: m.xp,
     vulnerabilities: m.damage_vulnerabilities,

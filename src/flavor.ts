@@ -13,7 +13,7 @@
  */
 
 import type { Ability, AttackResult } from "./character.js"
-import { parseNotation, uniformPick, type CheckResult, type D20RollResult, type DamageRollResult, type RollResult } from "./dice.js"
+import { parseDamageNotation, parseNotation, uniformPick, type CheckResult, type D20RollResult, type DamageRollResult, type RollResult } from "./dice.js"
 
 export type OutcomeTier =
   | "criticalSuccess"
@@ -591,7 +591,7 @@ export function flavorForD20(result: D20RollResult): string {
 
 /** Flavor for a `rollDamage` result (the `roll_damage` tool) -- no target number, banded by quality. */
 export function flavorForDamage(result: DamageRollResult): string {
-  const { count, sides } = parseNotation(result.notation)
+  const { count, sides } = parseDamageNotation(result.notation)
   const diceCount = result.critical ? count * 2 : count
   const min = diceCount * 1 + result.modifier + result.flatBonus
   const max = diceCount * sides + result.modifier + result.flatBonus

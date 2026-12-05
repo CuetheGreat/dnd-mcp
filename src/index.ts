@@ -1663,7 +1663,7 @@ server.registerTool(
       "from both sides' conditions), rolls damage, and applies it to the target (syncing a saved character's sheet). A saved-character attacker " +
       "passes ability and damageNotation. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
       "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
-      "or no damage. Multiattack and area effects: call once per attack or per target. A target in the melee zone counts as within 5 ft " +
+      "or no damage. Multiattack and area effects: call once per attack or per target. A monster result carries actionText, the action's full text: when the line says the hit has an extra effect (a poison save, prone, a grapple), resolve it from that text with character_ability_check/roll_check and the encounter tools. A target in the melee zone counts as within 5 ft " +
       "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",
     inputSchema: z.object({
       attacker: z.string().describe("Combatant making the attack"),

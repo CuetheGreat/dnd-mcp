@@ -28,6 +28,7 @@ export function rollText(result: RollResult): string {
 
 /** "7 (1d8+3: [4] + 3)", "16 crit (1d8+3: [4, 6] + 3 + 3)". */
 export function damageText(damage: DamageRollResult): string {
+  if (damage.rolls.length === 0) return `${damage.total}${damage.critical ? " crit" : ""} (fixed)`
   const parts = withModifier(withModifier(`[${damage.rolls.join(", ")}]`, damage.modifier), damage.flatBonus)
   return `${damage.total}${damage.critical ? " crit" : ""} (${damage.notation}: ${parts})`
 }

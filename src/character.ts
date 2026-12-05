@@ -276,6 +276,15 @@ function activeConditionEffects(conditions: Condition[]): ConditionEffect[] {
     .filter((e): e is ConditionEffect => e !== undefined)
 }
 
+/** What a creature's own conditions do to its saving throw with `ability`: auto-fail (Paralyzed etc. on Str/Dex) or disadvantage (Restrained on Dex). */
+export function saveConditionEffects(conditions: Condition[], ability: Ability): { autoFail: boolean; disadvantage: boolean } {
+  const effects = activeConditionEffects(conditions)
+  return {
+    autoFail: (ability === "str" || ability === "dex") && effects.some(e => e.autoFailStrDexSaves),
+    disadvantage: ability === "dex" && effects.some(e => e.disadvantageOnDexSaves),
+  }
+}
+
 /** Standard 5e ability modifier: floor((score - 10) / 2). */
 export function abilityModifier(score: number): number {
   return Math.floor((score - 10) / 2)
@@ -679,12 +688,7 @@ export class Character {
     let conditionDisadvantage = false
     let autoFail = false
     if (isSavingThrow) {
-      if ((ability === "str" || ability === "dex") && effects.some(e => e.autoFailStrDexSaves)) {
-        autoFail = true
-      }
-      if (ability === "dex" && effects.some(e => e.disadvantageOnDexSaves)) {
-        conditionDisadvantage = true
-      }
+      ;({ autoFail, disadvantage: conditionDisadvantage } = saveConditionEffects(this.conditions, ability))
     } else {
       if (effects.some(e => e.disadvantageOnAbilityChecks)) {
         conditionDisadvantage = true
