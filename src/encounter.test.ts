@@ -732,3 +732,15 @@ describe("turn order with downed combatants", () => {
     assert.deepEqual(roster().upcomingTurns(3).map(t => t.combatant.name), ["Dying Hero", "Ally", "Starter"]);
   });
 });
+
+describe("opening turn", () => {
+  test("a fight opens on the first combatant who takes a turn, not a dead hero", () => {
+    const base = { ac: 10, maxHp: 10, xp: 0 };
+    const encounter = new Encounter([
+      { ...base, name: "Dead Fast", hp: 0, initiative: 25, isPersistedCharacter: true, isDead: true },
+      { ...base, name: "Live", hp: 10, initiative: 10, isPersistedCharacter: true },
+    ]);
+    assert.equal(encounter.getCurrentTurn().name, "Live");
+    assert.equal(encounter.round, 1);
+  });
+});

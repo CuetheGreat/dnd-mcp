@@ -94,7 +94,8 @@ export class Encounter {
     this.combatants = [...combatants].sort(
       (a, b) => b.initiative - a.initiative,
     )
-    this.turnIndex = 0
+    // Open on the first combatant who actually takes a turn (not a dead hero or downed monster).
+    this.turnIndex = Math.max(0, this.combatants.findIndex(c => this.takesTurn(c)))
     this.round = 1
     this.version = 0
   }

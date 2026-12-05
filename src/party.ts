@@ -76,7 +76,7 @@ export function partyLongRest(campaign: Campaign, encounter: Encounter | null = 
   return { results, skipped }
 }
 
-/** start_encounter's includeParty: appends every party member not already listed (compared by slug). */
+/** start_encounter's includeParty: appends every living party member not already listed (compared by slug). */
 export function expandCombatantsWithParty<T extends { name: string }>(
   combatants: T[],
   includeParty: boolean,
@@ -85,7 +85,7 @@ export function expandCombatantsWithParty<T extends { name: string }>(
   if (!includeParty || !campaign) return combatants
   const explicitSlugs = new Set(combatants.map(c => slugify(c.name)))
   const partyAdditions = resolvePartyCharacters(campaign.partyMembers)
-    .resolved.filter(({ name }) => !explicitSlugs.has(slugify(name)))
+    .resolved.filter(({ name, character }) => !character.isDead() && !explicitSlugs.has(slugify(name)))
     .map(({ name }) => ({ name, modifier: 0, xp: 0 }))
   return [...combatants, ...partyAdditions]
 }

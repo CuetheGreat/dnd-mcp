@@ -1373,7 +1373,7 @@ server.registerTool(
   {
     title: "Start a combat encounter",
     description:
-      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
+      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
     inputSchema: z.object({
       combatants: z
         .array(
@@ -1456,7 +1456,7 @@ server.registerTool(
   {
     title: "Get the current encounter state",
     description:
-      "Return the current combat encounter's turn order and state, including currentTurn, combatOver, and `upcoming` -- the next 3 turns computed with the real skip-the-downed turn logic, each tagged with its round and whether it opens a new round.",
+      "Return the current combat encounter's turn order and state, including currentTurn, combatOver, and `upcoming` -- the next 3 turns computed with the real turn logic, each tagged with its round and whether it opens a new round. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1476,7 +1476,7 @@ server.registerTool(
   {
     title: "Advance to the next turn",
     description:
-      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
+      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
     inputSchema: z.object({}).strict(),
   },
   async () => {

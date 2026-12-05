@@ -117,7 +117,7 @@ export function assertNotInEncounter(encounter: Encounter | null, name: string):
 }
 
 /**
- * Splits the encounter's earned XP evenly (rounded down) among surviving persisted characters and
+ * Splits the encounter's earned XP evenly (rounded down) among surviving (not dead) persisted characters and
  * saves each. Loads every survivor before saving any: a failed load must not leave half the party
  * paid, since a retry would pay them twice. `load`/`persist` default to the real character store;
  * tests inject fakes.
@@ -128,7 +128,8 @@ export function awardEncounterXP(
   persist: (character: Character) => void = save,
 ): { total: number; xpEach: number; survivors: string[] } {
   const total = encounter.totalXPEarned()
-  const survivors = encounter.combatants.filter(c => c.isPersistedCharacter && c.hp > 0).map(c => load(c.name))
+  // A hero at 0 hp who isn't dead (dying or stable) survived the fight and still earns a share.
+  const survivors = encounter.combatants.filter(c => c.isPersistedCharacter && !c.isDead).map(c => load(c.name))
   const xpEach = survivors.length > 0 ? Math.floor(total / survivors.length) : 0
   for (const character of survivors) {
     character.xp += xpEach
@@ -240,8 +241,8 @@ export function endEncounterLogText(encounter: Encounter, total: number, defeate
     .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
   return (
     `Encounter ended: ${total} XP earned. ` +
-    `Survivors: ${names(party.filter(c => c.hp > 0))}. ` +
-    `Fallen: ${names(party.filter(c => c.hp <= 0))}. ` +
+    `Survivors: ${names(party.filter(c => !c.isDead))}. ` +
+    `Fallen: ${names(party.filter(c => c.isDead))}. ` +
     `Defeated: ${defeatedEnemies.length > 0 ? defeatedEnemies.join(", ") : "none"}.`
   )
 }

@@ -132,11 +132,28 @@ describe("awardEncounterXP", () => {
 
   test("no survivors awards nothing", () => {
     const encounter = new Encounter([
-      combatant({ name: "A", isPersistedCharacter: true, hp: 0 }),
+      combatant({ name: "A", isPersistedCharacter: true, hp: 0, isDead: true }),
       combatant({ name: "Orc", xp: 50 }),
     ]);
     const result = awardEncounterXP(encounter, () => { throw new Error("unused"); }, () => { throw new Error("unused"); });
     assert.equal(result.xpEach, 0);
     assert.deepEqual(result.survivors, []);
+  });
+
+  test("a hero downed but alive at the end still survives and gets a share", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Up", isPersistedCharacter: true, hp: 10 }),
+      combatant({ name: "Down", isPersistedCharacter: true, hp: 0 }),
+      combatant({ name: "Orc", xp: 50, hp: 0 }),
+    ]);
+    const saved: string[] = [];
+    const result = awardEncounterXP(
+      encounter,
+      name => new Character({ name, abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 }),
+      c => { saved.push(c.name); },
+    );
+    assert.deepEqual(result.survivors.sort(), ["Down", "Up"]);
+    assert.equal(result.xpEach, 25);
+    assert.deepEqual(saved.sort(), ["Down", "Up"]);
   });
 });

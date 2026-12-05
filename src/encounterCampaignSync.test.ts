@@ -72,7 +72,7 @@ describe("end_encounter's richer log entry", () => {
   test("names survivors, a fallen party member, a tracked NPC, and an untracked monster", () => {
     const encounter = new Encounter([
       { name: "Percy", hp: 12, maxHp: 12, ac: 15, initiative: 20, isPersistedCharacter: true, xp: 0 },
-      { name: "Vex", hp: 0, maxHp: 10, ac: 13, initiative: 15, isPersistedCharacter: true, xp: 0 },
+      { name: "Vex", hp: 0, maxHp: 10, ac: 13, initiative: 15, isPersistedCharacter: true, xp: 0, isDead: true },
       {
         name: "Grung the Butcher",
         hp: 0,

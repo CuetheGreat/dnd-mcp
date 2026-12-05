@@ -291,3 +291,12 @@ describe("party_long_rest and the dead", () => {
     assert.equal(loadOrThrow("Rest Dead").isDead(), true);
   });
 });
+
+describe("includeParty and the dead", () => {
+  test("a dead party member isn't added to the fight", () => {
+    makePersistedCharacter("Party Alive");
+    makePersistedCharacter("Party Dead", { hp: 0, deathSaveFailures: 3 });
+    const expanded = expandCombatantsWithParty([], true, makeCampaign(["Party Alive", "Party Dead"]));
+    assert.deepEqual(expanded.map(c => c.name), ["Party Alive"]);
+  });
+});
