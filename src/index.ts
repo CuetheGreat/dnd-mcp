@@ -100,7 +100,7 @@ function turnSummary(encounter: Encounter): string {
 /** The repo (or installed package) root, where dm-persona.md, the skills and ui/ live. */
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
-// Restored from disk so a server restart mid-fight resumes it; every tool call that changes it re-saves (see the registerTool wrapper).
+// Re-read from disk at the start of every tool call (another session may share data/); every call that changes it re-saves (see the registerTool wrapper).
 let currentEncounter: Encounter | null = loadEncounterSnapshot()
 let savedEncounter: { encounter: Encounter | null; version: number } = { encounter: currentEncounter, version: currentEncounter?.version ?? 0 }
 
@@ -170,6 +170,9 @@ server.registerTool = ((name: string, config: Record<string, unknown>, handler: 
       },
     },
     (async (...args: unknown[]) => {
+      // Another session sharing data/ may have changed or ended the fight since our last call.
+      currentEncounter = loadEncounterSnapshot()
+      savedEncounter = { encounter: currentEncounter, version: currentEncounter?.version ?? 0 }
       try {
         return await handler(...args)
       } finally {

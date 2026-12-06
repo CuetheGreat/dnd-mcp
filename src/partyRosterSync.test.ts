@@ -290,6 +290,15 @@ describe("party_long_rest and the dead", () => {
     assert.deepEqual(result.skipped, ["Rest Dead (dead)"]);
     assert.equal(loadOrThrow("Rest Dead").isDead(), true);
   });
+
+  test("skips a party member at 0 hp: a long rest needs at least 1 hp", () => {
+    makePersistedCharacter("Rest Up", { hp: 3 });
+    makePersistedCharacter("Rest Down", { hp: 0, deathSaveFailures: 1 });
+    const result = partyLongRest(makeCampaign(["Rest Up", "Rest Down"]));
+
+    assert.deepEqual(result.skipped, ["Rest Down (at 0 HP)"]);
+    assert.equal(loadOrThrow("Rest Down").hp, 0);
+  });
 });
 
 describe("includeParty and the dead", () => {

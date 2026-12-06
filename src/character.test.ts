@@ -746,6 +746,18 @@ describe("Character", () => {
       c.heal(0);
       assert.equal(c.hasCondition("Unconscious"), true);
     });
+
+    test("healing by 0 at 0 hp keeps death save failures", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, hp: 0, deathSaveFailures: 2 });
+      c.heal(0);
+      assert.equal(c.deathSaveFailures, 2);
+    });
+
+    test("a long rest at 0 hp is refused", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, hp: 0 });
+      assert.throws(() => c.longRest(), /0 hp/);
+      assert.equal(c.hp, 0);
+    });
   });
 
   describe("isDead / isUnconscious", () => {
@@ -1683,15 +1695,6 @@ describe("Character", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 3, ac: 15 });
       c.longRest();
       assert.equal(c.hp, 10);
-    });
-
-    test("longRest on an unconscious character removes Unconscious and clears death-save counters", () => {
-      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
-      c.takeDamage(10);
-      c.deathSaveFailures = 2;
-      c.longRest();
-      assert.equal(c.hasCondition("Unconscious"), false);
-      assert.equal(c.deathSaveFailures, 0);
     });
 
     test("longRest restores floor(level / 2) (minimum 1) hit dice, capped at the total", () => {

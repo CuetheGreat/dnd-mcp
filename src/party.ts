@@ -54,13 +54,17 @@ export function partyShortRest(campaign: Campaign) {
   return { rested, skipped }
 }
 
-/** party_long_rest. A dead party member is skipped (a rest doesn't revive them) and listed in `skipped`. */
+/** party_long_rest. A dead or 0-hp party member is skipped (a long rest needs at least 1 hp) and listed in `skipped`. */
 export function partyLongRest(campaign: Campaign, encounter: Encounter | null = null) {
   const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
   const results: { name: string; hp: number; hitDiceRemaining: number; exhaustionLevel: number }[] = []
   for (const { name, character } of resolved) {
     if (character.isDead()) {
       skipped.push(`${name} (dead)`)
+      continue
+    }
+    if (character.hp === 0) {
+      skipped.push(`${name} (at 0 HP)`)
       continue
     }
     character.longRest()

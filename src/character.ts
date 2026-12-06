@@ -894,18 +894,18 @@ export class Character {
   }
 
   /**
-   * Increases hp, clamped at maxHP. Also clears both death save counters, since regaining
-   * any hp -- even 1 -- ends the dying state in 5e, and removes "Unconscious" once hp rises
-   * above 0. Returns the resulting hp. Throws for a dead character -- healing doesn't revive the
+   * Increases hp, clamped at maxHP. Once hp is above 0 it also clears both death save counters
+   * (regaining any hp -- even 1 -- ends the dying state in 5e) and removes "Unconscious"; healing
+   * 0 at 0 hp changes nothing. Returns the resulting hp. Throws for a dead character -- healing doesn't revive the
    * dead (and longRest()/spendHitDice() heal through here, so they refuse too).
    */
   heal(amount: number): number {
     if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
     if (this.isDead()) throw new Error(`${this.name} is dead and can't be healed.`)
     this.hp = Math.min(this.hp + amount, this.maxHP)
-    this.deathSaveSuccesses = 0
-    this.deathSaveFailures = 0
     if (this.hp > 0) {
+      this.deathSaveSuccesses = 0
+      this.deathSaveFailures = 0
       this.removeCondition("Unconscious")
     }
     return this.hp
@@ -1270,6 +1270,8 @@ export class Character {
    * `"longRest"` expiries clear here, not just `"longRest"`.
    */
   longRest(): void {
+    // 5e (2014 and 2024): a long rest needs at least 1 hp to start.
+    if (this.hp === 0 && !this.isDead()) throw new Error(`${this.name} is at 0 hp and can't benefit from a long rest.`)
     this.heal(this.maxHP)
     const totalHitDice = this.level ?? 1
     const restored = Math.max(1, Math.floor(totalHitDice / 2))
