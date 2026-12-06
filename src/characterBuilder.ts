@@ -38,6 +38,7 @@ import {
   parseSpeedFeet,
   parseUnarmoredDefenseAbilities,
   splitEquipmentItems,
+  repairSplitWords,
 } from "./srd2024.js"
 
 export interface BuildCharacterOptions {
@@ -390,7 +391,7 @@ export function buildCharacterFromSRD(
   // Coin entries in the equipment text ("4 GP") are starting gold, not items.
   const startingItems: string[] = []
   let gold = 0
-  for (const item of [...splitEquipmentItems(classEquipment), ...splitEquipmentItems(backgroundEquipment)]) {
+  for (const item of [...splitEquipmentItems(classEquipment), ...splitEquipmentItems(backgroundEquipment)].map(repairSplitWords)) {
     const coins = /^(\d+)\s*(CP|SP|EP|GP|PP)$/i.exec(item)
     if (coins) {
       gold += equipmentCostInGold({ cost: { quantity: parseInt(coins[1], 10), unit: coins[2].toLowerCase() } })

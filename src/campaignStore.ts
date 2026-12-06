@@ -1,8 +1,10 @@
 /**
  * File-backed persistence for campaigns, keyed by slugified name (mirrors characterStore.ts's
- * one-file-per-name pattern) under data/campaigns/. Exactly one campaign is "active" at a time,
- * tracked by a small pointer file (data/active-campaign.json) -- exists()/load() resolve against
- * it so every existing zero-arg call site keeps working unchanged. save(campaign) always sets the
+ * one-file-per-name pattern) under data/campaigns/. Exactly one campaign is "active" at a time, so
+ * every existing zero-arg exists()/load() call site keeps working unchanged. Each process remembers
+ * its own active campaign in memory, so two sessions sharing data/ never swap campaigns; the pointer
+ * file (data/active-campaign.json) only tells a newly started process where the last session left
+ * off. save(campaign) always sets the
  * saved campaign active, since every existing call site round-trips a campaign it just loaded
  * (same name in, same name out); only start_campaign (new campaign) and switch_campaign (explicit
  * switch) have a visible effect on which campaign that is.
@@ -52,17 +54,29 @@ function existsNamedRaw(name: string): boolean {
   return fs.existsSync(campaignFilePath(name))
 }
 
+// Held per process: two sessions sharing data/ must not swap each other's campaign. The pointer
+// file only tells a newly started process where the last session left off.
+let activeName: string | null | undefined
+
 function getActiveNameRaw(): string | null {
-  return readActivePointer()?.name ?? null
+  if (activeName === undefined) activeName = readActivePointer()?.name ?? null
+  return activeName
 }
 
 export function setActive(name: string): void {
   fs.mkdirSync(dataDir, { recursive: true })
   atomicWriteFileSync(activePointerFile, JSON.stringify({ name }, null, 2))
+  activeName = name
 }
 
 function clearActive(): void {
   fs.rmSync(activePointerFile, { force: true })
+  activeName = null
+}
+
+/** Drops this process's remembered active campaign, so the next read takes it from the pointer file again, as a new process would. */
+export function forgetActive(): void {
+  activeName = undefined
 }
 
 /**
@@ -129,13 +143,13 @@ export function list(): {
   skipped: string[]
 } {
   migrateLegacyCampaignIfPresent()
-  const activeName = getActiveNameRaw()
+  const active = getActiveNameRaw()
   const { items, skipped } = readAllJson<CampaignOptions>(campaignsDir)
   return {
     campaigns: items.map(json => ({
       name: json.name,
       currentSummary: json.currentSummary ?? "",
-      active: json.name === activeName,
+      active: json.name === active,
     })),
     skipped,
   }

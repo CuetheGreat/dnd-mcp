@@ -809,3 +809,28 @@ describe("audit fixes: SRD builder", () => {
     assert.equal(armorClassAfterEquipChange(character, "Shortsword"), undefined);
   });
 });
+
+describe("starting gear with split words in the SRD text", () => {
+  test("a Druid wearing Leather Armor carries one suit, named correctly", () => {
+    const druid = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Druid",
+      skillProficiencies: ["Nature", "Insight"],
+      classEquipmentChoice: "A",
+      armor: "Leather Armor",
+    });
+    assert.deepEqual(druid.inventory?.filter(i => /ar\s*mor/i.test(i.name)), [
+      { name: "Leather Armor", equipped: true, slot: "armor" },
+    ]);
+  });
+
+  test("a Warlock's focus is an Arcane Focus", () => {
+    const warlock = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Warlock",
+      skillProficiencies: ["Arcana", "Deception"],
+      classEquipmentChoice: "A",
+    });
+    assert.ok(warlock.inventory?.some(i => i.name === "Arcane Focus (orb)"));
+  });
+});

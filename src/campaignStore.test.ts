@@ -15,6 +15,7 @@ import {
   list,
   getActiveName,
   setActive,
+  forgetActive,
 } from "./campaignStore.js";
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
@@ -54,6 +55,7 @@ afterEach(() => {
   }
   createdNames.length = 0;
   fs.rmSync(activePointerFile, { force: true });
+  forgetActive();
   fs.rmSync(legacyCampaignFile, { force: true });
 });
 
@@ -284,6 +286,20 @@ describe("corrupt on-disk state produces diagnosable errors", () => {
     fs.writeFileSync(activePointerFile, "{not valid json");
 
     assert.throws(() => getActiveName(), /Failed to parse.*active-campaign\.json.*corrupted/);
+  });
+
+  test("another process switching campaigns doesn't change this process's active campaign", () => {
+    for (const name of ["Mine", "Theirs"]) {
+      createdNames.push(name);
+      save(new Campaign({ name }));
+    }
+    setActive("Mine");
+    // Another server process sharing data/ switches campaigns: it rewrites the pointer file.
+    fs.writeFileSync(activePointerFile, JSON.stringify({ name: "Theirs" }));
+
+    assert.equal(load().name, "Mine");
+    forgetActive(); // a newly started process takes the pointer file
+    assert.equal(load().name, "Theirs");
   });
 
   test("a corrupt per-campaign file is listed in skipped, naming the file, without hiding the others", () => {

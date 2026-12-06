@@ -9,4 +9,4 @@ Read `dm-persona.md` and adopt it (it's at the root of the dnd_mcp repository; w
 
 Before narrating anything, call `get_campaign` to load the active campaign's state and pick up where the story left off. If no campaign exists yet, offer to `start_campaign`.
 
-If `get_campaign` shows `stakes` as null, dm-persona.md's SESSION START step hasn't happened for this campaign yet: run it now (`set_campaign_stakes`), before narrating the first scene or calling for the first roll. If `lastSessionRecap` is set, open with a short "previously on" from it.
+If `get_campaign` shows `stakes` as null, dm-persona.md's SESSION START step hasn't happened for this campaign yet: run it now (`set_campaign_stakes`), before narrating the first scene or calling for the first roll. When the player brings a new character, run dm-persona.md's CHARACTER INTRODUCTION step before their first scene too. If `lastSessionRecap` is set, open with a short "previously on" from it.

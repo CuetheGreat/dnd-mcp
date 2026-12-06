@@ -238,6 +238,33 @@ export function splitEquipmentItems(text: string): string[] {
     .filter(Boolean)
 }
 
+let gearWords: Set<string> | undefined
+
+/**
+ * Rejoins words this data split with a stray space ("Ar cane Focus (orb)" -> "Arcane Focus (orb)",
+ * "Leather Ar mor" -> "Leather Armor"), like parseSkillChoice does for skills: two adjacent pieces
+ * merge when together they form a word from SRD item/spell names and one piece alone doesn't.
+ */
+export function repairSplitWords(text: string): string {
+  gearWords ??= new Set(
+    ["armor", "weapons", "equipment", "magic-items", "spells"]
+      .flatMap(listResourceNames)
+      .flatMap(name => name.toLowerCase().match(/[a-z']+/g) ?? []),
+  )
+  const known = (w: string) => gearWords!.has(w.toLowerCase())
+  const tokens = text.split(" ")
+  const out: string[] = []
+  for (const token of tokens) {
+    const prev = out[out.length - 1]
+    if (prev && /^[A-Za-z']+$/.test(prev) && /^[a-z']+$/.test(token) && known(prev + token) && !(known(prev) && known(token))) {
+      out[out.length - 1] = prev + token
+    } else {
+      out.push(token)
+    }
+  }
+  return out.join(" ")
+}
+
 /** Parses a class's hit_dice field (e.g. "D10") into its numeric die size (10). */
 export function parseHitDieSize(hitDice: string): number {
   const match = /^D(\d+)$/i.exec(hitDice.trim())
