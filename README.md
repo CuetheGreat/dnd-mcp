@@ -75,7 +75,7 @@ Characters and campaigns are JSON files under `data/` (gitignored) when run from
 - **Characters:** creation from the 2024 SRD, checks and saves, attacks, damage/healing with temp HP and death saves, conditions with durations, rests and hit dice, inventory and equipment bonuses, class resources, level-up, gold and shopping.
 - **Encounters:** initiative and turn order, searching defeated creatures for the gear and coins they really carried, one-call attacks (monsters attack from their real stat blocks), HP/conditions synced with character sheets, melee/near/far zones, XP awards, encounter difficulty. In clients that render MCP Apps (Claude Desktop and claude.ai, for example), fights also show a live tracker of initiative, HP, conditions and zones, with HP and condition controls.
 - **Campaign memory:** summary, session recaps, stakes and lines/veils, timestamped log, quests, NPCs with motives, locations, secrets the party hasn't found, party roster. Several campaigns can exist, with one active. An in-progress fight survives a restart.
-- **Oracle:** yes/no questions about the world answered by the dice, so the DM doesn't just tell you what you want to hear.
+- **Oracle:** yes/no questions about the world answered by the dice (six answers, from "yes, and" to "no, and"), so the DM doesn't just tell you what you want to hear. Now and then a random event pulls in a real NPC, quest, place or secret from your campaign; `set_campaign_chaos` (1-9) controls how often.
 - **Reference:** SRD monsters, conditions, equipment, magic items (2014), plus 2024 classes, subclasses, species, backgrounds, feats, weapons, gear, spells.
 - **Lore library:** hand-authored NPCs, locations, quest hooks and villains (`lore/`) for the DM to draw on.
 
@@ -90,3 +90,7 @@ npm run fetch-srd  # resync the SRD cache from the public APIs
 ```
 
 See `CLAUDE.md` for the architecture.
+
+## Credits
+
+The oracle's spark words (`lore/oracle-words.json`) and its "no, and" price table (adapted, in `src/oracle.ts`) are based on Ironsworn, created by Shawn Tomkin, and licensed for our use under the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/).

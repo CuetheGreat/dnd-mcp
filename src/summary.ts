@@ -7,6 +7,7 @@
 
 import type { AttackResult, Condition } from "./character.js"
 import type { CheckResult, D20RollResult, DamageRollResult, RollResult } from "./dice.js"
+import type { OracleAnswerResult } from "./oracle.js"
 
 const signed = (n: number) => (n < 0 ? `- ${-n}` : `+ ${n}`)
 const withModifier = (base: string, modifier: number) => (modifier === 0 ? base : `${base} ${signed(modifier)}`)
@@ -88,4 +89,18 @@ export function lootLine(loot: { creature: string; items: { name: string; rarity
   const coins = loot.gp <= 0 ? [] : [loot.gp < 1 ? `${Math.round(loot.gp * 10)} sp` : `${loot.gp} gp`]
   const things = [...loot.items.map(i => (i.rarity ? `${i.name} (${i.rarity.toLowerCase()} magic item)` : i.name)), ...coins]
   return `${loot.creature} carried: ${things.length > 0 ? things.join(", ") : "nothing of value"}${lootedBy && things.length > 0 ? ` → ${lootedBy}` : ""}`
+}
+
+/** 'Oracle (even): "Is the bridge guarded?" d100 44 → yes, but. Event (chaos 5): npc acts → Sera Vane | spark: Betray / Supplies'. */
+export function oracleLine(question: string, result: OracleAnswerResult): string {
+  const parts = [`Oracle (${result.likelihood.replace("_", " ")}): "${question}" d100 ${result.roll} → ${result.answer}.`]
+  if (result.price) parts.push(`Price: ${result.price.map(p => p.category).join("; ")}.`)
+  const event = result.randomEvent
+  if (event) {
+    const r = event.referent
+    // This line is shown to the player: a secret appears only as a clue, never by name or focus.
+    const what = r?.kind === "secret" ? "a clue surfaces" : `${event.focus.replace("_", " ")}${r ? ` → ${r.name}` : ""}`
+    parts.push(`Event (chaos ${result.chaos}): ${what} | spark: ${event.spark.verb} / ${event.spark.noun}`)
+  }
+  return parts.join(" ")
 }

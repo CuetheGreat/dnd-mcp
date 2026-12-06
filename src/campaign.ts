@@ -1,5 +1,6 @@
 /** A stateful record of a single, ongoing campaign's narrative state. No MCP/transport imports. */
 
+import { DEFAULT_CHAOS } from "./dice.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 
 export interface Quest {
@@ -77,6 +78,8 @@ export interface CampaignOptions {
   lastSessionRecap?: string
   /** Defaults to []. */
   secrets?: Secret[]
+  /** Oracle chaos, 1-9: the percent chance an oracle roll also triggers a random event. Unset means DEFAULT_CHAOS. */
+  chaos?: number
 }
 
 export class Campaign {
@@ -91,6 +94,7 @@ export class Campaign {
   linesAndVeils?: LinesAndVeils
   lastSessionRecap?: string
   secrets: Secret[]
+  chaos?: number
 
   constructor(options: CampaignOptions) {
     if (options.name.trim() === "") {
@@ -108,6 +112,16 @@ export class Campaign {
     this.linesAndVeils = options.linesAndVeils
     this.lastSessionRecap = options.lastSessionRecap
     this.secrets = options.secrets ?? []
+    // Clamp rather than throw, so a hand-edited save still loads.
+    this.chaos = options.chaos === undefined ? undefined : Math.min(9, Math.max(1, Math.round(options.chaos)))
+  }
+
+  /** Sets oracle chaos: 1 (calm, rare random events) to 9 (spiralling, frequent ones). */
+  setChaos(chaos: number): void {
+    if (!Number.isInteger(chaos) || chaos < 1 || chaos > 9) {
+      throw new Error(`Chaos must be a whole number from 1 to 9, got ${chaos}.`)
+    }
+    this.chaos = chaos
   }
 
   /** Records session-zero answers; omitted parts keep their current value. */
@@ -298,6 +312,7 @@ export class Campaign {
       linesAndVeils: this.linesAndVeils,
       lastSessionRecap: this.lastSessionRecap,
       secrets: this.secrets,
+      chaos: this.chaos,
     }
   }
 }
@@ -312,6 +327,7 @@ export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLog
     name: campaign.name,
     stakes: campaign.stakes ?? null,
     linesAndVeils: campaign.linesAndVeils ?? null,
+    chaos: campaign.chaos ?? DEFAULT_CHAOS,
     currentSummary: campaign.currentSummary,
     lastSessionRecap: campaign.lastSessionRecap ?? null,
     activeQuests: campaign.quests

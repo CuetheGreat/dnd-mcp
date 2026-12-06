@@ -11,6 +11,8 @@ import {
   generateInitiativeList,
   DiceNotationError,
   oracleResult,
+  weightedPick,
+  ORACLE_LIKELIHOODS,
 } from "./dice.js";
 
 describe("parseNotation", () => {
@@ -190,25 +192,56 @@ describe("uniformPick", () => {
 });
 
 describe("oracleResult", () => {
-  test("bands follow the likelihood: even is 1-10 yes-and, 11-50 yes, 51-90 no, 91-100 no-but", () => {
-    assert.equal(oracleResult(10, "even").answer, "yes, and");
-    assert.equal(oracleResult(12, "even").answer, "yes");
-    assert.equal(oracleResult(50, "even").answer, "yes");
-    assert.equal(oracleResult(51, "even").answer, "no");
-    assert.equal(oracleResult(90, "even").answer, "no");
-    assert.equal(oracleResult(91, "even").answer, "no, but");
+  test("six bands by distance from the threshold: even is 1-10 / 11-40 / 41-50 / 51-60 / 61-90 / 91-100", () => {
+    const at = (roll: number) => oracleResult(roll, "even").answer;
+    assert.deepEqual([1, 10, 11, 40, 41, 50, 51, 60, 61, 90, 91, 100].map(at), [
+      "yes, and", "yes, and", "yes", "yes", "yes, but", "yes, but", "no, but", "no, but", "no", "no", "no, and", "no, and",
+    ]);
   });
 
-  test("likelihood shifts the yes threshold", () => {
-    assert.equal(oracleResult(60, "likely").answer, "yes");
+  test("likelihood shifts the yes threshold and the bands with it", () => {
+    assert.equal(oracleResult(60, "likely").answer, "yes, but");
+    assert.equal(oracleResult(56, "likely").answer, "yes");
     assert.equal(oracleResult(20, "unlikely").answer, "yes");
-    assert.equal(oracleResult(31, "unlikely").answer, "no");
+    assert.equal(oracleResult(31, "unlikely").answer, "no, but");
+    assert.equal(oracleResult(87, "unlikely").answer, "no, and");
   });
 
-  test("doubles add a random event; 100 does not", () => {
-    assert.equal(oracleResult(44, "even", () => "a complication arrives").randomEvent, "a complication arrives");
-    assert.equal(oracleResult(100, "even").randomEvent, undefined);
-    assert.equal(oracleResult(45, "even").randomEvent, undefined);
+  test("every likelihood: yes count equals its chance, and qualified answers are exactly 40 of 100", () => {
+    for (const likelihood of ORACLE_LIKELIHOODS) {
+      const answers = Array.from({ length: 100 }, (_, i) => oracleResult(i + 1, likelihood).answer);
+      const count = (a: string) => answers.filter(x => x === a).length;
+      const yes = count("yes, and") + count("yes") + count("yes, but");
+      assert.equal(yes, oracleResult(1, likelihood).yesChance, likelihood);
+      assert.equal(count("yes, and") + count("yes, but") + count("no, but") + count("no, and"), 40, likelihood);
+    }
+  });
+
+  test("events fire on doubles whose digit is at or under chaos: exactly chaos per 100 rolls", () => {
+    for (const chaos of [1, 5, 9]) {
+      const events = Array.from({ length: 100 }, (_, i) => oracleResult(i + 1, "even", chaos)).filter(r => r.eventTriggered);
+      assert.equal(events.length, chaos);
+    }
+    assert.equal(oracleResult(44, "even", 5).eventTriggered, true);
+    assert.equal(oracleResult(66, "even", 5).eventTriggered, false);
+    assert.equal(oracleResult(100, "even", 9).eventTriggered, false);
+  });
+});
+
+describe("weightedPick", () => {
+  const entries = ["a", "zero", "c"];
+  const weight = (e: string) => ({ a: 1, zero: 0, c: 3 })[e]!;
+
+  test("lands by cumulative weight, never on a zero weight", () => {
+    assert.equal(weightedPick(entries, weight, () => 0), "a");
+    assert.equal(weightedPick(entries, weight, () => 0.2499), "a");
+    assert.equal(weightedPick(entries, weight, () => 0.25), "c");
+    assert.equal(weightedPick(entries, weight, () => 0.9999999999), "c");
+  });
+
+  test("throws when nothing has weight", () => {
+    assert.throws(() => weightedPick(["x"], () => 0), /no positively weighted/);
+    assert.throws(() => weightedPick([], () => 1), /no positively weighted/);
   });
 });
 

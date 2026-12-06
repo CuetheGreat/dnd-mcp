@@ -22,6 +22,7 @@ describe("toolAnnotations", () => {
     assert.deepEqual(toolAnnotations("character_take_damage"), { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
     assert.equal(toolAnnotations("update_campaign_summary").idempotentHint, true);
     assert.equal(toolAnnotations("encounter_set_zone").idempotentHint, true);
+    assert.deepEqual(toolAnnotations("set_campaign_chaos"), { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   });
 
   test("the always-load set names per-turn tools", () => {

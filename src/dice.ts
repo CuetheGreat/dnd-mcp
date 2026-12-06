@@ -207,6 +207,26 @@ export function uniformPick<T>(entries: T[]): T {
   return entries[Math.floor(Math.random() * entries.length)]
 }
 
+/** A random source with Math.random's contract: a float in [0, 1). Injected so picks can be tested deterministically. */
+export type Rng = () => number
+
+/** Picks one entry with probability proportional to its weight (non-positive weights never win). Throws if nothing has weight. */
+export function weightedPick<T>(entries: T[], weight: (entry: T) => number, rng: Rng = Math.random): T {
+  const weights = entries.map(e => Math.max(0, weight(e)))
+  const total = weights.reduce((sum, w) => sum + w, 0)
+  if (!(total > 0)) {
+    throw new Error("weightedPick called with no positively weighted entries.")
+  }
+  let r = rng() * total
+  for (let i = 0; i < entries.length; i++) {
+    r -= weights[i]
+    if (r < 0) return entries[i]
+  }
+  // Float rounding when rng() is ~1: fall back to the last entry that can win.
+  for (let i = entries.length - 1; i >= 0; i--) if (weights[i] > 0) return entries[i]
+  throw new Error("unreachable")
+}
+
 /** How likely the answer is to be yes, before the dice. */
 export const ORACLE_LIKELIHOODS = ["very_unlikely", "unlikely", "even", "likely", "very_likely"] as const
 export type OracleLikelihood = (typeof ORACLE_LIKELIHOODS)[number]
@@ -219,43 +239,39 @@ const ORACLE_YES_CHANCE: Record<OracleLikelihood, number> = {
   very_likely: 85,
 }
 
-const ORACLE_EVENTS = [
-  "an NPC makes a move of their own",
-  "a complication arrives",
-  "an active quest thread advances",
-  "an active quest thread suffers a setback",
-  "something from the past resurfaces",
-  "an unexpected opportunity appears",
-]
+export type OracleAnswer = "yes, and" | "yes" | "yes, but" | "no, but" | "no" | "no, and"
 
-export interface OracleResult {
+/** Chaos (1-9) when a campaign hasn't set one: random events fire on chaos% of oracle rolls. */
+export const DEFAULT_CHAOS = 5
+
+export interface OracleRoll {
   roll: number
   likelihood: OracleLikelihood
   yesChance: number
-  answer: "yes, and" | "yes" | "no" | "no, but"
-  /** Set on doubles (11, 22, ... 99): something else happens too, prompted by this focus. */
-  randomEvent?: string
+  answer: OracleAnswer
+  chaos: number
+  /** True on doubles (11, 22, ... 99) whose digit is at or under chaos: something else happens too. */
+  eventTriggered: boolean
 }
 
 /**
  * Answers a yes/no question about the world from a d100, so the dice -- not the DM's wish to
- * please -- decide. Yes on a roll at or under the likelihood's chance; the most extreme fifth of
- * each band intensifies it ("yes, and" / "no, but"); doubles add a random event.
+ * please -- decide. Yes at or under the likelihood's chance. Each side splits by distance from that
+ * threshold: its outer fifth intensifies the answer ("yes, and" / "no, and"), its fifth nearest the
+ * threshold qualifies it ("yes, but" / "no, but"). Doubles whose digit is <= chaos trigger an event,
+ * so the event chance is exactly chaos%.
  */
-export function oracleResult(roll: number, likelihood: OracleLikelihood, pickEvent: () => string = () => uniformPick(ORACLE_EVENTS)): OracleResult {
+export function oracleResult(roll: number, likelihood: OracleLikelihood, chaos: number = DEFAULT_CHAOS): OracleRoll {
   const yesChance = ORACLE_YES_CHANCE[likelihood]
-  const answer =
-    roll <= Math.ceil(yesChance / 5)
-      ? "yes, and"
-      : roll <= yesChance
-        ? "yes"
-        : roll > 100 - Math.floor((100 - yesChance) / 5)
-          ? "no, but"
-          : "no"
-  const isDouble = roll < 100 && roll % 11 === 0
-  return { roll, likelihood, yesChance, answer, ...(isDouble ? { randomEvent: pickEvent() } : {}) }
-}
-
-export function rollOracle(likelihood: OracleLikelihood): OracleResult {
-  return oracleResult(rollDie(100), likelihood)
+  const yesFifth = yesChance / 5
+  const noFifth = (100 - yesChance) / 5
+  const answer: OracleAnswer =
+    roll <= yesFifth ? "yes, and"
+    : roll <= yesChance - yesFifth ? "yes"
+    : roll <= yesChance ? "yes, but"
+    : roll <= yesChance + noFifth ? "no, but"
+    : roll <= 100 - noFifth ? "no"
+    : "no, and"
+  const doubleDigit = roll < 100 && roll % 11 === 0 ? roll / 11 : 0
+  return { roll, likelihood, yesChance, answer, chaos, eventTriggered: doubleDigit > 0 && doubleDigit <= chaos }
 }

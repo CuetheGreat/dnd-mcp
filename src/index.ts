@@ -26,9 +26,10 @@ import {
   rollD20,
   rollDamage,
   rollNotation,
+  DEFAULT_CHAOS,
   ORACLE_LIKELIHOODS,
-  rollOracle,
 } from "./dice.js"
+import { askOracle, oracleCandidates } from "./oracle.js"
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
   applyEncounterDamage,
@@ -74,7 +75,7 @@ import {
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootLine, rollText, turnLine } from "./summary.js"
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
 
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
@@ -144,7 +145,8 @@ const server = new McpServer(
         "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
         "add_/update_ quest, npc (give NPCs a motive) and location; add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
         "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find. A yes/no " +
-        "question about the world that no rule answers -- oracle, instead of choosing yourself.",
+        "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
+        "party lost control, -1 if they held it).",
       "",
       "STYLE: write dialogue the way people talk. Never use the \"That's not X, that's Y\" construction (or \"not... but...\") -- state the " +
         "point directly. Give each NPC their own voice.",
@@ -336,17 +338,22 @@ server.registerTool(
     title: "Ask the oracle a yes/no question",
     description:
       "Let the dice answer a yes/no question about the world that no rule covers (\"Is the guard asleep?\", \"Does the merchant have it?\") " +
-      "instead of deciding it yourself. Pick a likelihood from the fiction. Answers are yes, no, \"yes, and\" (better than hoped) or " +
-      "\"no, but\" (a silver lining); doubles also trigger a random event to weave in. Don't use it for anything a character's own roll decides.",
+      "instead of deciding it yourself. Pick a likelihood from the fiction, and phrase the question so yes is the interesting answer. " +
+      "Six answers: \"yes, and\" (better than hoped), yes, \"yes, but\" (yes, at a cost or with a catch), \"no, but\" (a consolation), " +
+      "no, \"no, and\" (worse than feared -- it comes with a price; use the most obvious consequence first). Sometimes (chaos% of rolls, " +
+      "see set_campaign_chaos) a random event fires too: it names a real NPC, quest, location or secret from the campaign plus a two-word " +
+      "spark -- follow its guidance, read the spark loosely, only hint at a secret, and never close a quest because of it. The oracle never " +
+      "changes the campaign: once an event is canon, pass its logLine to add_log_entry. Never reroll a result you dislike -- ask a narrower " +
+      "follow-up instead. Don't use it for anything a character's own roll decides.",
     inputSchema: z.object({
       question: z.string().describe("The yes/no question, as you'd ask it"),
       likelihood: z.enum(ORACLE_LIKELIHOODS).default("even").describe("How likely yes is, given what's established"),
     }).strict(),
   },
   async ({ question, likelihood }) => {
-    const result = rollOracle(likelihood)
-    const event = result.randomEvent ? ` Random event: ${result.randomEvent}.` : ""
-    return reply(`Oracle (${likelihood.replace("_", " ")}): "${question}" d100 ${result.roll} → ${result.answer}.${event}`, { question, ...result })
+    const campaign = campaignExists() ? loadCampaign() : null
+    const result = askOracle(likelihood, campaign?.chaos ?? DEFAULT_CHAOS, campaign ? oracleCandidates(campaign) : undefined)
+    return reply(oracleLine(question, result), { question, ...result })
   },
 )
 
@@ -1934,7 +1941,7 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it).",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -2248,7 +2255,8 @@ server.registerTool(
     title: "Close the session with a recap",
     description:
       "End a play session in one step: stores a short recap (shown as lastSessionRecap by the next get_campaign, for a \"previously on\" " +
-      "opener), optionally replaces the current summary, and logs the recap. Call it when the player stops for the day.",
+      "opener), optionally replaces the current summary, and logs the recap. Call it when the player stops for the day. Consider " +
+      "set_campaign_chaos too: +1 if the party ended the session out of control, -1 if they held it.",
     inputSchema: z.object({
       recap: z.string().describe("What happened this session, in a few sentences -- decisions made, threads opened, where things stand"),
       summary: z.string().optional().describe("A new current summary, if the situation changed enough to rewrite it"),
@@ -2259,6 +2267,27 @@ server.registerTool(
     const entry = campaign.closeSession(recap, summary)
     saveCampaign(campaign)
     return json({ lastSessionRecap: campaign.lastSessionRecap, summaryReplaced: summary !== undefined, logged: entry })
+  },
+)
+
+server.registerTool(
+  "set_campaign_chaos",
+  {
+    title: "Set the oracle's chaos",
+    description:
+      "Set the campaign's chaos, 1-9 (default 5): the percent chance each oracle roll also triggers a random event. Mythic-style pacing: " +
+      "at the end of a scene or fight, raise it by 1 if things slipped out of the party's control, lower it by 1 if they held control. " +
+      "Takes the new absolute value, not a change. Shown as chaos in get_campaign.",
+    inputSchema: z.object({
+      chaos: z.number().int().min(1).max(9).describe("New chaos: 1 calm, 5 default, 9 spiralling"),
+    }).strict(),
+  },
+  async ({ chaos }) => {
+    const campaign = loadCampaign()
+    const previous = campaign.chaos ?? DEFAULT_CHAOS
+    campaign.setChaos(chaos)
+    saveCampaign(campaign)
+    return json({ chaos, previous })
   },
 )
 

@@ -397,3 +397,20 @@ describe("campaignBrief", () => {
     assert.deepEqual(brief.partyRoster, ["roster"]);
   });
 });
+
+describe("chaos", () => {
+  test("unset on an old save, round-trips once set, and shows in the brief", () => {
+    const campaign = new Campaign({ name: "Chaos Test" });
+    assert.equal(campaign.chaos, undefined);
+    assert.equal(campaignBrief(campaign, []).chaos, 5);
+    campaign.setChaos(7);
+    assert.equal(Campaign.fromJSON(JSON.parse(JSON.stringify(campaign))).chaos, 7);
+    assert.equal(campaignBrief(campaign, []).chaos, 7);
+  });
+
+  test("setChaos rejects anything but a whole number 1-9; a hand-edited save is clamped", () => {
+    const campaign = new Campaign({ name: "Chaos Test" });
+    for (const bad of [0, 10, 2.5]) assert.throws(() => campaign.setChaos(bad), /1 to 9/);
+    assert.equal(new Campaign({ name: "Chaos Test", chaos: 42 }).chaos, 9);
+  });
+});

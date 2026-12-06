@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, rollText, turnLine } from "./summary.js";
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, oracleLine, rollText, turnLine } from "./summary.js";
 import type { D20RollResult } from "./dice.js";
 
 const d20 = (over: Partial<D20RollResult> = {}): D20RollResult => ({
@@ -46,5 +46,18 @@ describe("summary lines", () => {
       "Round 2: Goblin's turn (7/7 HP). Next: Thorn, Pike.",
     );
     assert.match(turnLine({ round: 3, current: { name: "Thorn", hp: 5, maxHp: 12 }, upcoming: [], combatOver: true }), /combat is over/);
+  });
+});
+
+describe("oracleLine", () => {
+  const base = { roll: 44, likelihood: "very_likely" as const, yesChance: 85, answer: "yes" as const, chaos: 5, eventTriggered: false };
+
+  test("the answer alone, then with an event and a price", () => {
+    assert.equal(oracleLine("Is it locked?", base), 'Oracle (very likely): "Is it locked?" d100 44 → yes.');
+    const event = { focus: "npc_acts" as const, referent: { kind: "npc" as const, name: "Sera", disposition: "wary" }, spark: { verb: "Betray", noun: "Supplies" }, guidance: "" };
+    assert.equal(
+      oracleLine("Q?", { ...base, answer: "no, and", eventTriggered: true, randomEvent: event, price: [{ category: "It is harmful" }] }),
+      'Oracle (very likely): "Q?" d100 44 → no, and. Price: It is harmful. Event (chaos 5): npc acts → Sera | spark: Betray / Supplies',
+    );
   });
 });
