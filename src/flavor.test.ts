@@ -156,6 +156,11 @@ describe("flavorForD20", () => {
     assert.ok(D20_ROLL_FLAVOR.criticalSuccess.includes(flavorForD20(d20({ chosen: 20 }))));
     assert.ok(D20_ROLL_FLAVOR.criticalFailure.includes(flavorForD20(d20({ chosen: 1 }))));
   });
+
+  test("only a natural 20 or 1 gets a line that names one", () => {
+    for (const chosen of [2, 3]) assert.ok(D20_ROLL_FLAVOR.failure.includes(flavorForD20(d20({ chosen }))));
+    for (const chosen of [18, 19]) assert.ok(D20_ROLL_FLAVOR.strongSuccess.includes(flavorForD20(d20({ chosen }))));
+  });
 });
 
 describe("flavorForDamage", () => {

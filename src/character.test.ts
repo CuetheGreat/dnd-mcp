@@ -2205,3 +2205,33 @@ describe("stable characters", () => {
     assert.doesNotThrow(() => c.rollDeathSave());
   });
 });
+
+describe("Champion crit range", () => {
+  const champion = (level: number) =>
+    new Character({ name: "C", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, characterClass: "Fighter", subclass: "Champion", level });
+
+  test("critOn follows Improved and Superior Critical", () => {
+    assert.equal(champion(2).critOn(), 20);
+    assert.equal(champion(3).critOn(), 19);
+    assert.equal(champion(15).critOn(), 18);
+    assert.equal(new Character({ name: "N", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 5 }).critOn(), 20);
+  });
+
+  test("a level-3 Champion's attacks crit on a 19", () => {
+    const c = champion(3);
+    for (let i = 0; i < 300; i++) {
+      // AC 100: only a critical hit can land, so every hit proves the crit threshold reached the roll.
+      const result = c.attack("str", "1d8", 100);
+      assert.equal(result.hit, result.roll.chosen >= 19);
+    }
+  });
+});
+
+describe("rollAbilityCheck expertise", () => {
+  test("adds the proficiency bonus twice, and expertise alone implies proficiency", () => {
+    const c = new Character({ name: "E", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+    const base = c.rollAbilityCheck("dex", 10).roll.modifier;
+    assert.equal(c.rollAbilityCheck("dex", 10, { proficient: true, expertise: true }).roll.modifier, base + 2 * c.proficiencyBonus);
+    assert.equal(c.rollAbilityCheck("dex", 10, { expertise: true }).roll.modifier, base + 2 * c.proficiencyBonus);
+  });
+});

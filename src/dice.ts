@@ -69,10 +69,13 @@ export function rollD20({
   modifier = 0,
   advantage = false,
   disadvantage = false,
+  critOn = 20,
 }: {
   modifier?: number
   advantage?: boolean
   disadvantage?: boolean
+  /** Lowest face that counts as a critical hit, e.g. 19 for a Champion's Improved Critical. */
+  critOn?: number
 }): D20RollResult {
   if (advantage && disadvantage) {
     // They cancel per the 5e rules; treat as a normal roll.
@@ -99,7 +102,7 @@ export function rollD20({
     modifier,
     total: chosen + modifier,
     mode,
-    isCriticalHit: chosen === 20,
+    isCriticalHit: chosen >= critOn,
     isCriticalMiss: chosen === 1,
   }
 }
@@ -117,6 +120,7 @@ export function rollCheck(
     modifier?: number
     advantage?: boolean
     disadvantage?: boolean
+    critOn?: number
   } = {},
 ): CheckResult {
   const roll = rollD20(options)

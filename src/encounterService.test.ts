@@ -121,6 +121,13 @@ describe("awardEncounterXP", () => {
     assert.deepEqual(saved, ["A", "B"]);
   });
 
+  test("names survivors whose XP now reaches the next level", () => {
+    const { encounter, byName } = setup();
+    byName.A.xp = 280;
+    const result = awardEncounterXP(encounter, n => byName[n], () => {});
+    assert.deepEqual(result.readyToLevel, ["A"]);
+  });
+
   test("a failed load saves nobody, so a retry can't pay anyone twice", () => {
     const { encounter, byName } = setup();
     const saved: string[] = [];

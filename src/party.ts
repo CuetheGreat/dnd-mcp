@@ -8,7 +8,7 @@
 import type { Campaign } from "./campaign.js"
 import type { Character, Resource } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
-import type { Encounter } from "./encounter.js"
+import { XP_THRESHOLDS_BY_LEVEL, type Encounter } from "./encounter.js"
 import { syncEncounterCombatant } from "./encounterService.js"
 
 /**
@@ -99,4 +99,60 @@ export function resolvePartyLevels(campaign: Campaign): number[] {
     throw new Error("No partyMembers resolved to a saved character with a level set -- pass partyLevels explicitly.")
   }
   return levels
+}
+
+export type XPAwardDifficulty = "easy" | "medium" | "hard" | "deadly"
+
+export interface XPAward {
+  name: string
+  xpGained: number
+  xp: number
+  level: number
+  readyToLevel: boolean
+}
+
+/**
+ * award_xp: XP for a win that wasn't a fight (a bypassed guard post, a hard bargain, a milestone).
+ * Each named character -- or every party member when `names` is omitted -- gains `amount`, or, by
+ * `difficulty`, their own level's XP threshold for an encounter of that difficulty, so outwitting
+ * a fight pays what winning it would. Loads everyone before saving anyone (as awardEncounterXP),
+ * and appends a log entry to `campaign` (the caller saves it).
+ */
+export function awardXP(
+  campaign: Campaign | null,
+  input: { names?: string[]; amount?: number; difficulty?: XPAwardDifficulty; reason: string },
+  load: (name: string) => Character = loadOrThrow,
+  persist: (character: Character) => void = save,
+): { awards: XPAward[]; logEntry?: string } {
+  const { names, amount, difficulty, reason } = input
+  if ((amount === undefined) === (difficulty === undefined)) {
+    throw new Error("Pass exactly one of amount or difficulty.")
+  }
+  if (amount !== undefined && (!Number.isInteger(amount) || amount < 1)) {
+    throw new Error(`amount must be a positive whole number, got ${amount}.`)
+  }
+  let characters: Character[]
+  if (names && names.length > 0) {
+    // One award per character even if a name is repeated in another spelling ("Thassa"/"thassa").
+    const bySlug = new Map(names.map(n => [slugify(n), n]))
+    characters = [...bySlug.values()].map(load)
+  } else {
+    if (!campaign) throw new Error("No active campaign to take the party from -- pass names.")
+    characters = resolvePartyCharacters(campaign.partyMembers).resolved.map(r => r.character)
+    if (characters.length === 0) throw new Error("The campaign's party is empty -- pass names.")
+  }
+
+  const awards = characters.map(character => {
+    const level = character.level ?? 1
+    const xpGained = amount ?? XP_THRESHOLDS_BY_LEVEL[level][difficulty!]
+    character.xp += xpGained
+    return { name: character.name, xpGained, xp: character.xp, level, readyToLevel: character.canLevelUp() }
+  })
+  characters.forEach(persist)
+
+  const logEntry = campaign
+    ? `XP award (${difficulty ?? "fixed"}): ${awards.map(a => `${a.name} +${a.xpGained}`).join(", ")} -- ${reason}`
+    : undefined
+  if (campaign && logEntry) campaign.addLogEntry(logEntry)
+  return { awards, ...(logEntry ? { logEntry } : {}) }
 }

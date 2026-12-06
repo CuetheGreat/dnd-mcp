@@ -142,7 +142,7 @@ export function awardEncounterXP(
   encounter: Encounter,
   load: (name: string) => Character = loadOrThrow,
   persist: (character: Character) => void = save,
-): { total: number; xpEach: number; survivors: string[] } {
+): { total: number; xpEach: number; survivors: string[]; readyToLevel: string[] } {
   const total = encounter.totalXPEarned()
   // A hero at 0 hp who isn't dead (dying or stable) survived the fight and still earns a share.
   const survivors = encounter.combatants.filter(c => c.isPersistedCharacter && !c.isDead).map(c => load(c.name))
@@ -151,7 +151,12 @@ export function awardEncounterXP(
     character.xp += xpEach
     persist(character)
   }
-  return { total, xpEach, survivors: survivors.map(c => c.name) }
+  return {
+    total,
+    xpEach,
+    survivors: survivors.map(c => c.name),
+    readyToLevel: survivors.filter(c => c.canLevelUp()).map(c => c.name),
+  }
 }
 
 /** The persisted-character combatant matching this character's name in the given encounter, or undefined if there isn't one. */

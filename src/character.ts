@@ -358,6 +358,8 @@ export interface CharacterOptions {
   level?: number
   speed?: number
   proficiencies?: string[]
+  /** Skills (each also in `proficiencies`) that add the proficiency bonus twice. Read by rollAbilityCheck's caller. */
+  expertise?: string[]
   savingThrowProficiencies?: Ability[]
   /** Unlike the other SRD-derived fields above, this one IS mechanically read: equipped items'
    * bonus fields feed effectiveAC()/equipmentAttackBonus()/equipmentDamageBonus()/
@@ -428,6 +430,7 @@ export function resolveAttack(options: {
   immune?: boolean
   targetConditions?: Condition[]
   withinFiveFeet?: boolean
+  critOn?: number
 }): AttackResult {
   const {
     attackerName,
@@ -442,6 +445,7 @@ export function resolveAttack(options: {
     immune,
     targetConditions,
     withinFiveFeet = false,
+    critOn,
   } = options
   const selfEffects = activeConditionEffects(attackerConditions)
   if (selfEffects.some(e => e.incapacitated)) {
@@ -474,6 +478,7 @@ export function resolveAttack(options: {
     modifier: options.modifier - 2 * exhaustion,
     advantage: advantage || selfAdvantage || targetAdvantage,
     disadvantage: disadvantage || selfDisadvantage || targetDisadvantage,
+    critOn,
   })
   const hit = check.roll.isCriticalHit || (check.success && !check.roll.isCriticalMiss)
   const isCrit = check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
@@ -483,6 +488,20 @@ export function resolveAttack(options: {
   }
 
   return { roll: check.roll, targetAC, hit, damage }
+}
+
+/** Case-insensitive membership in a freeform skill list (proficiencies or expertise). */
+export function hasSkill(list: string[] | undefined, skill: string): boolean {
+  const target = skill.trim().toLowerCase()
+  return (list ?? []).some(entry => entry.trim().toLowerCase() === target)
+}
+
+/** Expertise needs proficiency in the same skill: throws naming any skill that lacks it. */
+export function validateExpertise(proficiencies: string[] | undefined, expertise: string[]): void {
+  const missing = expertise.filter(skill => !hasSkill(proficiencies, skill))
+  if (missing.length > 0) {
+    throw new Error(`Expertise needs proficiency first; not proficient in: ${missing.join(", ")}`)
+  }
 }
 
 /** Rounds to the copper (0.01gp) so repeated half-price sales don't accumulate float drift like 12.149999999. */
@@ -508,6 +527,8 @@ export class Character {
   level?: number
   speed?: number
   proficiencies?: string[]
+  /** Skills (each also in `proficiencies`) that add the proficiency bonus twice. Read by rollAbilityCheck's caller. */
+  expertise?: string[]
   savingThrowProficiencies?: Ability[]
   inventory: InventoryItem[]
   traits: Trait[]
@@ -558,6 +579,7 @@ export class Character {
     this.level = params.level
     this.speed = params.speed
     this.proficiencies = params.proficiencies
+    this.expertise = params.expertise
     this.savingThrowProficiencies = params.savingThrowProficiencies
     this.inventory = params.inventory ?? []
     this.traits = params.traits ?? []
@@ -663,6 +685,8 @@ export class Character {
     dc: number,
     options?: {
       proficient?: boolean
+      /** Adds the proficiency bonus a second time (implies proficient). */
+      expertise?: boolean
       advantage?: boolean
       disadvantage?: boolean
       isSavingThrow?: boolean
@@ -673,6 +697,7 @@ export class Character {
   ): CheckResult {
     const {
       proficient,
+      expertise,
       advantage,
       disadvantage,
       isSavingThrow,
@@ -702,7 +727,10 @@ export class Character {
     }
 
     let modifier = this.abilityModifier(ability)
-    if (proficient) {
+    if (proficient || expertise) {
+      modifier += this.proficiencyBonus
+    }
+    if (expertise) {
       modifier += this.proficiencyBonus
     }
     if (isSavingThrow) {
@@ -786,7 +814,21 @@ export class Character {
       immune,
       targetConditions,
       withinFiveFeet,
+      critOn: this.critOn(),
     })
+  }
+
+  /** True when XP has reached the next level's threshold (and the character is below 20): offer level_up_character. */
+  canLevelUp(): boolean {
+    const level = this.level ?? 1
+    return level < 20 && this.xp >= xpThresholdForLevel(level + 1)
+  }
+
+  /** Lowest d20 face that crits: a Champion's Improved Critical (19) at level 3, Superior Critical (18) at 15. */
+  critOn(): number {
+    if (this.subclass !== "Champion") return 20
+    const level = this.level ?? 1
+    return level >= 15 ? 18 : level >= 3 ? 19 : 20
   }
 
   /**
@@ -1332,6 +1374,7 @@ export class Character {
       level: this.level,
       speed: this.speed,
       proficiencies: this.proficiencies,
+      expertise: this.expertise,
       savingThrowProficiencies: this.savingThrowProficiencies,
       inventory: this.inventory,
       traits: this.traits,

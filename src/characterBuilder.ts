@@ -13,7 +13,9 @@ import {
   type AbilityScores,
   type Character,
   type CharacterOptions,
+  type InventoryItem,
   type Resource,
+  validateExpertise,
 } from "./character.js"
 import {
   ABILITY_KEYS,
@@ -25,6 +27,7 @@ import {
   findSpecies2024,
   findSpeciesHPTrait,
   findSubclass2024,
+  listResourceNames,
   parseArmorClassDisplay,
   parseCoreTraitsTable,
   parseEquipmentChoice,
@@ -57,6 +60,8 @@ export interface BuildCharacterOptions {
   skillProficiencies: string[]
   /** Tool proficiency picks -- informational only, not validated (no small closed set to check against). */
   toolProficiencies?: string[]
+  /** Skills with Expertise (proficiency bonus twice) -- each must be among the resulting skill proficiencies. */
+  expertise?: string[]
   /** Letter (e.g. "A") chosen from the class's Starting Equipment options. */
   classEquipmentChoice: string
   /** Letter (e.g. "A") chosen from the background's Equipment options. */
@@ -216,6 +221,42 @@ function computeArmorClass(
   return ac
 }
 
+/**
+ * Starting gear as inventory: only the armor worn and shield carried start equipped (in their
+ * capped slots), so unequipping them later recomputes AC (see armorClassAfterEquipChange).
+ */
+function startingInventory(items: string[], armorName: string | undefined, shield: boolean): InventoryItem[] {
+  const inventory: InventoryItem[] = items.map(name => {
+    const lower = name.toLowerCase()
+    if (armorName && lower === armorName.toLowerCase()) return { name, equipped: true, slot: "armor" }
+    if (shield && lower === "shield") return { name, equipped: true, slot: "shield" }
+    return { name, equipped: false }
+  })
+  if (armorName && !inventory.some(i => i.slot === "armor")) inventory.push({ name: armorName, equipped: true, slot: "armor" })
+  if (shield && !inventory.some(i => i.slot === "shield")) inventory.push({ name: "Shield", equipped: true, slot: "shield" })
+  return inventory
+}
+
+/**
+ * The AC a character should have after `itemName` was equipped or unequipped, or undefined to
+ * leave `ac` alone: only when the item is SRD armor (exact name) and the character has an SRD
+ * class, since otherwise `ac` was set by hand. `ac` stays base AC; item/trait bonuses add on top.
+ */
+export function armorClassAfterEquipChange(character: Character, itemName: string): number | undefined {
+  const armorNames = new Map(listResourceNames("armor").map(n => [n.toLowerCase(), n]))
+  const classKnown = listResourceNames("classes").some(n => n.toLowerCase() === character.characterClass?.toLowerCase())
+  if (!armorNames.has(itemName.toLowerCase()) || !classKnown) return undefined
+  const worn = character.inventory.filter(i => i.equipped && armorNames.has(i.name.toLowerCase()))
+  const shield = worn.find(i => i.name.toLowerCase() === "shield")
+  const body = worn.find(i => i.name.toLowerCase() !== "shield")
+  return computeArmorClass(
+    findClass2024(character.characterClass!) as Open5eClass,
+    character.abilityScores,
+    body ? (findArmor2024(armorNames.get(body.name.toLowerCase())!) as Open5eArmor) : undefined,
+    shield ? (findArmor2024("Shield") as Open5eArmor) : undefined,
+  )
+}
+
 function coreTraitsTable(classData: Open5eClass): Record<string, string> {
   const feature = classData.features.find(f => f.feature_type === "CORE_TRAITS_TABLE")
   if (!feature) {
@@ -320,13 +361,16 @@ export function buildCharacterFromSRD(
     .filter(label => traits[label])
     .map(label => `${label}: ${traits[label]}`)
   const backgroundTool = background.benefits.find(b => b.type === "tool_proficiency")
-  const proficiencies = [
+  // A tool can come from both class and background (a Criminal Rogue's Thieves' Tools): list it once.
+  const classTools = (traits["Tool Proficiencies"] ?? "").toLowerCase()
+  const proficiencies = [...new Set([
     ...chosenSkills,
     ...fixedSkills,
     ...fixedProficiencyRows,
-    ...(backgroundTool ? [backgroundTool.desc] : []),
+    ...(backgroundTool && !classTools.includes(backgroundTool.desc.toLowerCase()) ? [backgroundTool.desc] : []),
     ...(options.toolProficiencies ?? []),
-  ]
+  ])]
+  if (options.expertise?.length) validateExpertise(proficiencies, options.expertise)
 
   const classEquipment = resolveEquipmentChoice(
     options.classEquipmentChoice,
@@ -367,8 +411,11 @@ export function buildCharacterFromSRD(
     level: 1,
     speed,
     proficiencies,
+    ...(options.expertise?.length ? { expertise: options.expertise } : {}),
     savingThrowProficiencies,
-    inventory: startingItems.map(name => ({ name, equipped: true })),
+    // Descriptive notes (Luck, Darkvision, ...) so the sheet shows them; Speed is stored as `speed`.
+    traits: speciesData.traits.filter(t => t.name !== "Speed").map(t => ({ name: t.name, source: "species" as const })),
+    inventory: startingInventory(startingItems, armorData?.name, Boolean(shieldData)),
     gold,
     resources: seededResource ? [{ ...seededResource, current: seededResource.max }] : [],
   }

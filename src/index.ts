@@ -16,8 +16,8 @@ import {
   startCampaign,
   switchCampaign,
 } from "./campaignStore.js"
-import { Character, characterSummary } from "./character.js"
-import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
+import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
+import { armorClassAfterEquipChange, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
   generateInitiativeList,
@@ -54,6 +54,7 @@ import {
   partyShortRest,
   resolvePartyCharacters,
   resolvePartyLevels,
+  awardXP,
 } from "./party.js"
 import {
   flavorForAttack,
@@ -138,8 +139,9 @@ const server = new McpServer(
         "(\"d20 14 + 5 = 19 vs AC 15 → hit, 7 damage\"): show that line to the player, then narrate it.",
       "",
       "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), next_turn to " +
-        "advance, get_encounter for state; a downed hero's turn is character_death_save; end_encounter awards XP. Characters -- character_* " +
-        "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character. Campaign memory -- " +
+        "advance, get_encounter for state; a downed hero's turn is character_death_save; end_encounter awards XP. award_xp pays XP for wins that " +
+        "weren't fights (a bypassed fight, a milestone, a hard social win). Characters -- character_* " +
+        "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
         "add_/update_ quest, npc (give NPCs a motive) and location; add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
         "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find. A yes/no " +
         "question about the world that no rule answers -- oracle, instead of choosing yourself.",
@@ -488,6 +490,10 @@ server.registerTool(
         .array(z.string())
         .default([])
         .describe("Chosen tool proficiencies (informational, not validated)"),
+      expertise: z
+        .array(z.string())
+        .default([])
+        .describe("Skills given Expertise at level 1 (a Rogue picks 2, e.g. Stealth and Sleight of Hand) -- each must be one of the character's skill proficiencies."),
       classEquipmentChoice: z
         .string()
         .describe('Letter chosen from the class\'s Starting Equipment options, e.g. "A"'),
@@ -511,6 +517,7 @@ server.registerTool(
     shield,
     skillProficiencies,
     toolProficiencies,
+    expertise,
     classEquipmentChoice,
     backgroundEquipmentChoice,
     isPlayerCharacter,
@@ -529,6 +536,7 @@ server.registerTool(
       shield,
       skillProficiencies,
       toolProficiencies,
+      expertise,
       classEquipmentChoice,
       backgroundEquipmentChoice,
     })
@@ -593,18 +601,30 @@ server.registerTool(
   },
 )
 
+server.registerTool(
+  "character_set_expertise",
+  {
+    title: "Set a character's Expertise skills",
+    description:
+      "Load a saved character, replace their Expertise list, and save. A skill with Expertise adds the proficiency bonus twice on character_ability_check when that skill is passed. Each skill must already be one of their proficiencies. Pass the full list (e.g. a Rogue reaching level 6 adds two more to their first two).",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the character"),
+      skills: z.array(z.string()).describe('Every skill with Expertise, e.g. ["Stealth", "Sleight of Hand"]'),
+    }).strict(),
+  },
+  async ({ name, skills }) => {
+    const character = loadOrThrow(name)
+    validateExpertise(character.proficiencies, skills)
+    character.expertise = skills
+    saveAndSync(character)
+    return json({ name, expertise: character.expertise })
+  },
+)
+
 const abilitySchema = z
   .enum(["str", "dex", "con", "int", "wis", "cha"])
   .describe("Which ability score to use")
 
-/** Case-insensitive membership check against a Character's freeform `proficiencies` list (see
- * character.ts's own doc comment: descriptive only, never read by any mechanic in character.ts
- * itself). Used only to auto-derive character_ability_check's `proficient` flag from an optional
- * `skill` param -- not a general skill-name utility. */
-function isProficientInSkill(proficiencies: string[] | undefined, skill: string): boolean {
-  const target = skill.trim().toLowerCase()
-  return (proficiencies ?? []).some(entry => entry.trim().toLowerCase() === target)
-}
 
 server.registerTool(
   "get_character",
@@ -674,13 +694,13 @@ server.registerTool(
         .string()
         .optional()
         .describe(
-          'Skill name (e.g. "Survival") to auto-derive `proficient` from the character\'s proficiencies list, case-insensitive. Ignored if `proficient` is also explicitly passed.',
+          'Skill name (e.g. "Survival") to auto-derive `proficient` from the character\'s proficiencies list, case-insensitive, and Expertise (proficiency bonus added twice) from its expertise list (see character_set_expertise). Ignored if `proficient` is also explicitly passed.',
         ),
       proficient: z
         .boolean()
         .optional()
         .describe(
-          "Whether the character is proficient in this check/save. If omitted and `skill` is given, derived from the character's proficiencies list; otherwise defaults to false. Pass this explicitly to override the derived value (e.g. expertise, or a proficiency not modeled as a skill name string).",
+          "Whether the character is proficient in this check/save. If omitted and `skill` is given, derived from the character's proficiencies list; otherwise defaults to false. Pass this explicitly to override the derived value (e.g. a proficiency not modeled as a skill name string); doing so also skips Expertise.",
         ),
       advantage: z
         .boolean()
@@ -735,10 +755,13 @@ server.registerTool(
       proficient !== undefined
         ? proficient
         : skill !== undefined
-          ? isProficientInSkill(character.proficiencies, skill)
+          ? hasSkill(character.proficiencies, skill)
           : false
+    // Expertise is a skill-check feature: never on a save, and an explicit `proficient` overrides it.
+    const expertise = !isSavingThrow && proficient === undefined && skill !== undefined && hasSkill(character.expertise, skill)
     const result = character.rollAbilityCheck(ability, dc, {
       proficient: resolvedProficient,
+      expertise,
       advantage,
       disadvantage,
       isSavingThrow,
@@ -1274,6 +1297,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     const result = character.equipItem(itemName)
+    character.ac = armorClassAfterEquipChange(character, itemName) ?? character.ac
     saveAndSync(character)
     return json({ name, inventory: character.inventory, ...result })
   },
@@ -1292,6 +1316,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     character.unequipItem(itemName)
+    character.ac = armorClassAfterEquipChange(character, itemName) ?? character.ac
     saveAndSync(character)
     return json({ name, inventory: character.inventory })
   },
@@ -1517,6 +1542,13 @@ server.registerTool(
 
 /* -- Encounter Tooling -- */
 
+
+/** One encounter serves the whole server, so changing campaigns mid-fight would log it into the wrong one. */
+function assertNoEncounterForCampaignChange(): void {
+  if (currentEncounter) {
+    throw new Error("An encounter is active. Call end_encounter or discard_encounter before starting or switching campaigns.")
+  }
+}
 
 function assertEncounterActive(encounter: Encounter | null): asserts encounter is Encounter {
   if (!encounter) {
@@ -1911,7 +1943,7 @@ server.registerTool(
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
     // clearing the encounter right after the award means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
-    const { total, xpEach, survivors: survivingCharacters } = awardEncounterXP(encounter)
+    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter)
     currentEncounter = null
 
     let defeatedNPCs: string[] = []
@@ -1926,7 +1958,35 @@ server.registerTool(
             xpPerSurvivor: xpEach,
             survivingCharacters,
             defeatedNPCs,
+            ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
           })
+  },
+)
+
+server.registerTool(
+  "award_xp",
+  {
+    title: "Award XP for a non-combat win",
+    description:
+      "Award XP for a win that wasn't a fight: sneaking or talking past a fight, a quest milestone, an important discovery, a hard " +
+      "social win. Give difficulty to pay each character their own level's XP threshold for an encounter of that difficulty " +
+      "(2014 DMG table, as suggest_encounter_difficulty) -- a bypassed fight pays what winning it would -- or a fixed amount each. " +
+      "Omit names to award the whole campaign party. Logs the award with its reason. readyToLevel in the reply means offer level_up_character.",
+    inputSchema: z.object({
+      names: z.array(z.string()).optional().describe("Characters to award; omit for every campaign party member"),
+      difficulty: z.enum(["easy", "medium", "hard", "deadly"]).optional().describe("Pay the XP an encounter of this difficulty is worth at each character's level"),
+      amount: z.number().int().positive().optional().describe("Fixed XP each character gains, instead of difficulty"),
+      reason: z.string().describe('What they did to earn it, for the campaign log, e.g. "slipped past the ice-house guards"'),
+    }).strict(),
+  },
+  async ({ names, difficulty, amount, reason }) => {
+    const campaign = campaignExists() ? loadCampaign() : null
+    const result = awardXP(campaign, { names, difficulty, amount, reason })
+    if (campaign) saveCampaign(campaign)
+    const line = result.awards
+      .map(a => `${a.name} +${a.xpGained} XP (${a.xp} total)${a.readyToLevel ? ", ready to level up" : ""}`)
+      .join("; ")
+    return reply(line, result)
   },
 )
 
@@ -2080,6 +2140,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
+    assertNoEncounterForCampaignChange()
     const { campaign, toneMismatch } = startCampaign(name, seedId, bbegOverride)
     return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) })
   },
@@ -2109,6 +2170,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
+    assertNoEncounterForCampaignChange()
     return json(switchCampaign(name))
   },
 )

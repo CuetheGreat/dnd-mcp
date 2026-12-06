@@ -220,3 +220,14 @@ describe("fixed damage", () => {
     assert.deepEqual(rollDamage("2").rolls, []);
   });
 });
+
+describe("rollD20 critOn", () => {
+  test("a 19 crits when critOn is 19, and only 20 does by default", () => {
+    for (let i = 0; i < 500; i++) {
+      const wide = rollD20({ critOn: 19 });
+      assert.equal(wide.isCriticalHit, wide.chosen >= 19);
+      const plain = rollD20({});
+      assert.equal(plain.isCriticalHit, plain.chosen === 20);
+    }
+  });
+});

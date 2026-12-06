@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  armorClassAfterEquipChange,
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
@@ -241,7 +242,7 @@ describe("buildCharacterFromSRD", () => {
           "Holy Symbol",
           "Parchment (10 sheets)",
           "Robe",
-        ].map(name => ({ name, equipped: true })),
+        ].map(name => ({ name, equipped: false })),
       );
       assert.equal(built.gold, 19);
     });
@@ -769,5 +770,42 @@ describe("resolveLevelUp", () => {
       resolveLevelUp(c, { hitDieSize: 8, roll: false });
       assert.deepEqual(c.resources, []);
     });
+  });
+});
+
+describe("audit fixes: SRD builder", () => {
+  const rogue: BuildCharacterOptions = {
+    name: "Test Halfling Rogue",
+    species: "Halfling",
+    class: "Rogue",
+    background: "Criminal",
+    abilityScores: { str: 9, dex: 16, con: 15, int: 14, wis: 15, cha: 16 },
+    abilityScoreIncrease: { dex: 2, con: 1 },
+    skillProficiencies: ["Perception", "Deception", "Insight", "Acrobatics"],
+    classEquipmentChoice: "A",
+    backgroundEquipmentChoice: "A",
+    armor: "Leather Armor",
+  };
+
+  test("records species traits, lists Thieves' Tools once, and keeps expertise", () => {
+    const built = buildCharacterFromSRD({ ...rogue, expertise: ["Stealth", "Sleight of Hand"] });
+    const traitNames = built.traits?.map(t => t.name) ?? [];
+    assert.ok(traitNames.includes("Luck") && traitNames.includes("Brave"));
+    assert.ok(!traitNames.includes("Speed"));
+    assert.equal(built.proficiencies?.filter(p => /thieves' tools/i.test(p)).length, 1);
+    assert.deepEqual(built.expertise, ["Stealth", "Sleight of Hand"]);
+  });
+
+  test("refuses expertise in a skill without proficiency", () => {
+    assert.throws(() => buildCharacterFromSRD({ ...rogue, expertise: ["Arcana"] }), /not proficient in: Arcana/);
+  });
+
+  test("only worn armor starts equipped, and taking it off drops AC to unarmored", () => {
+    const character = new Character(buildCharacterFromSRD(rogue));
+    assert.equal(character.inventory.filter(i => i.equipped).map(i => i.name).join(), "Leather Armor");
+    assert.equal(character.ac, 15);
+    character.unequipItem("Leather Armor");
+    assert.equal(armorClassAfterEquipChange(character, "Leather Armor"), 14);
+    assert.equal(armorClassAfterEquipChange(character, "Shortsword"), undefined);
   });
 });
