@@ -101,8 +101,8 @@ function turnSummary(encounter: Encounter): string {
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
 // Re-read from disk at the start of every tool call (another session may share data/); every call that changes it re-saves (see the registerTool wrapper).
-let currentEncounter: Encounter | null = loadEncounterSnapshot()
-let savedEncounter: { encounter: Encounter | null; version: number } = { encounter: currentEncounter, version: currentEncounter?.version ?? 0 }
+let currentEncounter: Encounter | null = null
+let savedEncounter: { encounter: Encounter | null; version: number } = { encounter: null, version: 0 }
 
 /** Saves the active encounter if it was replaced, ended or changed since the last save. */
 function persistEncounterIfChanged(): void {
@@ -1137,7 +1137,7 @@ server.registerTool(
   {
     title: "Take a long rest",
     description:
-      "Load a saved character, restore hp to max, restore half their total hit dice (rounded down, minimum 1), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save.",
+      "Load a saved character, restore hp to max, restore half their total hit dice (rounded down, minimum 1), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save. A character at 0 hp can't long rest (5e needs at least 1 hp): heal them first.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
     }).strict(),
@@ -1174,7 +1174,7 @@ server.registerTool(
   {
     title: "Take a long rest for the whole party",
     description:
-      "Apply a long rest (character_long_rest's effect) to every character in the active campaign's partyMembers list, and save each. Requires an active campaign. Silently skips any partyMembers name with no matching saved character (e.g. deleted after being added to the party) or whose file fails to load, and dedupes partyMembers entries that resolve to the same character (e.g. a case-only variant).",
+      "Apply a long rest (character_long_rest's effect) to every character in the active campaign's partyMembers list, and save each. Requires an active campaign. Silently skips any partyMembers name with no matching saved character (e.g. deleted after being added to the party) or whose file fails to load, and dedupes partyMembers entries that resolve to the same character (e.g. a case-only variant). Dead or 0-hp members are skipped (a long rest needs at least 1 hp) and listed in skipped.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
