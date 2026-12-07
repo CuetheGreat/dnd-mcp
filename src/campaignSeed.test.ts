@@ -10,6 +10,7 @@ import {
   getSeedAndBBEGTone,
   getBBEGToneMismatchNote,
   randomCampaignSeed,
+  randomCampaignSeeds,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
 import { loreFind } from "./catalog.js";
@@ -320,5 +321,22 @@ describe("seed content", () => {
       if (![...hookWords].some(w => seedWords.has(w))) unrelated.push(`${seed.id}: ${hook.name}`);
     }
     assert.deepEqual(unrelated, []);
+  });
+});
+
+describe("randomCampaignSeeds", () => {
+  test("offers the requested number of different seeds, without secrets", () => {
+    const picks = randomCampaignSeeds(5);
+    assert.equal(picks.length, 5);
+    assert.equal(new Set(picks.map(p => p.id)).size, 5);
+    assert.ok(picks.every(p => !("secrets" in p)));
+  });
+
+  test("different rolls give different sets, and asking for more than exist returns them all", () => {
+    let n = 0;
+    const counter = () => (n++ * 0.37) % 1;
+    const first = randomCampaignSeeds(5, () => 0).map(p => p.id);
+    assert.notDeepEqual(randomCampaignSeeds(5, counter).map(p => p.id), first);
+    assert.equal(randomCampaignSeeds(1000).length, listCampaignSeeds().length);
   });
 });

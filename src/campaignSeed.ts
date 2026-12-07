@@ -4,7 +4,7 @@ import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { uniformPick } from "./dice.js"
+import { uniformPick, type Rng } from "./dice.js"
 import type { CampaignOptions, NPC, Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook } from "./lore.js"
 import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
@@ -82,6 +82,16 @@ export function dedupeByName<T extends { name: string }>(items: T[]): T[] {
 
 export function randomCampaignSeed(): SeedPreview {
   return preview(uniformPick(readSeeds()))
+}
+
+/** `count` different seeds in random order (every seed, if there are fewer), so each new campaign offers a fresh set of choices. */
+export function randomCampaignSeeds(count: number, rng: Rng = Math.random): SeedPreview[] {
+  const pool = readSeeds()
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  return pool.slice(0, count).map(preview)
 }
 
 /** lore_find's view of a seed: no secrets, since it's read while pitching premises to the player. */

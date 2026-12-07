@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { campaignBrief, type Quest } from "./campaign.js"
-import { randomCampaignSeed } from "./campaignSeed.js"
+import { randomCampaignSeed, randomCampaignSeeds, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
@@ -230,6 +230,35 @@ async function askStakes(): Promise<{ stakes?: string; lines?: string[]; veils?:
     const list = (value: unknown) =>
       typeof value === "string" ? value.split(",").map(item => item.trim()).filter(Boolean) : []
     return { stakes: String(result.content.stakes ?? ""), lines: list(result.content.lines), veils: list(result.content.veils) }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Lets the player pick one of `choices` through an MCP elicitation form, for clients that can show
+ * one. Returns null when the client can't, the player declines, or the request fails -- the caller
+ * then lists the choices in chat.
+ */
+async function askSeedChoice(choices: SeedPreview[]): Promise<SeedPreview | null> {
+  if (!server.server.getClientCapabilities()?.elicitation) return null
+  try {
+    const result = await server.server.elicitInput({
+      message: "Pick a premise for your new campaign:",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          seed: {
+            type: "string",
+            title: "Campaign premise",
+            oneOf: choices.map(c => ({ const: c.id, title: c.tone ? `${c.teaser} (${c.tone})` : c.teaser })),
+          },
+        },
+        required: ["seed"],
+      },
+    })
+    if (result.action !== "accept") return null
+    return choices.find(c => c.id === result.content?.seed) ?? null
   } catch {
     return null
   }
@@ -2127,6 +2156,30 @@ server.registerTool(
   async () => json(randomCampaignSeed()),
 )
 
+server.registerTool(
+  "lore_seed_choices",
+  {
+    title: "Offer the player random campaign premises",
+    description:
+      "Pick `count` (default 5) different campaign seeds at random and ask the player to choose one, through a form where the client supports it. Returns the chosen seedId to pass to start_campaign, or, if the player can't or doesn't pick, the choices' ids and teasers to read out in chat. Call again for a fresh set.",
+    inputSchema: z.object({
+      count: z.number().int().min(2).max(10).optional().describe("How many premises to offer. Default 5."),
+    }).strict(),
+  },
+  async ({ count }) => {
+    const choices = randomCampaignSeeds(count ?? 5)
+    const picked = await askSeedChoice(choices)
+    if (picked) {
+      return json({ asked: true, seedId: picked.id, teaser: picked.teaser, next: "Call start_campaign with this seedId and a campaign name." })
+    }
+    return json({
+      asked: false,
+      choices: choices.map(({ id, teaser, tone }) => ({ id, teaser, tone })),
+      next: "Read the player these teasers (only the teasers) and ask which one they want, then call start_campaign with its id as seedId. Call lore_seed_choices again if they want different options.",
+    })
+  },
+)
+
 /* -- Campaign Tooling -- */
 
 const questStatusSchema = z.enum(["active", "completed", "failed"])
@@ -2136,7 +2189,7 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_list (kind campaign_seed) first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from lore_list kind bbeg) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player five random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from lore_list kind bbeg) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
