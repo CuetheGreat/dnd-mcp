@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { assertNotInEncounter, awardEncounterXP, encounterAttack, loadEncounterSnapshot, saveEncounterSnapshot, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { assertNotInEncounter, awardEncounterXP, encounterAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 
@@ -298,6 +298,19 @@ describe("encounter snapshots", () => {
     assert.equal(restored.combatants.find(c => c.name === "A")!.hp, 7);
     saveEncounterSnapshot(null, file);
     assert.equal(loadEncounterSnapshot(file), null);
+  });
+
+  test("each campaign has its own fight; a fight in the old shared file goes to the first campaign that looks", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-"));
+    const legacy = path.join(root, "active-encounter.json");
+    assert.equal(encounterSnapshotFile(null, root), legacy);
+    saveEncounterSnapshot(new Encounter([combatant({ name: "Old" })]), legacy);
+    const alpha = encounterSnapshotFile("Alpha", root);
+    assert.equal(fs.existsSync(legacy), false);
+    assert.equal(loadEncounterSnapshot(alpha)!.combatants[0].name, "Old");
+    const beta = encounterSnapshotFile("Beta", root);
+    assert.notEqual(beta, alpha);
+    assert.equal(loadEncounterSnapshot(beta), null);
   });
 
   test("an unreadable snapshot is ignored, not fatal", () => {

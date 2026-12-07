@@ -10,6 +10,7 @@ import fs from "fs"
 import path from "path"
 import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import type { Campaign } from "./campaign.js"
+import { campaignEncounterFile, getActiveName } from "./campaignStore.js"
 import {
   abilityModifier,
   saveConditionEffects,
@@ -413,10 +414,35 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
   }
 }
 
-const snapshotFile = path.join(dataDir, "active-encounter.json")
+/**
+ * The snapshot file for a campaign's fight: one per campaign, since two sessions sharing data/ may
+ * run different campaigns (campaignStore keeps the active campaign per process). With no active
+ * campaign it is the old shared data/active-encounter.json.
+ */
+export function encounterSnapshotFile(campaignName: string | null = activeCampaignOrNull(), root = dataDir): string {
+  const legacy = path.join(root, "active-encounter.json")
+  if (!campaignName) return legacy
+  const file = campaignEncounterFile(campaignName, root)
+  // shortcut: a fight in the old shared file goes to the first campaign that looks for one, even if
+  // another session with no campaign is mid-fight in it; move this to start/switch_campaign if that bites.
+  if (!fs.existsSync(file) && fs.existsSync(legacy)) {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.renameSync(legacy, file)
+  }
+  return file
+}
+
+/** The active campaign, or null when the campaign store is in a state that throws (a legacy-file conflict), so non-campaign tools keep working. */
+function activeCampaignOrNull(): string | null {
+  try {
+    return getActiveName()
+  } catch {
+    return null
+  }
+}
 
 /** Writes the active encounter to disk (or removes the file when there is none), so a restart mid-fight resumes it. */
-export function saveEncounterSnapshot(encounter: Encounter | null, file = snapshotFile): void {
+export function saveEncounterSnapshot(encounter: Encounter | null, file = encounterSnapshotFile()): void {
   if (!encounter) {
     fs.rmSync(file, { force: true })
     return
@@ -426,7 +452,7 @@ export function saveEncounterSnapshot(encounter: Encounter | null, file = snapsh
 }
 
 /** The saved encounter, or null if none -- an unreadable snapshot is reported on stderr and ignored rather than blocking startup. */
-export function loadEncounterSnapshot(file = snapshotFile): Encounter | null {
+export function loadEncounterSnapshot(file = encounterSnapshotFile()): Encounter | null {
   if (!fs.existsSync(file)) return null
   try {
     return Encounter.fromJSON(readJson<EncounterSnapshot>(file))
