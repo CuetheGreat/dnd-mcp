@@ -202,7 +202,7 @@ describe("flavorForDamage", () => {
 });
 
 describe("flavor text", () => {
-  // dm-persona.md / the server instructions ban the "not X, but Y" reframe outright.
+  // dm-persona.md asks for points stated directly; the suggested lines must model that, never the "not X, but Y" reframe.
   test("no line uses the banned \"not ... but ...\" construction", () => {
     const tables = [
       ...Object.values(ABILITY_CHECK_FLAVOR),
