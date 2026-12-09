@@ -239,6 +239,22 @@ const ORACLE_YES_CHANCE: Record<OracleLikelihood, number> = {
   very_likely: 85,
 }
 
+/** What the oracle tool takes: a likelihood the DM picks, or "roll" to let the dice pick it (optionally leaning one step). */
+export const ORACLE_ODDS = [...ORACLE_LIKELIHOODS, "roll", "roll_leaning_yes", "roll_leaning_no"] as const
+export type OracleOdds = (typeof ORACLE_ODDS)[number]
+
+// Bell-shaped: "even" most often, the extremes least.
+const ROLLED_LIKELIHOOD_WEIGHTS = [1, 2, 3, 2, 1]
+
+/** Resolves odds to a likelihood: a pick passes through; a roll draws from the bell, then a lean moves it one step. */
+export function resolveOracleOdds(odds: OracleOdds, rng: Rng = Math.random): { likelihood: OracleLikelihood; rolled: boolean } {
+  if ((ORACLE_LIKELIHOODS as readonly string[]).includes(odds)) return { likelihood: odds as OracleLikelihood, rolled: false }
+  const indices = ROLLED_LIKELIHOOD_WEIGHTS.map((_, i) => i)
+  const shift = odds === "roll_leaning_yes" ? 1 : odds === "roll_leaning_no" ? -1 : 0
+  const i = Math.min(4, Math.max(0, weightedPick(indices, i => ROLLED_LIKELIHOOD_WEIGHTS[i], rng) + shift))
+  return { likelihood: ORACLE_LIKELIHOODS[i], rolled: true }
+}
+
 export type OracleAnswer = "yes, and" | "yes" | "yes, but" | "no, but" | "no" | "no, and"
 
 /** Chaos (1-9) when a campaign hasn't set one: random events fire on chaos% of oracle rolls. */

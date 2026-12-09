@@ -11,6 +11,8 @@ import {
   getBBEGToneMismatchNote,
   randomCampaignSeed,
   randomCampaignSeeds,
+  rollBBEGForSeed,
+  findSeed,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
 import { loreFind } from "./catalog.js";
@@ -338,5 +340,17 @@ describe("randomCampaignSeeds", () => {
     const first = randomCampaignSeeds(5, () => 0).map(p => p.id);
     assert.notDeepEqual(randomCampaignSeeds(5, counter).map(p => p.id), first);
     assert.equal(randomCampaignSeeds(1000).length, listCampaignSeeds().length);
+  });
+});
+
+describe("rollBBEGForSeed", () => {
+  test("every roll fits the seed's tone; landing on the default returns undefined so its secrets survive", () => {
+    for (const { id } of listCampaignSeeds()) {
+      const seed = findSeed(id);
+      const seen = new Set<string | undefined>();
+      for (let i = 0; i < 20; i++) seen.add(rollBBEGForSeed(id, () => i / 20));
+      for (const name of seen) if (name) assert.equal(findBBEG(name).tone, seed.tone, `${id} rolled ${name}`);
+      assert.ok(seen.has(undefined), `${id}: the default villain is never rolled`);
+    }
   });
 });

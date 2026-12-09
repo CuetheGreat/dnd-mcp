@@ -50,10 +50,10 @@ describe("rollOracleEvent", () => {
   const npcs = [{ name: "Sera", disposition: "wary" }, { name: "Bram", disposition: "friendly" }];
 
   test("an NPC a recent oracle event picked is weighted down", () => {
-    // focus roll 0 → npc_acts; referent roll 0.3 of total weight
-    assert.equal((rollOracleEvent({ ...none, npcs }, seq(0, 0.3)).referent as { name: string }).name, "Sera");
+    // focus roll 0 → npc_acts; referent roll 0.45 of total weight: Sera at full weight, Bram once Sera is penalized
+    assert.equal((rollOracleEvent({ ...none, npcs }, seq(0, 0.45)).referent as { name: string }).name, "Sera");
     const recentEvents = [`${ORACLE_EVENT_PREFIX} Sera (npc_acts) | Betray / Supplies`];
-    assert.equal((rollOracleEvent({ ...none, npcs, recentEvents }, seq(0, 0.3)).referent as { name: string }).name, "Bram");
+    assert.equal((rollOracleEvent({ ...none, npcs, recentEvents }, seq(0, 0.45)).referent as { name: string }).name, "Bram");
   });
 
   test("a name only matches as a whole word", () => {
@@ -101,4 +101,27 @@ test("the spark word file holds 100 unique verbs and nouns with its license", ()
   assert.equal(new Set(words.verbs).size, 100);
   assert.equal(new Set(words.nouns).size, 100);
   assert.match(words._license, /Creative Commons Attribution 4.0/);
+});
+
+describe("rolled likelihood", () => {
+  test("odds 'roll' lets the dice pick the likelihood, and the player's line says so", () => {
+    const result = askOracle("roll", 5, none, seq(0.5, 0.1)); // bell middle → even; d100 11
+    assert.equal(result.likelihood, "even");
+    assert.equal(result.likelihoodRolled, true);
+    assert.match(oracleLine("Is it locked?", result), /^Oracle \(rolled: even\)/);
+  });
+
+  test("a lean moves the roll one step, clamped at the ends", () => {
+    assert.equal(askOracle("roll_leaning_yes", 5, none, seq(0.5)).likelihood, "likely");
+    assert.equal(askOracle("roll_leaning_no", 5, none, seq(0.5)).likelihood, "unlikely");
+    assert.equal(askOracle("roll_leaning_yes", 5, none, seq(0.99)).likelihood, "very_likely");
+    assert.equal(askOracle("roll_leaning_no", 5, none, seq(0)).likelihood, "very_unlikely");
+  });
+
+  test("a fixed likelihood passes through and isn't marked rolled", () => {
+    const result = askOracle("likely", 5, none, seq(0.5));
+    assert.equal(result.likelihood, "likely");
+    assert.equal(result.likelihoodRolled, false);
+    assert.match(oracleLine("Q?", result), /^Oracle \(likely\)/);
+  });
 });

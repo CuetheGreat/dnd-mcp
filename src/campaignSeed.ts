@@ -6,7 +6,8 @@ import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { uniformPick, type Rng } from "./dice.js"
 import type { CampaignOptions, NPC, Quest } from "./campaign.js"
-import { findBBEG, findLocation, findNPC, findQuestHook } from "./lore.js"
+import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, type LoreBBEG } from "./lore.js"
+import { findMonster } from "./srd.js"
 import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
 
 export { CAMPAIGN_TONES, type CampaignTone }
@@ -92,6 +93,24 @@ export function randomCampaignSeeds(count: number, rng: Rng = Math.random): Seed
     ;[pool[i], pool[j]] = [pool[j], pool[i]]
   }
   return pool.slice(0, count).map(preview)
+}
+
+/** A villain a seed can be played with: its tone, and (unless it's a calamity, never fought) at most 5 CR above the seed's top level. */
+function bbegFitsSeed(seed: CampaignSeed, bbeg: LoreBBEG): boolean {
+  if (bbeg.tone !== seed.tone) return false
+  if (bbeg.archetype === "calamity" || !bbeg.statBlock) return true
+  return (findMonster(bbeg.statBlock) as { challenge_rating: number }).challenge_rating <= seed.levelRange[1] + 5
+}
+
+/**
+ * Rolls a villain for start_campaign's bbegOverride "random": any BBEG that fits the seed, default
+ * included. Returns undefined when the roll lands on the default, so its written secrets survive.
+ */
+export function rollBBEGForSeed(id: string, rng: Rng = Math.random): string | undefined {
+  const seed = findSeed(id)
+  const pool = listBBEGs().filter(b => b.name === seed.bbeg || bbegFitsSeed(seed, b))
+  const pick = pool[Math.floor(rng() * pool.length)].name
+  return pick === seed.bbeg ? undefined : pick
 }
 
 /** lore_find's view of a seed: no secrets, since it's read while pitching premises to the player. */

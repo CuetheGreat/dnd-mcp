@@ -1,0 +1,39 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { rollEncounter, rollNPC } from "./randomTables.js";
+
+/** An rng that returns these values in order, then 0. */
+const seq = (...xs: number[]) => () => xs.shift() ?? 0;
+
+describe("rollNPC", () => {
+  test("fills every field, and different rolls give different people", () => {
+    const a = rollNPC(() => 0);
+    const b = rollNPC(() => 0.99);
+    for (const npc of [a, b]) for (const value of Object.values(npc)) assert.ok(value.length > 0);
+    assert.notEqual(a.name, b.name);
+    assert.match(a.name, /^\S+ \S+$/);
+  });
+});
+
+describe("rollEncounter", () => {
+  test("a requested difficulty is what the DMG math says the group is", () => {
+    for (const difficulty of ["easy", "medium", "hard", "deadly"] as const) {
+      for (const r of [0, 0.5, 0.99]) {
+        const result = rollEncounter([3, 3, 3, 3], { difficulty }, () => r);
+        assert.equal(result.difficulty, difficulty);
+        assert.equal(result.difficultyRolled, false);
+        assert.ok(result.count >= 1 && result.count <= 8);
+      }
+    }
+  });
+
+  test("with no difficulty the dice pick it, and a type filter is honored", () => {
+    const result = rollEncounter([5], { type: "Undead" }, seq(0.5));
+    assert.equal(result.difficultyRolled, true);
+    assert.equal(result.type, "undead");
+  });
+
+  test("an impossible filter says why instead of returning nothing", () => {
+    assert.throws(() => rollEncounter([1], { type: "not-a-type" }), /No not-a-type monster group/);
+  });
+});

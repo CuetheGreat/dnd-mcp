@@ -9,14 +9,14 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import type { Campaign, LinesAndVeils } from "./campaign.js"
-import { oracleResult, weightedPick, type OracleLikelihood, type OracleRoll, type Rng } from "./dice.js"
+import { oracleResult, resolveOracleOdds, weightedPick, type OracleOdds, type OracleRoll, type Rng } from "./dice.js"
 
 /** Every event's logLine starts with this, so later events can find recent picks in the log. */
 export const ORACLE_EVENT_PREFIX = "Oracle event:"
 /** How many recent oracle-event log lines count against an entity being picked again. */
 const RECENT_EVENT_WINDOW = 20
-/** Weight multiplier for an entity a recent oracle event already picked. */
-const RECENT_PENALTY = 0.25
+/** Weight multiplier for an entity a recent oracle event already picked: a mild nudge, so surprise returns still happen. */
+const RECENT_PENALTY = 0.6
 
 export interface OracleCandidates {
   npcs: { name: string; disposition: string; motive?: string }[]
@@ -169,6 +169,8 @@ export function pickPrices(rng: Rng = Math.random): OraclePrice[] {
 }
 
 export interface OracleAnswerResult extends OracleRoll {
+  /** True when the dice picked the likelihood (odds "roll..."), so the player sees it wasn't the DM's call. */
+  likelihoodRolled: boolean
   randomEvent?: OracleEvent
   /** On "no, and": what it costs. Use the most obvious consequence first; this is a fallback direction. */
   price?: OraclePrice[]
@@ -179,8 +181,9 @@ export interface OracleAnswerResult extends OracleRoll {
 }
 
 /** Rolls the oracle: the d100 answer, plus a grounded random event on a chaos-gated double and a price on "no, and". */
-export function askOracle(likelihood: OracleLikelihood, chaos: number, candidates?: OracleCandidates, rng: Rng = Math.random): OracleAnswerResult {
-  const result: OracleAnswerResult = oracleResult(Math.floor(rng() * 100) + 1, likelihood, chaos)
+export function askOracle(odds: OracleOdds, chaos: number, candidates?: OracleCandidates, rng: Rng = Math.random): OracleAnswerResult {
+  const { likelihood, rolled } = resolveOracleOdds(odds, rng)
+  const result: OracleAnswerResult = { ...oracleResult(Math.floor(rng() * 100) + 1, likelihood, chaos), likelihoodRolled: rolled }
   if (result.answer === "no, and") result.price = pickPrices(rng)
   if (result.eventTriggered) {
     const event = rollOracleEvent(candidates, rng)

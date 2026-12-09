@@ -27,7 +27,7 @@ import {
   rollDamage,
   rollNotation,
   DEFAULT_CHAOS,
-  ORACLE_LIKELIHOODS,
+  ORACLE_ODDS,
 } from "./dice.js"
 import { askOracle, oracleCandidates } from "./oracle.js"
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
@@ -75,6 +75,7 @@ import {
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
 import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
+import { rollEncounter, rollNPC } from "./randomTables.js"
 
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
@@ -143,7 +144,7 @@ const server = new McpServer(
         "weren't fights (a bypassed fight, a milestone, a hard social win). Characters -- character_* " +
         "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
         "add_/update_ quest, npc (give NPCs a motive) and location; add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
-        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find. A yes/no " +
+        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them. A yes/no " +
         "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
         "party lost control, -1 if they held it).",
       "",
@@ -369,7 +370,8 @@ server.registerTool(
     title: "Ask the oracle a yes/no question",
     description:
       "Let the dice answer a yes/no question about the world that no rule covers (\"Is the guard asleep?\", \"Does the merchant have it?\") " +
-      "instead of deciding it yourself. Pick a likelihood from the fiction, and phrase the question so yes is the interesting answer. " +
+      "instead of deciding it yourself. By default the dice pick the likelihood too (odds \"roll\"); pass roll_leaning_yes or roll_leaning_no " +
+        "when the fiction clearly favors one side, or a fixed likelihood only when something established settles it. Phrase the question so yes is the interesting answer. " +
       "Six answers: \"yes, and\" (better than hoped), yes, \"yes, but\" (yes, at a cost or with a catch), \"no, but\" (a consolation), " +
       "no, \"no, and\" (worse than feared -- it comes with a price; use the most obvious consequence first). Sometimes (chaos% of rolls, " +
       "see set_campaign_chaos) a random event fires too: it names a real NPC, quest, location or secret from the campaign plus a two-word " +
@@ -378,7 +380,7 @@ server.registerTool(
       "follow-up instead. Don't use it for anything a character's own roll decides.",
     inputSchema: z.object({
       question: z.string().describe("The yes/no question, as you'd ask it"),
-      likelihood: z.enum(ORACLE_LIKELIHOODS).default("even").describe("How likely yes is, given what's established"),
+      likelihood: z.enum(ORACLE_ODDS).default("roll").describe("How likely yes is: \"roll\" (the dice decide), a lean, or a fixed likelihood"),
     }).strict(),
   },
   async ({ question, likelihood }) => {
@@ -2076,6 +2078,38 @@ server.registerTool(
   },
 )
 
+server.registerTool(
+  "roll_encounter",
+  {
+    title: "Roll a random encounter",
+    description:
+      "Roll a fight instead of choosing one: the dice pick the difficulty (unless you pass one), the group size and a monster type that lands exactly on that difficulty for the party (2014 DMG XP math, same as suggest_encounter_difficulty). Pass type (an SRD monster type such as undead, beast, humanoid, fiend) to keep it fitting the place. Only suggests -- start_encounter runs it. Omit partyLevels to use the active campaign's party.",
+    inputSchema: z.object({
+      partyLevels: z.array(z.number().int()).min(1).optional().describe("Each party member's level. Omit to derive from the active campaign's partyMembers."),
+      difficulty: z.enum(["easy", "medium", "hard", "deadly"]).optional().describe("Omit to let the dice decide"),
+      type: z.string().optional().describe("SRD monster type to draw from, e.g. undead"),
+    }).strict(),
+  },
+  async ({ partyLevels, difficulty, type }) => {
+    const result = rollEncounter(partyLevels ?? resolvePartyLevels(loadCampaign()), { difficulty, type })
+    return reply(`Encounter (${result.difficultyRolled ? "rolled: " : ""}${result.difficulty}): ${result.count} × ${result.monster}`, result)
+  },
+)
+
+server.registerTool(
+  "roll_npc",
+  {
+    title: "Roll a random NPC",
+    description:
+      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking and a quirk. Voice the manner, don't quote it. If they matter beyond this scene, add_npc them (the want makes a good motive).",
+    inputSchema: z.object({}).strict(),
+  },
+  async () => {
+    const npc = rollNPC()
+    return reply(`${npc.name}, ${npc.occupation}`, npc)
+  },
+)
+
 /* -- Reference Lookups (SRD rules + lore library) -- */
 
 server.registerTool(
@@ -2188,7 +2222,7 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player five random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from lore_list kind bbeg) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player five random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from lore_list kind bbeg) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both. Pass bbegOverride \"random\" to let the dice pick a villain that fits the seed's tone and level range (the default included); the reply's bbeg field names it -- keep it from the player. A rolled villain other than the default starts without the seed's written secrets.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
@@ -2198,13 +2232,13 @@ server.registerTool(
       bbegOverride: z
         .string()
         .optional()
-        .describe("Name of a BBEG from lore_list (kind bbeg) to slot into the seed instead of its default."),
+        .describe('Name of a BBEG from lore_list (kind bbeg) to slot into the seed instead of its default, or "random" to roll one.'),
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
     assertNoEncounterForCampaignChange()
-    const { campaign, toneMismatch } = startCampaign(name, seedId, bbegOverride)
-    return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) })
+    const { campaign, toneMismatch, bbeg } = startCampaign(name, seedId, bbegOverride)
+    return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}), ...(bbeg ? { bbeg } : {}) })
   },
 )
 
