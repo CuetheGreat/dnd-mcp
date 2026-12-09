@@ -1,0 +1,355 @@
+import { describe, test, afterEach, mock } from "node:test";
+import assert from "node:assert/strict";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { Character } from "./character.js";
+import { save, slugify } from "./characterStore.js";
+import { Encounter, type Combatant } from "./encounter.js";
+import { assertNotInEncounter, awardEncounterXP, encounterAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { load } from "./characterStore.js";
+import os from "os";
+
+const charactersDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data/characters");
+
+// Only delete the files this test creates -- never the whole directory (real saved characters live there).
+const createdNames: string[] = [];
+afterEach(() => {
+  mock.restoreAll();
+  for (const name of createdNames) {
+    fs.rmSync(path.join(charactersDir, `${slugify(name)}.json`), { force: true });
+  }
+  createdNames.length = 0;
+});
+
+function persisted(name: string): Character {
+  const character = new Character({
+    name,
+    abilityScores: { str: 10, dex: 14, con: 10, int: 10, wis: 10, cha: 10 },
+    maxHP: 10,
+    ac: 12,
+  });
+  save(character);
+  createdNames.push(name);
+  return character;
+}
+
+function combatant(overrides: Partial<Combatant>): Combatant {
+  return { name: "X", ac: 10, hp: 10, maxHp: 10, initiative: 10, isPersistedCharacter: false, xp: 0, ...overrides };
+}
+
+describe("startEncounter", () => {
+  test("refuses to replace an encounter that is still active", () => {
+    const active = new Encounter([combatant({ name: "A" })]);
+    assert.throws(
+      () => startEncounter(active, [{ name: "B", modifier: 0, hp: 5, maxHp: 5, ac: 10 }]),
+      /already active/,
+    );
+  });
+
+  test("resolves ad-hoc, SRD monster, and persisted combatants", () => {
+    persisted("ESvc Hero");
+    const e = startEncounter(null, [
+      { name: "ESvc Hero", modifier: 0 },
+      { name: "Goblin 1", modifier: 0, monster: "Goblin", team: "enemies" },
+      { name: "Statue", modifier: 0, hp: 7, maxHp: 7, ac: 15 },
+    ]);
+    const hero = e.combatants.find(c => c.name === "ESvc Hero")!;
+    assert.equal(hero.isPersistedCharacter, true);
+    assert.equal(hero.ac, 12);
+    const goblin = e.combatants.find(c => c.name === "Goblin 1")!;
+    assert.equal(goblin.monsterName, "Goblin");
+    assert.equal(goblin.hp, goblin.maxHp);
+    assert.equal(e.combatants.find(c => c.name === "Statue")!.hp, 7);
+  });
+
+  test("an ad-hoc combatant without hp/maxHp/ac is rejected", () => {
+    assert.throws(() => startEncounter(null, [{ name: "Ghost", modifier: 0 }]), /must have hp, maxHp, and ac/);
+  });
+
+  test("two monsters with the same name are rejected", () => {
+    assert.throws(
+      () => startEncounter(null, [
+        { name: "Goblin", modifier: 0, monster: "Goblin" },
+        { name: "Goblin", modifier: 0, monster: "Goblin" },
+      ]),
+      /Duplicate combatant name/,
+    );
+  });
+});
+
+describe("assertNotInEncounter", () => {
+  test("throws for a persisted character in the active encounter, case-insensitively", () => {
+    const e = new Encounter([combatant({ name: "Mira", isPersistedCharacter: true })]);
+    assert.throws(() => assertNotInEncounter(e, "mira"), /in the active encounter/);
+  });
+
+  test("matches by slug, so a differently-spelled name for the same file is still blocked", () => {
+    const e = new Encounter([combatant({ name: "Bob Smith", isPersistedCharacter: true })]);
+    assert.throws(() => assertNotInEncounter(e, "bob_smith"), /in the active encounter/);
+  });
+
+  test("allows deleting anyone when there's no encounter, or they aren't in it", () => {
+    assert.doesNotThrow(() => assertNotInEncounter(null, "Mira"));
+    const e = new Encounter([combatant({ name: "Mira", isPersistedCharacter: true }), combatant({ name: "Goblin" })]);
+    assert.doesNotThrow(() => assertNotInEncounter(e, "Bob"));
+    assert.doesNotThrow(() => assertNotInEncounter(e, "Goblin")); // monsters aren't saved characters
+  });
+});
+
+describe("awardEncounterXP", () => {
+  function setup() {
+    const a = new Character({ name: "A", abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 });
+    const b = new Character({ name: "B", abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 });
+    const encounter = new Encounter([
+      combatant({ name: "A", isPersistedCharacter: true, team: "party" }),
+      combatant({ name: "B", isPersistedCharacter: true, team: "party" }),
+      combatant({ name: "Orc", hp: 0, xp: 101, team: "enemies" }),
+    ]);
+    const byName: Record<string, Character> = { A: a, B: b };
+    return { encounter, byName };
+  }
+
+  test("splits the XP evenly (rounded down) among survivors", () => {
+    const { encounter, byName } = setup();
+    const saved: string[] = [];
+    const result = awardEncounterXP(encounter, n => byName[n], c => saved.push(c.name));
+    assert.equal(result.total, 101);
+    assert.equal(result.xpEach, 50);
+    assert.equal(byName.A.xp, 50);
+    assert.equal(byName.B.xp, 50);
+    assert.deepEqual(saved, ["A", "B"]);
+  });
+
+  test("names survivors whose XP now reaches the next level", () => {
+    const { encounter, byName } = setup();
+    byName.A.xp = 280;
+    const result = awardEncounterXP(encounter, n => byName[n], () => {});
+    assert.deepEqual(result.readyToLevel, ["A"]);
+  });
+
+  test("a failed load saves nobody, so a retry can't pay anyone twice", () => {
+    const { encounter, byName } = setup();
+    const saved: string[] = [];
+    const load = (n: string) => {
+      if (n === "B") throw new Error('Character "B" does not exist.');
+      return byName[n];
+    };
+    assert.throws(() => awardEncounterXP(encounter, load, c => saved.push(c.name)), /does not exist/);
+    assert.deepEqual(saved, []);
+    assert.equal(byName.A.xp, 0);
+  });
+
+  test("no survivors awards nothing", () => {
+    const encounter = new Encounter([
+      combatant({ name: "A", isPersistedCharacter: true, hp: 0, isDead: true }),
+      combatant({ name: "Orc", xp: 50 }),
+    ]);
+    const result = awardEncounterXP(encounter, () => { throw new Error("unused"); }, () => { throw new Error("unused"); });
+    assert.equal(result.xpEach, 0);
+    assert.deepEqual(result.survivors, []);
+  });
+
+  test("a hero downed but alive at the end still survives and gets a share", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Up", isPersistedCharacter: true, hp: 10 }),
+      combatant({ name: "Down", isPersistedCharacter: true, hp: 0 }),
+      combatant({ name: "Orc", xp: 50, hp: 0 }),
+    ]);
+    const saved: string[] = [];
+    const result = awardEncounterXP(
+      encounter,
+      name => new Character({ name, abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 }),
+      c => { saved.push(c.name); },
+    );
+    assert.deepEqual(result.survivors.sort(), ["Down", "Up"]);
+    assert.equal(result.xpEach, 25);
+    assert.deepEqual(saved.sort(), ["Down", "Up"]);
+  });
+});
+
+describe("encounterAttack", () => {
+  const goblin = (overrides: Partial<Combatant> = {}) =>
+    combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 7, maxHp: 7, xp: 50, ...overrides });
+
+  test("a monster's SRD attack hits a saved character and updates their sheet", () => {
+    const hero = persisted("EA Hero");
+    const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    mock.method(Math, "random", () => 0.99); // every die rolls its max: a nat 20
+    const outcome = encounterAttack(encounter, { attacker: "Goblin", target: hero.name, action: "scimitar" });
+    assert.equal(outcome.attack?.hit, true);
+    assert.equal(outcome.attack?.damage?.critical, true);
+    assert.equal(outcome.damageTotal, 14); // crit 2d6+2 at max; hp then clamps at 0
+    assert.equal(load(hero.name).hp, 0);
+    assert.match(outcome.line, /^Goblin attacks EA Hero: d20 20 \+ 4 = 24 \(nat 20\) vs AC 12 → critical hit/);
+  });
+
+  test("a save action halves damage on a successful save", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Dragon", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }),
+      combatant({ name: "Orc", monsterName: "Orc", ac: 13, hp: 15, maxHp: 15 }),
+    ]);
+    mock.method(Math, "random", () => 0.99); // save: 20 + 1 = 21 vs DC 21; breath: 18d6 = 108
+    const outcome = encounterAttack(encounter, { attacker: "Dragon", target: "Orc", action: "Fire Breath" });
+    assert.equal(outcome.save?.success, true);
+    assert.equal(outcome.damageTotal, 54);
+    assert.equal(outcome.target.hp, 0);
+    assert.match(outcome.line, /takes 54 \(half\)/);
+  });
+
+  test("a prone target in the melee zone grants advantage; out of melee, disadvantage", () => {
+    const make = (zone: "melee" | "near") =>
+      new Encounter([goblin(), combatant({ name: "Orc", monsterName: "Orc", ac: 13, hp: 15, maxHp: 15, zone, conditions: [{ name: "Prone" }] })]);
+    assert.equal(encounterAttack(make("melee"), { attacker: "Goblin", target: "Orc", action: "Scimitar" }).attack?.roll.mode, "advantage");
+    assert.equal(encounterAttack(make("near"), { attacker: "Goblin", target: "Orc", action: "Scimitar" }).attack?.roll.mode, "disadvantage");
+  });
+
+  test("an unknown action lists the real ones; a saved attacker needs ability and dice", () => {
+    const hero = persisted("EA Archer");
+    const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    assert.throws(() => encounterAttack(encounter, { attacker: "Goblin", target: hero.name, action: "Fireball" }), /no action "Fireball". Actions: Scimitar, Shortbow/);
+    assert.throws(() => encounterAttack(encounter, { attacker: hero.name, target: "Goblin" }), /pass ability and damageNotation/);
+  });
+
+  test("a creature whose attack deals a fixed amount (a rat's 1) can attack", () => {
+    const encounter = new Encounter([combatant({ name: "Rat", monsterName: "Rat", ac: 10, hp: 1, maxHp: 1 }), goblin()]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Rat", target: "Goblin", action: "Bite" });
+    assert.equal(outcome.damageTotal, 1); // fixed damage isn't doubled on a crit
+    assert.equal(outcome.target.hp, 6);
+  });
+
+  test("an attack's extra effect is returned as actionText and flagged in the line", () => {
+    const encounter = new Encounter([combatant({ name: "Spider", monsterName: "Giant Spider", ac: 14, hp: 26, maxHp: 26 }), goblin({ hp: 50, maxHp: 50 })]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Spider", target: "Goblin", action: "Bite" });
+    assert.match(outcome.actionText ?? "", /Constitution saving throw/);
+    assert.match(outcome.line, /extra effect: see actionText/);
+  });
+
+  test("damage that belongs to an attack's own save isn't applied on the hit", () => {
+    const encounter = new Encounter([combatant({ name: "Aboleth", monsterName: "Aboleth", ac: 17, hp: 135, maxHp: 135 }), goblin({ hp: 50, maxHp: 50 })]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Aboleth", target: "Goblin", action: "Tentacle" });
+    assert.equal(outcome.damageTotal, 29); // crit 2d6+5 at max = 4 dice of 6 + 5; the disease's 1d12 is left to its save
+  });
+
+  test("a monster target saves with its listed save bonus, and auto-fails Dex saves while paralyzed", () => {
+    const dragons = (conditions: { name: string }[] = []) =>
+      new Encounter([
+        combatant({ name: "Breather", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }),
+        combatant({ name: "Target", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256, conditions }),
+      ]);
+    mock.method(Math, "random", () => 0.99);
+    const free = encounterAttack(dragons(), { attacker: "Breather", target: "Target", action: "Fire Breath" });
+    assert.equal(free.save?.roll.modifier, 6); // Dex save +6, not the +0 Dex modifier
+    const paralyzed = encounterAttack(dragons([{ name: "Paralyzed" }]), { attacker: "Breather", target: "Target", action: "Fire Breath" });
+    assert.equal(paralyzed.save?.success, false);
+  });
+});
+
+describe("lootCombatant", () => {
+  const downedGoblin = () => combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 });
+
+  test("a downed goblin's gear and coins go onto the looter's sheet, once", () => {
+    const hero = persisted("LT Hero");
+    const encounter = new Encounter([downedGoblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    mock.method(Math, "random", () => 0.99);
+    const before = encounter.version;
+    const loot = lootCombatant(encounter, "Goblin", hero.name);
+    assert.ok(encounter.version > before); // so the fight is re-saved with the looted flag
+    assert.equal(loot.gp, 0.6);
+    const sheet = load(hero.name);
+    assert.deepEqual(sheet.inventory.map(i => i.name).sort(), ["Leather Armor", "Scimitar", "Shield", "Shortbow"]);
+    assert.equal(sheet.gold, 0.6);
+    assert.throws(() => lootCombatant(encounter, "Goblin", hero.name), /already been searched/);
+  });
+
+  test("a misspelled looter is refused before the body is marked searched", () => {
+    const hero = persisted("LT Typo");
+    const encounter = new Encounter([downedGoblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    assert.throws(() => lootCombatant(encounter, "Goblin", "LT Tpyo"), /does not exist/);
+    assert.equal(encounter.combatantNamed("Goblin").looted, undefined);
+    assert.ok(lootCombatant(encounter, "Goblin", hero.name).items.length > 0);
+  });
+
+  test("a creature still standing, or a saved character, can't be looted", () => {
+    const hero = persisted("LT Victim");
+    const encounter = new Encounter([
+      combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 3, maxHp: 7 }),
+      combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 0, maxHp: 10 }),
+    ]);
+    assert.throws(() => lootCombatant(encounter, "Goblin"), /still standing.*Sleight of Hand/);
+    assert.throws(() => lootCombatant(encounter, hero.name), /saved character/);
+  });
+});
+
+describe("encounter snapshots", () => {
+  test("a saved encounter comes back with its turn, round and version; null removes the file", () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+    const encounter = new Encounter([combatant({ name: "A", initiative: 20 }), combatant({ name: "B", initiative: 10 })]);
+    encounter.nextTurn();
+    encounter.applyDamage("A", 3);
+    saveEncounterSnapshot(encounter, file);
+    const restored = loadEncounterSnapshot(file)!;
+    assert.equal(restored.getCurrentTurn().name, "B");
+    assert.equal(restored.round, encounter.round);
+    assert.equal(restored.version, encounter.version);
+    assert.equal(restored.combatants.find(c => c.name === "A")!.hp, 7);
+    saveEncounterSnapshot(null, file);
+    assert.equal(loadEncounterSnapshot(file), null);
+  });
+
+  test("each campaign has its own fight; a fight in the old shared file goes to the first campaign that looks", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-"));
+    const legacy = path.join(root, "active-encounter.json");
+    assert.equal(encounterSnapshotFile(null, root), legacy);
+    saveEncounterSnapshot(new Encounter([combatant({ name: "Old" })]), legacy);
+    const alpha = encounterSnapshotFile("Alpha", root);
+    assert.equal(fs.existsSync(legacy), false);
+    assert.equal(loadEncounterSnapshot(alpha)!.combatants[0].name, "Old");
+    const beta = encounterSnapshotFile("Beta", root);
+    assert.notEqual(beta, alpha);
+    assert.equal(loadEncounterSnapshot(beta), null);
+  });
+
+  test("an unreadable snapshot is ignored, not fatal", () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+    fs.writeFileSync(file, "{not json");
+    mock.method(console, "error", () => {});
+    assert.equal(loadEncounterSnapshot(file), null);
+  });
+});
+
+describe("encounter view edits", () => {
+  test("a saved character's temporary HP shows on their combatant and follows their sheet", () => {
+    const hero = persisted("EV Temp");
+    hero.addTempHP(5);
+    save(hero);
+    const encounter = startEncounter(null, [{ name: hero.name, modifier: 0 }, { name: "Rat", monster: "Rat", modifier: 0 }]);
+    assert.equal(encounter.combatantNamed(hero.name).tempHp, 5);
+    adjustHpInEncounter(encounter, hero.name, -3); // 3 damage, all absorbed by temp HP
+    assert.equal(encounter.combatantNamed(hero.name).tempHp, 2);
+    assert.equal(encounter.combatantNamed(hero.name).hp, 10);
+  });
+
+  test("a negative change is damage and a positive one healing, through a saved character's sheet; repeats add up", () => {
+    const hero = persisted("EV Hero");
+    const encounter = new Encounter([combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 }), combatant({ name: "Rat" })]);
+    adjustHpInEncounter(encounter, hero.name, -1);
+    assert.equal(adjustHpInEncounter(encounter, hero.name, -1).hp, 8); // two quick clicks, two damage
+    assert.equal(load(hero.name).hp, 8);
+    assert.equal(adjustHpInEncounter(encounter, hero.name, 1).hp, 9);
+    assert.equal(load(hero.name).hp, 9);
+  });
+
+  test("toggling a condition adds then removes it, on the sheet for a saved character", () => {
+    const hero = persisted("EV Toggler");
+    const encounter = new Encounter([combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 }), combatant({ name: "Rat" })]);
+    assert.deepEqual(toggleConditionInEncounter(encounter, hero.name, "prone").conditions?.map(c => c.name), ["Prone"]);
+    assert.equal(load(hero.name).hasCondition("Prone"), true);
+    assert.deepEqual(toggleConditionInEncounter(encounter, hero.name, "Prone").conditions, []);
+    assert.deepEqual(toggleConditionInEncounter(encounter, "Rat", "Poisoned").conditions?.map(c => c.name), ["Poisoned"]);
+    assert.deepEqual(toggleConditionInEncounter(encounter, "Rat", "Poisoned").conditions, []);
+  });
+});

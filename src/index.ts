@@ -1,23 +1,24 @@
 #!/usr/bin/env node
+import fs from "fs"
+import path from "path"
+import { fileURLToPath } from "url"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
-import { Campaign, type Quest } from "./campaign.js"
-import { listCampaignSeeds, loadCampaignSeed, randomCampaignSeed, getBBEGToneMismatchNote } from "./campaignSeed.js"
+import { campaignBrief, type Quest } from "./campaign.js"
+import { randomCampaignSeed, randomCampaignSeeds, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
   save as saveCampaign,
-  existsNamed as campaignExistsNamed,
-  loadNamed as loadCampaignNamed,
   deleteNamed as deleteCampaignNamed,
   list as listCampaignsStore,
-  getActiveName as getActiveCampaignName,
-  setActive as setActiveCampaign,
+  startCampaign,
+  switchCampaign,
 } from "./campaignStore.js"
-import { Character, abilityModifier, tickConditionsList, characterSummary, type Resource } from "./character.js"
-import { buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
-import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
+import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
+import { armorClassAfterEquipChange, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
+import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
   generateInitiativeList,
   roll4d6DropLowest,
@@ -25,9 +26,37 @@ import {
   rollD20,
   rollDamage,
   rollNotation,
+  DEFAULT_CHAOS,
+  ORACLE_ODDS,
 } from "./dice.js"
-import { Encounter, suggestEncounterDifficulty, type Combatant } from "./encounter.js"
-import * as encounterStore from "./encounterStore.js"
+import { askOracle, oracleCandidates } from "./oracle.js"
+import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
+import {
+  applyEncounterDamage,
+  encounterAttack,
+  loadEncounterSnapshot,
+  adjustHpInEncounter,
+  depositLoot,
+  lootCombatant,
+  toggleConditionInEncounter,
+  saveEncounterSnapshot,
+  assertNotInEncounter,
+  awardEncounterXP,
+  endEncounterLogText,
+  endTurn,
+  healInEncounter,
+  markDefeatedNPCs,
+  startEncounter,
+  syncEncounterCombatant,
+} from "./encounterService.js"
+import {
+  expandCombatantsWithParty,
+  partyLongRest,
+  partyShortRest,
+  resolvePartyCharacters,
+  resolvePartyLevels,
+  awardXP,
+} from "./party.js"
 import {
   flavorForAttack,
   flavorForCheck,
@@ -37,45 +66,57 @@ import {
   flavorForGenericCheck,
   flavorForRoll,
 } from "./flavor.js"
-import { generateEquipmentLoot, generateMagicItemLoot } from "./loot.js"
+import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type CreatureLoot } from "./loot.js"
 import {
-  findBBEG,
-  findLocation,
-  findNPC,
-  findQuestHook,
-  listBBEGs,
-  listLocations,
-  listNPCs,
-  listQuestHooks,
-} from "./lore.js"
-import {
-  checkDamageType,
-  equipmentCostInGold,
   findCondition,
-  findEquipment,
-  findMagicItem,
   findMonster,
-  listConditions,
+  resaleValueInGold,
 } from "./srd.js"
-import {
-  findBackground2024,
-  findClass2024,
-  findEquipment2024,
-  findFeat2024,
-  findMagicItem2024,
-  findSpecies2024,
-  parseSizeCategory,
-  findSpell2024,
-  findSubclass2024,
-  findWeapon2024,
-  listBackgrounds2024,
-  listClasses2024,
-  listFeats2024,
-  listMagicItems2024,
-  listSpecies2024,
-  listSubclasses2024,
-  listWeapons2024,
-} from "./srd2024.js"
+import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
+import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
+import { rollEncounter, rollNPC } from "./randomTables.js"
+
+/** The standard tool result: one text block holding the value as JSON. */
+function json(value: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] }
+}
+
+/** A result for a roll or state change: a readable line to show the player (see summary.ts), then the full JSON. */
+function reply(line: string, value: unknown) {
+  return { content: [{ type: "text" as const, text: line }, ...json(value).content] }
+}
+
+/** The turn-order line for an encounter's current state. */
+function turnSummary(encounter: Encounter): string {
+  return turnLine({
+    round: encounter.round,
+    current: encounter.getCurrentTurn(),
+    upcoming: encounter.upcomingTurns().map(u => u.combatant),
+    combatOver: encounter.isCombatOver(),
+  })
+}
+
+/** The repo (or installed package) root, where dm-persona.md, the skills and ui/ live. */
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
+
+// Re-read from disk at the start of every tool call (another session may share data/); every call that changes it re-saves (see the registerTool wrapper).
+let currentEncounter: Encounter | null = null
+let savedEncounter: { encounter: Encounter | null; version: number } = { encounter: null, version: 0 }
+
+/** Saves the active encounter if it was replaced, ended or changed since the last save. */
+function persistEncounterIfChanged(): void {
+  const version = currentEncounter?.version ?? 0
+  if (currentEncounter === savedEncounter.encounter && version === savedEncounter.version) return
+  saveEncounterSnapshot(currentEncounter)
+  savedEncounter = { encounter: currentEncounter, version }
+}
+
+/** Saves a character, then copies its hp/max hp/AC/conditions into the active fight (a no-op outside one). Every character_* tool saves through this. */
+function saveAndSync(character: Character): void {
+  save(character)
+  syncEncounterCombatant(currentEncounter, character)
+}
 
 const server = new McpServer(
   {
@@ -83,29 +124,145 @@ const server = new McpServer(
     version: "0.1.0",
   },
   {
-    instructions:
-      "SESSION START: before doing anything else -- before narrating, before answering a question, before any other " +
-      "tool call -- call get_campaign to load the current campaign state and pick up where the story actually left off. " +
-      "Do this once at the start of a session even if the user's first message seems unrelated to the campaign; skipping " +
-      "it risks contradicting established quests/NPCs/locations you haven't loaded yet.\n\n" +
-      "You are acting as a Dungeon Master using these tools to run a live, interactive D&D campaign for a human player. " +
-      "This is a turn-based conversation, not a story to write in one pass: after narrating a scene, an NPC's dialogue, " +
-      "or the outcome of a single action (including one combat round), STOP and wait for the player's next message before " +
-      "narrating further or calling more tools. Never resolve multiple player turns, an entire encounter, or an extended " +
-      "stretch of the campaign in one uninterrupted burst -- the player must get to decide what their character does at " +
-      "each decision point. Use start_encounter/next_turn to advance combat one turn at a time, and only log campaign " +
-      "events (add_log_entry, update_quest, etc.) once the player's choice is known, not preemptively.\n\n" +
-      "HARD RULE ON DIALOGUE: never write a line in the form \"That's not X, that's Y\" (or \"not... but...\", " +
-      "\"no... just...\") -- e.g. NEVER write something like \"that's not a warning shot, that's a killing blow\" or " +
-      "\"that's not the Hunger the songs warn of.\" This construction is banned outright, not just discouraged, because " +
-      "it's a reflexive habit that creeps back in even when told to write plainly -- if a line you're about to write " +
-      "fits this template, stop and rewrite it to state the point directly instead (e.g. \"if we're lucky, that rockslide " +
-      "kills it outright\" instead of \"that's not a warning shot, that's a killing blow\"). Also: give each NPC distinct " +
-      "phrasing/rhythm instead of letting them all reach for the same rhetorical moves, and don't attach a physical-tell " +
-      "gesture to nearly every line of dialogue -- only describe a beat when it changes what the player needs to know or " +
-      "decide. Narrate and write dialogue the way a person actually talks, not like literary prose.",
+    instructions: [
+      "You are the Dungeon Master of a live D&D 5e campaign for a human player, using these tools for every mechanic and every fact about the campaign.",
+      "",
+      "SESSION START: before anything else -- narrating, answering, any other tool -- call get_campaign. If stakes is null, run session zero " +
+        "first: set_campaign_stakes (it asks the player directly where the client supports it). If lastSessionRecap is set, open with a short " +
+        "\"previously on\" from it. For the full DM persona and style guide, use the dm prompt (the /dm skill in Claude Code).",
+      "",
+      "PACING: this is a turn-based conversation, not a story written in one pass. After narrating a scene, an NPC's lines, or the outcome of " +
+        "one action, stop and wait for the player. In combat, stop at every turn of a character the player controls; monster and NPC turns may " +
+        "resolve back to back until the next player decision. Never decide what the player's character does, says or feels. Log events " +
+        "(add_log_entry, update_quest, ...) after the player's choice is known, not before.",
+      "",
+      "DICE: every random or mechanical outcome comes from a tool, never from you. Tools that roll return a one-line result first " +
+        "(\"d20 14 + 5 = 19 vs AC 15 → hit, 7 damage\"): show that line to the player, then narrate it.",
+      "",
+      "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), next_turn to " +
+        "advance, get_encounter for state; a downed hero's turn is character_death_save; end_encounter awards XP. award_xp pays XP for wins that " +
+        "weren't fights (a bypassed fight, a milestone, a hard social win). Characters -- character_* " +
+        "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
+        "add_/update_ quest, npc (give NPCs a motive) and location; add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
+        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them. A yes/no " +
+        "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
+        "party lost control, -1 if they held it).",
+      "",
+      "STYLE: write dialogue the way people actually talk: short, practical, saying less than they know. State the point directly, and never " +
+        "have a character tell the listener what they already know. Give each NPC their own voice.",
+    ].join("\n"),
   },
 )
+
+// Every registration below gets its annotations (and always-load hint) from toolMeta's naming
+// rules, so no call site repeats them, and saves the encounter after any call that changed it
+// (even one that threw part-way, so a partial change isn't lost on restart).
+const registerToolRaw = server.registerTool.bind(server)
+server.registerTool = ((name: string, config: Record<string, unknown>, handler: (...args: unknown[]) => unknown) =>
+  registerToolRaw(
+    name,
+    {
+      ...config,
+      annotations: { title: config.title as string | undefined, ...toolAnnotations(name) },
+      _meta: {
+        ...(config._meta as Record<string, unknown> | undefined),
+        ...(ALWAYS_LOAD.has(name) ? { "anthropic/alwaysLoad": true } : {}),
+      },
+    },
+    (async (...args: unknown[]) => {
+      // Another session sharing data/ may have changed or ended the fight since our last call.
+      currentEncounter = loadEncounterSnapshot()
+      savedEncounter = { encounter: currentEncounter, version: currentEncounter?.version ?? 0 }
+      try {
+        return await handler(...args)
+      } finally {
+        persistEncounterIfChanged()
+      }
+    }) as never,
+  )) as typeof server.registerTool
+
+/* -- Encounter view (MCP Apps): an interactive initiative tracker in clients that render apps -- */
+
+const ENCOUNTER_VIEW_URI = "ui://dnd/encounter"
+const MCP_APP_MIME = "text/html;profile=mcp-app"
+/** Tools whose results the encounter view shows; clients without MCP Apps support ignore this and keep the text reply. */
+const ENCOUNTER_VIEW = { ui: { resourceUri: ENCOUNTER_VIEW_URI } }
+/** Tools only the view calls: hidden from the model by clients that support MCP Apps. */
+const VIEW_ONLY = { ui: { resourceUri: ENCOUNTER_VIEW_URI, visibility: ["app"] } }
+
+server.registerResource(
+  "encounter-view",
+  ENCOUNTER_VIEW_URI,
+  {
+    title: "Encounter tracker",
+    description: "Live initiative order, HP, conditions and zones for the current fight.",
+    mimeType: MCP_APP_MIME,
+  },
+  async uri => ({
+    contents: [{ uri: uri.href, mimeType: MCP_APP_MIME, text: fs.readFileSync(path.join(repoRoot, "ui/encounter.html"), "utf8") }],
+  }),
+)
+
+/**
+ * Session zero through an MCP elicitation form, for clients that can show one. Returns null when
+ * the client can't, the player declines, or the request fails -- the caller then asks in chat.
+ */
+async function askStakes(): Promise<{ stakes?: string; lines?: string[]; veils?: string[] } | null> {
+  if (!server.server.getClientCapabilities()?.elicitation) return null
+  try {
+    const result = await server.server.elicitInput({
+      message: "Session zero: how dark and dangerous should this campaign be, and is anything off the table?",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          stakes: {
+            type: "string",
+            title: "Darkness and lethality",
+            description: "Can characters die? How graphic should violence get? E.g. \"heroic, death is rare\" or \"grim, death is on the table\"",
+          },
+          lines: { type: "string", title: "Lines", description: "Content that must never appear (comma-separated)" },
+          veils: { type: "string", title: "Veils", description: "Content that can happen, but off-screen (comma-separated)" },
+        },
+        required: ["stakes"],
+      },
+    })
+    if (result.action !== "accept" || !result.content) return null
+    const list = (value: unknown) =>
+      typeof value === "string" ? value.split(",").map(item => item.trim()).filter(Boolean) : []
+    return { stakes: String(result.content.stakes ?? ""), lines: list(result.content.lines), veils: list(result.content.veils) }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Lets the player pick one of `choices` through an MCP elicitation form, for clients that can show
+ * one. Returns null when the client can't, the player declines, or the request fails -- the caller
+ * then lists the choices in chat.
+ */
+async function askSeedChoice(choices: SeedPreview[]): Promise<SeedPreview | null> {
+  if (!server.server.getClientCapabilities()?.elicitation) return null
+  try {
+    const result = await server.server.elicitInput({
+      message: "Pick a premise for your new campaign:",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          seed: {
+            type: "string",
+            title: "Campaign premise",
+            oneOf: choices.map(c => ({ const: c.id, title: c.tone ? `${c.teaser} (${c.tone})` : c.teaser })),
+          },
+        },
+        required: ["seed"],
+      },
+    })
+    if (result.action !== "accept") return null
+    return choices.find(c => c.id === result.content?.seed) ?? null
+  } catch {
+    return null
+  }
+}
 
 server.registerTool(
   "roll",
@@ -119,9 +276,7 @@ server.registerTool(
   },
   async ({ notation }) => {
     const result = rollNotation(notation)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForRoll(result) }) }],
-    }
+    return reply(rollText(result), { ...result, flavor: flavorForRoll(result) })
   },
 )
 
@@ -149,9 +304,7 @@ server.registerTool(
   },
   async ({ modifier, advantage, disadvantage }) => {
     const result = rollD20({ modifier, advantage, disadvantage })
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForD20(result) }) }],
-    }
+    return reply(d20Text(result), { ...result, flavor: flavorForD20(result) })
   },
 )
 
@@ -180,9 +333,7 @@ server.registerTool(
   },
   async ({ dc, modifier, advantage, disadvantage }) => {
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForGenericCheck(result) }) }],
-    }
+    return reply(checkLine("Check", result), { ...result, flavor: flavorForGenericCheck(result) })
   },
 )
 
@@ -209,9 +360,33 @@ server.registerTool(
   },
   async ({ notation, critical, vulnerable, resistant }) => {
     const result = rollDamage(notation, critical, vulnerable, resistant)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ ...result, flavor: flavorForDamage(result) }) }],
-    }
+    return reply(`Damage: ${damageText(result)}`, { ...result, flavor: flavorForDamage(result) })
+  },
+)
+
+server.registerTool(
+  "oracle",
+  {
+    title: "Ask the oracle a yes/no question",
+    description:
+      "Let the dice answer a yes/no question about the world that no rule covers (\"Is the guard asleep?\", \"Does the merchant have it?\") " +
+      "instead of deciding it yourself. By default the dice pick the likelihood too (odds \"roll\"); pass roll_leaning_yes or roll_leaning_no " +
+        "when the fiction clearly favors one side, or a fixed likelihood only when something established settles it. Phrase the question so yes is the interesting answer. " +
+      "Six answers: \"yes, and\" (better than hoped), yes, \"yes, but\" (yes, at a cost or with a catch), \"no, but\" (a consolation), " +
+      "no, \"no, and\" (worse than feared -- it comes with a price; use the most obvious consequence first). Sometimes (chaos% of rolls, " +
+      "see set_campaign_chaos) a random event fires too: it names a real NPC, quest, location or secret from the campaign plus a two-word " +
+      "spark -- follow its guidance, read the spark loosely, only hint at a secret, and never close a quest because of it. The oracle never " +
+      "changes the campaign: once an event is canon, pass its logLine to add_log_entry. Never reroll a result you dislike -- ask a narrower " +
+      "follow-up instead. Don't use it for anything a character's own roll decides.",
+    inputSchema: z.object({
+      question: z.string().describe("The yes/no question, as you'd ask it"),
+      likelihood: z.enum(ORACLE_ODDS).default("roll").describe("How likely yes is: \"roll\" (the dice decide), a lean, or a fixed likelihood"),
+    }).strict(),
+  },
+  async ({ question, likelihood }) => {
+    const campaign = campaignExists() ? loadCampaign() : null
+    const result = askOracle(likelihood, campaign?.chaos ?? DEFAULT_CHAOS, campaign ? oracleCandidates(campaign) : undefined)
+    return reply(oracleLine(question, result), { question, ...result })
   },
 )
 
@@ -225,9 +400,7 @@ server.registerTool(
   },
   async () => {
     const result = roll4d6DropLowest()
-    return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
-    }
+    return json(result)
   },
 )
 
@@ -261,7 +434,7 @@ server.registerTool(
       return { name, modifier }
     })
     const result = generateInitiativeList(resolved)
-    return { content: [{ type: "text", text: JSON.stringify(result) }] }
+    return json(result)
   },
 )
 
@@ -296,7 +469,7 @@ server.registerTool(
   async ({ name, abilityScores, maxHP, ac, isPlayerCharacter }) => {
     if (!exists(name)) {
       const character = new Character({ name, abilityScores, maxHP, ac, isPlayerCharacter })
-      save(character)
+      saveAndSync(character)
       return {
         content: [
           { type: "text", text: `Character "${name}" created and saved.` },
@@ -351,12 +524,16 @@ server.registerTool(
       skillProficiencies: z
         .array(z.string())
         .describe(
-          "Skill names chosen from the class's eligible list (see lookup_class) -- must match its required count exactly, e.g. Fighter needs 2.",
+          "Skill names chosen from the class's eligible list (see srd_lookup class) -- must match its required count exactly, e.g. Fighter needs 2.",
         ),
       toolProficiencies: z
         .array(z.string())
         .default([])
         .describe("Chosen tool proficiencies (informational, not validated)"),
+      expertise: z
+        .array(z.string())
+        .default([])
+        .describe("Skills given Expertise at level 1 (a Rogue picks 2, e.g. Stealth and Sleight of Hand) -- each must be one of the character's skill proficiencies."),
       classEquipmentChoice: z
         .string()
         .describe('Letter chosen from the class\'s Starting Equipment options, e.g. "A"'),
@@ -380,6 +557,7 @@ server.registerTool(
     shield,
     skillProficiencies,
     toolProficiencies,
+    expertise,
     classEquipmentChoice,
     backgroundEquipmentChoice,
     isPlayerCharacter,
@@ -398,17 +576,14 @@ server.registerTool(
       shield,
       skillProficiencies,
       toolProficiencies,
+      expertise,
       classEquipmentChoice,
       backgroundEquipmentChoice,
     })
     const character = new Character({ ...built, isPlayerCharacter })
-    save(character)
+    saveAndSync(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...character.toJSON(), classFeatureProgressions }) },
-      ],
-    }
+    return json({ ...character.toJSON(), classFeatureProgressions })
   },
 )
 
@@ -429,7 +604,7 @@ server.registerTool(
   async ({ name, voice, quirks, motivation, bondToPlayer }) => {
     const character = loadOrThrow(name)
     const persona = character.setPersona({ voice, quirks, motivation, bondToPlayer })
-    save(character)
+    saveAndSync(character)
     let warning: string | undefined
     if (campaignExists()) {
       const campaign = loadCampaign()
@@ -441,9 +616,7 @@ server.registerTool(
           "if that's the intent."
       }
     }
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, persona, ...(warning ? { warning } : {}) }) }],
-    }
+    return json({ name, persona, ...(warning ? { warning } : {}) })
   },
 )
 
@@ -463,10 +636,28 @@ server.registerTool(
   async ({ name, isPlayerCharacter }) => {
     const character = loadOrThrow(name)
     character.isPlayerCharacter = isPlayerCharacter
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, isPlayerCharacter: character.isPlayerCharacter }) }],
-    }
+    saveAndSync(character)
+    return json({ name, isPlayerCharacter: character.isPlayerCharacter })
+  },
+)
+
+server.registerTool(
+  "character_set_expertise",
+  {
+    title: "Set a character's Expertise skills",
+    description:
+      "Load a saved character, replace their Expertise list, and save. A skill with Expertise adds the proficiency bonus twice on character_ability_check when that skill is passed. Each skill must already be one of their proficiencies. Pass the full list (e.g. a Rogue reaching level 6 adds two more to their first two).",
+    inputSchema: z.object({
+      name: z.string().describe("Name of the character"),
+      skills: z.array(z.string()).describe('Every skill with Expertise, e.g. ["Stealth", "Sleight of Hand"]'),
+    }).strict(),
+  },
+  async ({ name, skills }) => {
+    const character = loadOrThrow(name)
+    validateExpertise(character.proficiencies, skills)
+    character.expertise = skills
+    saveAndSync(character)
+    return json({ name, expertise: character.expertise })
   },
 )
 
@@ -474,14 +665,6 @@ const abilitySchema = z
   .enum(["str", "dex", "con", "int", "wis", "cha"])
   .describe("Which ability score to use")
 
-/** Case-insensitive membership check against a Character's freeform `proficiencies` list (see
- * character.ts's own doc comment: descriptive only, never read by any mechanic in character.ts
- * itself). Used only to auto-derive character_ability_check's `proficient` flag from an optional
- * `skill` param -- not a general skill-name utility. */
-function isProficientInSkill(proficiencies: string[] | undefined, skill: string): boolean {
-  const target = skill.trim().toLowerCase()
-  return (proficiencies ?? []).some(entry => entry.trim().toLowerCase() === target)
-}
 
 server.registerTool(
   "get_character",
@@ -495,11 +678,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return json({
             ...character.toJSON(),
             isDead: character.isDead(),
             isUnconscious: character.isUnconscious(),
@@ -507,10 +686,7 @@ server.registerTool(
             exhaustionLevel: character.exhaustionLevel(),
             effectiveSpeed: character.effectiveSpeed(),
             effectiveAC: character.effectiveAC(),
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -519,12 +695,12 @@ server.registerTool(
   {
     title: "List all saved characters",
     description:
-      "List every saved character's roster summary (name, isPlayerCharacter, level, hp, maxHP, ac, conditions, isDead, isUnconscious) -- for browsing what exists without a get_character call per name.",
+      "List every saved character's roster summary (name, isPlayerCharacter, level, hp, maxHP, ac, conditions, isDead, isUnconscious) as `characters` -- for browsing what exists without a get_character call per name. An unreadable character file is named in `skipped` instead of failing the whole list.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const summaries = listCharacters().map(characterSummary)
-    return { content: [{ type: "text", text: JSON.stringify(summaries) }] }
+    const { characters, skipped } = listCharacters()
+    return json({ characters: characters.map(characterSummary), ...(skipped.length > 0 ? { skipped } : {}) })
   },
 )
 
@@ -538,10 +714,9 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
+    assertNotInEncounter(currentEncounter, name)
     deleteCharacter(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, deleted: true }) }],
-    }
+    return json({ name, deleted: true })
   },
 )
 
@@ -559,13 +734,13 @@ server.registerTool(
         .string()
         .optional()
         .describe(
-          'Skill name (e.g. "Survival") to auto-derive `proficient` from the character\'s proficiencies list, case-insensitive. Ignored if `proficient` is also explicitly passed.',
+          'Skill name (e.g. "Survival") to auto-derive `proficient` from the character\'s proficiencies list, case-insensitive, and Expertise (proficiency bonus added twice) from its expertise list (see character_set_expertise). Ignored if `proficient` is also explicitly passed.',
         ),
       proficient: z
         .boolean()
         .optional()
         .describe(
-          "Whether the character is proficient in this check/save. If omitted and `skill` is given, derived from the character's proficiencies list; otherwise defaults to false. Pass this explicitly to override the derived value (e.g. expertise, or a proficiency not modeled as a skill name string).",
+          "Whether the character is proficient in this check/save. If omitted and `skill` is given, derived from the character's proficiencies list; otherwise defaults to false. Pass this explicitly to override the derived value (e.g. a proficiency not modeled as a skill name string); doing so also skips Expertise.",
         ),
       advantage: z
         .boolean()
@@ -620,10 +795,13 @@ server.registerTool(
       proficient !== undefined
         ? proficient
         : skill !== undefined
-          ? isProficientInSkill(character.proficiencies, skill)
+          ? hasSkill(character.proficiencies, skill)
           : false
+    // Expertise is a skill-check feature: never on a save, and an explicit `proficient` overrides it.
+    const expertise = !isSavingThrow && proficient === undefined && skill !== undefined && hasSkill(character.expertise, skill)
     const result = character.rollAbilityCheck(ability, dc, {
       proficient: resolvedProficient,
+      expertise,
       advantage,
       disadvantage,
       isSavingThrow,
@@ -631,14 +809,10 @@ server.registerTool(
       requiresSight,
       requiresHearing,
     })
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ ...result, flavor: flavorForCheck(result, ability, isSavingThrow) }),
-        },
-      ],
-    }
+    return reply(
+      checkLine(`${character.name} ${skill ?? ability} ${isSavingThrow ? "save" : "check"}`, result),
+      { ...result, flavor: flavorForCheck(result, ability, isSavingThrow) },
+    )
   },
 )
 
@@ -647,7 +821,7 @@ server.registerTool(
   {
     title: "Make an attack for a character",
     description:
-      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus.",
+      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
@@ -681,13 +855,13 @@ server.registerTool(
         .array(z.string())
         .default([])
         .describe(
-          'The target\'s active condition names, e.g. ["Paralyzed", "Prone"] -- drives target-side advantage/disadvantage and the Paralyzed/Unconscious auto-crit-within-5-feet rule. Ignored when targetName is given and resolves to a tracked combatant -- that combatant\'s own tracked conditions are used instead.',
+          'The target\'s active condition names, e.g. ["Paralyzed", "Prone"] -- drives target-side advantage/disadvantage and the Paralyzed/Unconscious auto-crit-within-5-feet rule. Ignored when targetName is given and resolves to a combatant in the active encounter -- that combatant\'s own tracked conditions are used instead.',
         ),
       targetName: z
         .string()
         .optional()
         .describe(
-          "Name of the target combatant in any tracked encounter (see start_encounter/get_encounter/list_encounters) -- checked first against the active encounter, then every other tracked one, so this works even when the target is in a different encounter than the currently active one (e.g. a split party). When given, the target's conditions are auto-resolved from the encounter instead of requiring targetConditions by hand. Throws if no tracked encounter has a combatant by that name.",
+          "Name of the target combatant in the active encounter (see start_encounter/get_encounter). When given, the target's conditions are auto-resolved from the encounter instead of requiring targetConditions by hand. Throws if there's no active encounter or no combatant by that name.",
         ),
       withinFiveFeet: z
         .boolean()
@@ -717,10 +891,8 @@ server.registerTool(
     const character = loadOrThrow(name)
     let resolvedTargetConditions: { name: string }[]
     if (targetName) {
-      const targetCombatant = findCombatantAnywhere(targetName)
-      if (!targetCombatant) {
-        throw new Error(`Combatant "${targetName}" not found.`)
-      }
+      assertEncounterActive(currentEncounter)
+      const targetCombatant = currentEncounter.combatantNamed(targetName)
       resolvedTargetConditions = targetCombatant.conditions ?? []
     } else {
       resolvedTargetConditions = targetConditions.map(c => findCondition(c) as { name: string })
@@ -735,11 +907,7 @@ server.registerTool(
       targetConditions: resolvedTargetConditions,
       withinFiveFeet,
     })
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...result, flavor: flavorForAttack(result, ability) }) },
-      ],
-    }
+    return reply(attackLine(character.name, result, targetName), { ...result, flavor: flavorForAttack(result, ability) })
   },
 )
 
@@ -748,22 +916,28 @@ server.registerTool(
   {
     title: "Apply damage to a character",
     description:
-      "Load a saved character, reduce their hp (clamped at 0), and save the result.",
+      "Load a saved character, reduce their hp (clamped at 0), and save the result. Temp hp absorbs damage first. A hit on a character already at 0 hp adds a failed death save (two on a critical); damage at or past max hp after reaching 0 kills outright (5e massive damage).",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().int().describe("Amount of damage to apply"),
+      amount: z.number().int().min(0).describe("Amount of damage to apply"),
+      critical: z
+        .boolean()
+        .default(false)
+        .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
     }).strict(),
   },
-  async ({ name, amount }) => {
+  async ({ name, amount, critical }) => {
     const character = loadOrThrow(name)
-    const newHP = character.takeDamage(amount)
-    save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
-      ],
-    }
+    const newHP = character.takeDamage(amount, { critical })
+    saveAndSync(character)
+    return reply(hpText(character.name, newHP, character.maxHP), {
+      name: character.name,
+      hp: newHP,
+      maxHP: character.maxHP,
+      tempHP: character.tempHP,
+      deathSaveFailures: character.deathSaveFailures,
+      isDead: character.isDead(),
+    })
   },
 )
 
@@ -775,19 +949,21 @@ server.registerTool(
       "Load a saved character, increase their hp (clamped at maxHP), and save the result.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().int().describe("Amount to heal"),
+      amount: z.number().int().min(0).describe("Amount to heal"),
     }).strict(),
   },
   async ({ name, amount }) => {
     const character = loadOrThrow(name)
     const newHP = character.heal(amount)
-    save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        { type: "text", text: `Character "${name}" now has ${newHP} HP.` },
-      ],
-    }
+    saveAndSync(character)
+    return reply(hpText(character.name, newHP, character.maxHP), {
+      name: character.name,
+      hp: newHP,
+      maxHP: character.maxHP,
+      tempHP: character.tempHP,
+      deathSaveFailures: character.deathSaveFailures,
+      isDead: character.isDead(),
+    })
   },
 )
 
@@ -804,13 +980,15 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     const outcome = character.rollDeathSave()
-    save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    saveAndSync(character)
+    return reply(
+      deathSaveLine(character.name, outcome.roll, {
+        hp: character.hp,
+        successes: character.deathSaveSuccesses,
+        failures: character.deathSaveFailures,
+        isDead: character.isDead(),
+      }),
+      {
             name: character.name,
             hp: character.hp,
             deathSaveSuccesses: character.deathSaveSuccesses,
@@ -819,10 +997,8 @@ server.registerTool(
             isDead: character.isDead(),
             roll: outcome.roll,
             flavor: flavorForDeathSave(outcome),
-          }),
-        },
-      ],
-    }
+          },
+    )
   },
 )
 
@@ -838,6 +1014,8 @@ server.registerTool(
       level: z
         .number()
         .int()
+        .min(1)
+        .max(6)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": the level to add (default 1). Stacks onto an existing Exhaustion level, capped at 6.',
@@ -845,6 +1023,7 @@ server.registerTool(
       roundsRemaining: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
     }).strict(),
@@ -853,11 +1032,8 @@ server.registerTool(
     const conditionData = findCondition(condition) as { name: string }
     const character = loadOrThrow(name)
     character.addCondition(conditionData.name, { level, roundsRemaining })
-    save(character)
-    syncEncounterConditions(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
-    }
+    saveAndSync(character)
+    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
   },
 )
 
@@ -872,6 +1048,7 @@ server.registerTool(
       levels: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
@@ -882,11 +1059,8 @@ server.registerTool(
     const conditionData = findCondition(condition) as { name: string }
     const character = loadOrThrow(name)
     character.removeCondition(conditionData.name, { levels })
-    save(character)
-    syncEncounterConditions(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
-    }
+    saveAndSync(character)
+    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
   },
 )
 
@@ -903,11 +1077,8 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.tickConditions()
-    save(character)
-    syncEncounterConditions(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, conditions: character.conditions }) }],
-    }
+    saveAndSync(character)
+    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
   },
 )
 
@@ -933,7 +1104,7 @@ server.registerTool(
       "Load a saved character, grant temporary hit points, and save. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Absorbed by character_take_damage/character_attack damage before real hp.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().int().describe("Amount of temporary hit points to grant"),
+      amount: z.number().int().min(0).describe("Amount of temporary hit points to grant"),
       source: z
         .string()
         .optional()
@@ -944,15 +1115,8 @@ server.registerTool(
   async ({ name, amount, source, expiresIn }) => {
     const character = loadOrThrow(name)
     const tempHP = character.addTempHP(amount, { source, expiresIn })
-    save(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, tempHP, tempHPSource: character.tempHPSource, tempHPExpiry: character.tempHPExpiry }),
-        },
-      ],
-    }
+    saveAndSync(character)
+    return json({ name, tempHP, tempHPSource: character.tempHPSource, tempHPExpiry: character.tempHPExpiry })
   },
 )
 
@@ -975,16 +1139,8 @@ server.registerTool(
   async ({ name, count, hitDieSize, roll }) => {
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, hitDieSize, { roll })
-    save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining }),
-        },
-      ],
-    }
+    saveAndSync(character)
+    return json({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining })
   },
 )
 
@@ -1001,10 +1157,8 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.shortRest()
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, resources: character.resources }) }],
-    }
+    saveAndSync(character)
+    return json({ name, resources: character.resources })
   },
 )
 
@@ -1013,7 +1167,7 @@ server.registerTool(
   {
     title: "Take a long rest",
     description:
-      "Load a saved character, restore hp to max, restore half their total hit dice (rounded down, minimum 1), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save.",
+      "Load a saved character, restore hp to max, restore half their total hit dice (rounded down, minimum 1), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save. A character at 0 hp can't long rest (5e needs at least 1 hp): heal them first.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
     }).strict(),
@@ -1021,59 +1175,16 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.longRest()
-    save(character)
-    syncEncounterHpAndConditions(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    saveAndSync(character)
+    return json({
             name,
             hp: character.hp,
             hitDiceRemaining: character.hitDiceRemaining,
             exhaustionLevel: character.exhaustionLevel(),
             resources: character.resources,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
-
-/**
- * Resolves campaign.partyMembers to their saved characters by slug identity, deduping distinct
- * partyMembers strings that resolve to the same character file (e.g. "Grog"/"GROG"/"Grog!" all
- * slugify to the same saved record) rather than comparing raw strings -- two partyMembers entries
- * differing only in case/punctuation would otherwise double-apply whatever this result feeds into
- * (e.g. a double Exhaustion reduction from two party_long_rest passes over one character). Also
- * skips (rather than throws for) a name whose file exists but fails to load/parse, so one corrupt
- * character doesn't abort every other caller's roster/rest/difficulty result.
- */
-function resolvePartyCharacters(
-  partyMembers: string[],
-): { resolved: { name: string; character: Character }[]; skipped: string[] } {
-  const seenSlugs = new Set<string>()
-  const resolved: { name: string; character: Character }[] = []
-  const skipped: string[] = []
-  for (const name of partyMembers) {
-    const slug = slugify(name)
-    if (seenSlugs.has(slug)) continue
-    if (!exists(name)) {
-      skipped.push(name)
-      continue
-    }
-    let character: Character
-    try {
-      character = loadOrThrow(name)
-    } catch {
-      skipped.push(name)
-      continue
-    }
-    seenSlugs.add(slug)
-    resolved.push({ name, character })
-  }
-  return { resolved, skipped }
-}
 
 server.registerTool(
   "party_short_rest",
@@ -1084,15 +1195,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const campaign = loadCampaign()
-    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
-    const rested: { name: string; resources: Resource[] }[] = []
-    for (const { name, character } of resolved) {
-      character.shortRest()
-      save(character)
-      rested.push({ name, resources: character.resources })
-    }
-    return { content: [{ type: "text", text: JSON.stringify({ rested, skipped }) }] }
+    return json(partyShortRest(loadCampaign()))
   },
 )
 
@@ -1101,25 +1204,11 @@ server.registerTool(
   {
     title: "Take a long rest for the whole party",
     description:
-      "Apply a long rest (character_long_rest's effect) to every character in the active campaign's partyMembers list, and save each. Requires an active campaign. Silently skips any partyMembers name with no matching saved character (e.g. deleted after being added to the party) or whose file fails to load, and dedupes partyMembers entries that resolve to the same character (e.g. a case-only variant).",
+      "Apply a long rest (character_long_rest's effect) to every character in the active campaign's partyMembers list, and save each. Requires an active campaign. Silently skips any partyMembers name with no matching saved character (e.g. deleted after being added to the party) or whose file fails to load, and dedupes partyMembers entries that resolve to the same character (e.g. a case-only variant). Dead or 0-hp members are skipped (a long rest needs at least 1 hp) and listed in skipped.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const campaign = loadCampaign()
-    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
-    const results: { name: string; hp: number; hitDiceRemaining: number; exhaustionLevel: number }[] = []
-    for (const { name, character } of resolved) {
-      character.longRest()
-      save(character)
-      syncEncounterHpAndConditions(character)
-      results.push({
-        name,
-        hp: character.hp,
-        hitDiceRemaining: character.hitDiceRemaining,
-        exhaustionLevel: character.exhaustionLevel(),
-      })
-    }
-    return { content: [{ type: "text", text: JSON.stringify({ results, skipped }) }] }
+    return json(partyLongRest(loadCampaign(), currentEncounter))
   },
 )
 
@@ -1136,17 +1225,15 @@ server.registerTool(
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       resourceName: z.string().describe('Resource name, e.g. "Rage"'),
-      max: z.number().int().describe("Maximum uses"),
+      max: z.number().int().min(1).describe("Maximum uses"),
       recharge: rechargeSchema,
     }).strict(),
   },
   async ({ name, resourceName, max, recharge }) => {
     const character = loadOrThrow(name)
     character.addResource(resourceName, max, recharge)
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, resources: character.resources }) }],
-    }
+    saveAndSync(character)
+    return json({ name, resources: character.resources })
   },
 )
 
@@ -1166,16 +1253,9 @@ server.registerTool(
     const character = loadOrThrow(name)
     const success = character.useResource(resourceName, amount)
     if (success) {
-      save(character)
+      saveAndSync(character)
     }
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, success, resource: character.getResource(resourceName) }),
-        },
-      ],
-    }
+    return json({ name, success, resource: character.getResource(resourceName) })
   },
 )
 
@@ -1218,7 +1298,7 @@ server.registerTool(
   {
     title: "Add an item to a character's inventory",
     description:
-      "Load a saved character, add a named item to their inventory (optionally with mechanical bonuses while equipped), and save. Use lookup_magic_item/lookup_equipment first to decide what bonuses (if any) an item should carry -- this tool doesn't parse item text automatically.",
+      "Load a saved character, add a named item to their inventory (optionally with mechanical bonuses while equipped), and save. Use srd_lookup (magic_item or equipment) first to decide what bonuses (if any) an item should carry -- this tool doesn't parse item text automatically.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe('Name of the item, e.g. "Ring of Protection"'),
@@ -1238,12 +1318,8 @@ server.registerTool(
       abilityCheckBonus,
       equipped,
     })
-    save(character)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ name, inventory: character.inventory, ...result }) },
-      ],
-    }
+    saveAndSync(character)
+    return json({ name, inventory: character.inventory, ...result })
   },
 )
 
@@ -1261,12 +1337,9 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     const result = character.equipItem(itemName)
-    save(character)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ name, inventory: character.inventory, ...result }) },
-      ],
-    }
+    character.ac = armorClassAfterEquipChange(character, itemName) ?? character.ac
+    saveAndSync(character)
+    return json({ name, inventory: character.inventory, ...result })
   },
 )
 
@@ -1283,10 +1356,9 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     character.unequipItem(itemName)
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, inventory: character.inventory }) }],
-    }
+    character.ac = armorClassAfterEquipChange(character, itemName) ?? character.ac
+    saveAndSync(character)
+    return json({ name, inventory: character.inventory })
   },
 )
 
@@ -1304,10 +1376,8 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     character.removeItem(itemName)
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, inventory: character.inventory }) }],
-    }
+    saveAndSync(character)
+    return json({ name, inventory: character.inventory })
   },
 )
 
@@ -1338,10 +1408,8 @@ server.registerTool(
   async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
     const character = loadOrThrow(name)
     character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus })
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
-    }
+    saveAndSync(character)
+    return json({ name, traits: character.traits })
   },
 )
 
@@ -1359,10 +1427,8 @@ server.registerTool(
   async ({ name, traitName }) => {
     const character = loadOrThrow(name)
     character.removeTrait(traitName)
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, traits: character.traits }) }],
-    }
+    saveAndSync(character)
+    return json({ name, traits: character.traits })
   },
 )
 
@@ -1371,7 +1437,7 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses). A deposited item\'s ruleset is preserved on the inventory entry, so a later lookup_magic_item vs lookup_magic_item_2024 (or lookup_equipment) call on it doesn\'t have to guess.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
     inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
@@ -1383,16 +1449,39 @@ server.registerTool(
     const result =
       kind === "equipment" ? generateEquipmentLoot(ruleset) : generateMagicItemLoot(partyLevel, ruleset)
     if (!characterName) {
-      return { content: [{ type: "text", text: JSON.stringify(result) }] }
+      return json(result)
     }
     const character = loadOrThrow(characterName)
     character.addItem({ name: result.name, ruleset: result.ruleset })
-    save(character)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...result, characterName, inventory: character.inventory }) },
-      ],
+    saveAndSync(character)
+    return json({ ...result, characterName, inventory: character.inventory })
+  },
+)
+
+server.registerTool(
+  "loot_creature",
+  {
+    title: "Search a defeated creature",
+    description:
+      "When a player searches a body: rolls what this creature was carrying -- the armor its stat block lists, the weapons it attacks " +
+      "with, coins by challenge rating, and a small chance of a magic item (beasts carry nothing). During a fight, target is a downed " +
+      "combatant, searched once only: loot before end_encounter. A living creature can't be looted this way -- that's a Sleight of Hand " +
+      "check. With no fight active, target is an SRD monster name (nothing records that it was searched). Pass lootedBy to put the items " +
+      "and coins straight onto that character's sheet. Returns a line to show the player.",
+    inputSchema: z.object({
+      target: z.string().describe("A downed combatant in the current fight, or an SRD monster name when no fight is active"),
+      lootedBy: z.string().optional().describe("Saved character who takes the loot (items into inventory, coins into gold)"),
+    }).strict(),
+  },
+  async ({ target, lootedBy }) => {
+    let loot: CreatureLoot & { note?: string }
+    if (currentEncounter) {
+      loot = lootCombatant(currentEncounter, target, lootedBy)
+    } else {
+      loot = lootCreature(findMonster(target))
+      if (lootedBy) depositLoot(loot, loadOrThrow(lootedBy), null)
     }
+    return reply(lootLine(loot, lootedBy), { ...loot, ...(lootedBy ? { lootedBy } : {}) })
   },
 )
 
@@ -1408,10 +1497,8 @@ server.registerTool(
   async ({ name }) => {
     const character = loadOrThrow(name)
     character.grantInspiration()
-    save(character)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, hasInspiration: character.hasInspiration }) }],
-    }
+    saveAndSync(character)
+    return json({ name, hasInspiration: character.hasInspiration })
   },
 )
 
@@ -1429,11 +1516,9 @@ server.registerTool(
     const character = loadOrThrow(name)
     const success = character.useInspiration()
     if (success) {
-      save(character)
+      saveAndSync(character)
     }
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, success }) }],
-    }
+    return json({ name, success })
   },
 )
 
@@ -1460,13 +1545,13 @@ server.registerTool(
         .string()
         .optional()
         .describe(
-          "SRD 2024 subclass name (see lookup_subclass), e.g. \"Champion\" -- only valid at the class's subclass-grant level (3 for every cached class).",
+          "SRD 2024 subclass name (see srd_lookup subclass), e.g. \"Champion\" -- only valid at the class's subclass-grant level (3 for every cached class).",
         ),
       featChoice: z
         .string()
         .optional()
         .describe(
-          "SRD 2024 feat name (see lookup_feat) -- only valid at a level the class grants a feat choice (4/8/12/16, plus 6/14 for Fighter; 19 for an Epic Boon feat).",
+          "SRD 2024 feat name (see srd_lookup feat) -- only valid at a level the class grants a feat choice (4/8/12/16, plus 6/14 for Fighter; 19 for an Epic Boon feat).",
         ),
       abilityScoreIncrease: abilityIncreaseSchema
         .optional()
@@ -1490,123 +1575,35 @@ server.registerTool(
       abilityScoreIncrease,
       featAbilityChoice,
     })
-    save(character)
-    return { content: [{ type: "text", text: JSON.stringify(result) }] }
+    saveAndSync(character)
+    return json(result)
   },
 )
 
 /* -- Encounter Tooling -- */
 
-let encounterAutoNameCounter = 0
 
-/** Generates "Encounter 1", "Encounter 2", ... for start_encounter calls with no explicit name, skipping past any that collide with an already-tracked (e.g. manually-named) encounter. */
-function nextAutoEncounterName(): string {
-  let name: string
-  do {
-    encounterAutoNameCounter += 1
-    name = `Encounter ${encounterAutoNameCounter}`
-  } while (encounterStore.existsNamed(name))
-  return name
-}
-
-/**
- * Keeps every tracked encounter's cached hp for a persisted-character combatant in sync whenever a
- * character_* handler mutates Character.hp directly outside the dedicated encounter_* tools --
- * mirroring the setHp() sync encounter_apply_damage/encounter_heal already perform. Searches ALL
- * tracked encounters (not just the active one), since a character being synced could belong to an
- * encounter that isn't currently active (the split-party scenario multi-encounter support exists
- * for) -- character_take_damage has no way to know which encounter its target belongs to. Silently
- * no-ops when no tracked encounter has a matching combatant: that's the common case (most
- * character_* calls happen outside combat, or target a character not in any current fight), so it
- * must be cheap and silent, never an error.
- */
-function syncEncounterHp(character: Character): void {
-  for (const encounter of encounterStore.findEncounterWithCombatant(character.name)) {
-    const combatant = encounter.combatants.find((c) => c.name === character.name)
-    if (!combatant || !combatant.isPersistedCharacter) continue
-    encounter.setHp(character.name, character.hp)
+/** Each campaign keeps its own fight, so changing campaigns mid-fight would strand this one where end_encounter can't reach it. */
+function assertNoEncounterForCampaignChange(): void {
+  if (currentEncounter) {
+    throw new Error("An encounter is active. Call end_encounter or discard_encounter before starting or switching campaigns.")
   }
 }
 
-/**
- * Keeps every tracked encounter's cached conditions for a persisted-character combatant in sync
- * whenever a character_* handler mutates Character.conditions -- directly (character_add_condition/
- * character_remove_condition/character_tick_conditions), or where hp is already synced through a
- * different path (encounter_apply_damage/encounter_heal's persisted branches, via setHp/
- * Encounter.heal directly). Handlers that mutate both hp and conditions together call
- * syncEncounterHpAndConditions instead, which shares this same cross-encounter search for both
- * fields in one pass. Searches ALL tracked encounters, mirroring syncEncounterHp, for the same
- * split-party reason. Silently no-ops when no tracked encounter has a matching combatant.
- */
-function syncEncounterConditions(character: Character): void {
-  for (const encounter of encounterStore.findEncounterWithCombatant(character.name)) {
-    const combatant = encounter.combatants.find((c) => c.name === character.name)
-    if (!combatant || !combatant.isPersistedCharacter) continue
-    encounter.setConditions(character.name, character.conditions)
-  }
-}
-
-/**
- * Keeps both the cached hp and conditions in sync across every tracked encounter for a
- * persisted-character combatant -- the sync point for handlers that mutate both together (taking
- * damage, healing, a death save, spending hit dice, a rest). Every current caller of hp sync also
- * needs conditions sync (takeDamage()/heal() auto-toggle "Unconscious", rollDeathSave() clears it
- * on a critical, longRest() reduces Exhaustion), so this replaces what would otherwise be two
- * separate calls re-scanning the same combatant list. See syncEncounterConditions for the
- * conditions-only case.
- */
-function syncEncounterHpAndConditions(character: Character): void {
-  for (const encounter of encounterStore.findEncounterWithCombatant(character.name)) {
-    const combatant = encounter.combatants.find((c) => c.name === character.name)
-    if (!combatant || !combatant.isPersistedCharacter) continue
-    encounter.setHp(character.name, character.hp)
-    encounter.setConditions(character.name, character.conditions)
-  }
-}
-
-/**
- * Resolves a combatant by name across every tracked encounter, preferring the active one --
- * mirrors syncEncounterHp's cross-encounter search so target/damage-type lookups don't only see
- * whichever encounter happens to be active (the same split-party scenario multi-encounter support
- * exists for). Returns null if no tracked encounter has a matching combatant.
- */
-function findCombatantAnywhere(name: string): Combatant | null {
-  if (encounterStore.hasActive()) {
-    const active = encounterStore.getActive().combatants.find((c) => c.name === name)
-    if (active) return active
-  }
-  for (const encounter of encounterStore.findEncounterWithCombatant(name)) {
-    const combatant = encounter.combatants.find((c) => c.name === name)
-    if (combatant) return combatant
-  }
-  return null
-}
-
-/**
- * Best-effort size category for a persisted-character combatant, sourced from their species' SIZE
- * trait -- a visual nicety, not a hard requirement, so any failure (no race set, an unmatched
- * species name, a missing SIZE trait, or a dual-choice species parseSizeCategory can't resolve)
- * falls back to undefined instead of aborting start_encounter for every combatant.
- */
-function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
-  if (!race) return undefined
-  try {
-    const species = findSpecies2024(race) as { traits: Array<{ name: string; desc: string }> }
-    const sizeTrait = species.traits.find(t => t.name === "Size")
-    return sizeTrait ? parseSizeCategory(sizeTrait.desc) : undefined
-  } catch {
-    return undefined
+function assertEncounterActive(encounter: Encounter | null): asserts encounter is Encounter {
+  if (!encounter) {
+    throw new Error("No encounter is active. Call start_encounter first.")
   }
 }
 
 server.registerTool(
   "start_encounter",
   {
+    _meta: ENCOUNTER_VIEW,
     title: "Start a combat encounter",
     description:
-      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter, making it active. More than one encounter can be tracked at once (e.g. a split party fighting two separate battles) -- pass name to label this one for later reference via list_encounters/switch_encounter; omit it for an auto-generated name (\"Encounter 1\", \"Encounter 2\", ...). Refuses if an encounter with this exact name is already tracked. Calling this again does NOT replace or discard any previously tracked encounter (even one left over from an earlier fight you forgot to end) -- it always adds a new one. Call end_encounter or discard_encounter first if the intent is to close out the prior fight rather than run it alongside a new one. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
+      "Roll initiative for a group of combatants and start tracking turn order, hp, and XP for the encounter. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
     inputSchema: z.object({
-      name: z.string().min(1).optional().describe("Name for this encounter. Omit for an auto-generated name."),
       combatants: z
         .array(
           z.object({
@@ -1650,7 +1647,7 @@ server.registerTool(
               .string()
               .optional()
               .describe(
-                "SRD monster name (see lookup_monster), e.g. \"Goblin\" -- resolves hp/ac/xp/initiative automatically instead of supplying them by hand. `name` stays the unique combat label (e.g. \"Goblin 1\") for multiple instances of the same monster.",
+                "SRD monster name (see srd_lookup monster), e.g. \"Goblin\" -- resolves hp/ac/xp/initiative automatically instead of supplying them by hand. `name` stays the unique combat label (e.g. \"Goblin 1\") for multiple instances of the same monster.",
               ),
             team: z
               .string()
@@ -1669,169 +1666,63 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ name, combatants, includeParty }) => {
-    let effectiveCombatants = combatants
-    if (includeParty) {
-      const campaign = loadCampaign()
-      const explicitSlugs = new Set(combatants.map(c => slugify(c.name)))
-      const partyAdditions = resolvePartyCharacters(campaign.partyMembers)
-        .resolved.filter(({ name }) => !explicitSlugs.has(slugify(name)))
-        .map(({ name }) => ({ name, modifier: 0, xp: 0 }))
-      effectiveCombatants = [...combatants, ...partyAdditions]
-    }
-    const mappedCombatants = effectiveCombatants.map(c => {
-      if (exists(c.name)) {
-        const char = loadOrThrow(c.name)
-        const { name, hp, maxHP: maxHp } = char
-        const ac = char.effectiveAC()
-        const initiativeRoll = rollD20({
-          modifier: char.abilityModifier("dex"),
-        })
-        return {
-          name,
-          hp,
-          maxHp,
-          ac,
-          initiative: initiativeRoll.total,
-          isPersistedCharacter: true,
-          xp: 0,
-          team: c.team,
-          conditions: char.conditions,
-          sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
-        }
-      } else if (c.monster) {
-        const monster = findMonster(c.monster) as {
-          name: string
-          hit_points: number
-          armor_class: Array<{ value: number }>
-          xp: number
-          dexterity: number
-          size: string
-        }
-        const initiativeRoll = rollD20({
-          modifier: abilityModifier(monster.dexterity),
-        })
-        return {
-          name: c.name,
-          hp: monster.hit_points,
-          maxHp: monster.hit_points,
-          ac: monster.armor_class[0].value,
-          initiative: initiativeRoll.total,
-          isPersistedCharacter: false,
-          xp: monster.xp,
-          monsterName: monster.name,
-          team: c.team,
-          sizeCategory: monster.size,
-        }
-      } else {
-        if (c.hp === undefined || c.maxHp === undefined || c.ac === undefined) {
-          throw new Error(
-            `Ad-hoc combatant "${c.name}" must have hp, maxHp, and ac defined (or a monster name).`,
-          )
-        }
-        const { name, hp, maxHp, ac } = c
-        const initiativeRoll = rollD20({ modifier: c.modifier })
-        return {
-          name,
-          hp,
-          maxHp,
-          ac,
-          initiative: initiativeRoll.total,
-          isPersistedCharacter: false,
-          xp: c.xp ?? 0,
-          team: c.team,
-        }
-      }
-    })
-
-    const resolvedName = name ?? nextAutoEncounterName()
-    encounterStore.setNamed(resolvedName, new Encounter(mappedCombatants))
-    const encounter = encounterStore.getNamed(resolvedName)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            name: resolvedName,
-            round: encounter.round,
-            combatants: encounter.combatants,
-            currentTurn: encounter.getCurrentTurn(),
-            upcoming: encounter.upcomingTurns(),
-            combatOver: encounter.isCombatOver(),
-            version: encounter.version,
-          }),
-        },
-      ],
-    }
+  async ({ combatants, includeParty }) => {
+    const effectiveCombatants = expandCombatantsWithParty(combatants, includeParty, includeParty ? loadCampaign() : null)
+    currentEncounter = startEncounter(currentEncounter, effectiveCombatants)
+    return reply(turnSummary(currentEncounter), {
+            round: currentEncounter.round,
+            combatants: currentEncounter.combatants,
+            currentTurn: currentEncounter.getCurrentTurn(),
+            upcoming: currentEncounter.upcomingTurns(),
+            combatOver: currentEncounter.isCombatOver(),
+            version: currentEncounter.version,
+          })
   },
 )
 
 server.registerTool(
   "get_encounter",
   {
+    _meta: ENCOUNTER_VIEW,
     title: "Get the current encounter state",
     description:
-      "Return the current combat encounter's turn order and state, including currentTurn, combatOver, and `upcoming` -- the next 3 turns computed with the real skip-the-downed turn logic, each tagged with its round and whether it opens a new round.",
+      "Return the current combat encounter's turn order and state, including currentTurn, combatOver, and `upcoming` -- the next 3 turns computed with the real turn logic, each tagged with its round and whether it opens a new round. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const currentEncounter = encounterStore.getActive()
+    assertEncounterActive(currentEncounter)
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            name: encounterStore.getActiveName(),
+    return reply(turnSummary(currentEncounter), {
             ...currentEncounter,
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
 server.registerTool(
   "next_turn",
   {
+    _meta: ENCOUNTER_VIEW,
     title: "Advance to the next turn",
     description:
-      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real skip-the-downed turn logic.",
+      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const currentEncounter = encounterStore.getActive()
+    assertEncounterActive(currentEncounter)
 
-    const endingCombatant = currentEncounter.getCurrentTurn()
-    if (endingCombatant.isPersistedCharacter) {
-      const character = loadOrThrow(endingCombatant.name)
-      character.tickConditions()
-      save(character)
-      currentEncounter.setConditions(endingCombatant.name, character.conditions)
-    } else if (endingCombatant.conditions) {
-      currentEncounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions))
-    }
+    endTurn(currentEncounter)
 
-    currentEncounter.nextTurn()
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return reply(turnSummary(currentEncounter), {
             round: currentEncounter.round,
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1840,46 +1731,90 @@ server.registerTool(
   {
     title: "Apply damage to a combatant in the current encounter",
     description:
-      "Reduce a combatant's hp in the current encounter (clamped at 0).",
+      "Reduce a combatant's hp in the current encounter (clamped at 0). For a persisted character this goes through character_take_damage's rules (temp hp, death-save failures at 0 hp, massive damage).",
     inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
-      amount: z.number().int().describe("Amount of damage to apply"),
+      amount: z.number().int().min(0).describe("Amount of damage to apply"),
+      critical: z
+        .boolean()
+        .default(false)
+        .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
     }).strict(),
   },
-  async ({ name, amount }) => {
-    const currentEncounter = encounterStore.getActive()
+  async ({ name, amount, critical }) => {
+    assertEncounterActive(currentEncounter)
 
-    const combatant = currentEncounter.combatants.find(c => c.name === name)
-    if (!combatant) {
-      throw new Error(`Combatant "${name}" not found.`)
-    }
+    const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical })
 
-    // For a persisted character, Character.takeDamage() is the source of truth for the
-    // resulting hp (it absorbs tempHP first) -- setHp() syncs the in-combat Combatant to that
-    // value rather than letting applyDamage()'s independent raw subtraction diverge from it.
-    let updatedCombatant
-    if (combatant.isPersistedCharacter) {
-      const character = loadOrThrow(name)
-      character.takeDamage(amount)
-      save(character)
-      updatedCombatant = currentEncounter.setHp(name, character.hp)
-      syncEncounterHpAndConditions(character)
-    } else {
-      updatedCombatant = currentEncounter.applyDamage(name, amount)
-    }
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp), {
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
-          }),
-        },
-      ],
-    }
+          })
+  },
+)
+
+server.registerTool(
+  "encounter_attack",
+  {
+    _meta: ENCOUNTER_VIEW,
+    title: "Resolve an attack in the current encounter",
+    description:
+      "Resolve one attack inside the current encounter in a single call: rolls to hit against the target's real AC (with advantage/disadvantage " +
+      "from both sides' conditions), rolls damage, and applies it to the target (syncing a saved character's sheet). A saved-character attacker " +
+      "passes ability and damageNotation. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
+      "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
+      "or no damage. Multiattack and area effects: call once per attack or per target. A monster result carries actionText, the action's full text: when the line says the hit has an extra effect (a poison save, prone, a grapple), resolve it from that text with character_ability_check/roll_check and the encounter tools. A target in the melee zone counts as within 5 ft " +
+      "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",
+    inputSchema: z.object({
+      attacker: z.string().describe("Combatant making the attack"),
+      target: z.string().describe("Combatant being attacked"),
+      ability: abilitySchema.optional().describe("Saved-character attacker: ability for the attack roll"),
+      damageNotation: z.string().optional().describe('Saved-character attacker: damage dice, e.g. "1d8+3"'),
+      proficient: z.boolean().default(true).describe("Saved-character attacker: add their proficiency bonus"),
+      action: z.string().optional().describe('Monster attacker: SRD action name, e.g. "Scimitar", "Fire Breath"'),
+      advantage: z.boolean().default(false).describe("Extra advantage from the situation (conditions are applied automatically)"),
+      disadvantage: z.boolean().default(false).describe("Extra disadvantage from the situation"),
+      vulnerable: z.boolean().default(false).describe("Target is vulnerable to this damage (check_damage_type tells you)"),
+      resistant: z.boolean().default(false).describe("Target resists this damage"),
+      immune: z.boolean().default(false).describe("Target is immune to this damage"),
+      withinFiveFeet: z.boolean().default(false).describe("Only used when the target has no zone set"),
+    }).strict(),
+  },
+  async input => {
+    assertEncounterActive(currentEncounter)
+    const { line, ...outcome } = encounterAttack(currentEncounter, input)
+    return reply(line, outcome)
+  },
+)
+
+server.registerTool(
+  "ui_adjust_hp",
+  {
+    _meta: VIEW_ONLY,
+    title: "Adjust a combatant's HP (encounter view)",
+    description: "Used by the encounter view's HP buttons; the DM should use encounter_attack, encounter_apply_damage or encounter_heal instead.",
+    inputSchema: z.object({ name: z.string(), delta: z.number().int().describe("Negative for damage, positive for healing") }).strict(),
+  },
+  async ({ name, delta }) => {
+    assertEncounterActive(currentEncounter)
+    const combatant = adjustHpInEncounter(currentEncounter, name, delta)
+    return reply(hpText(combatant.name, combatant.hp, combatant.maxHp), combatant)
+  },
+)
+
+server.registerTool(
+  "ui_toggle_condition",
+  {
+    _meta: VIEW_ONLY,
+    title: "Toggle a combatant's condition (encounter view)",
+    description: "Used by the encounter view's condition chips; the DM should use encounter_add_condition or character_add_condition instead.",
+    inputSchema: z.object({ name: z.string(), condition: z.string() }).strict(),
+  },
+  async ({ name, condition }) => {
+    assertEncounterActive(currentEncounter)
+    const combatant = toggleConditionInEncounter(currentEncounter, name, condition)
+    return reply(conditionsText(combatant.name, combatant.conditions), combatant)
   },
 )
 
@@ -1891,33 +1826,19 @@ server.registerTool(
       "Increase a combatant's hp in the current encounter (clamped at maxHp).",
     inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
-      amount: z.number().int().describe("Amount to heal"),
+      amount: z.number().int().min(0).describe("Amount to heal"),
     }).strict(),
   },
   async ({ name, amount }) => {
-    const currentEncounter = encounterStore.getActive()
+    assertEncounterActive(currentEncounter)
 
-    const updatedCombatant = currentEncounter.heal(name, amount)
+    const updatedCombatant = healInEncounter(currentEncounter, name, amount)
 
-    if (updatedCombatant.isPersistedCharacter) {
-      const character = loadOrThrow(name)
-      character.heal(amount)
-      save(character)
-      syncEncounterHpAndConditions(character)
-    }
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp), {
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -1933,6 +1854,8 @@ server.registerTool(
       level: z
         .number()
         .int()
+        .min(1)
+        .max(6)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": the level to add (default 1). Stacks onto an existing Exhaustion level, capped at 6.',
@@ -1940,22 +1863,19 @@ server.registerTool(
       roundsRemaining: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
     }).strict(),
   },
   async ({ combatantName, condition, level, roundsRemaining }) => {
-    const currentEncounter = encounterStore.getActive()
+    assertEncounterActive(currentEncounter)
     const conditionData = findCondition(condition) as { name: string }
     const combatant = currentEncounter.addCondition(combatantName, conditionData.name, {
       level,
       roundsRemaining,
     })
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
-      ],
-    }
+    return reply(conditionsText(combatantName, combatant.conditions), { combatantName, conditions: combatant.conditions })
   },
 )
 
@@ -1971,6 +1891,7 @@ server.registerTool(
       levels: z
         .number()
         .int()
+        .min(1)
         .optional()
         .describe(
           'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
@@ -1978,14 +1899,10 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatantName, condition, levels }) => {
-    const currentEncounter = encounterStore.getActive()
+    assertEncounterActive(currentEncounter)
     const conditionData = findCondition(condition) as { name: string }
     const combatant = currentEncounter.removeCondition(combatantName, conditionData.name, { levels })
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ combatantName, conditions: combatant.conditions }) },
-      ],
-    }
+    return reply(conditionsText(combatantName, combatant.conditions), { combatantName, conditions: combatant.conditions })
   },
 )
 
@@ -2001,13 +1918,9 @@ server.registerTool(
     }).strict(),
   },
   async ({ combatantName, zone }) => {
-    const currentEncounter = encounterStore.getActive()
+    assertEncounterActive(currentEncounter)
     const combatant = currentEncounter.setZone(combatantName, zone)
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ combatantName, zone: combatant.zone }) },
-      ],
-    }
+    return json({ combatantName, zone: combatant.zone })
   },
 )
 
@@ -2016,186 +1929,121 @@ server.registerTool(
   {
     title: "Check a target's resistance to a damage type",
     description:
-      "Look up whether a tracked combatant (in any tracked encounter, not just the active one) is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text -- the matching *Detail fields carry the actual matched SRD text. For the common \"nonmagical weapons [that aren't silvered/adamantine]\" conditional pattern, pass isMagical/isSilvered/isAdamantine to describe the attacking weapon and the matching *Applies field reports whether the condition actually holds (true/false); *Applies is null when the matched text doesn't follow that pattern (e.g. a damage-source or attacker-alignment condition) or nothing matched, meaning a manual judgment call is still needed. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
+      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual matched SRD text, so check those before trusting a true value if the attack's weapon/damage source might not meet a stated condition. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
-      damageType: z.string().describe('Damage type, e.g. "fire"'),
-      isMagical: z.boolean().optional().describe("Whether the attack is being made with a magical weapon"),
-      isSilvered: z.boolean().optional().describe("Whether the attack is being made with a silvered weapon"),
-      isAdamantine: z.boolean().optional().describe("Whether the attack is being made with an adamantine weapon"),
+      damageType: z.string().min(3).describe('Damage type, e.g. "fire"'),
     }).strict(),
   },
-  async ({ targetName, damageType, isMagical, isSilvered, isAdamantine }) => {
-    const target = findCombatantAnywhere(targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
+  async ({ targetName, damageType }) => {
+    assertEncounterActive(currentEncounter)
+    const target = currentEncounter.combatantNamed(targetName)
+    if (!target.monsterName) {
+      return json({
+              resistant: false,
+              resistantDetail: null,
+              vulnerable: false,
+              vulnerableDetail: null,
+              immune: false,
+              immuneDetail: null,
+            })
     }
-    const monster = target.monsterName ? findMonster(target.monsterName) : null
-    const result = checkDamageType(monster, damageType, { isMagical, isSilvered, isAdamantine })
-    return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
+    const monster = findMonster(target.monsterName) as {
+      damage_resistances: string[]
+      damage_vulnerabilities: string[]
+      damage_immunities: string[]
     }
+    const findMatch = (entries: string[]) =>
+      entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
+    const resistantDetail = findMatch(monster.damage_resistances)
+    const vulnerableDetail = findMatch(monster.damage_vulnerabilities)
+    const immuneDetail = findMatch(monster.damage_immunities)
+    return json({
+            resistant: resistantDetail !== null,
+            resistantDetail,
+            vulnerable: vulnerableDetail !== null,
+            vulnerableDetail,
+            immune: immuneDetail !== null,
+            immuneDetail,
+          })
   },
 )
 
 server.registerTool(
   "end_encounter",
   {
-    title: "End an encounter",
+    title: "End the current encounter",
     description:
-      "End an encounter (the active one if name is omitted), awarding XP from defeated combatants to surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went.",
-    inputSchema: z.object({
-      name: z.string().min(1).optional().describe("Name of the encounter to end. Defaults to the active encounter."),
-    }).strict(),
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it).",
+    inputSchema: z.object({}).strict(),
   },
-  async ({ name }) => {
-    const targetName = name ?? encounterStore.getActiveName()
-    if (!targetName) {
-      throw new Error("No encounter is currently active.")
-    }
-    const encounter = encounterStore.getNamed(targetName)
-    const total = encounter.totalXPEarned()
-    encounter.combatants.forEach(combatant => {
-      if (combatant.isPersistedCharacter && combatant.hp > 0) {
-        const character = loadOrThrow(combatant.name)
-        character.xp += total
-        save(character)
-      }
-    })
-
-    const survivingCharacters = encounter.combatants
-      .filter(c => c.isPersistedCharacter && c.hp > 0)
-      .map(c => c.name)
-    const fallenPartyMembers = encounter.combatants
-      .filter(c => c.isPersistedCharacter && c.hp <= 0)
-      .map(c => c.name)
+  async () => {
+    assertEncounterActive(currentEncounter)
+    const encounter = currentEncounter
+    // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
+    // clearing the encounter right after the award means a later failure can't be retried into a second payout.
+    const campaign = campaignExists() ? loadCampaign() : null
+    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter)
+    currentEncounter = null
 
     let defeatedNPCs: string[] = []
-    if (campaignExists()) {
-      const campaign = loadCampaign()
-
-      defeatedNPCs = encounter.combatants
-        .filter(
-          c => !c.isPersistedCharacter && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name),
-        )
-        .map(c => c.name)
-      for (const name of defeatedNPCs) {
-        campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
-      }
-
-      // Prefer a tracked NPC's own name over its monsterName (e.g. a stat-block reference like
-      // "Bandit Captain") so the log reads "Grung the Butcher" rather than the generic monster type.
-      const allDefeatedEnemies = encounter.combatants
-        .filter(c => !c.isPersistedCharacter && c.hp <= 0)
-        .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
-
-      campaign.addLogEntry(
-        `Encounter ended: ${total} XP earned. ` +
-        `Survivors: ${survivingCharacters.length > 0 ? survivingCharacters.join(", ") : "none"}. ` +
-        `Fallen: ${fallenPartyMembers.length > 0 ? fallenPartyMembers.join(", ") : "none"}. ` +
-        `Defeated: ${allDefeatedEnemies.length > 0 ? allDefeatedEnemies.join(", ") : "none"}.`,
-      )
+    if (campaign) {
+      defeatedNPCs = markDefeatedNPCs(encounter, campaign)
+      campaign.addLogEntry(endEncounterLogText(encounter, total, defeatedNPCs))
       saveCampaign(campaign)
     }
 
-    encounterStore.deleteNamed(targetName)
-
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            name: targetName,
+    return json({
             totalXPEarned: total,
+            xpPerSurvivor: xpEach,
             survivingCharacters,
             defeatedNPCs,
-          }),
-        },
-      ],
-    }
+            ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
+          })
+  },
+)
+
+server.registerTool(
+  "award_xp",
+  {
+    title: "Award XP for a non-combat win",
+    description:
+      "Award XP for a win that wasn't a fight: sneaking or talking past a fight, a quest milestone, an important discovery, a hard " +
+      "social win. Give difficulty to pay each character their own level's XP threshold for an encounter of that difficulty " +
+      "(2014 DMG table, as suggest_encounter_difficulty) -- a bypassed fight pays what winning it would -- or a fixed amount each. " +
+      "Omit names to award the whole campaign party. Logs the award with its reason. readyToLevel in the reply means offer level_up_character.",
+    inputSchema: z.object({
+      names: z.array(z.string()).optional().describe("Characters to award; omit for every campaign party member"),
+      difficulty: z.enum(["easy", "medium", "hard", "deadly"]).optional().describe("Pay the XP an encounter of this difficulty is worth at each character's level"),
+      amount: z.number().int().positive().optional().describe("Fixed XP each character gains, instead of difficulty"),
+      reason: z.string().describe('What they did to earn it, for the campaign log, e.g. "slipped past the ice-house guards"'),
+    }).strict(),
+  },
+  async ({ names, difficulty, amount, reason }) => {
+    const campaign = campaignExists() ? loadCampaign() : null
+    const result = awardXP(campaign, { names, difficulty, amount, reason })
+    if (campaign) saveCampaign(campaign)
+    const line = result.awards
+      .map(a => `${a.name} +${a.xpGained} XP (${a.xp} total)${a.readyToLevel ? ", ready to level up" : ""}`)
+      .join("; ")
+    return reply(line, result)
   },
 )
 
 server.registerTool(
   "discard_encounter",
   {
-    title: "Discard an encounter",
+    title: "Discard the current encounter",
     description:
-      "Discard an encounter (the active one if name is omitted) without awarding XP or otherwise resolving it -- for correcting a mistake (wrong combatants, a bad start_encounter call), not for ending a real fight. Use end_encounter instead when combat actually concluded.",
-    inputSchema: z.object({
-      name: z.string().min(1).optional().describe("Name of the encounter to discard. Defaults to the active encounter."),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const targetName = name ?? encounterStore.getActiveName()
-    if (!targetName) {
-      throw new Error("No encounter is currently active.")
-    }
-    encounterStore.deleteNamed(targetName)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name: targetName, discarded: true }) }],
-    }
-  },
-)
-
-server.registerTool(
-  "list_encounters",
-  {
-    title: "List every tracked encounter",
-    description: "List every tracked encounter's name, round, and combatant count, marking which one is active.",
+      "Discard the active encounter without awarding XP or otherwise resolving it -- for correcting a mistake (wrong combatants, a bad start_encounter call), not for ending a real fight. Use end_encounter instead when combat actually concluded.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const activeName = encounterStore.getActiveName()
-    const encounters = encounterStore.list().map(e => ({ ...e, active: e.name === activeName }))
-    return {
-      content: [{ type: "text", text: JSON.stringify({ encounters }) }],
-    }
+    assertEncounterActive(currentEncounter)
+    currentEncounter = null
+    return json({ discarded: true })
   },
 )
-
-server.registerTool(
-  "switch_encounter",
-  {
-    title: "Switch the active encounter",
-    description:
-      "Set a different tracked encounter as active -- e.g. to return to a paused fight while another was being run. Throws if no encounter with that name is tracked -- see list_encounters.",
-    inputSchema: z.object({
-      name: z.string().min(1).describe("Name of the tracked encounter to make active"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    encounterStore.setActive(name)
-    const encounter = encounterStore.getNamed(name)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            name,
-            round: encounter.round,
-            combatants: encounter.combatants,
-            currentTurn: encounter.getCurrentTurn(),
-          }),
-        },
-      ],
-    }
-  },
-)
-
-/** Derives partyLevels for suggest_encounter_difficulty from the active campaign's partyMembers, when the caller omits it explicitly. */
-function resolvePartyLevelsFromCampaign(): number[] {
-  const campaign = loadCampaign()
-  const levels = resolvePartyCharacters(campaign.partyMembers)
-    .resolved.map(({ character }) => character.level)
-    .filter((level): level is number => level !== undefined)
-  if (levels.length === 0) {
-    throw new Error(
-      "No partyMembers resolved to a saved character with a level set -- pass partyLevels explicitly.",
-    )
-  }
-  return levels
-}
 
 server.registerTool(
   "suggest_encounter_difficulty",
@@ -2206,461 +2054,162 @@ server.registerTool(
     inputSchema: z.object({
       partyLevels: z
         .array(z.number().int())
+        .min(1)
         .optional()
         .describe("Each party member's level, e.g. [3, 3, 3, 4]. Omit to derive from the active campaign's partyMembers."),
       monsters: z
         .array(
           z.object({
             name: z.string().describe('SRD monster name, e.g. "Goblin"'),
-            count: z.number().int().describe("How many of this monster"),
+            count: z.number().int().min(1).max(100).describe("How many of this monster"),
           }),
         )
         .describe("Monsters in the encounter"),
     }).strict(),
   },
   async ({ partyLevels, monsters }) => {
-    const resolvedPartyLevels = partyLevels ?? resolvePartyLevelsFromCampaign()
+    const resolvedPartyLevels = partyLevels ?? resolvePartyLevels(loadCampaign())
     const monsterXPs = monsters.flatMap(({ name, count }) => {
       const monster = findMonster(name) as { xp: number }
       return Array(count).fill(monster.xp)
     })
     const result = suggestEncounterDifficulty(resolvedPartyLevels, monsterXPs)
-    return { content: [{ type: "text", text: JSON.stringify(result) }] }
-  },
-)
-
-/* -- SRD Reference Lookup Tooling -- */
-
-server.registerTool(
-  "lookup_monster",
-  {
-    title: "Look up a monster",
-    description: "Look up a D&D 5e SRD monster's stat block by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the monster, e.g. \"Goblin\""),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const monster = findMonster(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(monster) }],
-    }
+    return json(result)
   },
 )
 
 server.registerTool(
-  "lookup_equipment",
+  "roll_encounter",
   {
-    title: "Look up equipment",
-    description: "Look up a D&D 5e SRD weapon or piece of equipment by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the equipment, e.g. \"Longsword\""),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const equipment = findEquipment(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(equipment) }],
-    }
-  },
-)
-
-server.registerTool(
-  "lookup_magic_item",
-  {
-    title: "Look up a magic item",
-    description: "Look up a D&D 5e SRD magic item by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the magic item, e.g. \"Adamantine Armor\""),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const magicItem = findMagicItem(name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(magicItem) }],
-    }
-  },
-)
-
-server.registerTool(
-  "lookup_condition",
-  {
-    title: "Look up a condition",
-    description: "Look up a D&D 5e SRD condition by name, e.g. \"Prone\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the condition, e.g. "Prone"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findCondition(name)) }] }
-  },
-)
-
-server.registerTool(
-  "list_conditions",
-  {
-    title: "List conditions",
-    description: "List the D&D 5e SRD condition names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listConditions()) }] }
-  },
-)
-
-/* -- SRD 2024 Reference Lookup Tooling (character creation: species/classes/backgrounds/feats) -- */
-
-server.registerTool(
-  "lookup_class",
-  {
-    title: "Look up a class",
-    description: "Look up a D&D 5e (2024) SRD base class by name, e.g. \"Fighter\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the class, e.g. "Fighter"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findClass2024(name)) }] }
-  },
-)
-
-server.registerTool(
-  "list_classes",
-  {
-    title: "List classes",
-    description: "List the D&D 5e (2024) SRD base class names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listClasses2024()) }] }
-  },
-)
-
-server.registerTool(
-  "lookup_subclass",
-  {
-    title: "Look up a subclass",
-    description: "Look up a D&D 5e (2024) SRD subclass by name, e.g. \"Champion\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the subclass, e.g. "Champion"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findSubclass2024(name)) }] }
-  },
-)
-
-server.registerTool(
-  "list_subclasses",
-  {
-    title: "List subclasses",
-    description: "List the D&D 5e (2024) SRD subclass names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listSubclasses2024()) }] }
-  },
-)
-
-server.registerTool(
-  "lookup_species",
-  {
-    title: "Look up a species",
-    description: "Look up a D&D 5e (2024) SRD species by name, e.g. \"Elf\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the species, e.g. "Elf"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findSpecies2024(name)) }] }
-  },
-)
-
-server.registerTool(
-  "list_species",
-  {
-    title: "List species",
-    description: "List the D&D 5e (2024) SRD species names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listSpecies2024()) }] }
-  },
-)
-
-server.registerTool(
-  "lookup_background",
-  {
-    title: "Look up a background",
-    description: "Look up a D&D 5e (2024) SRD background by name, e.g. \"Acolyte\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the background, e.g. "Acolyte"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findBackground2024(name)) }] }
-  },
-)
-
-server.registerTool(
-  "list_backgrounds",
-  {
-    title: "List backgrounds",
-    description: "List the D&D 5e (2024) SRD background names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listBackgrounds2024()) }] }
-  },
-)
-
-server.registerTool(
-  "lookup_feat",
-  {
-    title: "Look up a feat",
-    description: "Look up a D&D 5e (2024) SRD feat by name, e.g. \"Alert\".",
-    inputSchema: z.object({
-      name: z.string().describe('Name of the feat, e.g. "Alert"'),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findFeat2024(name)) }] }
-  },
-)
-
-server.registerTool(
-  "list_feats",
-  {
-    title: "List feats",
-    description: "List the D&D 5e (2024) SRD feat names.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listFeats2024()) }] }
-  },
-)
-
-server.registerTool(
-  "lookup_weapon",
-  {
-    title: "Look up a weapon",
+    title: "Roll a random encounter",
     description:
-      "Look up a D&D 5e (2024) SRD weapon by name, e.g. \"Dagger\" -- includes ready-to-use damage dice notation.",
+      "Roll a fight instead of choosing one: the dice pick the difficulty (unless you pass one), the group size and a monster type that lands exactly on that difficulty for the party (2014 DMG XP math, same as suggest_encounter_difficulty). Pass type (an SRD monster type such as undead, beast, humanoid, fiend) to keep it fitting the place. Only suggests -- start_encounter runs it. Omit partyLevels to use the active campaign's party.",
     inputSchema: z.object({
-      name: z.string().describe('Name of the weapon, e.g. "Dagger"'),
+      partyLevels: z.array(z.number().int()).min(1).optional().describe("Each party member's level. Omit to derive from the active campaign's partyMembers."),
+      difficulty: z.enum(["easy", "medium", "hard", "deadly"]).optional().describe("Omit to let the dice decide"),
+      type: z.string().optional().describe("SRD monster type to draw from, e.g. undead"),
     }).strict(),
   },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findWeapon2024(name)) }] }
+  async ({ partyLevels, difficulty, type }) => {
+    const result = rollEncounter(partyLevels ?? resolvePartyLevels(loadCampaign()), { difficulty, type })
+    return reply(`Encounter (${result.difficultyRolled ? "rolled: " : ""}${result.difficulty}): ${result.count} × ${result.monster}`, result)
   },
 )
 
 server.registerTool(
-  "list_weapons",
+  "roll_npc",
   {
-    title: "List weapons",
-    description: "List the D&D 5e (2024) SRD weapon names.",
+    title: "Roll a random NPC",
+    description:
+      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking and a quirk. Voice the manner, don't quote it. If they matter beyond this scene, add_npc them (the want makes a good motive).",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listWeapons2024()) }] }
+    const npc = rollNPC()
+    return reply(`${npc.name}, ${npc.occupation}`, npc)
   },
 )
 
+/* -- Reference Lookups (SRD rules + lore library) -- */
+
 server.registerTool(
-  "lookup_gear",
+  "srd_lookup",
   {
-    title: "Look up adventuring gear",
+    title: "Look up an SRD rules entry",
     description:
-      "Look up a D&D 5e (2024) SRD piece of general equipment by name (tools, packs, potions, wondrous items, etc.), e.g. \"Calligrapher's Supplies\".",
+      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated). Categories: monster and condition (2014 data); " +
+      "class, subclass, species, background, feat, weapon (with damage dice), armor, spell (2024 data); equipment and magic_item (both -- " +
+      "2024 by default; 2024 equipment is general gear such as tools and packs, while 2014 equipment also covers weapons and armor). " +
+      "A monster comes back as a compact stat block (AC, HP, speed, ability scores, attacks with to-hit/damage/save DC); pass " +
+      'detail: "full" for the raw entry with every ability\'s text.',
     inputSchema: z.object({
-      name: z.string().describe('Name of the item, e.g. "Calligrapher\'s Supplies"'),
+      category: z.enum(SRD_CATEGORIES).describe("What kind of entry"),
+      name: z.string().describe('Entry name, e.g. "Goblin", "Fireball", "Champion"'),
+      ruleset: z.enum(["2014", "2024"]).optional().describe("Which SRD edition; defaults to the one cached for the category (2024 where both exist)"),
+      detail: z.enum(["brief", "full"]).default("brief").describe("Monsters only: compact stat block (brief) or the raw entry (full)"),
     }).strict(),
   },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findEquipment2024(name)) }] }
-  },
+  async ({ category, name, ruleset, detail }) => json(srdLookup(category, name, ruleset, detail)),
 )
 
 server.registerTool(
-  "lookup_spell",
+  "srd_list",
   {
-    title: "Look up a spell",
+    title: "List SRD entries in a category",
     description:
-      "Look up a D&D 5e (2024) SRD spell by name, e.g. \"Fireball\" -- level, school, casting time, range, components, duration, and description.",
+      "List the names in one SRD category (same categories and ruleset defaults as srd_lookup). Monsters include challenge rating; magic items include rarity. Paged: total tells you how many there are.",
     inputSchema: z.object({
-      name: z.string().describe('Name of the spell, e.g. "Fireball"'),
+      category: z.enum(SRD_CATEGORIES).describe("What kind of entry"),
+      ruleset: z.enum(["2014", "2024"]).optional().describe("Which SRD edition; defaults as in srd_lookup"),
+      limit: z.number().int().min(1).max(500).default(100).describe("Max entries to return"),
+      offset: z.number().int().min(0).default(0).describe("Entries to skip (for the next page, add limit)"),
     }).strict(),
   },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findSpell2024(name)) }] }
-  },
+  async ({ category, ruleset, limit, offset }) => json(srdList(category, ruleset, limit, offset)),
 )
 
 server.registerTool(
-  "lookup_magic_item_2024",
+  "lore_list",
   {
-    title: "Look up a magic item (2024)",
-    description: "Look up a D&D 5e (2024) SRD magic item by name, e.g. \"Dragon Orb\".",
+    title: "Browse the lore library",
+    description:
+      "Browse the hand-authored lore library, one page at a time: names plus a one-sentence summary. Kinds: npc, location, quest_hook, " +
+      "bbeg (villains and calamities, with GM-only true goals and escalation stages), campaign_seed (premises to start a campaign from -- " +
+      "pass a seed's name as start_campaign's seedId). These are reusable templates, separate from the live campaign: to bring an NPC or " +
+      "location into the story, add it with add_npc/add_location.",
     inputSchema: z.object({
-      name: z.string().describe('Name of the magic item, e.g. "Dragon Orb"'),
+      kind: z.enum(LORE_KINDS).describe("Which part of the library"),
+      limit: z.number().int().min(1).max(100).default(20).describe("Entries per page"),
+      offset: z.number().int().min(0).default(0).describe("Entries to skip (for the next page, add limit)"),
     }).strict(),
   },
-  async ({ name }) => {
-    return { content: [{ type: "text", text: JSON.stringify(findMagicItem2024(name)) }] }
-  },
+  async ({ kind, limit, offset }) => json(loreList(kind, limit, offset)),
 )
 
 server.registerTool(
-  "list_magic_items_2024",
+  "lore_find",
   {
-    title: "List magic items (2024)",
-    description: "List the D&D 5e (2024) SRD magic item names, each with its rarity.",
+    title: "Look up a lore library entry",
+    description: "Return one lore library entry in full, by name (or by id for a campaign_seed). Typos and partial names are tolerated.",
+    inputSchema: z.object({
+      kind: z.enum(LORE_KINDS).describe("Which part of the library"),
+      name: z.string().describe("Entry name (or campaign seed id)"),
+    }).strict(),
+  },
+  async ({ kind, name }) => json(loreFind(kind, name)),
+)
+
+server.registerTool(
+  "lore_random_seed",
+  {
+    title: "Pick a random campaign seed",
+    description: "Pick a random premise from the campaign seed gallery, for a player who wants the DM to choose.",
     inputSchema: z.object({}).strict(),
   },
-  async () => {
-    return { content: [{ type: "text", text: JSON.stringify(listMagicItems2024()) }] }
-  },
+  async () => json(randomCampaignSeed()),
 )
 
-/* -- Lore Library Tooling -- */
-
 server.registerTool(
-  "list_npcs",
+  "lore_seed_choices",
   {
-    title: "List NPCs",
+    title: "Offer the player random campaign premises",
     description:
-      "List the authored NPC roster available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listNPCs()) }],
-    }
-  },
-)
-
-server.registerTool(
-  "find_npc",
-  {
-    title: "Find an NPC",
-    description: "Look up a single authored NPC by name.",
+      "Pick `count` (default 5) different campaign seeds at random and ask the player to choose one, through a form where the client supports it. Returns the chosen seedId to pass to start_campaign, or, if the player can't or doesn't pick, the choices' ids and teasers to read out in chat. Call again for a fresh set.",
     inputSchema: z.object({
-      name: z.string().describe("Name of the NPC"),
+      count: z.number().int().min(2).max(10).optional().describe("How many premises to offer. Default 5."),
     }).strict(),
   },
-  async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findNPC(name)) }],
+  async ({ count }) => {
+    const choices = randomCampaignSeeds(count ?? 5)
+    const picked = await askSeedChoice(choices)
+    if (picked) {
+      return json({ asked: true, seedId: picked.id, teaser: picked.teaser, next: "Call start_campaign with this seedId and a campaign name." })
     }
-  },
-)
-
-server.registerTool(
-  "list_locations",
-  {
-    title: "List locations",
-    description:
-      "List the authored location roster available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listLocations()) }],
-    }
-  },
-)
-
-server.registerTool(
-  "find_location",
-  {
-    title: "Find a location",
-    description: "Look up a single authored location by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the location"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findLocation(name)) }],
-    }
-  },
-)
-
-server.registerTool(
-  "list_quest_hooks",
-  {
-    title: "List quest hooks",
-    description:
-      "List the authored quest hook roster available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listQuestHooks()) }],
-    }
-  },
-)
-
-server.registerTool(
-  "find_quest_hook",
-  {
-    title: "Find a quest hook",
-    description: "Look up a single authored quest hook by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the quest hook"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findQuestHook(name)) }],
-    }
-  },
-)
-
-server.registerTool(
-  "list_bbegs",
-  {
-    title: "List BBEGs",
-    description:
-      "List the authored BBEG (final antagonist) roster -- each with a goal, minions, tied locations, and escalation stages -- available to draw from when the story needs one.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listBBEGs()) }],
-    }
-  },
-)
-
-server.registerTool(
-  "find_bbeg",
-  {
-    title: "Find a BBEG",
-    description: "Look up a single authored BBEG by name.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the BBEG"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(findBBEG(name)) }],
-    }
-  },
-)
-
-server.registerTool(
-  "list_campaign_seeds",
-  {
-    title: "List campaign seeds",
-    description:
-      "List the authored campaign seed gallery (id + one-line teaser) to browse before starting a campaign. Pass a chosen id as start_campaign's seedId.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(listCampaignSeeds()) }],
-    }
+    return json({
+      asked: false,
+      choices: choices.map(({ id, teaser, tone }) => ({ id, teaser, tone })),
+      next: "Read the player these teasers (only the teasers) and ask which one they want, then call start_campaign with its id as seedId. Call lore_seed_choices again if they want different options.",
+    })
   },
 )
 
@@ -2673,40 +2222,23 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call list_campaign_seeds first to browse premises, then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from list_bbegs) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player five random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from lore_list kind bbeg) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both. Pass bbegOverride \"random\" to let the dice pick a villain that fits the seed's tone and level range (the default included); the reply's bbeg field names it -- keep it from the player. A rolled villain other than the default starts without the seed's written secrets.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
         .string()
         .optional()
-        .describe("Id of a campaign seed from list_campaign_seeds. Omit to start blank."),
+        .describe("Id of a campaign seed from lore_list (kind campaign_seed). Omit to start blank."),
       bbegOverride: z
         .string()
         .optional()
-        .describe("Name of a BBEG from list_bbegs to slot into the seed instead of its default."),
+        .describe('Name of a BBEG from lore_list (kind bbeg) to slot into the seed instead of its default, or "random" to roll one.'),
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
-    if (campaignExistsNamed(name)) {
-      throw new Error(`A campaign named "${name}" already exists.`)
-    }
-    if (bbegOverride && !seedId) {
-      throw new Error(
-        "bbegOverride requires seedId -- pass a seedId from list_campaign_seeds, or omit bbegOverride to start blank.",
-      )
-    }
-    const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
-    const campaign = new Campaign({ name, ...seed })
-    saveCampaign(campaign)
-
-    const toneMismatch =
-      seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
-
-    return {
-      content: [
-        { type: "text", text: JSON.stringify({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}) }) },
-      ],
-    }
+    assertNoEncounterForCampaignChange()
+    const { campaign, toneMismatch, bbeg } = startCampaign(name, seedId, bbegOverride)
+    return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}), ...(bbeg ? { bbeg } : {}) })
   },
 )
 
@@ -2718,11 +2250,8 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const activeName = getActiveCampaignName()
-    const campaigns = listCampaignsStore().map(c => ({ ...c, active: c.name === activeName }))
-    return {
-      content: [{ type: "text", text: JSON.stringify({ campaigns }) }],
-    }
+    const { campaigns, skipped } = listCampaignsStore()
+    return json({ campaigns, ...(skipped.length > 0 ? { skipped } : {}) })
   },
 )
 
@@ -2737,14 +2266,8 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    if (!campaignExistsNamed(name)) {
-      throw new Error(`No campaign named "${name}" found.`)
-    }
-    const campaign = loadCampaignNamed(name)
-    setActiveCampaign(campaign.name)
-    return {
-      content: [{ type: "text", text: JSON.stringify(campaign) }],
-    }
+    assertNoEncounterForCampaignChange()
+    return json(switchCampaign(name))
   },
 )
 
@@ -2753,36 +2276,139 @@ server.registerTool(
   {
     title: "Get the current campaign state",
     description:
-      "Call this at the start of every session, before doing anything else, to load the current campaign state (summary, quests, NPCs, locations, log) and pick up where the story left off. The log is paginated by default (most recent `limit` entries) since a long campaign's full log can get large -- currentSummary is the fast, curator-maintained gist meant to cover the rest; pass fullLog: true to get every entry regardless of limit. logTotalCount always reflects the true total, even when the returned log is truncated. `partyRoster` resolves `partyMembers` into live summaries (hp, level, conditions, ...) so the whole party's current status is available without a get_character call per name -- a partyMembers name with no matching or loadable saved character is silently omitted from `partyRoster` (but still present in the raw `partyMembers` list), and distinct partyMembers entries resolving to the same character (e.g. a case-only variant) are deduped.",
+      "Call this at the start of every session, before anything else, to pick up where the story left off. The default brief view has " +
+      "what a session needs: stakes and lines/veils (null means session zero hasn't happened -- run it), the current summary, the last " +
+      "session's recap, active quests, NPC names with disposition and motive, location names, unrevealed secrets, the party's live status " +
+      "(partyRoster), and the 5 most recent log entries. detail \"full\" returns the whole record (every quest, NPC and location in full, " +
+      "and the log paginated by limit/fullLog).",
     inputSchema: z.object({
-      limit: z
-        .number()
-        .int()
-        .positive()
-        .default(20)
-        .describe("Max number of most-recent log entries to return. Ignored if fullLog is true."),
-      fullLog: z.boolean().default(false).describe("Return every log entry, ignoring limit."),
+      detail: z.enum(["brief", "full"]).default("brief").describe("brief (default) for session start; full for the whole record"),
+      limit: z.number().int().positive().default(20).describe("full only: max number of most-recent log entries"),
+      fullLog: z.boolean().default(false).describe("full only: return every log entry, ignoring limit"),
     }).strict(),
   },
-  async ({ limit, fullLog }) => {
+  async ({ detail, limit, fullLog }) => {
     const campaign = loadCampaign()
+    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
+    const roster = resolved.map(({ character }) => characterSummary(character))
+    const partySkipped = skipped.length > 0 ? { partySkipped: skipped } : {}
+    if (detail === "brief") return json({ ...campaignBrief(campaign, roster), ...partySkipped })
     const fullJSON = campaign.toJSON()
-    const partyRoster = resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) =>
-      characterSummary(character),
-    )
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            ...fullJSON,
-            log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
-            logTotalCount: campaign.log.length,
-            partyRoster,
-          }),
-        },
-      ],
+    return json({
+      ...fullJSON,
+      log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
+      logTotalCount: campaign.log.length,
+      partyRoster: roster,
+      ...partySkipped,
+    })
+  },
+)
+
+server.registerTool(
+  "set_campaign_stakes",
+  {
+    title: "Record session-zero stakes and limits",
+    description:
+      "Record the player's session-zero answers: how dark and lethal the campaign runs (stakes, in their words) and hard limits -- lines " +
+      "(never appears) and veils (happens off-screen). Stored on the campaign and shown by get_campaign, so they never need copying into " +
+      "the summary. Omitted fields keep their value. Called with no arguments, it asks the player directly with a form where the client " +
+      "supports that; otherwise it says to ask in chat and call again with the answers.",
+    inputSchema: z.object({
+      stakes: z.string().optional().describe('The player\'s answer on darkness and lethality, e.g. "gritty; character death is on the table"'),
+      lines: z.array(z.string()).optional().describe("Content that must never appear"),
+      veils: z.array(z.string()).optional().describe("Content that may happen, but off-screen"),
+    }).strict(),
+  },
+  async ({ stakes, lines, veils }) => {
+    const campaign = loadCampaign()
+    let answers: { stakes?: string; lines?: string[]; veils?: string[] } = { stakes, lines, veils }
+    if (stakes === undefined && lines === undefined && veils === undefined) {
+      const asked = await askStakes()
+      if (!asked) {
+        return json({
+          asked: false,
+          next: "Ask the player in chat how dark and lethal they want the campaign (is character death on the table? how graphic?) and for any lines/veils, then call set_campaign_stakes again with their answers.",
+        })
+      }
+      answers = asked
     }
+    campaign.setStakes(answers)
+    saveCampaign(campaign)
+    return json({ stakes: campaign.stakes, linesAndVeils: campaign.linesAndVeils })
+  },
+)
+
+server.registerTool(
+  "close_session",
+  {
+    title: "Close the session with a recap",
+    description:
+      "End a play session in one step: stores a short recap (shown as lastSessionRecap by the next get_campaign, for a \"previously on\" " +
+      "opener), optionally replaces the current summary, and logs the recap. Call it when the player stops for the day. Consider " +
+      "set_campaign_chaos too: +1 if the party ended the session out of control, -1 if they held it.",
+    inputSchema: z.object({
+      recap: z.string().describe("What happened this session, in a few sentences -- decisions made, threads opened, where things stand"),
+      summary: z.string().optional().describe("A new current summary, if the situation changed enough to rewrite it"),
+    }).strict(),
+  },
+  async ({ recap, summary }) => {
+    const campaign = loadCampaign()
+    const entry = campaign.closeSession(recap, summary)
+    saveCampaign(campaign)
+    return json({ lastSessionRecap: campaign.lastSessionRecap, summaryReplaced: summary !== undefined, logged: entry })
+  },
+)
+
+server.registerTool(
+  "set_campaign_chaos",
+  {
+    title: "Set the oracle's chaos",
+    description:
+      "Set the campaign's chaos, 1-9 (default 5): the percent chance each oracle roll also triggers a random event. Mythic-style pacing: " +
+      "at the end of a scene or fight, raise it by 1 if things slipped out of the party's control, lower it by 1 if they held control. " +
+      "Takes the new absolute value, not a change. Shown as chaos in get_campaign.",
+    inputSchema: z.object({
+      chaos: z.number().int().min(1).max(9).describe("New chaos: 1 calm, 5 default, 9 spiralling"),
+    }).strict(),
+  },
+  async ({ chaos }) => {
+    const campaign = loadCampaign()
+    const previous = campaign.chaos ?? DEFAULT_CHAOS
+    campaign.setChaos(chaos)
+    saveCampaign(campaign)
+    return json({ chaos, previous })
+  },
+)
+
+server.registerTool(
+  "add_secret",
+  {
+    title: "Record a campaign secret",
+    description:
+      "Record a truth the party hasn't discovered yet (who the traitor is, what's really in the vault) so it stays consistent across " +
+      "sessions. Unrevealed secrets show in get_campaign's brief view. They're for the DM: never read them out to the player.",
+    inputSchema: z.object({ text: z.string().describe("The secret, stated plainly") }).strict(),
+  },
+  async ({ text }) => {
+    const campaign = loadCampaign()
+    const secret = campaign.addSecret(text)
+    saveCampaign(campaign)
+    return json(secret)
+  },
+)
+
+server.registerTool(
+  "reveal_secret",
+  {
+    title: "Mark a secret as revealed",
+    description: "Mark a recorded secret as discovered by the party (matched by its text; partial text is fine).",
+    inputSchema: z.object({ text: z.string().describe("The secret's text, or enough of it to identify it") }).strict(),
+  },
+  async ({ text }) => {
+    const campaign = loadCampaign()
+    const secret = campaign.revealSecret(text)
+    saveCampaign(campaign)
+    return json(secret)
   },
 )
 
@@ -2800,9 +2426,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.setSummary(summary)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ currentSummary: campaign.currentSummary }) }],
-    }
+    return json({ currentSummary: campaign.currentSummary })
   },
 )
 
@@ -2819,9 +2443,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const entry = campaign.addLogEntry(text)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(entry) }],
-    }
+    return json(entry)
   },
 )
 
@@ -2839,9 +2461,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const result = campaign.trimLog(keepLastN)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(result) }],
-    }
+    return json(result)
   },
 )
 
@@ -2871,9 +2491,7 @@ server.registerTool(
     }
     campaign.addQuest(quest)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(quest) }],
-    }
+    return json(quest)
   },
 )
 
@@ -2898,9 +2516,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const quest = campaign.updateQuest(name, { status, notes, escalationStage })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(quest) }],
-    }
+    return json(quest)
   },
 )
 
@@ -2917,9 +2533,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removeQuest(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
-    }
+    return json({ name, removed: true })
   },
 )
 
@@ -2932,6 +2546,7 @@ server.registerTool(
       name: z.string().describe("Name of the NPC"),
       description: z.string().describe("Who they are"),
       disposition: z.string().describe("How they feel about the party"),
+      motive: z.string().optional().describe("What they want -- gives them a reason to push back instead of agreeing to everything"),
       lastSeen: z.string().optional().describe("Where/when they were last seen"),
       statBlock: z
         .string()
@@ -2941,7 +2556,7 @@ server.registerTool(
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().describe("Price in gp"),
+            price: z.number().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -2950,18 +2565,11 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
+  async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
-    campaign.addNPC({ name, description, disposition, lastSeen, statBlock, shop })
+    campaign.addNPC({ name, description, disposition, motive, lastSeen, statBlock, shop })
     saveCampaign(campaign)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({ name, description, disposition, lastSeen, statBlock, shop }),
-        },
-      ],
-    }
+    return json({ name, description, disposition, motive, lastSeen, statBlock, shop })
   },
 )
 
@@ -2982,9 +2590,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.addPartyMember(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ partyMembers: campaign.partyMembers }) }],
-    }
+    return json({ partyMembers: campaign.partyMembers })
   },
 )
 
@@ -3001,9 +2607,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removePartyMember(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ partyMembers: campaign.partyMembers }) }],
-    }
+    return json({ partyMembers: campaign.partyMembers })
   },
 )
 
@@ -3016,13 +2620,14 @@ server.registerTool(
       name: z.string().describe("Name of the NPC"),
       description: z.string().optional(),
       disposition: z.string().optional(),
+      motive: z.string().optional(),
       lastSeen: z.string().optional(),
       statBlock: z.string().optional(),
       shop: z
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().describe("Price in gp"),
+            price: z.number().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -3031,13 +2636,11 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ name, description, disposition, lastSeen, statBlock, shop }) => {
+  async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
     const campaign = loadCampaign()
-    const npc = campaign.updateNPC(name, { description, disposition, lastSeen, statBlock, shop })
+    const npc = campaign.updateNPC(name, { description, disposition, motive, lastSeen, statBlock, shop })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(npc) }],
-    }
+    return json(npc)
   },
 )
 
@@ -3054,9 +2657,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removeNPC(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
-    }
+    return json({ name, removed: true })
   },
 )
 
@@ -3089,21 +2690,14 @@ server.registerTool(
       )
     }
     character.addItem({ name: itemName })
-    save(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    saveAndSync(character)
+    return json({
             characterName,
             itemName,
             price: listing.price,
             goldRemaining: character.gold,
             inventory: character.inventory,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -3130,34 +2724,23 @@ server.registerTool(
 
     let resolvedPrice = price
     if (resolvedPrice === undefined) {
-      let equipment: unknown
       try {
-        equipment = findEquipment(itemName)
-      } catch {
-        throw new Error(
-          `No price given and "${itemName}" isn't in the SRD equipment cache -- pass "price" explicitly.`,
-        )
+        resolvedPrice = resaleValueInGold(itemName)
+      } catch (error) {
+        throw new Error(`No price given and no SRD price for it: ${(error as Error).message}. Pass "price" explicitly.`)
       }
-      resolvedPrice = equipmentCostInGold(equipment) / 2
     }
 
     character.removeItem(itemName)
     character.addGold(resolvedPrice)
-    save(character)
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
+    saveAndSync(character)
+    return json({
             name,
             itemName,
             price: resolvedPrice,
             gold: character.gold,
             inventory: character.inventory,
-          }),
-        },
-      ],
-    }
+          })
   },
 )
 
@@ -3176,9 +2759,7 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.addLocation({ name, description, notes })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, description, notes }) }],
-    }
+    return json({ name, description, notes })
   },
 )
 
@@ -3197,9 +2778,7 @@ server.registerTool(
     const campaign = loadCampaign()
     const location = campaign.updateLocation(name, { description, notes })
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify(location) }],
-    }
+    return json(location)
   },
 )
 
@@ -3216,47 +2795,74 @@ server.registerTool(
     const campaign = loadCampaign()
     campaign.removeLocation(name)
     saveCampaign(campaign)
-    return {
-      content: [{ type: "text", text: JSON.stringify({ name, removed: true }) }],
-    }
+    return json({ name, removed: true })
   },
 )
-
-server.registerTool(
-  "get_random_campaign_seed",
-  {
-    title: "Get a random campaign seed",
-    description: "Get a random campaign seed from the campaign seeds gallery.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    return {
-      content: [{ type: "text", text: JSON.stringify(randomCampaignSeed()) }],
-    }
-  }
-)
-
 
 server.registerTool(
   "delete_campaign",
   {
     title: "Delete a campaign",
     description:
-      "Delete a saved campaign by name, or the active campaign if name is omitted. If the deleted campaign was active, the active pointer is cleared -- start_campaign or switch_campaign is needed before other campaign tools work again.",
+      "Delete a saved campaign by name. If the deleted campaign was active, the active pointer is cleared -- start_campaign or switch_campaign is needed before other campaign tools work again.",
     inputSchema: z.object({
-      name: z.string().optional().describe("Name of the campaign to delete. Defaults to the active campaign."),
+      name: z.string().describe("Name of the campaign to delete (see list_campaigns). Required: deleting is irreversible, so there is no default."),
     }).strict(),
   },
   async ({ name }) => {
-    const targetName = name ?? getActiveCampaignName()
-    if (!targetName) {
-      throw new Error("No active campaign. Start one with start_campaign or switch_campaign.")
-    }
-    deleteCampaignNamed(targetName)
+    deleteCampaignNamed(name)
     return {
-      content: [{ type: "text", text: `Campaign "${targetName}" deleted.` }],
+      content: [{ type: "text", text: `Campaign "${name}" deleted.` }],
     }
   }
+)
+
+/* -- Prompts (slash commands in clients that list them) -- */
+
+const readRepoFile = (relative: string) => fs.readFileSync(path.join(repoRoot, relative), "utf8")
+const userMessage = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] })
+
+server.registerPrompt(
+  "dm",
+  {
+    title: "Start a session with the Dungeon Master",
+    description: "Load the DM persona (Ael) and style guide, then pick the campaign up where it left off.",
+  },
+  () =>
+    userMessage(
+      `${readRepoFile("dm-persona.md")}\n\n---\n\n${readRepoFile("skills/dm/adversary.md")}\n\n---\n\n` +
+        "Take on this persona now. When it says to dispatch a subagent and you can't, do that work yourself as a private step. " +
+        "Start by calling get_campaign.",
+    ),
+)
+
+server.registerPrompt(
+  "recap",
+  {
+    title: "Previously on...",
+    description: "A short recap of the campaign so far, to start a session.",
+  },
+  () =>
+    userMessage(
+      "Call get_campaign, then give me a short \"previously on\" recap in the DM's voice: where we are, what's at stake, and the open threads " +
+        "(use lastSessionRecap, the summary, active quests and recent log). A few sentences, no secrets. Then ask what I do.",
+    ),
+)
+
+server.registerPrompt(
+  "new_character",
+  {
+    title: "Create a character",
+    description: "Walk through making a new 2024 SRD character, one choice at a time.",
+    argsSchema: { concept: z.string().optional().describe("A one-line idea, e.g. \"a disgraced elf knight\"") },
+  },
+  ({ concept }) =>
+    userMessage(
+      `Help me create a new character${concept ? ` based on this idea: ${concept}` : ""}. Go one step at a time and wait for my answer at each: ` +
+        "species, class, background (use srd_list/srd_lookup to show real options), ability scores (standard array, point buy, or rolled " +
+        "with ability_score_generator), skills, and equipment choices. Then create them with create_character_from_srd, add them to the " +
+        "party with add_party_member, and show me the finished sheet.",
+    ),
 )
 
 const transport = new StdioServerTransport()

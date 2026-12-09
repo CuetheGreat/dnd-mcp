@@ -583,5 +583,50 @@
     "name": "The Sealed Hold",
     "description": "The Astral Wreck's cargo hold has stayed sealed for generations, its wards weakening every year -- and a notorious pirate captain has just started openly hunting for what's inside.",
     "notes": "Ties into Captain Blackmoor Reyes and The Astral Wreck; good hook for a race-against-a-rival dungeon delve."
+  },
+  {
+    "name": "Spillover",
+    "description": "Small magical mishaps around the toppled Cracked Spire have been growing for months: milk that curdles into glass, a well that fills from the bottom of the sky. Last night a farmhouse near the ruin swapped places with somewhere else for an hour.",
+    "notes": "Ties into Archmage Voltaire Sennes and The Cracked Spire; each mishap should be a little bigger than the last, so the tear's growth is visible before anyone names a cause."
+  },
+  {
+    "name": "The Hag's Due",
+    "description": "Livestock at the edge of Gallowmere Fen are being slaughtered in a deliberate pattern, one farm at a time, and the farmers being hit all have a grandparent who once went into the fen to ask for something.",
+    "notes": "Ties into Grizelda of the Fen; the slaughter is payment being collected, not hunting, so tracking a beast leads nowhere and tracing old bargains leads everywhere."
+  },
+  {
+    "name": "The Dragon's Letter",
+    "description": "A letter in careful, elegant handwriting has reached Wolfden's council, offering peace and the return of two lost logging crews in exchange for the forest north of the river.",
+    "notes": "Ties into Ashcaller and Duskwood Thicket; the dragon wins by splitting the council, so every faction in town should have a reason to accept or refuse."
+  },
+  {
+    "name": "The Watch on the Walls",
+    "description": "Every night a woman in an old-fashioned gown paces the walls of Wraithhold, the keep that broke a siege generations ago, and lately she has started calling down to the living by name.",
+    "notes": "Ties into The Lady in the Glass and Wraithhold; she is waiting for a relief force, so proof that the siege ended matters more than any weapon."
+  },
+  {
+    "name": "The Same Week",
+    "description": "Suncrest Vale is living the same week over and over. Most people notice only small wrongnesses, such as wine that tastes of next year or a stranger who greets them like an old friend, and the wrongnesses grow with every loop.",
+    "notes": "Ties into Archivist Nyx Temperance; let the PC keep a little more memory each loop than the locals do, so investigation can build across repeats."
+  },
+  {
+    "name": "The House Always Wins",
+    "description": "The goblin carnival in Thornwick's square pays out to the house on every game, and purses keep vanishing in the crowd, but the halfling council is reluctant to throw out the only festival act anyone has enjoyed in years.",
+    "notes": "Ties into Ringmaster Cragspittle; the carnival is genuinely fun, so exposing it costs the town something it likes."
+  },
+  {
+    "name": "The Unlit Signal",
+    "description": "Highspire Monastery has missed three signal fires in a row. The single bridge to it is intact, and the monks' code forbids them from crossing it more than once in a lifetime.",
+    "notes": "Ties into Lord Kuroga and Highspire Monastery; the monks inside are split over an oath, and each faction believes the other broke it first."
+  },
+  {
+    "name": "What the Ice Gave Back",
+    "description": "The retreating glacier above Frostmere Reach has exposed a frozen village older than any clan's memory, its people dead in their doorways facing north, and the raiding clans that once fought each other are gathering under one frost giant's banner.",
+    "notes": "Ties into Skarde Frostreaver; the frozen village is evidence that his prophecy of a killing winter may be true, which makes him harder to simply oppose."
+  },
+  {
+    "name": "Disturbed Rest",
+    "description": "Graves around the Hollowmere Catacombs are being opened and closed again with care, the bodies inside rearranged rather than taken, and the town's beloved historian keeps changing the subject.",
+    "notes": "Ties into Thalos Grimm and the Hollowmere Catacombs; the careful rearrangement is ritual work, which points to a scholar, not a ghoul."
   }
 ]

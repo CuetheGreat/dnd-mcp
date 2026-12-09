@@ -1,5 +1,8 @@
 /** A stateful record of a single, ongoing campaign's narrative state. No MCP/transport imports. */
 
+import { DEFAULT_CHAOS } from "./dice.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
+
 export interface Quest {
   name: string
   status: "active" | "completed" | "failed"
@@ -28,6 +31,8 @@ export interface NPC {
    * templates rather than tracking a depleting resource.
    */
   shop?: { itemName: string; price: number }[]
+  /** What this NPC wants, so they can push back on the party instead of agreeing to everything. */
+  motive?: string
 }
 
 export interface Location {
@@ -42,6 +47,20 @@ export interface LogEntry {
   text: string
 }
 
+/** A truth the DM has decided but the party hasn't discovered -- revealed once they do. */
+export interface Secret {
+  text: string
+  revealed: boolean
+}
+
+/** Session-zero answers: how dark and lethal the game runs, plus hard limits. */
+export interface LinesAndVeils {
+  /** Content that never appears. */
+  lines: string[]
+  /** Content that can happen, but off-screen. */
+  veils: string[]
+}
+
 export interface CampaignOptions {
   name: string
   /** Defaults to "". The one thing worth reading first when picking a session back up. */
@@ -52,6 +71,15 @@ export interface CampaignOptions {
   log?: LogEntry[]
   /** Names of Characters (see character.ts) traveling as the party -- companions get a `persona` set. Defaults to []. */
   partyMembers?: string[]
+  /** The player's session-zero answer on darkness and lethality, verbatim. Unset until asked. */
+  stakes?: string
+  linesAndVeils?: LinesAndVeils
+  /** The DM's recap of the last session, written by close_session -- the "previously on" for the next. */
+  lastSessionRecap?: string
+  /** Defaults to []. */
+  secrets?: Secret[]
+  /** Oracle chaos, 1-9: the percent chance an oracle roll also triggers a random event. Unset means DEFAULT_CHAOS. */
+  chaos?: number
 }
 
 export class Campaign {
@@ -62,6 +90,11 @@ export class Campaign {
   locations: Location[]
   log: LogEntry[]
   partyMembers: string[]
+  stakes?: string
+  linesAndVeils?: LinesAndVeils
+  lastSessionRecap?: string
+  secrets: Secret[]
+  chaos?: number
 
   constructor(options: CampaignOptions) {
     if (options.name.trim() === "") {
@@ -75,6 +108,55 @@ export class Campaign {
     this.locations = options.locations ?? []
     this.log = options.log ?? []
     this.partyMembers = options.partyMembers ?? []
+    this.stakes = options.stakes
+    this.linesAndVeils = options.linesAndVeils
+    this.lastSessionRecap = options.lastSessionRecap
+    this.secrets = options.secrets ?? []
+    // Clamp rather than throw, so a hand-edited save still loads.
+    this.chaos = options.chaos === undefined ? undefined : Math.min(9, Math.max(1, Math.round(options.chaos)))
+  }
+
+  /** Sets oracle chaos: 1 (calm, rare random events) to 9 (spiralling, frequent ones). */
+  setChaos(chaos: number): void {
+    if (!Number.isInteger(chaos) || chaos < 1 || chaos > 9) {
+      throw new Error(`Chaos must be a whole number from 1 to 9, got ${chaos}.`)
+    }
+    this.chaos = chaos
+  }
+
+  /** Records session-zero answers; omitted parts keep their current value. */
+  setStakes(updates: { stakes?: string; lines?: string[]; veils?: string[] }): void {
+    if (updates.stakes !== undefined) this.stakes = updates.stakes
+    if (updates.lines !== undefined || updates.veils !== undefined) {
+      this.linesAndVeils = {
+        lines: updates.lines ?? this.linesAndVeils?.lines ?? [],
+        veils: updates.veils ?? this.linesAndVeils?.veils ?? [],
+      }
+    }
+  }
+
+  /** Ends a session: stores the recap for next time, optionally replaces the summary, and logs it. */
+  closeSession(recap: string, summary?: string): LogEntry {
+    this.lastSessionRecap = recap
+    if (summary !== undefined) this.currentSummary = summary
+    return this.addLogEntry(`Session recap: ${recap}`)
+  }
+
+  addSecret(text: string): Secret {
+    const secret = { text, revealed: false }
+    this.secrets.push(secret)
+    return secret
+  }
+
+  /** Marks the unrevealed secret best matching `text` as revealed. */
+  revealSecret(text: string): Secret {
+    const hidden = this.secrets.filter(s => !s.revealed)
+    const match = hidden.find(s => s.text === text) ?? hidden.find(s => s.text === fuzzyMatch(text, hidden.map(h => h.text)))
+    if (!match) {
+      throw new Error(`No unrevealed secret matches "${text}". Unrevealed: ${hidden.map(s => `"${s.text}"`).join(", ") || "none"}.`)
+    }
+    match.revealed = true
+    return match
   }
 
   /** Overwrites the current "where we are" summary -- not accumulated, replaced each time. */
@@ -226,6 +308,40 @@ export class Campaign {
       locations: this.locations,
       log: this.log,
       partyMembers: this.partyMembers,
+      stakes: this.stakes,
+      linesAndVeils: this.linesAndVeils,
+      lastSessionRecap: this.lastSessionRecap,
+      secrets: this.secrets,
+      chaos: this.chaos,
     }
+  }
+}
+
+/**
+ * What a DM needs to pick a session back up, at a fraction of the full record's size: stakes and
+ * limits, the summary and last recap, active quests, NPC/location names (with disposition and
+ * motive), unrevealed secrets, the party's live status, and the last few log entries.
+ */
+export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLogCount = 5) {
+  return {
+    name: campaign.name,
+    stakes: campaign.stakes ?? null,
+    linesAndVeils: campaign.linesAndVeils ?? null,
+    chaos: campaign.chaos ?? DEFAULT_CHAOS,
+    currentSummary: campaign.currentSummary,
+    lastSessionRecap: campaign.lastSessionRecap ?? null,
+    activeQuests: campaign.quests
+      .filter(q => q.status === "active")
+      .map(q => ({
+        name: q.name,
+        notes: q.notes,
+        ...(q.escalationStages && q.escalationStage ? { escalation: `${q.escalationStage}/${q.escalationStages.length}: ${q.escalationStages[q.escalationStage - 1]}` } : {}),
+      })),
+    npcs: campaign.npcs.map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}), ...(n.lastSeen ? { lastSeen: n.lastSeen } : {}) })),
+    locations: campaign.locations.map(l => l.name),
+    unrevealedSecrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text),
+    partyRoster,
+    recentLog: campaign.log.slice(-recentLogCount),
+    logTotalCount: campaign.log.length,
   }
 }

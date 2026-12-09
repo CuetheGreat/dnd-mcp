@@ -1,5 +1,6 @@
 /** Pure loot-generation logic built on srd.ts's/srd2024.ts's cached SRD data. No MCP/transport imports. */
 
+import { rollNotation, uniformPick } from "./dice.js"
 import { listEquipment, listMagicItems } from "./srd.js"
 import { listEquipment2024, listMagicItems2024 } from "./srd2024.js"
 
@@ -54,20 +55,13 @@ function weightedPick<T>(entries: [T, number][]): T {
   return entries[entries.length - 1][0]
 }
 
-function uniformPick<T>(entries: T[]): T {
-  if (entries.length === 0) {
-    throw new Error("uniformPick called with no entries.")
-  }
-  return entries[Math.floor(Math.random() * entries.length)]
-}
-
 /**
  * Rolls a random magic item appropriate for `partyLevel`, weighted by rarity. Draws from the
  * 2014 SRD's magic-items cache (srd.ts) by default, matching this function's existing behavior --
  * pass `ruleset: "2024"` to draw from the 2024 cache (srd2024.ts) instead. Returns the ruleset
  * actually used alongside the name/rarity, since a caller that didn't pass one explicitly still
- * needs to know which cache produced the result (e.g. to pick the matching lookup_magic_item vs
- * lookup_magic_item_2024 tool afterward). Returns just a name and rarity, no mechanical bonuses --
+ * needs to know which cache produced the result (e.g. to pass the matching ruleset to srd_lookup
+ * afterward). Returns just a name and rarity, no mechanical bonuses --
  * consistent with create_character_from_srd's unslotted-starting-gear convention (see
  * ROADMAP.md's "Inventory v1 boundaries" note). Throws if partyLevel is out of the valid 1-20
  * range, or if no items exist for the rolled rarity (shouldn't happen given the cached data, but
@@ -96,4 +90,71 @@ export function generateEquipmentLoot(
 ): { name: string; ruleset: MagicItemRuleset } {
   const pool = ruleset === "2024" ? listEquipment2024() : listEquipment()
   return { name: uniformPick(pool).name, ruleset }
+}
+
+interface RawLootMonster {
+  name: string
+  type: string
+  challenge_rating: number
+  armor_class: Array<{ armor?: Array<{ name: string }> }>
+  actions?: Array<{ name: string }>
+}
+
+export interface CreatureLoot {
+  creature: string
+  items: { name: string; ruleset: MagicItemRuleset; rarity?: Rarity }[]
+  /** Coins, in gp (characters track gold as one gp number). */
+  gp: number
+}
+
+/** Creature types that carry money; anything else only drops gear it visibly uses. */
+const COIN_CARRIERS = new Set(["humanoid", "giant"])
+
+/**
+ * The monster data names some weapons "Heavy Crossbow" where the equipment list says
+ * "Crossbow, heavy": try both orders.
+ */
+function equipmentNamed(actionName: string, equipment: Map<string, string>): string | undefined {
+  const lower = actionName.toLowerCase()
+  const words = lower.split(" ")
+  const swapped = words.length === 2 ? `${words[1]}, ${words[0]}` : undefined
+  return equipment.get(lower) ?? (swapped ? equipment.get(swapped) : undefined)
+}
+
+/**
+ * Coins by challenge rating.
+ * shortcut: our own curve -- the SRD has no treasure tables (same caveat as LEVEL_RARITY_CAPS);
+ * move it to a data file if it needs tuning by hand.
+ */
+function coinsForCR(cr: number): number {
+  const n = Math.max(1, Math.ceil(cr))
+  if (cr < 1) return rollNotation("1d6").total / 10
+  const multiplier = cr <= 4 ? 1 : cr <= 10 ? 10 : 50
+  return rollNotation(`${Math.min(n, 100)}d6`).total * multiplier
+}
+
+/**
+ * What a defeated creature was carrying: the armor its stat block lists, the weapons its attacks
+ * are named after, coins by CR (money-carrying types, or anything carrying gear), and a CR-scaled
+ * chance of a magic item. Beasts and the like carry nothing. Takes the raw SRD monster (findMonster),
+ * since the trimmed stat block doesn't keep armor.
+ */
+export function lootCreature(raw: unknown): CreatureLoot {
+  const monster = raw as RawLootMonster
+  const equipment = new Map(listEquipment().map(e => [e.name.toLowerCase(), e.name]))
+  const gear = new Set<string>()
+  for (const ac of monster.armor_class) for (const armor of ac.armor ?? []) gear.add(armor.name)
+  for (const action of monster.actions ?? []) {
+    const name = equipmentNamed(action.name, equipment)
+    if (name) gear.add(name)
+  }
+  const items: CreatureLoot["items"] = [...gear].map(name => ({ name, ruleset: "2014" as const }))
+  const carriesCoins = COIN_CARRIERS.has(monster.type) || gear.size > 0
+  if (!carriesCoins) return { creature: monster.name, items, gp: 0 }
+  const cr = monster.challenge_rating
+  if (Math.random() < Math.min(0.5, 0.05 + 0.03 * cr)) {
+    const item = generateMagicItemLoot(Math.min(20, Math.max(1, Math.ceil(cr))), "2014")
+    items.push({ name: item.name, ruleset: item.ruleset, rarity: item.rarity })
+  }
+  return { creature: monster.name, items, gp: Math.round(coinsForCR(cr) * 100) / 100 }
 }

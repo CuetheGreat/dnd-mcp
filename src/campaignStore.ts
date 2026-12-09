@@ -1,8 +1,10 @@
 /**
  * File-backed persistence for campaigns, keyed by slugified name (mirrors characterStore.ts's
- * one-file-per-name pattern) under data/campaigns/. Exactly one campaign is "active" at a time,
- * tracked by a small pointer file (data/active-campaign.json) -- exists()/load() resolve against
- * it so every existing zero-arg call site keeps working unchanged. save(campaign) always sets the
+ * one-file-per-name pattern) under data/campaigns/. Exactly one campaign is "active" at a time, so
+ * every existing zero-arg exists()/load() call site keeps working unchanged. Each process remembers
+ * its own active campaign in memory, so two sessions sharing data/ never swap campaigns; the pointer
+ * file (data/active-campaign.json) only tells a newly started process where the last session left
+ * off. save(campaign) always sets the
  * saved campaign active, since every existing call site round-trips a campaign it just loaded
  * (same name in, same name out); only start_campaign (new campaign) and switch_campaign (explicit
  * switch) have a visible effect on which campaign that is.
@@ -18,14 +20,13 @@
 
 import fs from "fs"
 import path from "path"
-import { fileURLToPath } from "url"
-import { atomicWriteFileSync } from "./atomicWrite.js"
+import { slugifyName } from "./slug.js"
+import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Campaign, type CampaignOptions } from "./campaign.js"
+import { findSeed, getBBEGToneMismatchNote, loadCampaignSeed, rollBBEGForSeed } from "./campaignSeed.js"
 
-const dataDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data",
-)
+import { dataDir } from "./paths.js"
+
 const campaignsDir = path.join(dataDir, "campaigns")
 const activePointerFile = path.join(dataDir, "active-campaign.json")
 const legacyCampaignFile = path.join(dataDir, "campaign.json")
@@ -35,31 +36,16 @@ interface ActivePointer {
 }
 
 export function slugify(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/\s+/g, "_")
-    .replace(/[^\w\-]+/g, "")
-
-  if (!slug) {
-    throw new Error(`Campaign name "${name}" doesn't produce a usable slug`)
-  }
-
-  return slug
+  return slugifyName(name, "Campaign")
 }
 
 function campaignFilePath(name: string): string {
   return path.join(campaignsDir, `${slugify(name)}.json`)
 }
 
-/** Parses JSON from disk, rethrowing a clear, file-naming error instead of a raw SyntaxError -- a corrupt file should be diagnosable, not brick every campaign tool with an opaque parse error. */
-function readJson<T>(filePath: string): T {
-  const raw = fs.readFileSync(filePath, "utf-8")
-  try {
-    return JSON.parse(raw) as T
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
-    throw new Error(`Failed to parse ${filePath} as JSON -- the file may be corrupted. (${message})`)
-  }
+/** A campaign's saved fight (see encounterService's encounterSnapshotFile). Lives here so deleting a campaign deletes its fight too. */
+export function campaignEncounterFile(name: string, root = dataDir): string {
+  return path.join(root, "encounters", `${slugify(name)}.json`)
 }
 
 function readActivePointer(): ActivePointer | null {
@@ -73,17 +59,29 @@ function existsNamedRaw(name: string): boolean {
   return fs.existsSync(campaignFilePath(name))
 }
 
+// Held per process: two sessions sharing data/ must not swap each other's campaign. The pointer
+// file only tells a newly started process where the last session left off.
+let activeName: string | null | undefined
+
 function getActiveNameRaw(): string | null {
-  return readActivePointer()?.name ?? null
+  if (activeName === undefined) activeName = readActivePointer()?.name ?? null
+  return activeName
 }
 
 export function setActive(name: string): void {
   fs.mkdirSync(dataDir, { recursive: true })
   atomicWriteFileSync(activePointerFile, JSON.stringify({ name }, null, 2))
+  activeName = name
 }
 
 function clearActive(): void {
   fs.rmSync(activePointerFile, { force: true })
+  activeName = null
+}
+
+/** Drops this process's remembered active campaign, so the next read takes it from the pointer file again, as a new process would. */
+export function forgetActive(): void {
+  activeName = undefined
 }
 
 /**
@@ -135,23 +133,33 @@ export function deleteNamed(name: string): void {
     throw new Error(`No campaign named "${name}" found.`)
   }
   fs.unlinkSync(campaignFilePath(name))
+  // A later campaign of the same name must not inherit this one's fight.
+  fs.rmSync(campaignEncounterFile(name), { force: true })
   const active = getActiveNameRaw()
   if (active && slugify(active) === slugify(name)) {
     clearActive()
   }
 }
 
-/** Every saved campaign's name and current summary, for a roster listing. Doesn't indicate which is active -- see getActiveName(). */
-export function list(): { name: string; currentSummary: string }[] {
+/**
+ * Every saved campaign's name, current summary, and whether it's the active one, for a roster
+ * listing (list_campaigns). Unreadable files are reported in `skipped` (see readAllJson).
+ */
+export function list(): {
+  campaigns: { name: string; currentSummary: string; active: boolean }[]
+  skipped: string[]
+} {
   migrateLegacyCampaignIfPresent()
-  fs.mkdirSync(campaignsDir, { recursive: true })
-  return fs
-    .readdirSync(campaignsDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const json = readJson<CampaignOptions>(path.join(campaignsDir, file))
-      return { name: json.name, currentSummary: json.currentSummary ?? "" }
-    })
+  const active = getActiveNameRaw()
+  const { items, skipped } = readAllJson<CampaignOptions>(campaignsDir)
+  return {
+    campaigns: items.map(json => ({
+      name: json.name,
+      currentSummary: json.currentSummary ?? "",
+      active: json.name === active,
+    })),
+    skipped,
+  }
 }
 
 export function exists(): boolean {
@@ -171,4 +179,39 @@ export function load(): Campaign {
     throw new Error("No active campaign. Start one with start_campaign or switch_campaign.")
   }
   return loadNamed(name)
+}
+
+/**
+ * start_campaign: creates a new campaign and makes it active, seeded from campaign-seeds.json when
+ * seedId is given (bbegOverride swaps in a different BBEG and requires seedId). Refuses a name
+ * that's already taken. toneMismatch is a non-blocking note when bbegOverride's tone differs from
+ * the seed's. bbegOverride "random" rolls a villain that fits the seed (returned as bbeg).
+ */
+export function startCampaign(
+  name: string,
+  seedId?: string,
+  bbegOverride?: string,
+): { campaign: Campaign; toneMismatch?: string; bbeg?: string } {
+  if (existsNamed(name)) {
+    throw new Error(`A campaign named "${name}" already exists.`)
+  }
+  if (bbegOverride && !seedId) {
+    throw new Error(
+      "bbegOverride requires seedId -- pass a seedId from lore_list (kind campaign_seed), or omit bbegOverride to start blank.",
+    )
+  }
+  const random = bbegOverride?.trim().toLowerCase() === "random"
+  if (random) bbegOverride = rollBBEGForSeed(seedId!)
+  const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
+  const campaign = new Campaign({ name, ...seed })
+  save(campaign)
+  const toneMismatch = seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
+  return { campaign, toneMismatch, ...(random ? { bbeg: bbegOverride ?? findSeed(seedId!).bbeg } : {}) }
+}
+
+/** switch_campaign: makes a saved campaign active (by its stored name) and returns it. Throws if no campaign has that name. */
+export function switchCampaign(name: string): Campaign {
+  const campaign = loadNamed(name)
+  setActive(campaign.name)
+  return campaign
 }

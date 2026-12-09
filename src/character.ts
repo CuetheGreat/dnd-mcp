@@ -48,6 +48,8 @@ export function addConditionToList(
   name: string,
   options?: { level?: number; roundsRemaining?: number },
 ): Condition[] {
+  if ((options?.level ?? 1) < 1) throw new Error(`Condition level must be at least 1, got ${options?.level}.`)
+  if ((options?.roundsRemaining ?? 1) < 1) throw new Error(`roundsRemaining must be at least 1, got ${options?.roundsRemaining}.`)
   const existing = conditions.find(c => c.name === name)
   if (name === "Exhaustion") {
     const increase = options?.level ?? 1
@@ -83,6 +85,7 @@ export function removeConditionFromList(
   name: string,
   options?: { levels?: number },
 ): Condition[] {
+  if ((options?.levels ?? 1) < 1) throw new Error(`levels must be at least 1, got ${options?.levels}.`)
   if (name === "Exhaustion" && options?.levels !== undefined) {
     const existing = conditions.find(c => c.name === "Exhaustion")
     if (!existing) return conditions
@@ -207,7 +210,7 @@ export interface InventoryItem {
   abilityCheckBonus?: number
   /**
    * Which SRD magic-items cache this item's name resolves against (e.g. as rolled by
-   * generate_loot) -- disambiguates a later lookup_magic_item vs lookup_magic_item_2024 call.
+   * generate_loot) -- tells a later srd_lookup call which ruleset to pass.
    * Undefined for items that never went through that path (unknown, not a "2014" default).
    */
   ruleset?: MagicItemRuleset
@@ -271,6 +274,15 @@ function activeConditionEffects(conditions: Condition[]): ConditionEffect[] {
   return conditions
     .map(c => CONDITION_EFFECTS[c.name])
     .filter((e): e is ConditionEffect => e !== undefined)
+}
+
+/** What a creature's own conditions do to its saving throw with `ability`: auto-fail (Paralyzed etc. on Str/Dex) or disadvantage (Restrained on Dex). */
+export function saveConditionEffects(conditions: Condition[], ability: Ability): { autoFail: boolean; disadvantage: boolean } {
+  const effects = activeConditionEffects(conditions)
+  return {
+    autoFail: (ability === "str" || ability === "dex") && effects.some(e => e.autoFailStrDexSaves),
+    disadvantage: ability === "dex" && effects.some(e => e.disadvantageOnDexSaves),
+  }
 }
 
 /** Standard 5e ability modifier: floor((score - 10) / 2). */
@@ -346,6 +358,8 @@ export interface CharacterOptions {
   level?: number
   speed?: number
   proficiencies?: string[]
+  /** Skills (each also in `proficiencies`) that add the proficiency bonus twice. Read by rollAbilityCheck's caller. */
+  expertise?: string[]
   savingThrowProficiencies?: Ability[]
   /** Unlike the other SRD-derived fields above, this one IS mechanically read: equipped items'
    * bonus fields feed effectiveAC()/equipmentAttackBonus()/equipmentDamageBonus()/
@@ -395,6 +409,106 @@ export interface AttackResult {
   damage: DamageRollResult | null
 }
 
+/**
+ * One attack roll against a target, shared by Character.attack and a monster's attack in
+ * encounterService: the attacker's own conditions (incapacitated, advantage/disadvantage,
+ * Exhaustion's -2 per level), the target's conditions (advantage/disadvantage, Prone by range,
+ * auto-crit within 5 ft), d20 vs AC, and the damage roll on a hit. `modifier` is the attack bonus
+ * before any Exhaustion penalty.
+ */
+export function resolveAttack(options: {
+  attackerName: string
+  attackerConditions: Condition[]
+  modifier: number
+  targetAC: number
+  damageNotation: string
+  damageBonus?: number
+  advantage?: boolean
+  disadvantage?: boolean
+  vulnerable?: boolean
+  resistant?: boolean
+  immune?: boolean
+  targetConditions?: Condition[]
+  withinFiveFeet?: boolean
+  critOn?: number
+}): AttackResult {
+  const {
+    attackerName,
+    attackerConditions,
+    targetAC,
+    damageNotation,
+    damageBonus = 0,
+    advantage,
+    disadvantage,
+    vulnerable,
+    resistant,
+    immune,
+    targetConditions,
+    withinFiveFeet = false,
+    critOn,
+  } = options
+  const selfEffects = activeConditionEffects(attackerConditions)
+  if (selfEffects.some(e => e.incapacitated)) {
+    throw new Error(`${attackerName} is incapacitated and cannot attack.`)
+  }
+  const selfAdvantage = selfEffects.some(e => e.advantageOnAttacks)
+  const selfDisadvantage = selfEffects.some(e => e.disadvantageOnAttacks)
+
+  let targetAdvantage = false
+  let targetDisadvantage = false
+  let autoCrit = false
+  for (const condition of targetConditions ?? []) {
+    if (condition.name === "Prone") {
+      if (withinFiveFeet) {
+        targetAdvantage = true
+      } else {
+        targetDisadvantage = true
+      }
+      continue
+    }
+    const effect = TARGET_CONDITION_EFFECTS[condition.name]
+    if (!effect) continue
+    if (effect.attackerAdvantage) targetAdvantage = true
+    if (effect.attackerDisadvantage) targetDisadvantage = true
+    if (effect.autoCritWithinFiveFeet) autoCrit = true
+  }
+
+  const exhaustion = attackerConditions.find(c => c.name === "Exhaustion")?.level ?? 0
+  const check = rollCheck(targetAC, {
+    modifier: options.modifier - 2 * exhaustion,
+    advantage: advantage || selfAdvantage || targetAdvantage,
+    disadvantage: disadvantage || selfDisadvantage || targetDisadvantage,
+    critOn,
+  })
+  const hit = check.roll.isCriticalHit || (check.success && !check.roll.isCriticalMiss)
+  const isCrit = check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
+  const damage = hit ? rollDamage(damageNotation, isCrit, vulnerable, resistant, damageBonus) : null
+  if (damage && immune) {
+    damage.total = 0
+  }
+
+  return { roll: check.roll, targetAC, hit, damage }
+}
+
+/** Case-insensitive membership in a freeform skill list (proficiencies or expertise). */
+export function hasSkill(list: string[] | undefined, skill: string): boolean {
+  const target = skill.trim().toLowerCase()
+  return (list ?? []).some(entry => entry.trim().toLowerCase() === target)
+}
+
+/** Expertise needs proficiency in the same skill: throws naming any skill that lacks it. */
+export function validateExpertise(proficiencies: string[] | undefined, expertise: string[]): void {
+  const missing = expertise.filter(skill => !hasSkill(proficiencies, skill))
+  if (missing.length > 0) {
+    throw new Error(`Expertise needs proficiency first; not proficient in: ${missing.join(", ")}`)
+  }
+}
+
+/** Rounds to the copper (0.01gp) so repeated half-price sales don't accumulate float drift like 12.149999999. */
+function roundGold(gp: number): number {
+  return Math.round(gp * 100) / 100
+}
+
 export class Character {
   name: string
   abilityScores: AbilityScores
@@ -413,6 +527,8 @@ export class Character {
   level?: number
   speed?: number
   proficiencies?: string[]
+  /** Skills (each also in `proficiencies`) that add the proficiency bonus twice. Read by rollAbilityCheck's caller. */
+  expertise?: string[]
   savingThrowProficiencies?: Ability[]
   inventory: InventoryItem[]
   traits: Trait[]
@@ -463,6 +579,7 @@ export class Character {
     this.level = params.level
     this.speed = params.speed
     this.proficiencies = params.proficiencies
+    this.expertise = params.expertise
     this.savingThrowProficiencies = params.savingThrowProficiencies
     this.inventory = params.inventory ?? []
     this.traits = params.traits ?? []
@@ -502,11 +619,15 @@ export class Character {
    * Rolls a flat d20 death saving throw (DC 10, no modifiers -- 5e death saves never get one).
    * A nat 20 revives the character to 1 hp and resets both counters, rather than just
    * counting as an extra success. A nat 1 counts as two failures. Both counters cap at 3.
-   * Throws if the character isn't currently unconscious, or is already dead.
+   * Throws if the character isn't currently unconscious, is already dead, or is stable (3
+   * successes -- they stop rolling until damage restarts their death saves, see takeDamage).
    */
   rollDeathSave(): { roll: D20RollResult; success: boolean } {
     if (this.isDead()) {
       throw new Error(`${this.name} is dead and cannot make death saves.`)
+    }
+    if (this.deathSaveSuccesses >= 3) {
+      throw new Error(`${this.name} is stable and doesn't make death saves.`)
     }
     if (!this.isUnconscious()) {
       throw new Error(
@@ -564,6 +685,8 @@ export class Character {
     dc: number,
     options?: {
       proficient?: boolean
+      /** Adds the proficiency bonus a second time (implies proficient). */
+      expertise?: boolean
       advantage?: boolean
       disadvantage?: boolean
       isSavingThrow?: boolean
@@ -574,6 +697,7 @@ export class Character {
   ): CheckResult {
     const {
       proficient,
+      expertise,
       advantage,
       disadvantage,
       isSavingThrow,
@@ -589,12 +713,7 @@ export class Character {
     let conditionDisadvantage = false
     let autoFail = false
     if (isSavingThrow) {
-      if ((ability === "str" || ability === "dex") && effects.some(e => e.autoFailStrDexSaves)) {
-        autoFail = true
-      }
-      if (ability === "dex" && effects.some(e => e.disadvantageOnDexSaves)) {
-        conditionDisadvantage = true
-      }
+      ;({ autoFail, disadvantage: conditionDisadvantage } = saveConditionEffects(this.conditions, ability))
     } else {
       if (effects.some(e => e.disadvantageOnAbilityChecks)) {
         conditionDisadvantage = true
@@ -608,7 +727,10 @@ export class Character {
     }
 
     let modifier = this.abilityModifier(ability)
-    if (proficient) {
+    if (proficient || expertise) {
+      modifier += this.proficiencyBonus
+    }
+    if (expertise) {
       modifier += this.proficiencyBonus
     }
     if (isSavingThrow) {
@@ -677,56 +799,36 @@ export class Character {
       withinFiveFeet = false,
     } = options ?? {}
 
-    if (this.isIncapacitated()) {
-      throw new Error(`${this.name} is incapacitated and cannot attack.`)
-    }
-
-    const selfEffects = activeConditionEffects(this.conditions)
-    const selfAdvantage = selfEffects.some(e => e.advantageOnAttacks)
-    const selfDisadvantage = selfEffects.some(e => e.disadvantageOnAttacks)
-
-    let targetAdvantage = false
-    let targetDisadvantage = false
-    let autoCrit = false
-    for (const condition of targetConditions ?? []) {
-      if (condition.name === "Prone") {
-        if (withinFiveFeet) {
-          targetAdvantage = true
-        } else {
-          targetDisadvantage = true
-        }
-        continue
-      }
-      const effect = TARGET_CONDITION_EFFECTS[condition.name]
-      if (!effect) continue
-      if (effect.attackerAdvantage) targetAdvantage = true
-      if (effect.attackerDisadvantage) targetDisadvantage = true
-      if (effect.autoCritWithinFiveFeet) autoCrit = true
-    }
-
-    let modifier =
-      this.abilityModifier(ability) +
-      (proficient ? this.proficiencyBonus : 0) +
-      this.equipmentAttackBonus()
-    modifier -= 2 * this.exhaustionLevel()
-
-    const check = rollCheck(targetAC, {
-      modifier,
-      advantage: advantage || selfAdvantage || targetAdvantage,
-      disadvantage: disadvantage || selfDisadvantage || targetDisadvantage,
+    return resolveAttack({
+      attackerName: this.name,
+      attackerConditions: this.conditions,
+      modifier:
+        this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0) + this.equipmentAttackBonus(),
+      targetAC,
+      damageNotation,
+      damageBonus: this.equipmentDamageBonus(),
+      advantage,
+      disadvantage,
+      vulnerable,
+      resistant,
+      immune,
+      targetConditions,
+      withinFiveFeet,
+      critOn: this.critOn(),
     })
-    const hit =
-      check.roll.isCriticalHit || (check.success && !check.roll.isCriticalMiss)
-    const isCrit =
-      check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
-    const damage = hit
-      ? rollDamage(damageNotation, isCrit, vulnerable, resistant, this.equipmentDamageBonus())
-      : null
-    if (damage && immune) {
-      damage.total = 0
-    }
+  }
 
-    return { roll: check.roll, targetAC, hit, damage }
+  /** True when XP has reached the next level's threshold (and the character is below 20): offer level_up_character. */
+  canLevelUp(): boolean {
+    const level = this.level ?? 1
+    return level < 20 && this.xp >= xpThresholdForLevel(level + 1)
+  }
+
+  /** Lowest d20 face that crits: a Champion's Improved Critical (19) at level 3, Superior Critical (18) at 15. */
+  critOn(): number {
+    if (this.subclass !== "Champion") return 20
+    const level = this.level ?? 1
+    return level >= 15 ? 18 : level >= 3 ? 19 : 20
   }
 
   /**
@@ -734,14 +836,29 @@ export class Character {
    * Also adds the "Unconscious" condition once hp reaches 0, unless the character is already
    * dead (e.g. from Exhaustion 6) -- keeps the conditions list in sync with
    * isUnconscious()/isDead() rather than letting the two "is this character down"
-   * representations disagree. Returns the resulting hp.
+   * representations disagree. Damage to a character already at 0 hp adds death-save failures
+   * instead (see the comments inside). Returns the resulting hp.
    */
-  takeDamage(amount: number): number {
+  takeDamage(amount: number, options?: { critical?: boolean }): number {
+    if (amount < 0) throw new Error(`Damage can't be negative, got ${amount}.`)
     const absorbed = Math.min(this.tempHP, amount)
     this.tempHP -= absorbed
-    this.hp = Math.max(this.hp - (amount - absorbed), 0)
+    const remaining = amount - absorbed
+    if (this.hp === 0) {
+      // 5e: damage at 0 hp is a failed death save (two on a critical); damage >= max hp kills outright.
+      if (remaining > 0 && !this.isDead()) {
+        this.deathSaveSuccesses = 0 // a stable character hit again starts dying again
+        this.deathSaveFailures =
+          remaining >= this.maxHP ? 3 : Math.min(this.deathSaveFailures + (options?.critical ? 2 : 1), 3)
+      }
+      return this.hp
+    }
+    const overflow = remaining - this.hp
+    this.hp = Math.max(this.hp - remaining, 0)
     if (this.hp === 0 && !this.isDead()) {
       this.addCondition("Unconscious")
+      // 5e massive damage: what's left after dropping to 0 is at least max hp -> instant death.
+      if (overflow >= this.maxHP) this.deathSaveFailures = 3
     }
     return this.hp
   }
@@ -777,15 +894,18 @@ export class Character {
   }
 
   /**
-   * Increases hp, clamped at maxHP. Also clears both death save counters, since regaining
-   * any hp -- even 1 -- ends the dying state in 5e, and removes "Unconscious" once hp rises
-   * above 0. Returns the resulting hp.
+   * Increases hp, clamped at maxHP. Once hp is above 0 it also clears both death save counters
+   * (regaining any hp -- even 1 -- ends the dying state in 5e) and removes "Unconscious"; healing
+   * 0 at 0 hp changes nothing. Returns the resulting hp. Throws for a dead character -- healing doesn't revive the
+   * dead (and longRest()/spendHitDice() heal through here, so they refuse too).
    */
   heal(amount: number): number {
+    if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
+    if (this.isDead()) throw new Error(`${this.name} is dead and can't be healed.`)
     this.hp = Math.min(this.hp + amount, this.maxHP)
-    this.deathSaveSuccesses = 0
-    this.deathSaveFailures = 0
     if (this.hp > 0) {
+      this.deathSaveSuccesses = 0
+      this.deathSaveFailures = 0
       this.removeCondition("Unconscious")
     }
     return this.hp
@@ -815,11 +935,13 @@ export class Character {
     }
     const newLevel = currentLevel + 1
     const hitDieResult = roll ? rollDie(hitDieSize) : Math.floor(hitDieSize / 2) + 1
-    const hpGained = hitDieResult + this.abilityModifier("con")
+    // 5e: a level never grants less than 1 hp, even with a negative Constitution modifier.
+    const hpGained = Math.max(1, hitDieResult + this.abilityModifier("con"))
 
     this.level = newLevel
     this.maxHP += hpGained
-    this.hp += hpGained
+    // A downed (or dead) character stays at 0 -- gaining max hp doesn't heal them.
+    if (this.hp > 0) this.hp += hpGained
     this.proficiencyBonus = proficiencyBonusForLevel(newLevel)
     this.hitDiceRemaining += 1
 
@@ -858,8 +980,8 @@ export class Character {
       roll ? rollDie(hitDieSize) : Math.floor(hitDieSize / 2) + 1,
     )
     const hpGained = rolls.reduce((sum, r) => sum + Math.max(r + conMod, 0), 0)
-    this.hitDiceRemaining -= count
     this.heal(hpGained)
+    this.hitDiceRemaining -= count
     return { rolls, hpGained }
   }
 
@@ -1047,6 +1169,7 @@ export class Character {
 
   /** Adds a new named resource pool at full, or updates an existing one's max/recharge (clamping current down if max shrank below it). */
   addResource(name: string, max: number, recharge: Resource["recharge"]): void {
+    if (max < 1) throw new Error(`Resource max must be at least 1, got ${max}.`)
     const existing = this.resources.find(r => r.name === name)
     if (existing) {
       existing.max = max
@@ -1082,19 +1205,19 @@ export class Character {
     if (amount < 0) {
       throw new Error(`addGold amount must be non-negative, got ${amount}.`)
     }
-    this.gold += amount
+    this.gold = roundGold(this.gold + amount)
   }
 
   /**
-   * Spends gold. Returns false without mutating state if `amount` is less than 1 or exceeds the
+   * Spends gold. Returns false without mutating state if `amount` is negative or exceeds the
    * current balance -- running out of gold is normal gameplay state to branch on, not a rule
    * violation, mirroring useResource's convention.
    */
   spendGold(amount: number): boolean {
-    if (amount < 1 || amount > this.gold) {
+    if (amount < 0 || amount > this.gold) {
       return false
     }
-    this.gold -= amount
+    this.gold = roundGold(this.gold - amount)
     return true
   }
 
@@ -1147,6 +1270,8 @@ export class Character {
    * `"longRest"` expiries clear here, not just `"longRest"`.
    */
   longRest(): void {
+    // 5e (2014 and 2024): a long rest needs at least 1 hp to start.
+    if (this.hp === 0 && !this.isDead()) throw new Error(`${this.name} is at 0 hp and can't benefit from a long rest.`)
     this.heal(this.maxHP)
     const totalHitDice = this.level ?? 1
     const restored = Math.max(1, Math.floor(totalHitDice / 2))
@@ -1251,6 +1376,7 @@ export class Character {
       level: this.level,
       speed: this.speed,
       proficiencies: this.proficiencies,
+      expertise: this.expertise,
       savingThrowProficiencies: this.savingThrowProficiencies,
       inventory: this.inventory,
       traits: this.traits,

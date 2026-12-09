@@ -3,6 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { readJson } from "./atomicWrite.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 
 const srdDir = path.join(
@@ -23,24 +24,43 @@ export function srdSlugify(name: string): string {
     .replace(/^-+|-+$/g, "")
 }
 
-function findResource(category: string, name: string): unknown {
+/**
+ * Looks up `<dir>/<category>/<slug>.json` by exact slug, then by fuzzy match. Shared with
+ * srd2024.ts; `notFoundLabel` is the prefix of the "not found" error (e.g. `SRD monster`).
+ */
+export function findResourceIn(dir: string, category: string, notFoundLabel: string, name: string): unknown {
   const slug = srdSlugify(name)
-  const filePath = path.join(srdDir, category, `${slug}.json`)
+  const filePath = path.join(dir, category, `${slug}.json`)
   if (fs.existsSync(filePath)) {
-    return JSON.parse(fs.readFileSync(filePath, "utf-8"))
+    return readJson(filePath)
   }
 
-  const categoryDir = path.join(srdDir, category)
+  const categoryDir = path.join(dir, category)
   const slugs = fs
     .readdirSync(categoryDir)
     .filter(file => file.endsWith(".json"))
     .map(file => file.slice(0, -".json".length))
   const match = fuzzyMatch(slug, slugs)
   if (match) {
-    return JSON.parse(fs.readFileSync(path.join(categoryDir, `${match}.json`), "utf-8"))
+    return readJson(path.join(categoryDir, `${match}.json`))
   }
 
-  throw new Error(`SRD ${category.replace(/s$/, "")} "${name}" not found`)
+  throw new Error(`${notFoundLabel} "${name}" not found`)
+}
+
+/** Every entry in `<dir>/<category>/`, parsed. Shared with srd2024.ts's list helpers. */
+export function readCategory<T>(dir: string, category: string): T[] {
+  const categoryDir = path.join(dir, category)
+  return fs
+    .readdirSync(categoryDir)
+    .filter(file => file.endsWith(".json"))
+    .map(file => readJson<T>(path.join(categoryDir, file)))
+}
+
+export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+
+function findResource(category: string, name: string): unknown {
+  return findResourceIn(srdDir, category, `SRD ${category.replace(/s$/, "")}`, name)
 }
 
 export function findMonster(name: string): unknown {
@@ -81,113 +101,23 @@ export function equipmentCostInGold(equipment: unknown): number {
   return (cost.quantity * centicopperPerUnit) / 100
 }
 
-export interface WeaponMaterial {
-  isMagical?: boolean
-  isSilvered?: boolean
-  isAdamantine?: boolean
-}
-
 /**
- * Evaluates whether a matched damage_resistances/vulnerabilities/immunities detail string's
- * "nonmagical weapons [that aren't silvered/adamantine]" condition actually applies, given the
- * attacking weapon's material. Covers the dominant conditional pattern family in the cached SRD
- * monster set (69 of 72 conditional entries, verified by direct inspection of srd/monsters/*.json:
- * 36 plain "nonmagical weapons", 27 "...that aren't silvered", 6 "...that aren't adamantine") --
- * deliberately not a general grammar, since the remaining 3 entries (damage-source conditions like
- * "damage from spells", temporary-effect conditions, attacker-alignment conditions) don't reduce to
- * a weapon-material flag at all.
- *
- * Returns:
- * - `null` when `detail` is null/undefined, or doesn't mention "nonmagical weapons" at all -- an
- *   unparseable or non-weapon condition; the caller still needs to make a manual judgment call.
- * - `false` when the weapon is magical (a magical weapon always defeats a "nonmagical weapons"
- *   resistance, regardless of any silvered/adamantine carve-out), or when the detail's
- *   silvered/adamantine carve-out is satisfied by the given weapon.
- * - `true` when the "nonmagical weapons" condition matched and no carve-out the weapon satisfies
- *   applies -- the resistance/vulnerability/immunity is actually in effect.
+ * sell_item's default price: half an SRD equipment entry's cost. Only for that exact item (case,
+ * spaces and hyphens aside) -- findEquipment's fuzzy fallback would price "Longsword +1" or
+ * "Shield +1" as the plain item, so a near-miss throws instead.
  */
-export function evaluateDamageCondition(
-  detail: string | null,
-  weapon: WeaponMaterial = {},
-): boolean | null {
-  if (!detail || !detail.toLowerCase().includes("nonmagical weapons")) {
-    return null
+export function resaleValueInGold(itemName: string): number {
+  const entry = findEquipment(itemName) as { name: string }
+  const key = (name: string) => srdSlugify(name).replace(/-/g, "")
+  if (key(entry.name) !== key(itemName)) {
+    throw new Error(`SRD equipment "${itemName}" not found (closest is "${entry.name}", a different item)`)
   }
-  if (weapon.isMagical) {
-    return false
-  }
-  const lower = detail.toLowerCase()
-  if (lower.includes("aren't silvered") && weapon.isSilvered) {
-    return false
-  }
-  if (lower.includes("aren't adamantine") && weapon.isAdamantine) {
-    return false
-  }
-  return true
-}
-
-export interface DamageTypeCheck {
-  resistant: boolean
-  resistantDetail: string | null
-  resistantApplies: boolean | null
-  vulnerable: boolean
-  vulnerableDetail: string | null
-  vulnerableApplies: boolean | null
-  immune: boolean
-  immuneDetail: string | null
-  immuneApplies: boolean | null
-}
-
-/**
- * Checks a monster's resistance/vulnerability/immunity to a damage type, matching check_damage_type's
- * existing best-effort substring approach, plus evaluateDamageCondition's weapon-material evaluation
- * for each matched detail. `monster: null` covers the case of a combatant with no linked SRD monster
- * (e.g. a persisted character) -- produces the same all-false/all-null shape as any other no-match
- * branch, rather than a special case the caller has to handle separately.
- */
-export function checkDamageType(
-  monster: unknown | null,
-  damageType: string,
-  weapon: WeaponMaterial = {},
-): DamageTypeCheck {
-  const m = monster as {
-    damage_resistances?: string[]
-    damage_vulnerabilities?: string[]
-    damage_immunities?: string[]
-  } | null
-  const findMatch = (entries: string[] | undefined): string | null =>
-    (entries ?? []).find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
-
-  const resistantDetail = findMatch(m?.damage_resistances)
-  const vulnerableDetail = findMatch(m?.damage_vulnerabilities)
-  const immuneDetail = findMatch(m?.damage_immunities)
-
-  return {
-    resistant: resistantDetail !== null,
-    resistantDetail,
-    resistantApplies: evaluateDamageCondition(resistantDetail, weapon),
-    vulnerable: vulnerableDetail !== null,
-    vulnerableDetail,
-    vulnerableApplies: evaluateDamageCondition(vulnerableDetail, weapon),
-    immune: immuneDetail !== null,
-    immuneDetail,
-    immuneApplies: evaluateDamageCondition(immuneDetail, weapon),
-  }
+  return equipmentCostInGold(entry) / 2
 }
 
 /** 15 entries -- small enough to enumerate, unlike monsters/equipment/magic-items. */
 export function listConditions(): string[] {
-  const conditionsDir = path.join(srdDir, "conditions")
-  return fs
-    .readdirSync(conditionsDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(conditionsDir, file), "utf-8"),
-      ) as { name: string }
-      return data.name
-    })
-    .sort()
+  return readCategory<{ name: string }>(srdDir, "conditions").map(d => d.name).sort()
 }
 
 /**
@@ -195,30 +125,151 @@ export function listConditions(): string[] {
  * set (with rarity) to weighted-pick from. Computed at call time; not a hot path.
  */
 export function listMagicItems(): { name: string; rarity: string }[] {
-  const magicItemsDir = path.join(srdDir, "magic-items")
-  return fs
-    .readdirSync(magicItemsDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(magicItemsDir, file), "utf-8"),
-      ) as { name: string; rarity: { name: string } }
-      return { name: data.name, rarity: data.rarity.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string; rarity: { name: string } }>(srdDir, "magic-items")
+    .map(d => ({ name: d.name, rarity: d.rarity.name }))
+    .sort(byName)
 }
 
 /** 237 entries -- same call-time-computed approach as listMagicItems, for loot.ts's mundane-gear roll. */
 export function listEquipment(): { name: string }[] {
-  const equipmentDir = path.join(srdDir, "equipment")
-  return fs
-    .readdirSync(equipmentDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(equipmentDir, file), "utf-8"),
-      ) as { name: string }
-      return { name: data.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string }>(srdDir, "equipment").map(d => ({ name: d.name })).sort(byName)
+}
+
+/** Every cached 2014 monster's name and challenge rating, for srd_list. */
+export function listMonsters(): { name: string; cr: number }[] {
+  return readCategory<{ name: string; challenge_rating: number }>(srdDir, "monsters")
+    .map(d => ({ name: d.name, cr: d.challenge_rating }))
+    .sort(byName)
+}
+
+/** Every cached 2014 monster's name, type and XP, for roll_encounter's pool. */
+export function listMonsterXP(): { name: string; type: string; xp: number }[] {
+  return readCategory<{ name: string; type: string; xp: number }>(srdDir, "monsters").map(({ name, type, xp }) => ({ name, type, xp }))
+}
+
+interface RawMonsterAction {
+  name: string
+  desc: string
+  attack_bonus?: number
+  dc?: { dc_type: { name: string }; dc_value: number; success_type: string }
+  damage?: Array<{ damage_dice?: string; damage_type?: { name: string } }>
+  usage?: { type: string; dice?: string; min_value?: number; times?: number }
+}
+
+interface RawMonster {
+  name: string
+  size: string
+  type: string
+  alignment: string
+  armor_class: Array<{ value: number }>
+  hit_points: number
+  hit_dice: string
+  speed: Record<string, string>
+  strength: number
+  dexterity: number
+  constitution: number
+  intelligence: number
+  wisdom: number
+  charisma: number
+  challenge_rating: number
+  xp: number
+  damage_vulnerabilities: string[]
+  damage_resistances: string[]
+  damage_immunities: string[]
+  condition_immunities: Array<{ name: string }>
+  proficiencies?: Array<{ value: number; proficiency: { index: string } }>
+  senses: Record<string, string | number>
+  languages: string
+  special_abilities?: Array<{ name: string }>
+  actions?: RawMonsterAction[]
+  legendary_actions?: Array<{ name: string }>
+  reactions?: Array<{ name: string }>
+}
+
+export interface MonsterAction {
+  name: string
+  desc: string
+  toHit?: number
+  /** One entry per damage component, e.g. ["2d10+8 piercing", "2d6 fire"]. */
+  damage: string[]
+  dc?: { ability: string; value: number; onSave: string }
+  usage?: string
+}
+
+export interface MonsterStatBlock {
+  name: string
+  type: string
+  ac: number
+  hp: number
+  hitDice: string
+  speed: string
+  abilities: Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>
+  /** Saving throw bonuses the block lists (proficient saves); other saves use the ability modifier. */
+  saves: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>>
+  cr: number
+  xp: number
+  vulnerabilities: string[]
+  resistances: string[]
+  immunities: string[]
+  conditionImmunities: string[]
+  senses: string
+  languages: string
+  actions: MonsterAction[]
+  specialAbilities: string[]
+  legendaryActions: string[]
+  reactions: string[]
+}
+
+/**
+ * What a successful save does. The cached data marks some save-for-half actions (e.g. dragon
+ * breath) as success_type "none" while their text says "half as much damage", so the text wins.
+ */
+function saveOutcome(action: RawMonsterAction): string {
+  const type = action.dc?.success_type ?? "none"
+  return type === "none" && /half as much damage/i.test(action.desc) ? "half" : type
+}
+
+/**
+ * The parts of a cached 2014 monster a DM runs a fight from -- AC, HP, speed, ability scores, and
+ * attacks with to-hit/damage/save DC -- without the API's urls, indexes and proficiency arrays
+ * (about a third the size). Special/legendary/reaction abilities are listed by name; pass
+ * detail "full" to srd_lookup for their text.
+ */
+export function monsterStatBlock(raw: unknown): MonsterStatBlock {
+  const m = raw as RawMonster
+  const usageText = (u: RawMonsterAction["usage"]) =>
+    !u ? undefined : u.type === "recharge on roll" ? `recharge ${u.min_value}-6` : u.times ? `${u.times}/${u.type.replace("per ", "")}` : u.type
+  return {
+    name: m.name,
+    type: `${m.size} ${m.type}, ${m.alignment}`,
+    ac: m.armor_class[0]?.value ?? 10,
+    hp: m.hit_points,
+    hitDice: m.hit_dice,
+    speed: Object.entries(m.speed).map(([mode, value]) => `${mode} ${value}`).join(", "),
+    abilities: { str: m.strength, dex: m.dexterity, con: m.constitution, int: m.intelligence, wis: m.wisdom, cha: m.charisma },
+    saves: Object.fromEntries(
+      (m.proficiencies ?? [])
+        .filter(p => p.proficiency.index.startsWith("saving-throw-"))
+        .map(p => [p.proficiency.index.slice("saving-throw-".length), p.value]),
+    ),
+    cr: m.challenge_rating,
+    xp: m.xp,
+    vulnerabilities: m.damage_vulnerabilities,
+    resistances: m.damage_resistances,
+    immunities: m.damage_immunities,
+    conditionImmunities: m.condition_immunities.map(c => c.name),
+    senses: Object.entries(m.senses).map(([sense, value]) => `${sense.replace(/_/g, " ")} ${value}`).join(", "),
+    languages: m.languages,
+    actions: (m.actions ?? []).map(a => ({
+      name: a.name,
+      desc: a.desc,
+      ...(a.attack_bonus !== undefined ? { toHit: a.attack_bonus } : {}),
+      damage: (a.damage ?? []).filter(d => d.damage_dice).map(d => `${d.damage_dice}${d.damage_type ? ` ${d.damage_type.name.toLowerCase()}` : ""}`),
+      ...(a.dc ? { dc: { ability: a.dc.dc_type.name.toLowerCase(), value: a.dc.dc_value, onSave: saveOutcome(a) } } : {}),
+      ...(a.usage ? { usage: usageText(a.usage) } : {}),
+    })),
+    specialAbilities: (m.special_abilities ?? []).map(s => s.name),
+    legendaryActions: (m.legendary_actions ?? []).map(l => l.name),
+    reactions: (m.reactions ?? []).map(r => r.name),
+  }
 }

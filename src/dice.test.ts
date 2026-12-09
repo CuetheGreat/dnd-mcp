@@ -6,9 +6,13 @@ import {
   rollD20,
   rollCheck,
   rollDamage,
+  uniformPick,
   roll4d6DropLowest,
   generateInitiativeList,
   DiceNotationError,
+  oracleResult,
+  weightedPick,
+  ORACLE_LIKELIHOODS,
 } from "./dice.js";
 
 describe("parseNotation", () => {
@@ -165,5 +169,98 @@ describe("generateInitiativeList", () => {
     const result = generateInitiativeList([{ name: "Solo" }]);
     assert.equal(result.sortedList.length, 1);
     assert.ok(result.sortedList[0].initiative >= 1 && result.sortedList[0].initiative <= 20);
+  });
+});
+
+describe("rollDamage floor", () => {
+  test("a big negative modifier never deals negative damage", () => {
+    for (let i = 0; i < 20; i++) {
+      assert.equal(rollDamage("1d2-5").total, 0);
+      assert.equal(rollDamage("1d2-5", false, false, true).total, 0);
+    }
+  });
+});
+
+describe("uniformPick", () => {
+  test("throws on an empty list instead of returning undefined", () => {
+    assert.throws(() => uniformPick([]), /no entries/);
+  });
+
+  test("returns one of the entries", () => {
+    assert.ok(["a", "b"].includes(uniformPick(["a", "b"])));
+  });
+});
+
+describe("oracleResult", () => {
+  test("six bands by distance from the threshold: even is 1-10 / 11-40 / 41-50 / 51-60 / 61-90 / 91-100", () => {
+    const at = (roll: number) => oracleResult(roll, "even").answer;
+    assert.deepEqual([1, 10, 11, 40, 41, 50, 51, 60, 61, 90, 91, 100].map(at), [
+      "yes, and", "yes, and", "yes", "yes", "yes, but", "yes, but", "no, but", "no, but", "no", "no", "no, and", "no, and",
+    ]);
+  });
+
+  test("likelihood shifts the yes threshold and the bands with it", () => {
+    assert.equal(oracleResult(60, "likely").answer, "yes, but");
+    assert.equal(oracleResult(56, "likely").answer, "yes");
+    assert.equal(oracleResult(20, "unlikely").answer, "yes");
+    assert.equal(oracleResult(31, "unlikely").answer, "no, but");
+    assert.equal(oracleResult(87, "unlikely").answer, "no, and");
+  });
+
+  test("every likelihood: yes count equals its chance, and qualified answers are exactly 40 of 100", () => {
+    for (const likelihood of ORACLE_LIKELIHOODS) {
+      const answers = Array.from({ length: 100 }, (_, i) => oracleResult(i + 1, likelihood).answer);
+      const count = (a: string) => answers.filter(x => x === a).length;
+      const yes = count("yes, and") + count("yes") + count("yes, but");
+      assert.equal(yes, oracleResult(1, likelihood).yesChance, likelihood);
+      assert.equal(count("yes, and") + count("yes, but") + count("no, but") + count("no, and"), 40, likelihood);
+    }
+  });
+
+  test("events fire on doubles whose digit is at or under chaos: exactly chaos per 100 rolls", () => {
+    for (const chaos of [1, 5, 9]) {
+      const events = Array.from({ length: 100 }, (_, i) => oracleResult(i + 1, "even", chaos)).filter(r => r.eventTriggered);
+      assert.equal(events.length, chaos);
+    }
+    assert.equal(oracleResult(44, "even", 5).eventTriggered, true);
+    assert.equal(oracleResult(66, "even", 5).eventTriggered, false);
+    assert.equal(oracleResult(100, "even", 9).eventTriggered, false);
+  });
+});
+
+describe("weightedPick", () => {
+  const entries = ["a", "zero", "c"];
+  const weight = (e: string) => ({ a: 1, zero: 0, c: 3 })[e]!;
+
+  test("lands by cumulative weight, never on a zero weight", () => {
+    assert.equal(weightedPick(entries, weight, () => 0), "a");
+    assert.equal(weightedPick(entries, weight, () => 0.2499), "a");
+    assert.equal(weightedPick(entries, weight, () => 0.25), "c");
+    assert.equal(weightedPick(entries, weight, () => 0.9999999999), "c");
+  });
+
+  test("throws when nothing has weight", () => {
+    assert.throws(() => weightedPick(["x"], () => 0), /no positively weighted/);
+    assert.throws(() => weightedPick([], () => 1), /no positively weighted/);
+  });
+});
+
+describe("fixed damage", () => {
+  test("a plain number deals exactly that, with no dice to double on a crit", () => {
+    assert.equal(rollDamage("1").total, 1);
+    assert.equal(rollDamage("1", true).total, 1);
+    assert.equal(rollDamage("3", false, false, true).total, 1);
+    assert.deepEqual(rollDamage("2").rolls, []);
+  });
+});
+
+describe("rollD20 critOn", () => {
+  test("a 19 crits when critOn is 19, and only 20 does by default", () => {
+    for (let i = 0; i < 500; i++) {
+      const wide = rollD20({ critOn: 19 });
+      assert.equal(wide.isCriticalHit, wide.chosen >= 19);
+      const plain = rollD20({});
+      assert.equal(plain.isCriticalHit, plain.chosen === 20);
+    }
   });
 });

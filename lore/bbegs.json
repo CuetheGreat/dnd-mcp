@@ -49,7 +49,7 @@
     "disposition": "Polite and evasive, quietly ruthless if his secret is threatened.",
     "statBlock": "mage",
     "trueGoal": "Grimm isn't chasing power for its own sake -- he's trying to cheat his own mortality long enough to finish \"one more\" discovery, and has been telling himself that for decades. Each ritual buys him more time and pulls him further from anything human; his true goal, if he ever admitted it to himself, is to become a lich before old age finishes the job nature started.",
-    "hook": "The Cultists' Captive",
+    "hook": "Disturbed Rest",
     "minions": [
       "Anselm Drury"
     ],
@@ -117,11 +117,11 @@
   },
   {
     "name": "Archmage Voltaire Sennes",
-    "description": "A powerful and reclusive wizard who lives in a tower outside town, rarely seen but frequently blamed for anything unexplained.",
+    "description": "A powerful and reclusive wizard who works from beneath the ruin of his own toppled tower outside town, rarely seen but frequently blamed for anything unexplained.",
     "disposition": "Aloof and impatient with those he considers unserious.",
     "statBlock": "archmage",
     "trueGoal": "Sennes is chasing a specific, forbidden breakthrough: permanent, controlled travel between planes, something every archmage before him gave up on as unsafe. He's convinced he's close enough that stopping now would waste decades of work, and genuinely doesn't believe the tear he's causing will get worse than he can personally contain, right up until it doesn't.",
-    "hook": "Frozen Mid-Step",
+    "hook": "Spillover",
     "minions": [
       "Enchantress Sable Vey",
       "Mage Elandra Voss"
@@ -145,7 +145,7 @@
     "disposition": "Cackling and cruel, oddly willing to keep her word once a bargain is struck.",
     "statBlock": "green-hag",
     "trueGoal": "Every bargain Grizelda strikes is worded exactly true and precisely cruel -- she isn't accumulating power or territory, she's collecting decades-old debts on favors people foolishly asked for and never expected to be repaid. Her goal is simpler and older than conquest: to be paid, in full, on every deal she's ever kept her own half of.",
-    "hook": "The Beast of Blackmire",
+    "hook": "The Hag's Due",
     "minions": [
       "Old Aggie"
     ],
@@ -275,7 +275,7 @@
     "disposition": "Coolly courteous, genuinely willing to negotiate, and utterly certain she'll get what she wants either way.",
     "statBlock": "adult-green-dragon",
     "trueGoal": "Ashcaller doesn't need the forest destroyed -- she needs it hers, uncontested, and ideally handed over without a fight she'd win but that would cost her more than it's worth. Every \"reasonable\" term she offers is quietly designed to make refusal look unreasonable to the town's own council, splitting Wolfden against itself long before she'd ever need to strike.",
-    "hook": "Wyrmsign",
+    "hook": "The Dragon's Letter",
     "minions": [],
     "tiedLocations": [
       "Duskwood Thicket"
@@ -354,7 +354,7 @@
     "description": "A night hag who trades in nightmares and bargains struck in dreams, rarely seen but often felt.",
     "disposition": "Patient and predatory, always three steps ahead in any deal.",
     "statBlock": "night-hag",
-    "trueGoal": "Morvath didn't erase the village -- she pulled it, whole, into a shared nightmare she's been slowly harvesting for years, feeding on the villagers' dread a little at a time rather than all at once. The village isn't gone, exactly; it's just somewhere none of them can wake up from until someone finds a way to reach in after them.",
+    "trueGoal": "Morvath didn't erase the village -- she pulled it, whole, into a shared nightmare she means to harvest slowly for years, feeding on the villagers' dread a little at a time rather than all at once. The village isn't gone, exactly; it's just somewhere none of them can wake up from until someone finds a way to reach in after them.",
     "hook": "The Repeating Dream",
     "minions": [],
     "tiedLocations": [
@@ -375,7 +375,7 @@
     "disposition": "Sorrowful more than malicious -- but increasingly willing to make herself heard, whatever that takes.",
     "statBlock": "ghost",
     "trueGoal": "She isn't haunting the keep out of spite -- she's still waiting for a rescue that was promised and never came, replaying her final hours because no one ever told her, or the keep, that the siege ended. She'll keep anyone who enters until they either prove the siege is truly over or convince her it never will be.",
-    "hook": "The Widow's Walk",
+    "hook": "The Watch on the Walls",
     "minions": [],
     "tiedLocations": [
       "Wraithhold"
@@ -394,7 +394,7 @@
     "description": "Presides over the local court, known for rulings that favor whoever paid the largest bribe last.",
     "disposition": "Outwardly dignified, privately corrupt and easily swayed by coin.",
     "statBlock": "noble",
-    "trueGoal": "The murdered merchant had proof of years of Vance's bribe-taking and was two days from presenting it to a visiting royal auditor. Vance had him killed to buy time, and is now personally \"leading\" the investigation to make sure it goes nowhere near him.",
+    "trueGoal": "The murdered merchant had proof of years of Vance's bribe-taking, paid out of the town treasury through false accounts, and was two days from presenting it to a visiting royal auditor. Vance had him killed to buy time, and is now personally \"leading\" the investigation to make sure it goes nowhere near him.",
     "hook": "Blood on the Ledger",
     "minions": [
       "Dagger Yune"
@@ -593,10 +593,10 @@
     "disposition": "Anxious and secretive, apologetic even while doing something unforgivable.",
     "statBlock": "mage",
     "trueGoal": "Nyx discovered a way to reset the valley's local timeline by a single week whenever her own death draws near, and has used it more times than she'll admit even to herself. Each reset costs the valley a little of its own memory and continuity -- small at first, but no longer small -- and she's run out of ways to convince herself it's worth it.",
-    "hook": "The Feast That Never Ends",
+    "hook": "The Same Week",
     "minions": [],
     "tiedLocations": [
-      "Starfall Hollow"
+      "The Drowned Library"
     ],
     "escalation": [
       "A handful of townsfolk report an unsettling sense of deja vu, dismissed as too much of this year's strange vintage.",
@@ -707,7 +707,7 @@
     "disposition": "Loud, theatrical, and shameless -- treats getting caught as part of the show.",
     "statBlock": "goblin",
     "trueGoal": "Cragspittle isn't hiding some darker plan -- the carnival really is just a carnival, funded by pickpocketing the crowd it entertains, with the take split back to his home tribe as tribute. The comedy is real; so is the very real trouble he'll be in with his tribe if this town's take comes up short.",
-    "hook": "Wishing Well Gone Wrong",
+    "hook": "The House Always Wins",
     "minions": [
       "Grix Sootfingers"
     ],
@@ -765,7 +765,7 @@
     "disposition": "Courtly and patient in disguise; monstrous and direct once the mask comes off.",
     "statBlock": "oni",
     "trueGoal": "Kuroga wants the bound spirits sealed within the monastery's ceremonial blades, forged generations ago specifically to hold something like him at bay. He can't take them by force while the order's code holds strong, so he's spent centuries corrupting that code one \"reasonable\" compromise at a time, waiting for the day the monks break their own oaths without him lifting a finger.",
-    "hook": "Word of Honor",
+    "hook": "The Unlit Signal",
     "minions": [],
     "tiedLocations": [],
     "escalation": [
@@ -782,8 +782,8 @@
     "description": "A frost giant chieftain who has united several raiding clans under a single banner, driven by an old prophecy that most dismissed as myth.",
     "disposition": "Grim and unshakeable, speaks of the coming cold the way others speak of an approaching storm they can see with their own eyes.",
     "statBlock": "frost-giant",
-    "trueGoal": "Skarde genuinely believes -- and the receding glacier's exposed secrets suggest he may be right -- that a true world-ending winter is coming regardless of what anyone does, and he intends to seize enough territory and strength beforehand that his people survive it while everyone else's don't. He's not raiding out of greed; he's stockpiling out of dread.",
-    "hook": "Bounty on the Wind",
+    "trueGoal": "Skarde genuinely believes -- and the receding glacier's exposed secrets suggest he may be right -- that a true world-ending winter is coming regardless of what anyone does, and he intends to seize enough territory and strength beforehand that his people survive it while everyone else's don't. He's not raiding out of greed; he's stockpiling out of dread. What he hasn't considered is that the same signs may also show how the last such winter was stopped.",
+    "hook": "What the Ice Gave Back",
     "minions": [
       "Berserker Ulrik Stormhand"
     ],

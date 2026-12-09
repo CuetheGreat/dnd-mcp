@@ -70,7 +70,8 @@ async function fetchCategory(category: string): Promise<void> {
   for (const entry of results) {
     const detail = await fetchJson(`${BASE_URL}/${category}/${entry.index}`)
     fs.writeFileSync(
-      path.join(categoryDir, `${entry.index}.json`),
+      // Sanitize the API-supplied index so a bad response can't write outside srd/.
+      path.join(categoryDir, `${srdSlugify(entry.index)}.json`),
       JSON.stringify(detail, null, 2),
     )
   }

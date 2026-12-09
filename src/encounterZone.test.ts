@@ -1,15 +1,12 @@
 /**
  * Covers index.ts's encounter_set_zone handler and the sizeCategory logic in start_encounter's
- * combatant-mapping branches. index.ts itself can't be imported in tests (it calls
- * server.connect(transport) at module load and hangs on stdin, per CLAUDE.md), so this mirrors
- * the handlers' logic directly against the same Character/characterStore/Encounter/srd2024
- * primitives they call -- same pattern as encounterCharacterSync.test.ts.
+ * combatant-mapping branches (resolvePersistedCharacterSizeCategory in encounterService.ts).
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Encounter, type Combatant } from "./encounter.js";
 import { findMonster } from "./srd.js";
-import { findSpecies2024, parseSizeCategory } from "./srd2024.js";
+import { resolvePersistedCharacterSizeCategory } from "./encounterService.js";
 
 function makeAdHocCombatant(overrides: Partial<Combatant> = {}): Combatant {
   return {
@@ -56,18 +53,6 @@ describe("encounter_set_zone", () => {
     assert.deepEqual(Object.keys(response).sort(), ["combatantName", "zone"]);
   });
 });
-
-// Mirrors index.ts's resolvePersistedCharacterSizeCategory helper.
-function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
-  if (!race) return undefined;
-  try {
-    const species = findSpecies2024(race) as { traits: Array<{ name: string; desc: string }> };
-    const sizeTrait = species.traits.find(t => t.name === "Size");
-    return sizeTrait ? parseSizeCategory(sizeTrait.desc) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 describe("start_encounter's sizeCategory resolution", () => {
   test("sets sizeCategory on a monster-backed combatant directly from the SRD monster's size field", () => {

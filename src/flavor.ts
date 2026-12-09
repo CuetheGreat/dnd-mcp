@@ -13,7 +13,7 @@
  */
 
 import type { Ability, AttackResult } from "./character.js"
-import { parseNotation, type CheckResult, type D20RollResult, type DamageRollResult, type RollResult } from "./dice.js"
+import { parseDamageNotation, parseNotation, uniformPick, type CheckResult, type D20RollResult, type DamageRollResult, type RollResult } from "./dice.js"
 
 export type OutcomeTier =
   | "criticalSuccess"
@@ -58,10 +58,6 @@ export function tierFromQuality(total: number, min: number, max: number): Outcom
   return "criticalFailure"
 }
 
-function pick(variants: string[]): string {
-  return variants[Math.floor(Math.random() * variants.length)]
-}
-
 type FlavorTable = Record<OutcomeTier, string[]>
 
 export const ABILITY_CHECK_FLAVOR: Record<Ability, FlavorTable> = {
@@ -90,14 +86,14 @@ export const ABILITY_CHECK_FLAVOR: Record<Ability, FlavorTable> = {
   dex: {
     criticalSuccess: [
       "Every movement lands exactly where you meant it to -- flawless.",
-      "You slip through with effortless, showy precision.",
+      "You slip through with effortless precision.",
     ],
     strongSuccess: [
       "Quick and controlled, you make it look easy.",
       "Your reflexes carry you through cleanly.",
     ],
     marginalSuccess: [
-      "You wobble but recover just in time.",
+      "It gets messy, but you recover just in time.",
       "It's clumsy, but you make it work.",
     ],
     failure: [
@@ -178,7 +174,7 @@ export const ABILITY_CHECK_FLAVOR: Record<Ability, FlavorTable> = {
   cha: {
     criticalSuccess: [
       "Your words land perfectly -- exactly the right tone, exactly the right moment.",
-      "You win the room over completely, with room to spare.",
+      "You win everyone over completely, with room to spare.",
     ],
     strongSuccess: [
       "You make your case well and it clearly lands.",
@@ -190,10 +186,10 @@ export const ABILITY_CHECK_FLAVOR: Record<Ability, FlavorTable> = {
     ],
     failure: [
       "Your words don't land the way you hoped.",
-      "The room isn't buying it.",
+      "Nobody is buying it.",
     ],
     criticalFailure: [
-      "You badly misjudge the moment and the room turns on you.",
+      "You badly misjudge the moment and the mood turns against you.",
       "Whatever you meant to say comes out all wrong.",
     ],
   },
@@ -232,7 +228,7 @@ export const SAVING_THROW_FLAVOR: Record<Ability, FlavorTable> = {
       "Quick reflexes get you out of the worst of it.",
     ],
     marginalSuccess: [
-      "You're not fast enough to fully escape it, but you avoid the worst.",
+      "You get partly clear and avoid the worst of it.",
       "You get partly clear, catching a glancing effect.",
     ],
     failure: [
@@ -469,6 +465,12 @@ export const ATTACK_FLAVOR: Record<Ability, FlavorTable> = {
   },
 }
 
+/** A hit that does no damage (an immune target) -- the roll-quality tables would otherwise narrate a blow that did nothing. */
+export const IMMUNE_HIT_FLAVOR: string[] = [
+  "The blow lands, but it does nothing to them.",
+  "You connect cleanly, and they don't even flinch.",
+]
+
 export const DEATH_SAVE_FLAVOR: FlavorTable = {
   criticalSuccess: [
     "A sudden gasp -- their eyes snap open and they claw back from the brink entirely.",
@@ -520,7 +522,7 @@ export const DAMAGE_ROLL_FLAVOR: FlavorTable = {
   criticalSuccess: ["The blow lands with devastating force.", "A brutal, maximal hit."],
   strongSuccess: ["A powerful hit, well above average damage.", "The strike lands hard."],
   marginalSuccess: ["A middling hit -- solid, unremarkable damage.", "An average amount of damage gets through."],
-  failure: ["A glancing hit, doing little damage.", "The blow barely tells."],
+  failure: ["A glancing hit, doing little damage.", "The blow barely registers."],
   criticalFailure: ["A weak, barely-there hit.", "The strike does almost nothing."],
 }
 
@@ -533,7 +535,7 @@ export function flavorForCheck(result: CheckResult, ability: Ability, isSavingTh
     result.roll.total - result.dc,
   )
   const table = isSavingThrow ? SAVING_THROW_FLAVOR[ability] : ABILITY_CHECK_FLAVOR[ability]
-  return pick(table[tier])
+  return uniformPick(table[tier])
 }
 
 /** Flavor for a bare `rollCheck` result with no character/ability attached (the `roll_check` tool). */
@@ -544,18 +546,21 @@ export function flavorForGenericCheck(result: CheckResult): string {
     result.roll.isCriticalMiss,
     result.roll.total - result.dc,
   )
-  return pick(GENERIC_CHECK_FLAVOR[tier])
+  return uniformPick(GENERIC_CHECK_FLAVOR[tier])
 }
 
 /** Flavor for a `character.attack` result. */
 export function flavorForAttack(result: AttackResult, ability: Ability): string {
+  if (result.hit && result.damage?.total === 0) {
+    return uniformPick(IMMUNE_HIT_FLAVOR)
+  }
   const tier = tierFromMargin(
     result.hit,
     result.roll.isCriticalHit,
     result.roll.isCriticalMiss,
     result.roll.total - result.targetAC,
   )
-  return pick(ATTACK_FLAVOR[ability][tier])
+  return uniformPick(ATTACK_FLAVOR[ability][tier])
 }
 
 /** Flavor for a `character.rollDeathSave` outcome (fixed DC 10, no ability). */
@@ -566,7 +571,7 @@ export function flavorForDeathSave(outcome: { roll: D20RollResult; success: bool
     outcome.roll.isCriticalMiss,
     outcome.roll.total - 10,
   )
-  return pick(DEATH_SAVE_FLAVOR[tier])
+  return uniformPick(DEATH_SAVE_FLAVOR[tier])
 }
 
 /** Flavor for a bare `rollNotation` result (the `roll` tool) -- no target number, banded by quality. */
@@ -575,18 +580,25 @@ export function flavorForRoll(result: RollResult): string {
   const min = count * 1 + result.modifier
   const max = count * sides + result.modifier
   const tier = tierFromQuality(result.total, min, max)
-  return pick(GENERIC_ROLL_FLAVOR[tier])
+  return uniformPick(GENERIC_ROLL_FLAVOR[tier])
 }
 
 /** Flavor for a bare `rollD20` result (the `roll_d20` tool) -- no DC, banded on the die face itself. */
 export function flavorForD20(result: D20RollResult): string {
-  const tier = tierFromQuality(result.chosen, 1, 20)
-  return pick(D20_ROLL_FLAVOR[tier])
+  // The critical tiers' lines name a natural 20/1, so only those faces may land in them.
+  const banded = tierFromQuality(result.chosen, 1, 20)
+  const tier =
+    result.chosen === 20 ? "criticalSuccess"
+    : result.chosen === 1 ? "criticalFailure"
+    : banded === "criticalSuccess" ? "strongSuccess"
+    : banded === "criticalFailure" ? "failure"
+    : banded
+  return uniformPick(D20_ROLL_FLAVOR[tier])
 }
 
 /** Flavor for a `rollDamage` result (the `roll_damage` tool) -- no target number, banded by quality. */
 export function flavorForDamage(result: DamageRollResult): string {
-  const { count, sides } = parseNotation(result.notation)
+  const { count, sides } = parseDamageNotation(result.notation)
   const diceCount = result.critical ? count * 2 : count
   const min = diceCount * 1 + result.modifier + result.flatBonus
   const max = diceCount * sides + result.modifier + result.flatBonus
@@ -596,7 +608,7 @@ export function flavorForDamage(result: DamageRollResult): string {
   const preScaledTotal = result.rolls.reduce((sum, r) => sum + r, 0) + result.modifier + result.flatBonus
   const tier = tierFromQuality(preScaledTotal, min, max)
   if (result.critical && (tier === "failure" || tier === "criticalFailure" || tier === "marginalSuccess")) {
-    return pick(DAMAGE_ROLL_FLAVOR.strongSuccess)
+    return uniformPick(DAMAGE_ROLL_FLAVOR.strongSuccess)
   }
-  return pick(DAMAGE_ROLL_FLAVOR[tier])
+  return uniformPick(DAMAGE_ROLL_FLAVOR[tier])
 }

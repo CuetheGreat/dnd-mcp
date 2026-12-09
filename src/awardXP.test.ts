@@ -1,0 +1,61 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { Character } from "./character.js";
+import { Campaign } from "./campaign.js";
+import { awardXP } from "./party.js";
+
+const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+
+function setup() {
+  const thief = new Character({ name: "Thief", abilityScores: scores, maxHP: 10, ac: 10, level: 1 });
+  const vet = new Character({ name: "Vet", abilityScores: scores, maxHP: 30, ac: 15, level: 5 });
+  const byName: Record<string, Character> = { thief, vet };
+  const saved: string[] = [];
+  return {
+    thief,
+    vet,
+    saved,
+    load: (n: string) => {
+      const c = byName[n.toLowerCase()];
+      if (!c) throw new Error(`Character "${n}" does not exist.`);
+      return c;
+    },
+    persist: (c: Character) => saved.push(c.name),
+  };
+}
+
+describe("awardXP", () => {
+  test("difficulty pays each character their own level's threshold, and logs it", () => {
+    const { thief, vet, saved, load, persist } = setup();
+    const campaign = new Campaign({ name: "Test Award" });
+    const result = awardXP(campaign, { names: ["Thief", "Vet"], difficulty: "medium", reason: "talked past the gate" }, load, persist);
+    assert.equal(thief.xp, 50);
+    assert.equal(vet.xp, 500);
+    assert.deepEqual(saved, ["Thief", "Vet"]);
+    assert.match(campaign.log.at(-1)!.text, /Thief \+50, Vet \+500 -- talked past the gate/);
+    assert.equal(result.awards[0].readyToLevel, false);
+  });
+
+  test("flags a character whose XP reached the next level, and pays a repeated name once", () => {
+    const { thief, load, persist } = setup();
+    const result = awardXP(null, { names: ["Thief", "thief"], amount: 300, reason: "milestone" }, load, persist);
+    assert.equal(thief.xp, 300);
+    assert.equal(result.awards.length, 1);
+    assert.equal(result.awards[0].readyToLevel, true);
+    assert.equal(result.logEntry, undefined);
+  });
+
+  test("a missing character saves nobody", () => {
+    const { thief, saved, load, persist } = setup();
+    assert.throws(() => awardXP(null, { names: ["Thief", "Ghost"], amount: 10, reason: "x" }, load, persist), /does not exist/);
+    assert.deepEqual(saved, []);
+    assert.equal(thief.xp, 0);
+  });
+
+  test("refuses both or neither of amount/difficulty, and an empty party", () => {
+    const { load, persist } = setup();
+    assert.throws(() => awardXP(null, { names: ["Thief"], reason: "x" }, load, persist), /exactly one/);
+    assert.throws(() => awardXP(null, { names: ["Thief"], amount: 5, difficulty: "easy", reason: "x" }, load, persist), /exactly one/);
+    assert.throws(() => awardXP(new Campaign({ name: "Empty" }), { amount: 5, reason: "x" }, load, persist), /party is empty/);
+  });
+});

@@ -6,12 +6,10 @@
  * rather than being folded into srd.ts. No MCP/transport imports, no network access.
  */
 
-import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 import type { Ability } from "./character.js"
-import { srdSlugify } from "./srd.js"
-import { fuzzyMatch } from "./fuzzyMatch.js"
+import { byName, findResourceIn, readCategory, srdSlugify } from "./srd.js"
 
 const srd2024Dir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -19,37 +17,11 @@ const srd2024Dir = path.join(
 )
 
 function findResource(category: string, label: string, name: string): unknown {
-  const slug = srdSlugify(name)
-  const filePath = path.join(srd2024Dir, category, `${slug}.json`)
-  if (fs.existsSync(filePath)) {
-    return JSON.parse(fs.readFileSync(filePath, "utf-8"))
-  }
-
-  const categoryDir = path.join(srd2024Dir, category)
-  const slugs = fs
-    .readdirSync(categoryDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => file.slice(0, -".json".length))
-  const match = fuzzyMatch(slug, slugs)
-  if (match) {
-    return JSON.parse(fs.readFileSync(path.join(categoryDir, `${match}.json`), "utf-8"))
-  }
-
-  throw new Error(`SRD 2024 ${label} "${name}" not found`)
+  return findResourceIn(srd2024Dir, category, `SRD 2024 ${label}`, name)
 }
 
-function listResourceNames(category: string): string[] {
-  const categoryDir = path.join(srd2024Dir, category)
-  return fs
-    .readdirSync(categoryDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
-      ) as { name: string }
-      return data.name
-    })
-    .sort()
+export function listResourceNames(category: string): string[] {
+  return readCategory<{ name: string }>(srd2024Dir, category).map(d => d.name).sort()
 }
 
 export function findClass2024(name: string): unknown {
@@ -99,17 +71,9 @@ export function findMagicItem2024(name: string): unknown {
  * srd.ts's listMagicItems() shape exactly, sourced from srd2024/ instead.
  */
 export function listMagicItems2024(): { name: string; rarity: string }[] {
-  const categoryDir = path.join(srd2024Dir, "magic-items")
-  return fs
-    .readdirSync(categoryDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
-      ) as { name: string; rarity: { name: string } }
-      return { name: data.name, rarity: data.rarity.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string; rarity: { name: string } }>(srd2024Dir, "magic-items")
+    .map(d => ({ name: d.name, rarity: d.rarity.name }))
+    .sort(byName)
 }
 
 /**
@@ -119,17 +83,7 @@ export function listMagicItems2024(): { name: string; rarity: string }[] {
  * "equipment" bucket is a superset), so no armor/weapons-directory merge is needed here.
  */
 export function listEquipment2024(): { name: string }[] {
-  const categoryDir = path.join(srd2024Dir, "equipment")
-  return fs
-    .readdirSync(categoryDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(categoryDir, file), "utf-8"),
-      ) as { name: string }
-      return { name: data.name }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  return readCategory<{ name: string }>(srd2024Dir, "equipment").map(d => ({ name: d.name })).sort(byName)
 }
 
 export function listClasses2024(): string[] {
@@ -282,6 +236,33 @@ export function splitEquipmentItems(text: string): string[] {
     .split(/,\s*(?:and\s+)?/)
     .map(s => s.trim())
     .filter(Boolean)
+}
+
+let gearWords: Set<string> | undefined
+
+/**
+ * Rejoins words this data split with a stray space ("Ar cane Focus (orb)" -> "Arcane Focus (orb)",
+ * "Leather Ar mor" -> "Leather Armor"), like parseSkillChoice does for skills: two adjacent pieces
+ * merge when together they form a word from SRD item/spell names and one piece alone doesn't.
+ */
+export function repairSplitWords(text: string): string {
+  gearWords ??= new Set(
+    ["armor", "weapons", "equipment", "magic-items", "spells"]
+      .flatMap(listResourceNames)
+      .flatMap(name => name.toLowerCase().match(/[a-z']+/g) ?? []),
+  )
+  const known = (w: string) => gearWords!.has(w.toLowerCase())
+  const tokens = text.split(" ")
+  const out: string[] = []
+  for (const token of tokens) {
+    const prev = out[out.length - 1]
+    if (prev && /^[A-Za-z']+$/.test(prev) && /^[a-z']+$/.test(token) && known(prev + token) && !(known(prev) && known(token))) {
+      out[out.length - 1] = prev + token
+    } else {
+      out.push(token)
+    }
+  }
+  return out.join(" ")
 }
 
 /** Parses a class's hit_dice field (e.g. "D10") into its numeric die size (10). */

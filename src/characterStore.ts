@@ -1,25 +1,15 @@
 import fs from "fs"
 import path from "path"
-import { fileURLToPath } from "url"
-import { atomicWriteFileSync } from "./atomicWrite.js"
+import { slugifyName } from "./slug.js"
+import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Character, type CharacterOptions } from "./character.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
+import { dataDir } from "./paths.js"
 
-const charactersDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data/characters",
-)
+const charactersDir = path.join(dataDir, "characters")
 
 export function slugify(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/\s+/g, "_")
-    .replace(/[^\w\-]+/g, "")
-
-  if (!slug) {
-    throw new Error(`Character name "${name}" doesn't produce a usable slug`)
-  }
-
-  return slug
+  return slugifyName(name, "Character")
 }
 
 export function save(character: Character): void {
@@ -36,9 +26,7 @@ export function load(name: string): Character {
     throw new Error(`Character file not found: ${filePath}`)
   }
 
-  const file = fs.readFileSync(filePath, "utf-8")
-  const json = JSON.parse(file) as CharacterOptions
-  return Character.fromJSON(json)
+  return Character.fromJSON(readJson<CharacterOptions>(filePath))
 }
 
 export function exists(name: string): boolean {
@@ -48,24 +36,20 @@ export function exists(name: string): boolean {
 
 export function loadOrThrow(name: string): Character {
   if (!exists(name)) {
-    throw new Error(`Character "${name}" does not exist.`)
+    const suggestion = fuzzyMatch(name, listCharacters().characters.map(c => c.name))
+    throw new Error(
+      `Character "${name}" does not exist.` +
+        (suggestion ? ` Did you mean "${suggestion}"?` : " Call list_characters to see who exists."),
+    )
   }
 
   return load(name)
 }
 
-/** Every saved character, loaded via Character.fromJSON like load() -- for a roster listing. */
-export function listCharacters(): Character[] {
-  fs.mkdirSync(charactersDir, { recursive: true })
-  return fs
-    .readdirSync(charactersDir)
-    .filter(file => file.endsWith(".json"))
-    .map(file => {
-      const data = JSON.parse(
-        fs.readFileSync(path.join(charactersDir, file), "utf-8"),
-      ) as CharacterOptions
-      return Character.fromJSON(data)
-    })
+/** Every saved character, for a roster listing. Unreadable files are reported in `skipped` (see readAllJson). */
+export function listCharacters(): { characters: Character[]; skipped: string[] } {
+  const { items, skipped } = readAllJson<CharacterOptions>(charactersDir)
+  return { characters: items.map(json => Character.fromJSON(json)), skipped }
 }
 
 export function deleteCharacter(name: string): void {

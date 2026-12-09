@@ -3,6 +3,7 @@ import {
   removeConditionFromList,
   type Condition,
 } from "./character.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
 
 /**
  * A combatant's position relative to whoever's turn it was when last declared, DM-declared -- see
@@ -34,9 +35,9 @@ export interface Combatant {
    */
   conditions?: Condition[]
   /**
-   * DM-declared position, undefined until first declared via Encounter.setZone. Purely
-   * descriptive -- never auto-derived, never feeds back into character_attack's withinFiveFeet or
-   * any other mechanic. Persists across turns until explicitly re-declared; can go stale both if
+   * DM-declared position, undefined until first declared via Encounter.setZone. Never
+   * auto-derived; encounter_attack reads a target's "melee" zone as within 5 ft (character_attack
+   * doesn't). Persists across turns until explicitly re-declared; can go stale both if
    * the combatant repositions and if the active turn simply moves on to someone else (see Zone).
    */
   zone?: Zone
@@ -47,6 +48,12 @@ export interface Combatant {
    * combatant, or when the source lookup fails/is ambiguous (best-effort, see index.ts).
    */
   sizeCategory?: string
+  /** A persisted character who has died (synced from Character.isDead()). A downed-but-alive character still gets turns, to roll death saves. */
+  isDead?: boolean
+  /** A persisted character's temporary HP (synced from Character.tempHP), shown by the encounter view. */
+  tempHp?: number
+  /** Set once the body has been searched (loot_creature), so it can't be looted twice. */
+  looted?: boolean
 }
 
 /** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */
@@ -56,6 +63,13 @@ export interface UpcomingTurn {
   round: number
   /** True when this entry is the first turn of a new round, relative to the previous entry (or the current turn for the first entry). */
   startsNewRound: boolean
+}
+
+export interface EncounterSnapshot {
+  combatants: Combatant[]
+  turnIndex: number
+  round: number
+  version: number
 }
 
 export class Encounter {
@@ -69,9 +83,17 @@ export class Encounter {
     if (combatants.length === 0) {
       throw new Error("Encounter requires at least one combatant.")
     }
+    const names = new Set<string>()
     for (const c of combatants) {
+      if (names.has(c.name)) {
+        throw new Error(`Duplicate combatant name "${c.name}" -- give each combatant a unique name (e.g. "${c.name} 1", "${c.name} 2").`)
+      }
+      names.add(c.name)
       if (c.maxHp <= 0) {
         throw new Error(`Combatant "${c.name}"'s maxHp must be positive, got ${c.maxHp}.`)
+      }
+      if (c.hp > c.maxHp) {
+        throw new Error(`Combatant "${c.name}"'s hp (${c.hp}) can't exceed maxHp (${c.maxHp}).`)
       }
       if (c.hp < 0) {
         throw new Error(`Combatant "${c.name}"'s hp can't be negative, got ${c.hp}.`)
@@ -84,7 +106,8 @@ export class Encounter {
     this.combatants = [...combatants].sort(
       (a, b) => b.initiative - a.initiative,
     )
-    this.turnIndex = 0
+    // Open on the first combatant who actually takes a turn (not a dead hero or downed monster).
+    this.turnIndex = Math.max(0, this.combatants.findIndex(c => this.takesTurn(c)))
     this.round = 1
     this.version = 0
   }
@@ -104,7 +127,15 @@ export class Encounter {
   }
 
   /**
-   * Walks forward from `fromTurnIndex` to the next combatant at hp > 0, skipping any at 0 hp and
+   * Whether a combatant gets a turn: anyone above 0 hp, plus a persisted character at 0 hp who
+   * isn't dead (they roll death saves on their turn). A monster/ad-hoc combatant at 0 hp is out.
+   */
+  private takesTurn(c: Combatant): boolean {
+    return c.hp > 0 || (c.isPersistedCharacter && !c.isDead)
+  }
+
+  /**
+   * Walks forward from `fromTurnIndex` to the next combatant that takes a turn (see takesTurn),
    * bounded to one full lap so an all-downed roster can't loop forever. Pure: never touches
    * `this.turnIndex`/`this.round`. Returns the new absolute turn index and how many round
    * rollovers the walk crossed (0 or 1). If nobody conscious is found within one lap it returns
@@ -119,7 +150,7 @@ export class Encounter {
       if (turnIndex % this.combatants.length === 0) {
         roundsAdvanced++
       }
-      if (this.combatantAt(turnIndex).hp > 0) {
+      if (this.takesTurn(this.combatantAt(turnIndex))) {
         return { turnIndex, roundsAdvanced }
       }
     }
@@ -127,7 +158,7 @@ export class Encounter {
   }
 
   /**
-   * Advances to the next turn, skipping any combatant at 0 hp -- bounded to one full lap so an
+   * Advances to the next turn, skipping any combatant that doesn't take a turn (see takesTurn) -- bounded to one full lap so an
    * all-downed encounter can't loop forever. `round` still increments correctly on every wrap
    * even while skipping. If nobody conscious is found within one lap, just returns wherever the
    * scan lands rather than throwing -- isCombatOver() is the signal to call end_encounter, not a
@@ -150,7 +181,7 @@ export class Encounter {
    * returns exactly `count` entries, repeating a combatant when it acts again within the window.
    */
   upcomingTurns(count = 3): UpcomingTurn[] {
-    if (this.combatants.filter(c => c.hp > 0).length <= 1) {
+    if (this.combatants.filter(c => this.takesTurn(c)).length <= 1) {
       return []
     }
     const result: UpcomingTurn[] = []
@@ -170,20 +201,16 @@ export class Encounter {
   }
 
   applyDamage(targetName: string, damage: number): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    if (damage < 0) throw new Error(`Damage can't be negative, got ${damage}.`)
+    const target = this.combatantNamed(targetName)
     target.hp = Math.max(0, target.hp - damage)
     this.version++
     return target
   }
 
   heal(targetName: string, amount: number): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
+    const target = this.combatantNamed(targetName)
     target.hp = Math.min(target.maxHp, target.hp + amount)
 
     this.version++
@@ -197,10 +224,7 @@ export class Encounter {
    * tempHP-aware takeDamage()), so the in-combat Combatant.hp doesn't drift from that value.
    */
   setHp(targetName: string, hp: number): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.hp = Math.max(0, hp)
 
     this.version++
@@ -214,10 +238,7 @@ export class Encounter {
    * in-combat Combatant.conditions doesn't drift from that value.
    */
   setConditions(targetName: string, conditions: Condition[]): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.conditions = conditions
 
     this.version++
@@ -231,12 +252,10 @@ export class Encounter {
    * truth to protect.
    */
   setZone(targetName: string, zone: Zone): Combatant {
-    const target = this.combatants.find(c => c.name === targetName)
-    if (!target) {
-      throw new Error(`Combatant "${targetName}" not found.`)
-    }
+    const target = this.combatantNamed(targetName)
     target.zone = zone
 
+    this.version++
     return target
   }
 
@@ -269,11 +288,50 @@ export class Encounter {
     return combatant
   }
 
-  private findAdHocCombatant(name: string): Combatant {
+  /** Plain data for a snapshot file; fromJSON restores it exactly (turn, round, version included). */
+  toJSON(): EncounterSnapshot {
+    return { combatants: this.combatants, turnIndex: this.turnIndex, round: this.round, version: this.version }
+  }
+
+  /** Rebuilds a saved encounter, re-running the constructor's roster checks, then restoring its turn state. */
+  static fromJSON(snapshot: EncounterSnapshot): Encounter {
+    const encounter = new Encounter(snapshot.combatants)
+    encounter.turnIndex = snapshot.turnIndex
+    encounter.round = snapshot.round
+    encounter.version = snapshot.version
+    return encounter
+  }
+
+  /** Records that a downed creature has been searched; refuses a second search, a saved character, or one still standing. */
+  markLooted(name: string): Combatant {
+    const combatant = this.combatantNamed(name)
+    if (combatant.isPersistedCharacter) {
+      throw new Error(`${combatant.name} is a saved character; trade with character_remove_item/character_add_item instead.`)
+    }
+    if (combatant.hp > 0) {
+      throw new Error(`${combatant.name} is still standing. Lifting something from a living creature is a Sleight of Hand check.`)
+    }
+    if (combatant.looted) throw new Error(`${combatant.name} has already been searched.`)
+    combatant.looted = true
+    this.version++
+    return combatant
+  }
+
+  /** Finds a combatant by exact name, or throws with the closest name as a suggestion. */
+  combatantNamed(name: string): Combatant {
     const combatant = this.combatants.find(c => c.name === name)
     if (!combatant) {
-      throw new Error(`Combatant "${name}" not found.`)
+      const suggestion = fuzzyMatch(name, this.combatants.map(c => c.name))
+      throw new Error(
+        `Combatant "${name}" not found.` +
+          (suggestion ? ` Did you mean "${suggestion}"?` : ` Combatants: ${this.combatants.map(c => c.name).join(", ")}.`),
+      )
     }
+    return combatant
+  }
+
+  private findAdHocCombatant(name: string): Combatant {
+    const combatant = this.combatantNamed(name)
     if (combatant.isPersistedCharacter) {
       throw new Error(
         `"${name}" is a persisted character -- use character_add_condition/character_remove_condition instead, which next_turn/targetName already sync onto this combatant.`,
@@ -282,9 +340,13 @@ export class Encounter {
     return combatant
   }
 
+  /** XP of every downed combatant, except allies: a downed combatant on a persisted character's team pays nothing. */
   totalXPEarned(): number {
+    const partyTeams = new Set(
+      this.combatants.filter(c => c.isPersistedCharacter && c.team !== undefined).map(c => c.team),
+    )
     return this.combatants
-      .filter(c => c.hp <= 0)
+      .filter(c => c.hp <= 0 && !(c.team !== undefined && partyTeams.has(c.team)))
       .reduce((total, c) => total + c.xp, 0)
   }
 
@@ -361,7 +423,7 @@ export function encounterMultiplier(monsterCount: number, partySize: number): nu
   ]
   const shiftedTiers =
     partySize <= 2
-      ? [1.5, 2, 2.5, 3, 4, 4]
+      ? [1.5, 2, 2.5, 3, 4, 5]
       : partySize >= 6
         ? [0.5, 1, 1.5, 2, 2.5, 3]
         : tiers.map(t => t.base)

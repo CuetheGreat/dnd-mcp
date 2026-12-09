@@ -10,8 +10,7 @@ import {
   listMagicItems,
   listEquipment,
   equipmentCostInGold,
-  evaluateDamageCondition,
-  checkDamageType,
+  resaleValueInGold,
 } from "./srd.js";
 
 describe("srdSlugify", () => {
@@ -119,6 +118,19 @@ describe("listMagicItems", () => {
   });
 });
 
+describe("resaleValueInGold", () => {
+  test("pays half the cost of the exact item, ignoring case and spacing", () => {
+    assert.equal(resaleValueInGold("Longsword"), 7.5);
+    assert.equal(resaleValueInGold("chainmail"), 37.5);
+  });
+
+  test("refuses a near-miss instead of pricing it as the plain item", () => {
+    for (const name of ["Longsword +1", "Plate Armor +2", "Shield +1", "Rope"]) {
+      assert.throws(() => resaleValueInGold(name), /not found/, name);
+    }
+  });
+});
+
 describe("equipmentCostInGold", () => {
   test("passes a gp cost through unchanged", () => {
     assert.equal(equipmentCostInGold(findEquipment("Longsword")), 15);
@@ -149,125 +161,5 @@ describe("listEquipment", () => {
     const items = listEquipment();
     assert.equal(items.length, 237);
     assert.ok(items.some(i => i.name === "Longsword"));
-  });
-});
-
-describe("evaluateDamageCondition", () => {
-  const PLAIN = "bludgeoning, piercing, and slashing from nonmagical weapons";
-  const SILVERED = "bludgeoning, piercing, and slashing from nonmagical weapons that aren't silvered";
-  const ADAMANTINE = "bludgeoning, piercing, and slashing from nonmagical weapons that aren't adamantine";
-
-  test("plain 'nonmagical weapons': applies with no weapon flags", () => {
-    assert.equal(evaluateDamageCondition(PLAIN), true);
-  });
-
-  test("plain 'nonmagical weapons': does not apply when the weapon is magical", () => {
-    assert.equal(evaluateDamageCondition(PLAIN, { isMagical: true }), false);
-  });
-
-  test("'...that aren't silvered': applies with no flags", () => {
-    assert.equal(evaluateDamageCondition(SILVERED), true);
-  });
-
-  test("'...that aren't silvered': does not apply when the weapon is silvered", () => {
-    assert.equal(evaluateDamageCondition(SILVERED, { isSilvered: true }), false);
-  });
-
-  test("'...that aren't silvered': does not apply when the weapon is magical (magic defeats it too)", () => {
-    assert.equal(evaluateDamageCondition(SILVERED, { isMagical: true }), false);
-  });
-
-  test("'...that aren't adamantine': applies with no flags", () => {
-    assert.equal(evaluateDamageCondition(ADAMANTINE), true);
-  });
-
-  test("'...that aren't adamantine': does not apply when the weapon is adamantine", () => {
-    assert.equal(evaluateDamageCondition(ADAMANTINE, { isAdamantine: true }), false);
-  });
-
-  test("a non-weapon conditional detail returns null (needs manual judgment)", () => {
-    assert.equal(evaluateDamageCondition("damage from spells"), null);
-    assert.equal(evaluateDamageCondition("piercing from magic weapons wielded by good creatures"), null);
-  });
-
-  test("null detail returns null", () => {
-    assert.equal(evaluateDamageCondition(null), null);
-  });
-});
-
-describe("checkDamageType", () => {
-  test("plain nonmagical-weapons resistance (vampire-spawn): applies without a magical weapon, doesn't with one", () => {
-    const monster = findMonster("Vampire Spawn");
-
-    const withoutMagic = checkDamageType(monster, "slashing");
-    assert.equal(withoutMagic.resistant, true);
-    assert.equal(withoutMagic.resistantApplies, true);
-
-    const withMagic = checkDamageType(monster, "slashing", { isMagical: true });
-    assert.equal(withMagic.resistant, true);
-    assert.equal(withMagic.resistantApplies, false);
-  });
-
-  test("silvered carve-out (horned-devil): applies unless the weapon is silvered", () => {
-    const monster = findMonster("Horned Devil");
-
-    assert.equal(checkDamageType(monster, "slashing").resistantApplies, true);
-    assert.equal(checkDamageType(monster, "slashing", { isSilvered: true }).resistantApplies, false);
-  });
-
-  test("adamantine carve-out (flesh-golem): applies unless the weapon is adamantine", () => {
-    const monster = findMonster("Flesh Golem");
-
-    assert.equal(checkDamageType(monster, "slashing").immuneApplies, true);
-    assert.equal(checkDamageType(monster, "slashing", { isAdamantine: true }).immuneApplies, false);
-  });
-
-  test("non-weapon conditional detail (archmage's 'damage from spells'): matched but not evaluated", () => {
-    const monster = findMonster("Archmage");
-
-    const result = checkDamageType(monster, "spells");
-    assert.equal(result.resistant, true);
-    assert.match(result.resistantDetail!, /damage from spells/);
-    assert.equal(result.resistantApplies, null);
-  });
-
-  test("non-weapon conditional detail (rakshasa's 'wielded by good creatures'): matched but not evaluated", () => {
-    const monster = findMonster("Rakshasa");
-
-    const result = checkDamageType(monster, "piercing");
-    assert.equal(result.vulnerable, true);
-    assert.match(result.vulnerableDetail!, /wielded by good creatures/);
-    assert.equal(result.vulnerableApplies, null);
-  });
-
-  test("no matching damage type: false/null across the board", () => {
-    const monster = findMonster("Goblin");
-
-    const result = checkDamageType(monster, "psychic");
-    assert.equal(result.resistant, false);
-    assert.equal(result.resistantDetail, null);
-    assert.equal(result.resistantApplies, null);
-    assert.equal(result.vulnerable, false);
-    assert.equal(result.immune, false);
-  });
-
-  test("null monster (no linked SRD monster): false/null across the board", () => {
-    const result = checkDamageType(null, "fire");
-    assert.equal(result.resistant, false);
-    assert.equal(result.resistantDetail, null);
-    assert.equal(result.resistantApplies, null);
-    assert.equal(result.vulnerable, false);
-    assert.equal(result.vulnerableDetail, null);
-    assert.equal(result.vulnerableApplies, null);
-    assert.equal(result.immune, false);
-    assert.equal(result.immuneDetail, null);
-    assert.equal(result.immuneApplies, null);
-  });
-
-  test("with no weapon-material inputs, matches today's resistant/*Detail shape exactly", () => {
-    const monster = findMonster("Vampire Spawn");
-    const result = checkDamageType(monster, "necrotic");
-    assert.equal(result.resistant, true);
-    assert.equal(result.resistantDetail, "necrotic");
   });
 });

@@ -12,9 +12,11 @@ import {
   existsNamed,
   loadNamed,
   deleteNamed,
+  campaignEncounterFile,
   list,
   getActiveName,
   setActive,
+  forgetActive,
 } from "./campaignStore.js";
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
@@ -54,6 +56,7 @@ afterEach(() => {
   }
   createdNames.length = 0;
   fs.rmSync(activePointerFile, { force: true });
+  forgetActive();
   fs.rmSync(legacyCampaignFile, { force: true });
 });
 
@@ -138,13 +141,13 @@ describe("list", () => {
     second.setSummary("Summary two.");
     save(second);
 
-    const names = list().map(c => c.name).sort();
+    const names = list().campaigns.map(c => c.name).sort();
     assert.deepEqual(names, ["First Listed", "Second Listed"]);
-    assert.equal(list().find(c => c.name === "First Listed")?.currentSummary, "Summary one.");
+    assert.equal(list().campaigns.find(c => c.name === "First Listed")?.currentSummary, "Summary one.");
   });
 
   test("returns an empty list when nothing is saved", () => {
-    assert.deepEqual(list(), []);
+    assert.deepEqual(list(), { campaigns: [], skipped: [] });
   });
 });
 
@@ -193,6 +196,15 @@ describe("deleteNamed", () => {
 
   test("throws for a campaign that was never saved", () => {
     assert.throws(() => deleteNamed("Never Existed"), /No campaign named/);
+  });
+
+  test("deleting a campaign deletes its saved fight, so a new campaign of the same name starts without it", () => {
+    save(makeCampaign("Fight Left Behind"));
+    const fight = campaignEncounterFile("Fight Left Behind");
+    fs.mkdirSync(path.dirname(fight), { recursive: true });
+    fs.writeFileSync(fight, "{}");
+    deleteNamed("Fight Left Behind");
+    assert.equal(fs.existsSync(fight), false);
   });
 });
 
@@ -248,7 +260,7 @@ describe("legacy data/campaign.json migration", () => {
   test("list() also triggers migration, so a caller can't see 'no campaigns' while an unmigrated legacy file exists", () => {
     writeLegacyCampaign("Legacy Via List");
 
-    const names = list().map(c => c.name);
+    const names = list().campaigns.map(c => c.name);
 
     assert.ok(names.includes("Legacy Via List"));
     assert.equal(fs.existsSync(legacyCampaignFile), false);
@@ -286,10 +298,28 @@ describe("corrupt on-disk state produces diagnosable errors", () => {
     assert.throws(() => getActiveName(), /Failed to parse.*active-campaign\.json.*corrupted/);
   });
 
-  test("a corrupt per-campaign file throws naming the file, not a raw SyntaxError", () => {
+  test("another process switching campaigns doesn't change this process's active campaign", () => {
+    for (const name of ["Mine", "Theirs"]) {
+      createdNames.push(name);
+      save(new Campaign({ name }));
+    }
+    setActive("Mine");
+    // Another server process sharing data/ switches campaigns: it rewrites the pointer file.
+    fs.writeFileSync(activePointerFile, JSON.stringify({ name: "Theirs" }));
+
+    assert.equal(load().name, "Mine");
+    forgetActive(); // a newly started process takes the pointer file
+    assert.equal(load().name, "Theirs");
+  });
+
+  test("a corrupt per-campaign file is listed in skipped, naming the file, without hiding the others", () => {
     save(makeCampaign("Corruptible"));
+    save(makeCampaign("Still Readable"));
     fs.writeFileSync(path.join(campaignsDir, "corruptible.json"), "{not valid json");
 
-    assert.throws(() => list(), /Failed to parse.*corruptible\.json.*corrupted/);
+    const { campaigns, skipped } = list();
+    assert.deepEqual(campaigns.map(c => c.name), ["Still Readable"]);
+    assert.equal(skipped.length, 1);
+    assert.match(skipped[0], /Failed to parse.*corruptible\.json.*corrupted/);
   });
 });

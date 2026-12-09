@@ -15,6 +15,29 @@ import { fileURLToPath } from "url";
 import { Character, tickConditionsList } from "./character.js";
 import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
+import { applyEncounterDamage, endTurn, healInEncounter } from "./encounterService.js";
+
+// The next_turn/encounter_apply_damage/encounter_heal response shapes, around the real handler logic.
+function nextTurnResponse(encounter: Encounter) {
+  endTurn(encounter);
+  return {
+    round: encounter.round,
+    turnIndex: encounter.turnIndex,
+    currentTurn: encounter.getCurrentTurn(),
+    combatOver: encounter.isCombatOver(),
+    version: encounter.version,
+  };
+}
+
+function encounterApplyDamageResponse(encounter: Encounter, name: string, amount: number) {
+  const updated = applyEncounterDamage(encounter, name, amount);
+  return { ...updated, combatOver: encounter.isCombatOver(), version: encounter.version };
+}
+
+function encounterHealResponse(encounter: Encounter, name: string, amount: number) {
+  const updated = healInEncounter(encounter, name, amount);
+  return { ...updated, combatOver: encounter.isCombatOver(), version: encounter.version };
+}
 
 const charactersDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -87,56 +110,6 @@ function getEncounterResponse(encounter: Encounter) {
   return { ...encounter, combatOver: encounter.isCombatOver() };
 }
 
-// Mirrors index.ts's next_turn handler (post-fix: the ad-hoc branch routes through
-// encounter.setConditions() rather than a direct field assignment).
-function nextTurnResponse(encounter: Encounter) {
-  const endingCombatant = encounter.getCurrentTurn();
-  if (endingCombatant.isPersistedCharacter) {
-    const character = loadOrThrow(endingCombatant.name);
-    character.tickConditions();
-    save(character);
-    encounter.setConditions(endingCombatant.name, character.conditions);
-  } else if (endingCombatant.conditions) {
-    encounter.setConditions(endingCombatant.name, tickConditionsList(endingCombatant.conditions));
-  }
-  encounter.nextTurn();
-  return {
-    round: encounter.round,
-    turnIndex: encounter.turnIndex,
-    currentTurn: encounter.getCurrentTurn(),
-    combatOver: encounter.isCombatOver(),
-    version: encounter.version,
-  };
-}
-
-// Mirrors index.ts's encounter_apply_damage handler.
-function encounterApplyDamageResponse(encounter: Encounter, name: string, amount: number) {
-  const combatant = encounter.combatants.find(c => c.name === name)!;
-  let updatedCombatant;
-  if (combatant.isPersistedCharacter) {
-    const character = loadOrThrow(name);
-    character.takeDamage(amount);
-    save(character);
-    updatedCombatant = encounter.setHp(name, character.hp);
-    encounter.setConditions(name, character.conditions);
-  } else {
-    updatedCombatant = encounter.applyDamage(name, amount);
-  }
-  return { ...updatedCombatant, combatOver: encounter.isCombatOver(), version: encounter.version };
-}
-
-// Mirrors index.ts's encounter_heal handler.
-function encounterHealResponse(encounter: Encounter, name: string, amount: number) {
-  const updatedCombatant = encounter.heal(name, amount);
-  if (updatedCombatant.isPersistedCharacter) {
-    const character = loadOrThrow(name);
-    character.heal(amount);
-    save(character);
-    encounter.setConditions(name, character.conditions);
-  }
-  return { ...updatedCombatant, combatOver: encounter.isCombatOver(), version: encounter.version };
-}
-
 // Mirrors index.ts's encounter_add_condition/encounter_remove_condition response shape.
 function encounterAddConditionResponse(encounter: Encounter, combatantName: string, condition: string) {
   const combatant = encounter.addCondition(combatantName, condition);
@@ -159,7 +132,7 @@ describe("version surfacing in tool responses", () => {
     assert.equal(response.version, before + 1);
   });
 
-  test("next_turn's response version is 2 higher after ending a persisted-character combatant's turn, regardless of whether they had conditions", () => {
+  test("next_turn's response version is 3 higher after ending a persisted-character combatant's turn (a full sync, then the advance), regardless of whether they had conditions", () => {
     const character = makePersistedCharacter("Fjord");
     const encounter = new Encounter([
       asCombatant(character),
@@ -167,7 +140,7 @@ describe("version surfacing in tool responses", () => {
     ]);
     const before = encounter.version;
     const response = nextTurnResponse(encounter);
-    assert.equal(response.version, before + 2);
+    assert.equal(response.version, before + 3);
   });
 
   test("next_turn's response version is 2 higher after ending an ad-hoc combatant that does have conditions set", () => {

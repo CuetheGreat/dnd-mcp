@@ -1,0 +1,106 @@
+/**
+ * One-line, human-readable summaries of tool results ("d20 14 +5 = 19 vs AC 15 → hit, 7 damage"),
+ * returned as the first content block ahead of the full JSON so the DM can show the player the real
+ * numbers verbatim. Pure formatting over dice.ts/character.ts/encounter.ts result shapes; no
+ * MCP/transport imports. Distinct from flavor.ts, which suggests narration rather than reporting.
+ */
+
+import type { AttackResult, Condition } from "./character.js"
+import type { CheckResult, D20RollResult, DamageRollResult, RollResult } from "./dice.js"
+import type { OracleAnswerResult } from "./oracle.js"
+
+const signed = (n: number) => (n < 0 ? `- ${-n}` : `+ ${n}`)
+const withModifier = (base: string, modifier: number) => (modifier === 0 ? base : `${base} ${signed(modifier)}`)
+
+/** "d20 14 + 5 = 19", "d20 [14, 6] adv → 14 + 5 = 19", with a nat 20/nat 1 note. */
+export function d20Text(roll: D20RollResult): string {
+  const die =
+    roll.mode === "normal"
+      ? `d20 ${roll.chosen}`
+      : `d20 [${roll.rolls.join(", ")}] ${roll.mode === "advantage" ? "adv" : "dis"} → ${roll.chosen}`
+  const note = roll.isCriticalHit ? " (nat 20)" : roll.isCriticalMiss ? " (nat 1)" : ""
+  return `${withModifier(die, roll.modifier)} = ${roll.total}${note}`
+}
+
+/** "3d6+2: [3, 4, 5] + 2 = 14". */
+export function rollText(result: RollResult): string {
+  return `${result.notation}: ${withModifier(`[${result.rolls.join(", ")}]`, result.modifier)} = ${result.total}`
+}
+
+/** "7 (1d8+3: [4] + 3)", "16 crit (1d8+3: [4, 6] + 3 + 3)". */
+export function damageText(damage: DamageRollResult): string {
+  if (damage.rolls.length === 0) return `${damage.total}${damage.critical ? " crit" : ""} (fixed)`
+  const parts = withModifier(withModifier(`[${damage.rolls.join(", ")}]`, damage.modifier), damage.flatBonus)
+  return `${damage.total}${damage.critical ? " crit" : ""} (${damage.notation}: ${parts})`
+}
+
+export function checkLine(label: string, result: CheckResult): string {
+  return `${label}: ${d20Text(result.roll)} vs DC ${result.dc} → ${result.success ? "success" : "failure"}`
+}
+
+export function attackLine(attacker: string, result: AttackResult, targetName?: string): string {
+  const head = `${attacker} attacks${targetName ? ` ${targetName}` : ""}: ${d20Text(result.roll)} vs AC ${result.targetAC}`
+  if (!result.hit) return `${head} → miss`
+  return `${head} → ${result.roll.isCriticalHit ? "critical hit" : "hit"}${result.damage ? `, ${damageText(result.damage)} damage` : ""}`
+}
+
+/** "Goblin: 3/7 HP, bloodied" -- bloodied at half or below, "down" at 0. */
+export function hpText(name: string, hp: number, maxHp: number): string {
+  const state = hp <= 0 ? ", down" : hp * 2 <= maxHp ? ", bloodied" : ""
+  return `${name}: ${hp}/${maxHp} HP${state}`
+}
+
+export function conditionsText(name: string, conditions: Condition[] | undefined): string {
+  const list = (conditions ?? []).map(
+    c => `${c.name}${c.level ? ` ${c.level}` : ""}${c.roundsRemaining !== undefined ? ` (${c.roundsRemaining} rds)` : ""}`,
+  )
+  return `${name} conditions: ${list.length > 0 ? list.join(", ") : "none"}`
+}
+
+export function deathSaveLine(
+  name: string,
+  roll: D20RollResult,
+  state: { hp: number; successes: number; failures: number; isDead: boolean },
+): string {
+  const outcome = state.isDead
+    ? "dies"
+    : state.hp > 0
+      ? `is back up at ${state.hp} HP`
+      : state.successes >= 3
+        ? "is stable"
+        : `successes ${state.successes}/3, failures ${state.failures}/3`
+  return `${name} death save: ${d20Text(roll)} vs DC 10 → ${outcome}`
+}
+
+/** "Round 2 -- Goblin's turn (7/7 HP). Next: Thorn, Pike." -- or the fight-over notice. */
+export function turnLine(state: {
+  round: number
+  current: { name: string; hp: number; maxHp: number }
+  upcoming: { name: string }[]
+  combatOver: boolean
+}): string {
+  if (state.combatOver) return `Round ${state.round}: combat is over. Call end_encounter to award XP.`
+  const next = state.upcoming.length > 0 ? ` Next: ${state.upcoming.map(u => u.name).join(", ")}.` : ""
+  return `Round ${state.round}: ${state.current.name}'s turn (${state.current.hp}/${state.current.maxHp} HP).${next}`
+}
+
+/** "Goblin carried: Scimitar, Leather Armor, 4 sp → Thorn" -- coins under 1 gp shown as sp. */
+export function lootLine(loot: { creature: string; items: { name: string; rarity?: string }[]; gp: number }, lootedBy?: string): string {
+  const coins = loot.gp <= 0 ? [] : [loot.gp < 1 ? `${Math.round(loot.gp * 10)} sp` : `${loot.gp} gp`]
+  const things = [...loot.items.map(i => (i.rarity ? `${i.name} (${i.rarity.toLowerCase()} magic item)` : i.name)), ...coins]
+  return `${loot.creature} carried: ${things.length > 0 ? things.join(", ") : "nothing of value"}${lootedBy && things.length > 0 ? ` → ${lootedBy}` : ""}`
+}
+
+/** 'Oracle (even): "Is the bridge guarded?" d100 44 → yes, but. Event (chaos 5): npc acts → Sera Vane | spark: Betray / Supplies'. */
+export function oracleLine(question: string, result: OracleAnswerResult): string {
+  const parts = [`Oracle (${result.likelihoodRolled ? "rolled: " : ""}${result.likelihood.replace("_", " ")}): "${question}" d100 ${result.roll} → ${result.answer}.`]
+  if (result.price) parts.push(`Price: ${result.price.map(p => p.category).join("; ")}.`)
+  const event = result.randomEvent
+  if (event) {
+    const r = event.referent
+    // This line is shown to the player: a secret appears only as a clue, never by name or focus.
+    const what = r?.kind === "secret" ? "a clue surfaces" : `${event.focus.replace("_", " ")}${r ? ` → ${r.name}` : ""}`
+    parts.push(`Event (chaos ${result.chaos}): ${what} | spark: ${event.spark.verb} / ${event.spark.noun}`)
+  }
+  return parts.join(" ")
+}

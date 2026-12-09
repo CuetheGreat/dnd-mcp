@@ -1,10 +1,8 @@
 /**
  * Covers the party-roster-aware behavior index.ts's party_short_rest/party_long_rest,
  * get_campaign, start_encounter (includeParty), and suggest_encounter_difficulty handlers
- * implement on top of Campaign.partyMembers -- index.ts itself can't be imported in tests (it
- * calls server.connect(transport) at module load and hangs on stdin, per CLAUDE.md), so this
- * replicates each handler's logic directly against the same Character/characterStore/Campaign/
- * Encounter primitives they call. Campaign objects here are used purely in-memory (like
+ * implement on top of Campaign.partyMembers, via the real functions in party.ts. Campaign
+ * objects here are used purely in-memory (like
  * encounterCampaignSync.test.ts) since none of this logic touches campaignStore/campaign.json;
  * characters are real, disk-backed characterStore records (like encounterCharacterSync.test.ts)
  * since the rest tools actually save to them.
@@ -17,6 +15,18 @@ import { fileURLToPath } from "url";
 import { Character, characterSummary } from "./character.js";
 import { save, loadOrThrow, exists, slugify } from "./characterStore.js";
 import { Campaign } from "./campaign.js";
+import {
+  expandCombatantsWithParty,
+  partyLongRest,
+  partyShortRest,
+  resolvePartyCharacters,
+  resolvePartyLevels as resolvePartyLevelsFromCampaign,
+} from "./party.js";
+
+// get_campaign's partyRoster composition.
+function partyRoster(campaign: Campaign) {
+  return resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) => characterSummary(character));
+}
 
 const charactersDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -49,96 +59,6 @@ function makeCampaign(partyMembers: string[]): Campaign {
   const campaign = new Campaign({ name: "The Ember Hollow Saga" });
   for (const name of partyMembers) campaign.addPartyMember(name);
   return campaign;
-}
-
-// Mirrors index.ts's resolvePartyCharacters helper -- slug-deduped, load-failure-tolerant.
-function resolvePartyCharacters(
-  partyMembers: string[],
-): { resolved: { name: string; character: Character }[]; skipped: string[] } {
-  const seenSlugs = new Set<string>();
-  const resolved: { name: string; character: Character }[] = [];
-  const skipped: string[] = [];
-  for (const name of partyMembers) {
-    const slug = slugify(name);
-    if (seenSlugs.has(slug)) continue;
-    if (!exists(name)) {
-      skipped.push(name);
-      continue;
-    }
-    let character: Character;
-    try {
-      character = loadOrThrow(name);
-    } catch {
-      skipped.push(name);
-      continue;
-    }
-    seenSlugs.add(slug);
-    resolved.push({ name, character });
-  }
-  return { resolved, skipped };
-}
-
-// Mirrors index.ts's get_campaign handler's partyRoster enrichment.
-function partyRoster(campaign: Campaign) {
-  return resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) =>
-    characterSummary(character),
-  );
-}
-
-// Mirrors index.ts's party_short_rest handler.
-function partyShortRest(campaign: Campaign) {
-  const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers);
-  const rested: { name: string; resources: Character["resources"] }[] = [];
-  for (const { name, character } of resolved) {
-    character.shortRest();
-    save(character);
-    rested.push({ name, resources: character.resources });
-  }
-  return { rested, skipped };
-}
-
-// Mirrors index.ts's party_long_rest handler.
-function partyLongRest(campaign: Campaign) {
-  const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers);
-  const results: { name: string; hp: number; hitDiceRemaining: number; exhaustionLevel: number }[] = [];
-  for (const { name, character } of resolved) {
-    character.longRest();
-    save(character);
-    results.push({
-      name,
-      hp: character.hp,
-      hitDiceRemaining: character.hitDiceRemaining,
-      exhaustionLevel: character.exhaustionLevel(),
-    });
-  }
-  return { results, skipped };
-}
-
-// Mirrors index.ts's start_encounter handler's includeParty expansion.
-function expandCombatantsWithParty(
-  combatants: { name: string }[],
-  includeParty: boolean,
-  campaign: Campaign,
-): { name: string; modifier: number; xp: number }[] {
-  if (!includeParty) return combatants as { name: string; modifier: number; xp: number }[]
-  const explicitSlugs = new Set(combatants.map(c => slugify(c.name)));
-  const partyAdditions = resolvePartyCharacters(campaign.partyMembers)
-    .resolved.filter(({ name }) => !explicitSlugs.has(slugify(name)))
-    .map(({ name }) => ({ name, modifier: 0, xp: 0 }));
-  return [...(combatants as { name: string; modifier: number; xp: number }[]), ...partyAdditions];
-}
-
-// Mirrors index.ts's resolvePartyLevelsFromCampaign helper (suggest_encounter_difficulty).
-function resolvePartyLevelsFromCampaign(campaign: Campaign): number[] {
-  const levels = resolvePartyCharacters(campaign.partyMembers)
-    .resolved.map(({ character }) => character.level)
-    .filter((level): level is number => level !== undefined);
-  if (levels.length === 0) {
-    throw new Error(
-      "No partyMembers resolved to a saved character with a level set -- pass partyLevels explicitly.",
-    );
-  }
-  return levels;
 }
 
 describe("start_encounter's includeParty expansion", () => {
@@ -357,5 +277,35 @@ describe("party_long_rest", () => {
 
     assert.equal(result.results.length, 1);
     assert.equal(loadOrThrow("Yasha").exhaustionLevel(), 1);
+  });
+});
+
+describe("party_long_rest and the dead", () => {
+  test("skips a dead party member instead of reviving them", () => {
+    makePersistedCharacter("Rest Alive", { hp: 3 });
+    makePersistedCharacter("Rest Dead", { hp: 0, deathSaveFailures: 3 });
+    const result = partyLongRest(makeCampaign(["Rest Alive", "Rest Dead"]));
+
+    assert.deepEqual(result.results.map(r => r.name), ["Rest Alive"]);
+    assert.deepEqual(result.skipped, ["Rest Dead (dead)"]);
+    assert.equal(loadOrThrow("Rest Dead").isDead(), true);
+  });
+
+  test("skips a party member at 0 hp: a long rest needs at least 1 hp", () => {
+    makePersistedCharacter("Rest Up", { hp: 3 });
+    makePersistedCharacter("Rest Down", { hp: 0, deathSaveFailures: 1 });
+    const result = partyLongRest(makeCampaign(["Rest Up", "Rest Down"]));
+
+    assert.deepEqual(result.skipped, ["Rest Down (at 0 HP)"]);
+    assert.equal(loadOrThrow("Rest Down").hp, 0);
+  });
+});
+
+describe("includeParty and the dead", () => {
+  test("a dead party member isn't added to the fight", () => {
+    makePersistedCharacter("Party Alive");
+    makePersistedCharacter("Party Dead", { hp: 0, deathSaveFailures: 3 });
+    const expanded = expandCombatantsWithParty([], true, makeCampaign(["Party Alive", "Party Dead"]));
+    assert.deepEqual(expanded.map(c => c.name), ["Party Alive"]);
   });
 });

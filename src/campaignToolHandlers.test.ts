@@ -1,25 +1,21 @@
 /**
  * Covers the campaign-tool handler logic added/changed in index.ts for multi-campaign support
- * (start_campaign's per-name collision check, delete_campaign's optional name, list_campaigns,
- * switch_campaign). index.ts itself can't be imported in tests (it calls server.connect(transport)
- * at module load and hangs on stdin, per CLAUDE.md), so this replicates each handler's logic
- * directly against the same campaignStore/Campaign primitives they call.
+ * (start_campaign's per-name collision check, delete_campaign, list_campaigns,
+ * switch_campaign), via the real campaignStore functions those handlers call.
  */
 import { describe, test, before, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { Campaign } from "./campaign.js";
 import {
-  save,
   existsNamed,
   deleteNamed,
   list,
   getActiveName,
-  setActive,
+  startCampaign as realStartCampaign,
+  switchCampaign,
 } from "./campaignStore.js";
-import { getBBEGToneMismatchNote } from "./campaignSeed.js";
 
 const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
 const campaignsDir = path.join(dataDir, "campaigns");
@@ -68,48 +64,26 @@ after(() => {
   }
 });
 
-// Mirrors index.ts's start_campaign handler (post-multi-campaign-support), including its
-// seedId/bbegOverride tone-mismatch check. Doesn't seed real quest/NPC/location content from
-// campaign-seeds.json (that composition is covered directly in campaignSeed.test.ts) -- this
-// mirror is only responsible for the collision guard and the toneMismatch wiring.
-function startCampaign(
-  name: string,
-  seedId?: string,
-  bbegOverride?: string,
-): { campaign: Campaign; toneMismatch?: string } {
+// Records each name so afterEach can delete it, then calls the real start_campaign logic.
+function startCampaign(name: string, seedId?: string, bbegOverride?: string) {
   createdNames.push(name);
-  if (existsNamed(name)) {
-    throw new Error(`A campaign named "${name}" already exists.`);
-  }
-  const campaign = new Campaign({ name });
-  save(campaign);
-  const toneMismatch = seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined;
-  return { campaign, toneMismatch };
+  return realStartCampaign(name, seedId, bbegOverride);
 }
 
-// Mirrors index.ts's delete_campaign handler.
-function deleteCampaign(name?: string): string {
-  const targetName = name ?? getActiveName();
-  if (!targetName) {
-    throw new Error("No active campaign. Start one with start_campaign or switch_campaign.");
-  }
-  deleteNamed(targetName);
-  return targetName;
-}
+const deleteCampaign = deleteNamed;
+const listCampaigns = () => list().campaigns;
 
-// Mirrors index.ts's list_campaigns handler.
-function listCampaigns(): { name: string; currentSummary: string; active: boolean }[] {
-  const activeName = getActiveName();
-  return list().map(c => ({ ...c, active: c.name === activeName }));
-}
+describe("start_campaign bbegOverride guard", () => {
+  test("bbegOverride without seedId throws and saves nothing", () => {
+    assert.throws(() => startCampaign("Override No Seed", undefined, "Ashkar Vell"), /requires seedId/);
+    assert.equal(existsNamed("Override No Seed"), false);
+  });
 
-// Mirrors index.ts's switch_campaign handler.
-function switchCampaign(name: string): void {
-  if (!existsNamed(name)) {
-    throw new Error(`No campaign named "${name}" found.`);
-  }
-  setActive(name);
-}
+  test("a seeded start actually carries the seed's quests", () => {
+    const { campaign } = startCampaign("Seeded Content", "blackthorns-secret");
+    assert.ok(campaign.quests.length > 0);
+  });
+});
 
 describe("start_campaign name-scoped collision check", () => {
   test("starting a second campaign with a different name succeeds while the first is still saved", () => {
@@ -152,20 +126,20 @@ describe("start_campaign tone-mismatch response", () => {
   });
 });
 
-describe("delete_campaign optional name", () => {
-  test("deleting with no name deletes the active campaign and clears the pointer", () => {
+describe("delete_campaign", () => {
+  test("deleting the active campaign by name clears the pointer", () => {
     startCampaign("Active Campaign");
 
-    const deleted = deleteCampaign();
+    deleteCampaign("Active Campaign");
 
-    assert.equal(deleted, "Active Campaign");
+    assert.equal(existsNamed("Active Campaign"), false);
     assert.equal(getActiveName(), null);
   });
 
   test("deleting an explicit, non-active campaign name leaves the active pointer untouched", () => {
     startCampaign("Stays Active");
     startCampaign("Explicitly Deleted");
-    setActive("Stays Active");
+    switchCampaign("Stays Active");
 
     deleteCampaign("Explicitly Deleted");
 
@@ -175,10 +149,6 @@ describe("delete_campaign optional name", () => {
 
   test("deleting a name that doesn't exist throws", () => {
     assert.throws(() => deleteCampaign("Never Existed"), /No campaign named/);
-  });
-
-  test("deleting with no name and no active campaign throws", () => {
-    assert.throws(() => deleteCampaign(), /No active campaign/);
   });
 });
 

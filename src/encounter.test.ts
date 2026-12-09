@@ -22,6 +22,19 @@ function makeCombatant(overrides: Partial<Combatant> = {}): Combatant {
 
 describe("Encounter", () => {
   describe("constructor", () => {
+    test("rejects duplicate combatant names", () => {
+      assert.throws(
+        () => new Encounter([makeCombatant({ name: "Goblin" }), makeCombatant({ name: "Goblin" })]),
+        /Duplicate combatant name "Goblin"/,
+      );
+    });
+
+    test("applyDamage and heal reject negative amounts", () => {
+      const e = new Encounter([makeCombatant({ name: "A" })]);
+      assert.throws(() => e.applyDamage("A", -5), /negative/);
+      assert.throws(() => e.heal("A", -5), /negative/);
+    });
+
     test("sorts combatants by initiative, descending", () => {
       const e = new Encounter([
         makeCombatant({ name: "A", initiative: 5 }),
@@ -644,7 +657,7 @@ describe("encounterMultiplier", () => {
   test("shifts up a tier for a small party (1-2)", () => {
     assert.equal(encounterMultiplier(1, 2), 1.5);
     assert.equal(encounterMultiplier(2, 1), 2);
-    assert.equal(encounterMultiplier(15, 2), 4);
+    assert.equal(encounterMultiplier(15, 2), 5);
   });
 
   test("shifts down a tier for a large party (6+)", () => {
@@ -679,5 +692,65 @@ describe("suggestEncounterDifficulty", () => {
 
   test("throws for a party level outside 1-20", () => {
     assert.throws(() => suggestEncounterDifficulty([21], [10]), /No XP threshold/);
+  });
+});
+
+describe("totalXPEarned with teams", () => {
+  test("a downed ally on the party's team pays no XP; a downed enemy does", () => {
+    const base = { ac: 10, maxHp: 10, initiative: 10 };
+    const encounter = new Encounter([
+      { ...base, name: "Hero", hp: 10, isPersistedCharacter: true, xp: 0, team: "party" },
+      { ...base, name: "Wolf", hp: 0, isPersistedCharacter: false, xp: 50, team: "party" },
+      { ...base, name: "Goblin", hp: 0, isPersistedCharacter: false, xp: 25, team: "enemies" },
+    ]);
+    assert.equal(encounter.totalXPEarned(), 25);
+  });
+});
+
+describe("turn order with downed combatants", () => {
+  const base = { ac: 10, maxHp: 10, xp: 0 };
+  const roster = () => new Encounter([
+    { ...base, name: "Starter", hp: 10, initiative: 30, isPersistedCharacter: false, team: "enemies" },
+    { ...base, name: "Dying Hero", hp: 0, initiative: 20, isPersistedCharacter: true, team: "party" },
+    { ...base, name: "Dead Hero", hp: 0, initiative: 15, isPersistedCharacter: true, isDead: true, team: "party" },
+    { ...base, name: "Downed Orc", hp: 0, initiative: 12, isPersistedCharacter: false, team: "enemies" },
+    { ...base, name: "Ally", hp: 10, initiative: 10, isPersistedCharacter: true, team: "party" },
+  ]);
+
+  test("a downed-but-alive persisted character still gets a turn (to roll death saves)", () => {
+    const encounter = roster();
+    assert.equal(encounter.nextTurn().name, "Dying Hero");
+  });
+
+  test("a dead persisted character and a downed monster are skipped", () => {
+    const encounter = roster();
+    encounter.nextTurn();
+    assert.equal(encounter.nextTurn().name, "Ally");
+  });
+
+  test("upcomingTurns uses the same rule", () => {
+    assert.deepEqual(roster().upcomingTurns(3).map(t => t.combatant.name), ["Dying Hero", "Ally", "Starter"]);
+  });
+});
+
+describe("opening turn", () => {
+  test("a fight opens on the first combatant who takes a turn, not a dead hero", () => {
+    const base = { ac: 10, maxHp: 10, xp: 0 };
+    const encounter = new Encounter([
+      { ...base, name: "Dead Fast", hp: 0, initiative: 25, isPersistedCharacter: true, isDead: true },
+      { ...base, name: "Live", hp: 10, initiative: 10, isPersistedCharacter: true },
+    ]);
+    assert.equal(encounter.getCurrentTurn().name, "Live");
+    assert.equal(encounter.round, 1);
+  });
+});
+
+describe("combatant name suggestions", () => {
+  test("a misspelled combatant name suggests the real one", () => {
+    const encounter = new Encounter([
+      { name: "Goblin Archer", ac: 13, hp: 7, maxHp: 7, initiative: 12, isPersistedCharacter: false, xp: 50 },
+      { name: "Thorn", ac: 15, hp: 20, maxHp: 20, initiative: 8, isPersistedCharacter: true, xp: 0 },
+    ]);
+    assert.throws(() => encounter.applyDamage("Goblin Archr", 3), /Did you mean "Goblin Archer"\?/);
   });
 });

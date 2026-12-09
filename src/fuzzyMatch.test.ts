@@ -39,3 +39,9 @@ describe("fuzzyMatch", () => {
     assert.equal(fuzzyMatch("goblin", []), undefined);
   });
 });
+
+describe("adjacent swaps", () => {
+  test("a swapped pair of letters counts as one typo", () => {
+    assert.equal(fuzzyMatch("Thron", ["Thorn", "Pike"]), "Thorn");
+  });
+});

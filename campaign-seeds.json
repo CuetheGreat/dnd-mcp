@@ -1,402 +1,1092 @@
 [
   {
     "id": "blackthorns-secret",
-    "teaser": "A secretive noble hides something in his manor cellar.",
-    "currentSummary": "The party has just arrived in a quiet town built around trade and travel. Rumors are stirring about strange happenings at the edge of town and a noble who keeps too many secrets.",
+    "teaser": "Travelers keep vanishing on the last mile before a river town, and the manor on the hill never seems to notice.",
+    "currentSummary": "Three Rivers Ford lives on tolls and passing trade, and lately on rumor: four travelers in two months reached the last mile of road before town and never arrived. The ferrymen blame wolves. The manor on the hill above the ford keeps its shutters closed by day and pays its taxes early.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Three Rivers Ford"
     ],
     "bbeg": "Lord Varnas Kell",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "pcHook": "Your sibling, a courier, was the third traveler to vanish; their last letter, posted from the ford, said they had been offered a night's lodging by someone generous. Or: the toll-keeper's guild has hired you to find out why trade is drying up.",
+    "incitingIncident": "At dusk a ferryman pulls a traveler's pack from the river: dry inside, wrapped in oilcloth, holding a dinner invitation on heavy paper with no name on it. The ferryman wants to burn it before anyone asks questions.",
+    "secrets": [
+      "Every missing traveler was alone, from out of town, and had no one waiting for them at the ford.",
+      "The manor's servants are paid triple and never stay more than a year; two former servants now live in the next town and won't speak of the cellar.",
+      "The ferrymen are paid to remember nothing about who crosses after dark.",
+      "A wasting illness ran through the manor's family a generation ago; the parish records list a burial that the family vault doesn't contain."
+    ],
+    "openingLeads": [
+      "The ferryman who found the pack, who knows which crossings were paid for in advance.",
+      "The parish clerk, who keeps the burial records and is curious about the gap in them.",
+      "The tollhouse ledger, which shows a coach leaving the manor on each night a traveler vanished."
+    ],
+    "levelRange": [
+      4,
+      9
+    ],
+    "companion": {
+      "name": "Brannoc Teal",
+      "description": "A broad, quiet ferryman in his fifties who has started sleeping with a lantern lit.",
+      "statBlock": "guard",
+      "motive": "Wants to stop lying to himself about what he ferries across after dark, without losing the job that feeds his grandchildren."
+    }
   },
   {
     "id": "the-generous-lord",
-    "teaser": "The town's most beloved benefactor is quietly feeding on its trust.",
-    "currentSummary": "The party arrives in a prosperous trade town where a beloved merchant lord's endless generosity has made him practically untouchable -- and more than one debtor has gone suspiciously quiet about their sudden good fortune.",
+    "teaser": "A merchant lord forgives every debt in town, and the town loves him for it.",
+    "currentSummary": "The town around the Rusty Anchor has never been richer: debts forgiven, festivals paid for, a new roof on the orphanage. Everyone credits the same merchant lord. A few of the people he helped have since grown oddly quiet and devoted, and the ones who ask why get warned off by their own neighbors.",
     "startingLocations": [
       "The Rusty Anchor"
     ],
     "bbeg": "Ashkar Vell",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "Your mentor took one of the lord's forgiven loans, then stopped writing to you; when you arrive, they greet you warmly and don't remember your name. Or: you owe a debt of your own, and the lord has just offered to forgive it.",
+    "incitingIncident": "At the Rusty Anchor, a drunk debtor stands on a table to toast the lord, weeps, and begs anyone listening to take the gift back from him. His friends drag him outside before he can finish.",
+    "secrets": [
+      "Everyone whose debt was forgiven sleeps soundly, dreams of the same golden hall, and wakes grateful.",
+      "The orphanage's new roof was paid for by a ledger account that predates the lord's arrival in town by sixty years.",
+      "Three people who refused a gift have moved away; one left behind a journal describing a guest whose reflection arrived a moment late.",
+      "The town's priest has stopped preaching against greed and now preaches gratitude, and doesn't remember changing his sermons."
+    ],
+    "openingLeads": [
+      "The weeping debtor, now locked in his own cellar by his family 'for his own good'.",
+      "The orphanage matron, who keeps the receipts for every gift.",
+      "A former clerk of the lord's counting-house, who quit without a reason and drinks alone at the Rusty Anchor."
+    ],
+    "levelRange": [
+      3,
+      8
+    ]
   },
   {
     "id": "the-scholars-secret",
-    "teaser": "A reclusive scholar's research has crossed a line no one's noticed yet.",
-    "currentSummary": "The party arrives near a town built beside old catacombs, where graves have been turning up disturbed and a well-liked local historian keeps politely deflecting questions about his research.",
+    "teaser": "Someone is opening the old graves around the catacombs, and closing them again with great care.",
+    "currentSummary": "The town beside the Hollowmere Catacombs is proud of its history and prouder of its historian, a kindly scholar who has catalogued the catacombs for forty years. Graves have been opened and carefully resealed, the bodies inside rearranged rather than taken. The sexton is frightened; the council would rather call it vandals.",
     "startingLocations": [
       "Hollowmere Catacombs"
     ],
     "bbeg": "Thalos Grimm",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "pcHook": "Your grandmother is buried in the catacombs, and her grave was one of those reopened. Or: the historian himself wrote to you, asking for a capable assistant to help with 'a delicate survey'.",
+    "incitingIncident": "The sexton catches you at your grandmother's grave and shows you what he found inside a resealed coffin: the bones laid out in a pattern, with chalk marks on the coffin lid in a script he can't read.",
+    "secrets": [
+      "The chalk marks are a preservation rite from a banned treatise, copied out by hand within the last year.",
+      "Every disturbed grave belongs to someone who lived past ninety.",
+      "The catacombs' lowest level was bricked up a century ago after an archivist died down there; the bricks have been removed and replaced.",
+      "The town apothecary has been selling grave-dust and nightshade to a buyer who pays in very old coins."
+    ],
+    "openingLeads": [
+      "The sexton, who keeps a list of the disturbed graves and their dates.",
+      "The apothecary, who would rather not say who buys the nightshade.",
+      "The bricked-up lowest level of the catacombs, where the mortar is fresh."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "the-unseen-hand",
-    "teaser": "Someone is quietly running every criminal enterprise in town, and no one's ever seen their face.",
-    "currentSummary": "The party arrives in a town where petty crime has gotten strangely organized -- gangs that used to fight each other now seem to answer to someone nobody can name.",
+    "teaser": "The dockside gangs of a fog-bound port have stopped fighting each other, and nobody knows who made the peace.",
+    "currentSummary": "Grayport's gangs spent years knifing each other over the fog-shrouded docks. This spring they stopped, all at once, and started paying the same tithe to someone nobody has seen. Crime is down, smuggling is up, and the harbor council has started voting, under some unseen duress, for whatever the docks want.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Grayport"
     ],
     "bbeg": "The Whisper",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "A gang boss you once worked with sent for you, then turned up dead in the harbor the morning you arrived. Or: the harbormaster's daughter hired you, quietly, because she thinks her father is being blackmailed.",
+    "incitingIncident": "Your contact's body is pulled from the water with a single silver coin in its mouth, and three gang members who should be rivals stand side by side at the dock to watch, saying nothing.",
+    "secrets": [
+      "The silver coin is the tithe token: everyone in the network carries one, and each is stamped with a number.",
+      "No one in the network has met the boss in person; orders arrive through a chain of five intermediaries, each knowing only the next.",
+      "The harbormaster is being blackmailed over a shipwreck he caused twenty years ago.",
+      "The gangs agreed to the peace because each was offered the other's worst secret."
+    ],
+    "openingLeads": [
+      "The harbormaster's daughter, who has copied the papers her father signed.",
+      "A fence at the fish market who launders the tithe coins.",
+      "Your dead contact's room, which someone has already searched, though not well."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "the-gathering-warbands",
-    "teaser": "A hobgoblin warlord is uniting the frontier's warbands under one banner.",
-    "currentSummary": "The party arrives at a hardened frontier garrison town where scouts report that warband raids, once chaotic, have suddenly become suspiciously coordinated.",
+    "teaser": "The frontier's raiders used to burn out fighting each other. This year they are marching in step.",
+    "currentSummary": "Northwatch has held the frontier for a century because the hobgoblin warbands beyond it never cooperated. This season their raids hit three supply caravans on the same night, on three different roads. The garrison commander is rationing arrows and asking for volunteers to ride the supply line.",
     "startingLocations": [
       "Northwatch"
     ],
     "bbeg": "Grash Ironjaw",
-    "tone": "war-epic"
+    "tone": "war-epic",
+    "pcHook": "You served at Northwatch once and still owe the commander your life. Or: your family's caravan was one of the three hit, and your cousin is among the captives.",
+    "incitingIncident": "A burning supply wagon rolls into Northwatch's gate with no driver, and nailed to its side is a message in clean Common: the garrison may leave the frontier in peace before the first snow.",
+    "secrets": [
+      "The raiders are being drilled in formations copied from a human military manual taken in a raid two years ago.",
+      "One of the garrison's own quartermasters has been selling route schedules to a trader who works both sides.",
+      "Two of the oldest warbands have not joined and are being starved out; they would talk to an envoy.",
+      "The captives from the caravans are alive and being taught to repair weapons."
+    ],
+    "openingLeads": [
+      "The commander, who needs an escort for the next supply run.",
+      "The trader who buys and sells on both sides of the frontier.",
+      "The two holdout warbands, camped in the hills to the east."
+    ],
+    "levelRange": [
+      1,
+      5
+    ],
+    "companion": {
+      "name": "Sergeant Ilse Varrow",
+      "description": "A scarred, practical garrison sergeant with a crossbow and no patience for heroics.",
+      "statBlock": "veteran",
+      "motive": "Wants to get her soldiers home alive and thinks the commander is too proud to ask for help."
+    }
   },
   {
     "id": "the-widening-tear",
-    "teaser": "A reclusive archmage's forbidden research is tearing a hole in reality.",
-    "currentSummary": "The party arrives in a town near a toppled wizard's tower, where small, unexplained magical mishaps have been quietly increasing for months.",
+    "teaser": "Near a fallen tower, the small magical accidents are getting bigger.",
+    "currentSummary": "For months the farms around the toppled Cracked Spire have put up with small wrongness: milk curdling into glass, a well that fills from the sky. Last night a farmhouse disappeared for an hour and came back with snow on its roof in midsummer and a stranger asleep in the hayloft.",
     "startingLocations": [
       "The Cracked Spire"
     ],
     "bbeg": "Archmage Voltaire Sennes",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "pcHook": "You studied briefly under a wizard who once worked at the Spire, and your old teacher has sent you to see whether the rumors are true. Or: the farmhouse that vanished belongs to your aunt.",
+    "incitingIncident": "The stranger from the hayloft wakes, speaks a language nobody knows, and draws a perfect map of the Spire as it stood before it fell, with one extra room at the top.",
+    "secrets": [
+      "The Spire did not fall by accident; it was toppled deliberately to hide what was being built inside it.",
+      "The mishaps follow a spiral centered on the Spire, and each lap of the spiral is wider than the last.",
+      "The stranger comes from a place on the other side of the tear, and more of their people are trying to come through.",
+      "Someone is still buying rare reagents in the next town and having them delivered to an abandoned mill near the Spire."
+    ],
+    "openingLeads": [
+      "The stranger from the hayloft and their map of the extra room.",
+      "Your aunt's neighbors, who have been charting the mishaps on a barn door.",
+      "The abandoned mill, where the reagent deliveries go."
+    ],
+    "levelRange": [
+      4,
+      9
+    ],
+    "startingStage": 2
   },
   {
     "id": "the-fens-bargain",
-    "teaser": "An ancient hag in the swamp always keeps her word -- which is exactly the problem.",
-    "currentSummary": "The party arrives near a fog-choked swamp where livestock keep turning up slaughtered and locals trade nervous stories about a witch who never breaks a bargain.",
+    "teaser": "A witch in the swamp always keeps her word, and the families who once asked her for help are about to find out what that means.",
+    "currentSummary": "Livestock along the edge of Gallowmere Fen are being slaughtered one farm at a time, in a careful pattern no wolf would make. The farmers have hired hunters, laid traps and found nothing. The oldest folk in the villages have stopped helping with the search and started locking their doors at night.",
     "startingLocations": [
       "Gallowmere Fen"
     ],
     "bbeg": "Grizelda of the Fen",
-    "tone": "gothic-horror"
-  },
-  {
-    "id": "the-duchess-ledger",
-    "teaser": "A regional ruler's court is rotten underneath its polished appearance.",
-    "currentSummary": "The party arrives in a town under the rule of an aging duchess, where whispers say the treasury's numbers haven't added up in a long time and the local magistrate's rulings always seem to favor the same people.",
-    "startingLocations": [
-      "The Rusty Anchor"
+    "tone": "gothic-horror",
+    "pcHook": "Your grandfather went into the fen once to ask for something, and came back with it; his name is the next on a list nailed to a farm gate. Or: a farmer has offered you a year's harvest to end the killings.",
+    "incitingIncident": "You find the next farm on the pattern's route before the slaughter happens, and an old woman is waiting there with a lantern, polite, asking if you've come to pay what's owed.",
+    "secrets": [
+      "Every family being hit has an ancestor who made a bargain in the fen, and each bargain was worded so payment could fall due on descendants.",
+      "The slaughtered animals are counted against the debts; when the animals run out, the payment changes.",
+      "A copy of every bargain is written in a ledger kept in a hut that only appears in the fog.",
+      "One bargain was never collected because its terms were fulfilled early, and the family that holds it knows a loophole."
     ],
-    "bbeg": "Duchess Isolde Marrow",
-    "tone": "political-intrigue"
+    "openingLeads": [
+      "The list nailed to the farm gate, with names going back three generations.",
+      "The oldest woman in the village, who made her own bargain at sixteen.",
+      "The fog line at the edge of the fen, where the hut is said to appear."
+    ],
+    "levelRange": [
+      1,
+      4
+    ]
   },
   {
     "id": "the-withering-ground",
-    "teaser": "Something long sealed away has started spreading again, and it doesn't negotiate.",
-    "currentSummary": "The party arrives near an abandoned mine where a patch of dead, blackened ground has been slowly growing for weeks, and a nearby warded vault is showing its first cracks in generations.",
+    "teaser": "Something under an abandoned mine has started spreading, and it doesn't stop.",
+    "currentSummary": "A patch of black, dead ground beside the abandoned Duskstone mine has been growing a few feet a day for a month. Birds won't fly over it. The old enchantment holding shut the vault below the mine has begun to fail, and the miners' guild that once tended its wards no longer exists.",
     "startingLocations": [
       "Duskstone Hollow"
     ],
     "bbeg": "The Withering",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "pcHook": "Your family were the last wardens of the vault before the guild dissolved, and you were taught a few words of a rite you never thought you'd use. Or: the town's reeve has offered a reward to anyone who'll go down and look.",
+    "incitingIncident": "A goat wanders onto the black ground and dissolves while you watch, and a crack in the earth beside the mine exhales a breath of cold air that smells of old coins.",
+    "secrets": [
+      "The vault's wards were renewed every seven years; the last renewal was missed eleven years ago.",
+      "The full rite is carved on the inner door of the vault, but half of it was chiseled away by a thief looking for gold.",
+      "The black ground spreads faster at night and slows in sunlight.",
+      "A second, smaller vault exists beneath the town chapel, built as a fallback, and nobody alive remembers it."
+    ],
+    "openingLeads": [
+      "Your family's old warden's journal, which mentions a second vault.",
+      "The thief who chiseled the door, now an old man living above the tavern.",
+      "The mine itself, where the crack is widening."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "silence-from-karth-molun",
-    "teaser": "A lost dwarven capital fell in a single night centuries ago -- and something down there is stirring again.",
-    "currentSummary": "The party arrives at a prospecting camp near the ruins of a lost dwarven capital, where recent disappearances and unexplained tremors have brought work to a halt.",
+    "teaser": "A lost dwarven capital fell in a single night centuries ago, and its old watch-wards have just gone dark.",
+    "currentSummary": "A prospecting camp has grown up beside the ruins of Karth Molun, the dwarven capital that fell in one night three hundred years ago. This month the prospectors stopped sending word, tremors shook the valley, and the old watch-wards over the ruins went dark for the first time in living memory.",
     "startingLocations": [
       "Ruins of Karth Molun"
     ],
     "bbeg": "The Deep That Waits",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "pcHook": "You carry a dwarven warden's token passed down in your family, and the dwarves who sent you think it may still open the ward-halls. Or: the mining company has hired you to find out what happened to its crew.",
+    "incitingIncident": "The camp is empty when you arrive except for one prospector, sitting at the mouth of the main shaft, humming a tune she says the mountain taught her last night.",
+    "secrets": [
+      "Karth Molun did not fall to an army; its people sealed something below them and died holding the seal.",
+      "The watch-wards are fed by the warden-tokens of the dead; most tokens have been looted and sold over the centuries.",
+      "The tremors come in a slow rhythm, like breathing, and each breath is deeper than the last.",
+      "A sealed archive in the ruins holds the original binding rite, written in an old dwarvish dialect only a few scholars still read."
+    ],
+    "openingLeads": [
+      "The humming prospector, who remembers where her crew went down.",
+      "A trader in the nearest town who has been buying warden-tokens from grave robbers.",
+      "The sealed archive, marked on an old dwarven map in the company office."
+    ],
+    "levelRange": [
+      5,
+      12
+    ],
+    "companion": {
+      "name": "Durra Coalhand",
+      "description": "A stern dwarven ward-keeper's apprentice who has read every surviving record of Karth Molun and never been inside it.",
+      "statBlock": "priest",
+      "motive": "Wants to finish what her ancestors started, and is afraid she won't be brave enough when it counts."
+    }
   },
   {
     "id": "the-waking-god",
-    "teaser": "A defrocked priest is trying to finish a resurrection ritual his church buried centuries ago.",
-    "currentSummary": "The party arrives in a town built around a temple rebuilt from its own ashes, where offerings keep vanishing from a ruined altar outside town and a respected church official has grown strangely evasive about temple finances.",
+    "teaser": "Offerings keep vanishing from a ruined altar outside a cathedral city, and the church would rather not discuss why.",
+    "currentSummary": "The city around Sunspire Cathedral was rebuilt from its own ashes three centuries ago, and its church has kept a calendar of silence about the fire ever since. Lately the offerings left at the ruined Cracked Altar outside the walls have been disappearing, and a respected deacon has grown evasive about where the temple's money is going.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Sunspire Cathedral"
     ],
     "bbeg": "Prelate Ashur Vane",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "pcHook": "You were raised an orphan by the cathedral's sisters, and one of them has asked you, privately, to look into the missing money. Or: an acolyte you knew from childhood has vanished from the novices' hall.",
+    "incitingIncident": "During the evening bells, the light through the cathedral's great window turns the color of ash for a full minute, and only you and one frightened novice seem to notice.",
+    "secrets": [
+      "The great fire three centuries ago was started by a rite performed inside the cathedral, not by lightning as the histories say.",
+      "The church's archive keeps a sealed volume describing that rite, and a page has recently been cut from it.",
+      "Novices with no family are being recruited at night for a 'devotional study' that meets outside the walls.",
+      "The ash-colored light happens whenever the altar outside town receives a blood offering."
+    ],
+    "openingLeads": [
+      "The frightened novice, who has seen the night meetings.",
+      "The temple's account books, kept by a clerk who has noticed the gaps.",
+      "The Cracked Altar outside the walls, where fresh offerings were left last night."
+    ],
+    "levelRange": [
+      5,
+      11
+    ]
   },
   {
     "id": "crown-of-eternity",
-    "teaser": "A master thief stole an immortality-granting crown and has no intention of selling it.",
-    "currentSummary": "The party arrives at a crossroads inn buzzing with news of a stolen royal heirloom, its theft already spawning a small crowd of bounty hunters, fences, and at least one increasingly desperate royal courier.",
+    "teaser": "A royal crown that is said to grant eternal life has been stolen, and every bounty hunter in the region wants it.",
+    "currentSummary": "The Weary Wanderer, a crossroads inn, is full of bounty hunters, fences and one increasingly desperate royal courier. A crown that legend says grants eternal life was stolen from the royal vaults a week ago. Rumor puts the thief somewhere within a day's ride, and the courier will pay almost anything to get it back before the king learns it's gone.",
     "startingLocations": [
       "The Weary Wanderer"
     ],
     "bbeg": "Corvane Ashlight",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "The royal courier is your former partner, and you're the only person they trust not to keep the crown. Or: you were framed for the theft and have a week to prove otherwise.",
+    "incitingIncident": "A bounty hunter at the next table is stabbed with a poisoned needle while reaching for a wanted poster, and the poster has your face drawn on it.",
+    "secrets": [
+      "The buyer said to have commissioned the theft does not exist; the thief invented him to send pursuers in the wrong direction.",
+      "The crown's immortality comes at a price recorded only in a scholar's treatise kept on Arcanum Row.",
+      "Two of the bounty hunters at the inn are working together and plan to kill whoever finds the crown first.",
+      "The courier's superiors have quietly hired a second agent to recover the crown and silence the courier."
+    ],
+    "openingLeads": [
+      "The poisoned bounty hunter, who knew something worth killing for.",
+      "A fence at the inn who was offered the crown and refused it.",
+      "A scholar on Arcanum Row who has received a strange commission to translate old texts about the crown."
+    ],
+    "levelRange": [
+      3,
+      7
+    ]
   },
   {
     "id": "the-dragons-bargain",
-    "teaser": "A dragon wants the logging town's forest -- and is willing to negotiate instead of simply taking it.",
-    "currentSummary": "The party arrives in a logging town that's lost two crews to the woods this month, just as a message arrives, written in surprisingly good handwriting, proposing a trade the town council is afraid to refuse and afraid to accept.",
+    "teaser": "A dragon wants a logging town's forest, and she has sent a very polite letter to say so.",
+    "currentSummary": "Wolfden has lost two logging crews in the northern woods this month. Today a letter arrived in elegant handwriting, offering to return the crews alive in exchange for the forest north of the river. The council is afraid to refuse and afraid to accept, and the town is already splitting over it.",
     "startingLocations": [
       "Wolfden"
     ],
     "bbeg": "Ashcaller",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "One of the missing loggers is your brother, and you have a seat at the council meeting because of it. Or: the council has chosen you to carry its answer to the dragon, because nobody else will.",
+    "incitingIncident": "At the emergency council meeting, the mill-owner moves to accept the dragon's terms before anyone else can speak, and half the room agrees with him.",
+    "secrets": [
+      "The missing crews are alive, held in a ruined hunting lodge in the northern woods, and well fed.",
+      "The mill-owner has already received a private letter promising his mill will be spared whatever happens.",
+      "The forest north of the river hides an old elven shrine that the dragon wants more than the timber.",
+      "A retired dragon hunter lives a day's walk away and knows how this kind of dragon negotiates."
+    ],
+    "openingLeads": [
+      "The mill-owner, who is pushing a little too hard for peace.",
+      "The retired dragon hunter, who wants nothing to do with any of it.",
+      "The edge of the northern woods, where the last crew's axes were found stuck in the trees."
+    ],
+    "levelRange": [
+      3,
+      10
+    ]
   },
   {
     "id": "the-missing-monarch",
-    "teaser": "The king vanished without a trace, and the woman running the kingdom in his absence is in no hurry to find him.",
-    "currentSummary": "The party arrives at Concord Spire during an emergency council session -- the king has been missing for two weeks, and the chancellor governing in his stead has just proposed making the arrangement \"temporarily\" permanent.",
+    "teaser": "The king has been missing for two weeks, and the council governing in his name has just called an emergency session.",
+    "currentSummary": "Concord Spire has been without its king for two weeks. Today, at an emergency council session, the chancellor governing in his place proposed making the arrangement 'temporarily' permanent. Half the council looks relieved, the other half looks frightened, and the palace guard is suddenly everywhere.",
     "startingLocations": [
       "Concord Spire"
     ],
     "bbeg": "Chancellor Petra Voss",
-    "tone": "political-intrigue"
+    "tone": "political-intrigue",
+    "pcHook": "The king knighted you years ago for a service no one else knows about, and he once told you where he would go if he ever had to disappear. Or: the queen's handmaid has hired you because she trusts no one in the palace.",
+    "incitingIncident": "As the council votes, a guard slips you a folded note in the king's handwriting: three words, a place, and a date that is tomorrow.",
+    "secrets": [
+      "The king left the palace willingly, the night after a furious argument about a war he refused to fight.",
+      "He is alive, being kept comfortable at a hunting lodge in the hills, and is not allowed to leave.",
+      "The war the king refused to fight would have saved a border province that is now quietly starving.",
+      "The captain of the palace guard is loyal to the king and has been waiting for someone to trust."
+    ],
+    "openingLeads": [
+      "The note in the king's handwriting and the meeting it names.",
+      "The queen's handmaid, who saw who left the palace with the king.",
+      "The captain of the palace guard, who has started posting his own men at odd doors."
+    ],
+    "levelRange": [
+      1,
+      5
+    ]
   },
   {
     "id": "houses-at-war",
-    "teaser": "Two noble houses have feuded for generations -- and one of them just decided to end it for good.",
-    "currentSummary": "The party arrives in a town caught between two rival noble houses, where minor sabotage and public insults have started giving way to something with real blood in it.",
+    "teaser": "Two milling houses have feuded over the wind for three generations, and this year the feud drew blood.",
+    "currentSummary": "Windmere's grain is ground by the mills of two old houses, House Thorne and the Lisles, who have fought over water rights, wind rights and marriages for three generations. It used to be insults and broken sails. Last week a Lisle mill burned with the miller inside, and the Lisle heir has gone into hiding.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Windmere"
     ],
     "bbeg": "Baroness Vesper Thorne",
-    "tone": "political-intrigue"
+    "tone": "political-intrigue",
+    "pcHook": "You were betrothed to the Lisle heir as a child, an arrangement both families have since forgotten, until the heir sends for you. Or: the town reeve has deputized you because no one local is neutral.",
+    "incitingIncident": "At the burned miller's funeral, the dead man's widow points at the Thorne family pew and screams that they will hang for it, and a Lisle cousin draws a knife.",
+    "secrets": [
+      "The lamp oil that started the fire was bought in the next town by a servant who has since been given a cottage on a quiet estate far from Windmere.",
+      "The Lisles are deep in debt, and a lender's agent has quietly been buying up their loans.",
+      "The Lisle heir saw who set the fire and is hiding because that person is someone they trusted.",
+      "If the Lisles lose their milling charter, Windmere's grain rights pass to the only other milling house in town."
+    ],
+    "openingLeads": [
+      "The Lisle heir, hiding in a disused mill on the north ridge.",
+      "The lamp-oil seller in the next town, who remembers the buyer.",
+      "The lender's agent, who has been visiting the Lisles' accountant."
+    ],
+    "levelRange": [
+      1,
+      5
+    ]
   },
   {
     "id": "revolution-in-the-streets",
-    "teaser": "A regent's grip on power is slipping, and the streets are deciding whether to help him lose it faster.",
-    "currentSummary": "The party arrives in a town simmering under a regent's increasingly heavy-handed rule, where whispered talk of rebellion in the town guard has started sounding less like talk.",
+    "teaser": "In a city that lives on rationed water, the guard is starting to talk about who should hold the key to the cistern.",
+    "currentSummary": "Grimtide Cistern is a city built around an underground reservoir in a drought-stricken land, and every cup is rationed by the regent's office. The rations were cut again this month. In the barracks, guards who used to enforce the rationing have started meeting in secret, and the regent has started hanging people for talking.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Grimtide Cistern"
     ],
     "bbeg": "High Regent Corvin Ashe",
-    "tone": "political-intrigue"
+    "tone": "political-intrigue",
+    "pcHook": "Your father is one of the guard officers meeting in secret, and he has asked you to carry a message he can't risk sending himself. Or: the regent's office has hired you as an informant, with a full water ration as pay.",
+    "incitingIncident": "In the ration queue, a child is caught carrying a forged water token, and the guard who catches her lets her go, then looks straight at you to see if you'll report it.",
+    "secrets": [
+      "The cistern holds far more water than the rationing suggests; the regent's clerk has been selling the surplus to a neighboring city and doctoring the gauges to hide it.",
+      "The guard faction has two leaders who disagree about whether to spare the regent's life.",
+      "The forged water tokens come from the same clerk, who is skimming from both sides.",
+      "If the cistern's main valve is opened without the counter-valve, the lower city floods."
+    ],
+    "openingLeads": [
+      "The guard who let the child go, who wants to know which side you're on.",
+      "The clerk in the regent's office who signs the ration orders.",
+      "The child with the forged token, who knows where it was made."
+    ],
+    "levelRange": [
+      1,
+      5
+    ],
+    "startingStage": 2
   },
   {
     "id": "the-vanishing-village",
-    "teaser": "An entire village disappeared overnight -- but something is still dreaming about it.",
-    "currentSummary": "The party arrives in a farming village near where a neighboring settlement stood just last week -- now an empty field, its buildings gone without a mark, while the survivors nearby all report the exact same nightmare.",
+    "teaser": "A whole village vanished overnight, and the people in the next village over are all having the same dream.",
+    "currentSummary": "Last week the village of Willow's Bend stood across the river from Millbrook Crossing. Now there is only an empty field, with no ash, no rubble and no tracks. Every night since, the people of Millbrook have dreamed of the same thing: Willow's Bend, intact, with its people standing in the street, staring at the sky.",
     "startingLocations": [
       "Millbrook Crossing"
     ],
     "bbeg": "Morvath the Collector",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "pcHook": "Your oldest friend married into Willow's Bend last spring, and in last night's dream they looked straight at you and said your name. Or: the river trade guild has hired you because its warehouses were in Willow's Bend.",
+    "incitingIncident": "You wake from the shared dream holding a pebble from Willow's Bend's well, which was not in your hand when you fell asleep.",
+    "secrets": [
+      "The village isn't destroyed; it is held, whole, inside a dream, and things can be carried in and out of it by someone who is asleep.",
+      "The dream grows more frightening every night, and the villagers in it are slowly forgetting the waking world.",
+      "A peddler sold charms in Willow's Bend the week before it vanished, and every house bought one.",
+      "Anyone who dies in the dream does not wake up."
+    ],
+    "openingLeads": [
+      "The pebble from the well, and anyone in Millbrook who has also brought something back.",
+      "The peddler who sold the charms, last seen heading toward the hills.",
+      "The empty field itself, where the dream feels closest at midnight."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "the-haunted-manor",
-    "teaser": "A ruined keep's newest visitors keep hearing footsteps from a wing that's supposed to be empty.",
-    "currentSummary": "The party arrives in a town overshadowed by a long-abandoned, once-besieged keep, where a woman who by all records died there generations ago has reportedly been seen pacing its walls every night since.",
+    "teaser": "A woman paces the walls of an old keep every night, and lately she has started calling to the living by name.",
+    "currentSummary": "Stormwatch Keep is a coastal town that still mans its watchtower around the clock, out of a habit nobody can quite explain. Up the coast stands Wraithhold, the keep that broke a siege generations ago and was abandoned afterward. A woman in an old-fashioned gown has been seen pacing its walls every night, and now she calls down to passersby by name.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Stormwatch Keep"
     ],
     "bbeg": "The Lady in the Glass",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "pcHook": "Last night she called your name from the walls, and your family has lived on this coast for as long as anyone can remember. Or: the town council has hired you to find out why the lighthouse-keeper walked into Wraithhold and didn't come out.",
+    "incitingIncident": "A girl comes running into town at dusk, soaked and terrified, saying the woman on the walls asked her whether the relief ships have come yet, and that her little brother went inside to answer.",
+    "secrets": [
+      "The siege was lifted by a relief fleet that arrived three days too late for the keep's defenders.",
+      "The town's watchtower is manned around the clock because of an oath sworn to the keep's last commander, and nobody remembers why.",
+      "The old commander's sealed orders, describing the end of the siege, are buried in the town's chapel crypt.",
+      "Anyone who stays inside Wraithhold past dawn begins to believe the siege is still going on."
+    ],
+    "openingLeads": [
+      "The girl whose brother went inside, who knows which gate he used.",
+      "The chapel crypt, where the town's oldest records are kept.",
+      "The watchtower's night keeper, whose family has stood that watch for generations."
+    ],
+    "levelRange": [
+      1,
+      4
+    ]
   },
   {
     "id": "murder-in-the-marketplace",
-    "teaser": "A merchant was murdered in broad daylight, and the magistrate investigating is the one who ordered it.",
-    "currentSummary": "The party arrives just after a respected merchant was stabbed to death in the crowded marketplace in full view of dozens of witnesses, none of whom agree on a single detail about the killer.",
+    "teaser": "A merchant was stabbed in a crowded market at noon, and none of the dozens of witnesses agree on what they saw.",
+    "currentSummary": "A respected merchant was stabbed to death at noon in the market by the Rusty Anchor, in front of dozens of witnesses who can't agree on a single detail of the killer. The merchant had been asking questions about the town treasury's accounts. The magistrate has taken personal charge of the case and promised an arrest within the week.",
     "startingLocations": [
       "The Rusty Anchor"
     ],
     "bbeg": "Magistrate Elric Vance",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "The merchant was your employer, and you were supposed to meet him an hour after he died. Or: the magistrate has arrested your friend for the murder and given you until the hanging to prove it wasn't them.",
+    "incitingIncident": "Clearing out the merchant's stall, you find a ledger page sewn into the lining of his coat, listing payments from the treasury to a name you don't recognize, and someone is watching you from across the square.",
+    "secrets": [
+      "The merchant hid a second copy of his evidence with his daughter, who doesn't know what she's holding.",
+      "The killer was hired through a go-between who drinks at the Rusty Anchor.",
+      "The witnesses disagree because a hired performer created a disturbance on the other side of the market a moment before the stabbing.",
+      "The treasury's ledger keeper went missing a month ago and is hiding, terrified, in the merchant's own warehouse."
+    ],
+    "openingLeads": [
+      "The ledger page from the merchant's coat.",
+      "The performer who caused the disturbance, who has suddenly left town.",
+      "The merchant's warehouse, which the magistrate's men have sealed."
+    ],
+    "levelRange": [
+      1,
+      4
+    ]
   },
   {
     "id": "zombie-apocalypse",
-    "teaser": "The dead in a quiet mining village didn't stay buried, and they're not staying quiet either.",
-    "currentSummary": "The party arrives to find the road to Ember Hollow littered with abandoned carts, and the few survivors fleeing the other way insist the village's own graveyard is the reason no one else is coming out.",
+    "teaser": "The dead in a quiet mining village didn't stay buried, and nobody else is coming out.",
+    "currentSummary": "The road to Ember Hollow is littered with abandoned carts. The few survivors fleeing the other way say the village's own graveyard is the reason no one else is coming out, and that the dead are digging their way up through every grave in the churchyard. Nobody has gone in since.",
     "startingLocations": [
       "Ember Hollow"
     ],
     "bbeg": "The Rot That Walks",
-    "tone": "grimdark"
+    "tone": "grimdark",
+    "pcHook": "Your mother is the village healer, and she stayed behind to tend the sick. Or: the mining company has offered a fortune to anyone who'll recover its payroll strongbox from the village.",
+    "incitingIncident": "A cart comes down the road with a dying woman at the reins, who begs you to go back for her children, hiding in the chapel bell tower, before she dies and starts to move again.",
+    "secrets": [
+      "The rising started in the flooded lower mine, not the graveyard; the first dead were miners caught in a cave-in.",
+      "Anyone bitten and not treated with burning herbs within a day turns.",
+      "The old chapel was built over a sealed shrine whose wards were broken by the cave-in.",
+      "A handful of villagers are still alive, barricaded in the mill, rationing food."
+    ],
+    "openingLeads": [
+      "The children hiding in the chapel bell tower.",
+      "The survivors barricaded in the mill.",
+      "The flooded lower mine, where the trouble began."
+    ],
+    "levelRange": [
+      1,
+      5
+    ],
+    "startingStage": 3,
+    "companion": {
+      "name": "Tamsin Holt",
+      "description": "A hard-faced miner with a pickaxe and a burned hand, who got out and is going back in.",
+      "statBlock": "thug",
+      "motive": "Wants to find her brother, who was down in the lower mine when it flooded."
+    }
   },
   {
     "id": "the-cursed-forest",
-    "teaser": "The forest bordering an elven city has stopped being just a forest.",
-    "currentSummary": "The party arrives in an elven city that has sealed off its lower boughs after something began climbing up from the forest floor at night -- and the elders won't say what, only that it used to be one of their own trees.",
+    "teaser": "Something has started climbing up from the forest floor beneath an elven city, and the elders won't say what it is.",
+    "currentSummary": "Greenspire is an elven city built in the boughs of an ancient forest. It has sealed its lower boughs after something began climbing up from the forest floor at night. Patrols report trees moved in the dark and roots pulled up and replanted. The elders will say only that it used to be one of their own trees.",
     "startingLocations": [
       "Greenspire"
     ],
     "bbeg": "The Rootbound One",
-    "tone": "grimdark"
+    "tone": "grimdark",
+    "pcHook": "You were born in Greenspire's lower boughs, and your family's home is now on the wrong side of the seal. Or: an elder has hired you because outsiders aren't bound by the oath of silence that holds the city's own people.",
+    "incitingIncident": "A patrol returns from below with one member missing, and the others swear she was dragged under by roots that grew around her in a heartbeat, leaving her bow standing upright in the soil.",
+    "secrets": [
+      "Generations ago the elves burned part of the forest to stop a plague, and the burned grove was never replanted.",
+      "The elders swore an oath never to speak of the burning, which is why they won't explain.",
+      "People dragged under are not dead at first; they are being grown into the new trees.",
+      "A seed from the oldest tree in the burned grove is kept in the city's treasury, and it could be planted as an offering."
+    ],
+    "openingLeads": [
+      "The missing patroller's bow, still standing where she vanished.",
+      "The youngest elder, who disagrees with the oath of silence.",
+      "The city treasury, where the oldest seed is kept."
+    ],
+    "levelRange": [
+      3,
+      7
+    ],
+    "startingStage": 2
   },
   {
     "id": "escape-from-the-abyss",
-    "teaser": "The party fell through a tear between planes -- and something down there doesn't want to let them leave.",
-    "currentSummary": "The party arrives at a town built around a permanent, unstable tear between planes, just as the tear widens enough to pull something through that very much noticed them doing it.",
+    "teaser": "A town has grown up around a tear between the planes, and the tear has just started pulling people through.",
+    "currentSummary": "A town has grown up around the Rift of Aeth, a permanent tear between the planes that the locals have lived beside for generations. This week it widened. Three people have been pulled through, and one came back days later, alive but changed, refusing to say what happened on the other side.",
     "startingLocations": [
       "The Rift of Aeth"
     ],
     "bbeg": "Xaphrenne the Six-Bladed",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "Your sister was one of the three pulled through, and she has not come back. Or: the planar scholars studying the rift have hired you to go through and bring back a measurement.",
+    "incitingIncident": "The rift flares while you stand at its edge, and a hand reaches out of it holding a ring you gave your sister, then pulls back.",
+    "secrets": [
+      "The returned traveler was set free on purpose, to carry a message to the town that she is too frightened to deliver.",
+      "The other side of the rift is a chain of trial arenas, each harder than the last.",
+      "The rift can be narrowed again from the far side, using a mechanism built by whoever made the tear.",
+      "Some of those pulled through have survived the trials and are being trained as soldiers."
+    ],
+    "openingLeads": [
+      "The returned traveler, who is too frightened to talk but will draw.",
+      "The planar scholars' camp, with their maps of the rift's fluctuations.",
+      "The rift itself, which flares at predictable hours."
+    ],
+    "levelRange": [
+      6,
+      12
+    ],
+    "startingStage": 2
   },
   {
     "id": "the-lost-city-of-gold",
-    "teaser": "A desert city of gold is real -- and whatever still guards it hasn't stopped working in centuries.",
-    "currentSummary": "The party arrives at a desert oasis town crowded with glassrunners selling maps to ruins that surface after every storm, one of which -- if the newest map is right -- finally points to the lost city itself.",
+    "teaser": "After every sandstorm, ruins rise from the desert, and the newest map points to the city of gold itself.",
+    "currentSummary": "Sandhaven is an oasis town crowded with glassrunners selling maps to ruins that surface after every storm. Most of the maps are fakes. The newest one, sold by a dying glassrunner who swore it was genuine, points to the lost city of gold itself, and three rival expeditions are already provisioning.",
     "startingLocations": [
       "Sandhaven"
     ],
     "bbeg": "The Sleepless Warden",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "The dying glassrunner was your mentor; she found the map hidden inside an old wall of her house during repairs, and left it to you in her will. Or: one of the rival expeditions has hired you as its guide.",
+    "incitingIncident": "The night you inherit the map, someone breaks into your room to steal it, and in the scuffle you see they carry a mark you've only seen on the map's border.",
+    "secrets": [
+      "Every map sold in Sandhaven was copied from a single original, and the copyist's errors were deliberate: each one leads to a trap.",
+      "The mark on the map's border belongs to a family of desert nomads descended from the city's last servants.",
+      "The city can only be entered during a sandstorm, when the guardian's sight is blinded.",
+      "One of the rival expeditions is funded by a buyer who wants the guardian, not the gold."
+    ],
+    "openingLeads": [
+      "The nomad family whose mark is on the map.",
+      "The rival expedition leaders, each willing to make an offer.",
+      "The first ruin on the map's route, which surfaced after last week's storm."
+    ],
+    "levelRange": [
+      4,
+      9
+    ]
   },
   {
     "id": "journey-to-the-underworld",
-    "teaser": "The dead of this region don't rest easy -- they wait at a toll booth, and someone still owes.",
-    "currentSummary": "The party arrives in a hillside town where singing has been heard drifting from the cemetery on certain nights, always the same mournful hymn, and the local priest admits the town has an old, unpaid debt to something that isn't remotely alive.",
+    "teaser": "On certain nights the cemetery sings, and the town's priest admits there is an old debt still owed.",
+    "currentSummary": "In the hillside town of Amberfall, singing drifts from the cemetery on certain nights, always the same mournful hymn. The local priest admits, reluctantly, that the town made a bargain long ago with something that keeps its dead from wandering, and that the bargain stopped being honored generations ago.",
     "startingLocations": [
       "Amberfall"
     ],
     "bbeg": "Ashgrave, Warden of the Threshold",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "You are descended from one of the town's founders, and your family name is carved on the cemetery gate beside the date of the bargain. Or: the priest has hired you because the church's own people are too frightened to go near the cemetery after dark.",
+    "incitingIncident": "The night you arrive, the hymn stops halfway through, and in the silence a voice from the cemetery reads out a list of names. Yours is the third.",
+    "secrets": [
+      "The original bargain is written on a stone tablet buried under the cemetery chapel's floor.",
+      "The founders paid the debt each year with a funeral rite their descendants abandoned as superstition.",
+      "The names being read are the living descendants of the founders, in order of the debt each family owes.",
+      "The debt can be paid in something other than lives, if someone can find out what was originally offered."
+    ],
+    "openingLeads": [
+      "The cemetery chapel, where the tablet is buried.",
+      "The town's oldest family records, kept by a reclusive archivist.",
+      "The priest, who knows more about the abandoned rite than he has said."
+    ],
+    "levelRange": [
+      3,
+      7
+    ]
   },
   {
     "id": "the-skyship-voyage",
-    "teaser": "A floating merchant city is losing altitude, and someone's making sure the fix costs everything it's worth.",
-    "currentSummary": "The party arrives at Skyreach Bazaar just as the council announces one of its four ancient levitation rings has begun to fail -- and the only sky-captain who claims she can fix it wants the city's trust, not its coin, as payment.",
+    "teaser": "A floating city is losing altitude, and the only captain who can fix it wants the city's trust, not its coin.",
+    "currentSummary": "Skyreach Bazaar is a merchant city held aloft by four ancient levitation rings. Today the council announced that one of them is failing. The only sky-captain who claims she can fix it wants the city's trust as payment, not its coin, and the council has given itself three days to decide.",
     "startingLocations": [
       "Skyreach Bazaar"
     ],
     "bbeg": "Captain Ysolt Windrazor",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "Your family's workshop sits on the platform above the failing ring, and it is the first thing that will fall. Or: the council has hired you to find out whether the captain can be trusted.",
+    "incitingIncident": "The failing ring lurches during the council announcement, and a market platform tilts, sending stalls and people sliding toward the edge.",
+    "secrets": [
+      "The failing ring can be held steady for a month with a crate of storm-glass, and the only supply within a hundred miles is aboard the captain's ship.",
+      "The ring's original makers left maintenance instructions in a sealed vault beneath the council chamber.",
+      "The captain's crew has been buying the same rare components the city would need to repair the ring itself.",
+      "A disgraced engineer, exiled from the city years ago, knows how the rings work."
+    ],
+    "openingLeads": [
+      "The exiled engineer, living on a wayport below the city.",
+      "The sealed vault beneath the council chamber.",
+      "The captain's crew, who drink at the dockside taverns."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "the-wizards-tournament",
-    "teaser": "A prestigious magical tournament has a body count its organizers are calling \"accidents.\"",
-    "currentSummary": "The party arrives at a college of magic mid-tournament, where a promising student vanished during an earlier round and the faculty have quietly stopped discussing it -- right as the semifinal bracket is announced.",
+    "teaser": "A prestigious magical tournament has a body count its organizers are calling accidents.",
+    "currentSummary": "Verdant Spire Academy is in the middle of its great magical tournament. A promising student vanished during an earlier round, and the faculty have quietly stopped discussing it. Two other competitors have since withdrawn after 'accidents'. The semifinal bracket is announced tonight.",
     "startingLocations": [
       "Verdant Spire Academy"
     ],
     "bbeg": "Magus Corvindale Ashthorn",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "The vanished student is your cousin, and you've entered the tournament under a false name to find out what happened. Or: the academy's dean has hired you as a 'bodyguard' for a nervous competitor.",
+    "incitingIncident": "At the bracket announcement, your name is read out against a competitor who collapses in their seat before the match is called, foaming at the mouth.",
+    "secrets": [
+      "The lock on the prize case was changed the night the first student vanished, and only three faculty members hold the new key.",
+      "The vanished student is alive, held under a sleeping enchantment in a disused practice tower.",
+      "The 'accidents' were all caused by tampered focus crystals supplied by the academy's own stores.",
+      "The dean suspects the truth but would rather lose a student than the academy's reputation."
+    ],
+    "openingLeads": [
+      "The academy stores, where the focus crystals are kept.",
+      "The disused practice tower, which students say is locked for repairs.",
+      "The collapsed competitor's roommate, who saw someone handle the crystal."
+    ],
+    "levelRange": [
+      2,
+      6
+    ],
+    "startingStage": 2
   },
   {
     "id": "the-enchanted-forest",
-    "teaser": "A fey piper has been luring travelers into an endless revel, and this year a child went with them.",
-    "currentSummary": "The party arrives in a town in an uproar after a child vanished from their bed overnight, the window left open with no sign of forced entry -- and an old local legend about a piper who wanders the forest's edge is suddenly being taken very seriously.",
+    "teaser": "A child vanished from her bed, the window open, and the old songs about the piper in the silver wood are being sung again.",
+    "currentSummary": "Silverleaf Vale is a quiet valley of trees whose leaves shimmer silver year-round. Two nights ago a child vanished from her bed, her window open and nothing forced. The old valley songs about a piper who leads children away to dance have stopped being funny, and the villagers are arming themselves with iron.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Silverleaf Vale"
     ],
     "bbeg": "Fenwick",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "pcHook": "The missing child is your niece, and she left a crayon drawing of a dancing goat-man on her pillow. Or: the village has hired you because you are the only one who has ever been to the fey woods and come back.",
+    "incitingIncident": "On the first night of your search, you hear a reed pipe playing in the woods, and your feet start moving toward it before you've decided to follow.",
+    "secrets": [
+      "Iron bells rung at the mushroom ring at dawn open the revel's door for exactly as long as they keep ringing.",
+      "The piper's music can be resisted by anyone who plugs their ears with silver leaves from the valley's oldest tree.",
+      "A village grandmother danced in the revel as a girl and came back a week later, fifty years older.",
+      "The piper honestly doesn't understand that mortals grow old, and can be bargained with if someone explains."
+    ],
+    "openingLeads": [
+      "The grandmother who danced in the revel and came back.",
+      "Your niece's drawing, which shows a path past a ring of mushrooms.",
+      "The valley's oldest silver tree, at the edge of the woods."
+    ],
+    "levelRange": [
+      1,
+      3
+    ]
   },
   {
     "id": "the-elemental-planes",
-    "teaser": "An efreeti sultan's demands at the fire-plane gate are getting less reasonable by the week.",
-    "currentSummary": "The party arrives at Threshold just as its planar gate flickers dangerously wide, and the efreeti sultan on the other side sends yet another \"ambassador\" with demands the town council is running out of ways to politely refuse.",
+    "teaser": "A fire-plane court's demands at a flickering planar gate are getting less reasonable by the week.",
+    "currentSummary": "Threshold is a town built around a planar gate to the City of Brass. This week the gate flickered dangerously wide, and the efreeti court on the other side sent yet another ambassador with demands the town council is running out of polite ways to refuse. Every refusal makes the next ambassador less polite.",
     "startingLocations": [
       "Threshold"
     ],
     "bbeg": "Sultan Kharzul of the Ember Court",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "You hold a minor diplomatic seal from a previous posting, which makes you the only person in Threshold the ambassador is obliged to receive. Or: the gate-keepers' guild has hired you because one of their own vanished through the gate.",
+    "incitingIncident": "The new ambassador arrives with a gift for the council: a brazier that will burn forever, which, when lit, shows a map of Threshold with every building outlined in flame.",
+    "secrets": [
+      "The gate's instability is natural, but someone on the far side is making it worse.",
+      "The brazier is a scrying device, and every word spoken near it is heard on the other side.",
+      "An old treaty, carved in brass in the gate-keepers' hall, forbids annexation unless the town refuses three formal requests.",
+      "The town has already refused two."
+    ],
+    "openingLeads": [
+      "The brass treaty in the gate-keepers' hall.",
+      "The ambassador's servant, who is not a willing servant.",
+      "The vanished gate-keeper's notes on the gate's flickering."
+    ],
+    "levelRange": [
+      5,
+      10
+    ]
   },
   {
     "id": "the-fractured-hourglass",
-    "teaser": "The same week keeps happening in this valley, and only one person seems to remember why.",
-    "currentSummary": "The party arrives in a terraced vineyard town where this season's wine has started causing strange, vivid dreams -- dreams that everyone but the party seems to be having about a night that hasn't happened yet.",
+    "teaser": "A vineyard valley is living the same week over and over, and it's coming apart a little more each time.",
+    "currentSummary": "Suncrest Vale is a terraced vineyard valley living the same week on repeat. Most people notice only small wrongnesses, such as wine that tastes of next year or a stranger who greets them like an old friend. You remember a little more each time the week resets, and the wrongnesses are getting bigger.",
     "startingLocations": [
       "Suncrest Vale"
     ],
     "bbeg": "Archivist Nyx Temperance",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "You came to the valley for a harvest wedding, and you have now attended the same wedding four times. Or: a vintner hired you to find who's been stealing from her cellar, and the thief keeps stealing the same barrel.",
+    "incitingIncident": "At the wedding feast a guest you've never met embraces you, thanks you for 'last time', and slips you a key before the week resets around you both.",
+    "secrets": [
+      "The week resets whenever one particular person in the valley is about to die.",
+      "Each reset erases a little of the valley's memory: names first, then faces, then whole buildings.",
+      "The key opens a reading room in the sunken library across the lake, where someone has been recording every loop.",
+      "The guest who gave you the key is the only other person who remembers, and they are running out of time."
+    ],
+    "openingLeads": [
+      "The key, and the reading room it opens in the sunken library.",
+      "The guest who remembers 'last time'.",
+      "The vintner's ledger, which records the same purchases every week."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "parallel-worlds",
-    "teaser": "A well-known local has been seen in two places at once -- and neither of them may be the original.",
-    "currentSummary": "The party arrives in a town unsettled by reports of a well-liked local seen in two places simultaneously by multiple credible witnesses, right as a forest at the town's edge starts looking subtly, wrongly doubled.",
+    "teaser": "A well-liked local has been seen in two places at once, and the woods at the edge of town have started looking doubled.",
+    "currentSummary": "Saltmarsh Landing is a salt-harvesting town that runs by the tides. Lately a well-liked local has been seen in two places at once by multiple credible witnesses, and the woods at the edge of town have started to look subtly, wrongly doubled. Everyone is a little more careful about who they speak to.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Saltmarsh Landing"
     ],
     "bbeg": "\"Whoever You Need\"",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "The local seen twice is your closest friend, and both versions of them have asked you, separately, to meet them tonight. Or: the salt guild has hired you to quietly find out who has been signing guild contracts in the master's name.",
+    "incitingIncident": "You meet your friend at the docks, and halfway through the conversation they mention something only you and they could know, then refer to a shared memory that never happened.",
+    "secrets": [
+      "The doubled woods are a thin place where another world bleeds through.",
+      "The double remembers the other world's version of events, which is why its shared memories with the people it copies are almost, but not quite, right.",
+      "Someone has been replaced for at least a month, and their double has been living their life very well.",
+      "Mirrors in the doubled woods show the other world, where this town was never built."
+    ],
+    "openingLeads": [
+      "Your friend, and the false memory they mentioned.",
+      "The guild contracts signed in the master's name.",
+      "The doubled woods, where the mirrors show the other world."
+    ],
+    "levelRange": [
+      1,
+      5
+    ]
   },
   {
     "id": "the-temporal-war",
-    "teaser": "An army that never reached this town keeps almost arriving, over and over, and it's dragging bystanders in with it.",
-    "currentSummary": "The party arrives at a town split by a broken stone bridge, where travelers on opposite sides swear they've seen figures crossing the missing middle span at night -- soldiers, marching in formation, toward a siege the town's own histories say never happened.",
+    "teaser": "Every night, ghostly soldiers cross the missing span of a broken bridge toward a siege the town's histories say never happened.",
+    "currentSummary": "A town is split in two by the Sundered Bridge, whose middle span fell long ago. Travelers on both sides swear they have seen soldiers crossing the missing span at night, marching in formation toward a siege the town's own histories say never happened. Last night the soldiers took a shepherd with them.",
     "startingLocations": [
       "The Sundered Bridge"
     ],
     "bbeg": "General Kest Duvalier, the Unmade",
-    "tone": "war-epic"
+    "tone": "war-epic",
+    "pcHook": "The shepherd who was taken is your father, and he marched in step with them without looking back. Or: a historian has hired you to find out why the town's records skip a whole year.",
+    "incitingIncident": "Standing at the broken end of the bridge at midnight, you watch the column march past in the air, and a soldier turns to you and asks why you're out of uniform.",
+    "secrets": [
+      "The siege did happen, but it was erased from time, along with everyone who fought in it.",
+      "The marching soldiers are conscripting the living to finish a battle they keep losing.",
+      "A soldier who refuses the conscription and survives until dawn is released.",
+      "The year missing from the town records was removed by the same force that erased the battle."
+    ],
+    "openingLeads": [
+      "The historian's records, and the missing year.",
+      "The bridge at midnight, where the column marches.",
+      "An old soldier in the town almshouse who dreams of a battle he never fought."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "void-pirates",
-    "teaser": "A pirate captain is hunting a still-sealed cargo hold in a crashed astral ship -- and she's not the only one.",
-    "currentSummary": "The party arrives at the half-buried hull of a crashed astral ship, its cargo hold still sealed after generations, just as a notorious pirate crew starts making no secret of wanting it opened first.",
+    "teaser": "A crashed astral ship's sealed hold is finally weakening, and a notorious pirate crew wants it opened first.",
+    "currentSummary": "The half-buried hull of a crashed astral ship has rested in the hills for generations, its cargo hold sealed by wards no one has broken. This year the wards are visibly failing. A notorious pirate crew has made camp beside the wreck, a noble house has sent guards to stop them, and the local village is caught between both.",
     "startingLocations": [
       "The Astral Wreck"
     ],
     "bbeg": "Captain Blackmoor Reyes",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "Your grandfather was the wreck's last surviving crew member, and he left you a key fragment he swore would open the hold. Or: the noble house has hired you to guard the wreck until the wards can be renewed.",
+    "incitingIncident": "The night you arrive, the pirates and the noble house's guards meet at the wreck's gate, and both sides turn to you, the newcomer, to decide who goes first.",
+    "secrets": [
+      "The hold holds a fortune the noble house hid there to avoid a royal audit generations ago.",
+      "The noble house still pays to renew the wards every decade, but the last renewal was botched by a cheap hedge-wizard, and the house doesn't know.",
+      "The key fragment is one of three; the pirates have the second, and the third is in the noble house's vault.",
+      "Something alive is sealed in the hold alongside the fortune, and the wards were built to keep it in."
+    ],
+    "openingLeads": [
+      "The pirate captain's quartermaster, who wants a quieter life.",
+      "The noble house's steward at the wreck, who doesn't know what's in the hold.",
+      "The village elder, who remembers the last ward-renewal."
+    ],
+    "levelRange": [
+      2,
+      6
+    ]
   },
   {
     "id": "the-clockwork-heist",
-    "teaser": "One district of the gnomish undercity has gone dark, and its constructs are still moving -- just not for anyone anymore.",
-    "currentSummary": "The party arrives in the Clockwork Undercity just as one of its brass-and-gearwork districts stops answering the maintenance bell, its constructs still audibly running despite no living gnome directing them anymore.",
+    "teaser": "One district of the gnomish undercity has gone dark, and its constructs are still working, just not for anyone anymore.",
+    "currentSummary": "The Clockwork Undercity is a gnomish city of gears and steam beneath the hills. One of its districts has stopped answering its maintenance bell. Its constructs are still audibly running, but no living gnome is directing them, and the three engineers sent in to check have not come back.",
     "startingLocations": [
       "The Clockwork Undercity"
     ],
     "bbeg": "The Undercity's Warden",
-    "tone": "mystery"
+    "tone": "mystery",
+    "pcHook": "One of the missing engineers is the gnome who raised you after your parents died. Or: the city's guild of engineers has hired you because constructs ignore anyone who isn't a gnome.",
+    "incitingIncident": "As you reach the dark district's gate, a construct politely asks for your work order, and when you can't produce one, it starts sealing the gate behind you.",
+    "secrets": [
+      "The dark district was the first one built, and its machinery still drives the pumps that keep the rest of the undercity from flooding.",
+      "The missing engineers are alive, held in a maintenance shaft as 'faulty components'.",
+      "The constructs follow work orders exactly, so a forged work order can redirect them.",
+      "The master construct can be shut down from a control room the gnomes built in case of exactly this, which none of them remember."
+    ],
+    "openingLeads": [
+      "The guild archives, which hold the district's original design plans.",
+      "A retired engineer who helped build the master construct.",
+      "The work-order office, where forms can be stolen or forged."
+    ],
+    "levelRange": [
+      5,
+      11
+    ]
   },
   {
     "id": "the-star-touched-swarm",
-    "teaser": "A star that shouldn't exist has appeared in the sky three nights running, and something crashed with it.",
-    "currentSummary": "The party arrives at a mountaintop observatory-temple where astronomers have recorded an impossible star three nights in a row, right as reports start trickling in of villagers near an old crater acting like strangers in their own skin.",
+    "teaser": "An impossible star has appeared three nights running, and the villagers near the old crater have started acting like strangers.",
+    "currentSummary": "Astronomers at Starwatch Temple have recorded the same impossible star in the sky three nights running, in exactly the same place. Reports are coming in from villages near an old crater that people are acting like strangers in their own skin: forgetting their children's names, standing in fields at night staring up.",
     "startingLocations": [
       "Starwatch Temple"
     ],
     "bbeg": "The Star-Fallen Mind",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "pcHook": "Your brother is one of the temple's astronomers, and his last letter said he had seen the star move. Or: a crater village has sent you, its best hunter, to find out what's wrong with your neighbors.",
+    "incitingIncident": "At the temple observatory, the astronomer on duty looks through the great lens, turns to you, and speaks in your brother's voice, though your brother is three days away.",
+    "secrets": [
+      "Something fell with the star and is reshaping the minds of everyone near the crater.",
+      "The people affected share thoughts with each other, and with whatever is beneath the crater.",
+      "Those affected for less than a week can be brought back; after that, very little of them is left.",
+      "The temple's founding records describe the same star appearing three centuries ago, and a remedy that was used then."
+    ],
+    "openingLeads": [
+      "The temple's founding records, kept in a locked archive.",
+      "Your brother, if he can be found.",
+      "The crater itself, where the affected gather at night."
+    ],
+    "levelRange": [
+      4,
+      10
+    ]
   },
   {
     "id": "the-goblin-carnival",
-    "teaser": "A traveling goblin carnival rolled into a sleepy halfling town -- and half the wallets in town rolled out with it.",
-    "currentSummary": "The party arrives in a halfling orchard town mid-festival, where a garishly colorful goblin carnival has set up in the square, its rigged games somehow always paying out to the house and at least one visitor already reporting a missing coin purse.",
+    "teaser": "A goblin carnival rolled into a sleepy halfling town, and half the coin purses in town rolled out with it.",
+    "currentSummary": "Thornwick's harvest festival has a new attraction: a garish goblin carnival that set up in the square three days ago. Its games always pay out to the house, coin purses keep vanishing in the crowd, and the halfling council is reluctant to throw out the only act anyone has enjoyed in years.",
     "startingLocations": [
       "Thornwick"
     ],
     "bbeg": "Ringmaster Cragspittle",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "pcHook": "Your grandmother's lucky coin purse, an heirloom, was stolen at the carnival on the first night. Or: the halfling council has hired you to 'gently' find out whether the carnival is honest.",
+    "incitingIncident": "At the ring-toss stall, you win a prize, and the goblin running it pays you with a coin purse you recognize as your grandmother's.",
+    "secrets": [
+      "The carnival's take has been short all season, and a collector from the goblins' home tribe is due in Thornwick before the festival ends.",
+      "Most of the stolen purses are hidden, unopened, inside the carnival's stuffed prize animals.",
+      "A halfling councilor has been taking a cut of the carnival's profits in exchange for keeping it in town.",
+      "The carnival's strongman is a deserter from the tribe and would help anyone who promised him safe passage."
+    ],
+    "openingLeads": [
+      "The goblin at the ring-toss stall, who doesn't know whose purse he gave you.",
+      "The halfling councilor who keeps defending the carnival.",
+      "The carnival's strongman, who drinks alone at night."
+    ],
+    "levelRange": [
+      1,
+      3
+    ]
   },
   {
     "id": "the-great-heist",
-    "teaser": "A rival crew's heist plans keep colliding with the party's -- and neither side is very good at this.",
-    "currentSummary": "The party arrives just in time to hear about a noble's gala with a specific item worth lifting, only to find a rival con artist has had the exact same idea and is already three overlapping schemes deep.",
+    "teaser": "You've planned the perfect heist on a noble's gala, and so has a rival con artist who is three schemes ahead of you.",
+    "currentSummary": "The Glassforge's patron is throwing a gala to unveil an enchanted lens worth more than a small town. Every thief in the region has heard about it. One rival con artist has already infiltrated the guest list, the staff and the catering, and she isn't half as careful as she thinks she is.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "The Glassforge"
     ],
     "bbeg": "\"Two-Coin\" Nadia",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "pcHook": "The lens was stolen from your family a generation ago, and you want it back. Or: a fence you owe money has offered to clear your debt if you deliver the lens.",
+    "incitingIncident": "While you're casing the Glassforge disguised as a delivery hand, you bump into another delivery hand who is clearly doing exactly the same thing, and she winks at you.",
+    "secrets": [
+      "The lens on display is a forgery; the real one is in the patron's private study.",
+      "The rival con artist has a partner on the inside who is planning to betray her.",
+      "The patron knows a heist is planned and has hired extra guards disguised as guests.",
+      "The fence who wants the lens plans to sell it straight back to the patron for the insurance."
+    ],
+    "openingLeads": [
+      "The rival con artist, who keeps turning up wherever you go.",
+      "The patron's housekeeper, who resents her employer.",
+      "The guest list, which can be forged at the print shop down the road."
+    ],
+    "levelRange": [
+      1,
+      4
+    ]
   },
   {
     "id": "festival-of-fools",
-    "teaser": "A sprite's harmless pranks at the annual festival have gotten a little less harmless this year.",
-    "currentSummary": "The party arrives just as the town's beloved annual Festival of Fools kicks off, its usual run of harmless mischief -- swapped signs, itching powder, a stolen hat or two -- suddenly escalating into something with real, if still mostly bloodless, chaos.",
+    "teaser": "The tinker-town's annual Festival of Fools has always been harmless mischief, until this year.",
+    "currentSummary": "Copperreach is a gnomish tinker-town powered by waterwheels and steam vents, and its annual Festival of Fools is famous for harmless pranks. This year the mischief has escalated: half the market stalls have been swapped, glued shut or turned invisible, and the town's waterwheels are now running backward.",
     "startingLocations": [
-      "The Rusty Anchor"
+      "Copperreach"
     ],
     "bbeg": "Wisp",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "pcHook": "Your workshop was the first thing pranked, and your invention for the festival competition was turned invisible two hours before judging. Or: the festival committee has hired you to find the prankster before the closing parade.",
+    "incitingIncident": "In the middle of the market, your hat floats off your head, spins in the air, and lands on the mayor's statue, followed by a tiny giggle and the sound of very small wings.",
+    "secrets": [
+      "The prank's original target is a merchant who cheated at last year's festival games and was never caught.",
+      "Every swapped stall can be swapped back by reciting the festival's old opening rhyme backward in the square at midnight.",
+      "The festival committee's chair suspects who is behind it and is covering it up, because a ruined festival would end his career.",
+      "The backward waterwheels will burst the town's steam pipes by the end of the festival."
+    ],
+    "openingLeads": [
+      "The merchant who was the original target, and who knows why.",
+      "The festival committee's records of past pranks.",
+      "The waterwheels, which are running backward faster every hour."
+    ],
+    "levelRange": [
+      1,
+      3
+    ]
   },
   {
     "id": "the-ronins-quest",
-    "teaser": "A disgraced lord has spent centuries slowly corrupting an honor-bound order from within.",
-    "currentSummary": "The party arrives at an isolated mountain monastery that has gone silent on its usual signal-fire schedule, its monks trained to never need crossing the single narrow bridge to the mainland twice.",
+    "teaser": "A mountain monastery has missed three signal fires, and its monks are sworn never to cross their bridge twice.",
+    "currentSummary": "Highspire Monastery sits on an isolated peak reached by a single narrow bridge, and its monks are sworn never to cross that bridge more than once in their lives. The monastery has missed three signal fires in a row. The bridge is intact, the gates are open, and nobody inside will answer.",
     "startingLocations": [
       "Highspire Monastery"
     ],
     "bbeg": "Lord Kuroga, the Iron Oni",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "You trained at Highspire as a child and left before taking your vows, so you are one of the few people allowed to cross the bridge a second time. Or: a merchant who supplies the monastery has hired you to find out why his payment hasn't been collected.",
+    "incitingIncident": "Halfway across the bridge, you meet a monk coming the other way, who tells you he has broken his oath by leaving and asks you to judge whether it was right.",
+    "secrets": [
+      "The monastery's founding scroll describes a renewal rite for the blade bindings that hasn't been performed in a century.",
+      "The monks are split into two factions, each sure the other broke a sacred oath first.",
+      "Both factions are right: the oath was broken by an elder who was persuaded it was a reasonable compromise.",
+      "Novices who haven't taken their vows yet aren't barred by the code from entering the blade hall."
+    ],
+    "openingLeads": [
+      "The monk on the bridge, who left to get help.",
+      "The two factions inside, each holding half of the monastery.",
+      "The blade hall, which is locked, and whose key is missing."
+    ],
+    "levelRange": [
+      3,
+      8
+    ]
   },
   {
     "id": "the-frostreavers-saga",
-    "teaser": "A frost giant chieftain is uniting the raiding clans under a prophecy of a coming, world-ending winter.",
-    "currentSummary": "The party arrives at a glacier settlement where the retreating ice has exposed something the elders would rather stayed buried, just as word spreads of scattered raiding clans suddenly banding together under a single frost giant banner.",
+    "teaser": "A retreating glacier has exposed a frozen village older than memory, and the raiding clans say it proves the end of the world is coming.",
+    "currentSummary": "Above the glacier settlement of Frostmere Reach, the retreating ice has exposed a frozen village older than any clan's memory, its people dead in their doorways facing north. The raiding clans that have fought each other for generations are now gathering under a single frost giant's banner, saying the frozen village proves that a world-ending winter is coming.",
     "startingLocations": [
       "Frostmere Reach"
     ],
     "bbeg": "Skarde Frostreaver",
-    "tone": "war-epic"
+    "tone": "war-epic",
+    "pcHook": "Your clan was one of the first to join the banner, and your sister is now one of the frost giant's lieutenants. Or: the settlement's elders have hired you to find out whether the prophecy is true.",
+    "incitingIncident": "A clan raiding party arrives at Frostmere Reach, not to raid but to offer the settlement a place under the banner, and they give the elders until the first snow to answer.",
+    "secrets": [
+      "The frozen village was destroyed by a winter that came without warning, and the signs of that winter are appearing again.",
+      "The prophecy is real, but the clans have misread it: the winter can be averted.",
+      "The settlement's elders have a record of the last great winter and how it ended.",
+      "Some of the clans joined the banner by force and would leave if they could."
+    ],
+    "openingLeads": [
+      "The frozen village, where the signs of the winter can be read.",
+      "The elders' records of the last great winter.",
+      "Your sister, who might be persuaded to meet in secret."
+    ],
+    "levelRange": [
+      3,
+      8
+    ],
+    "companion": {
+      "name": "Hrafa Stonebreath",
+      "description": "A blunt, broad-shouldered clan berserker who left the banner after refusing to burn a village.",
+      "statBlock": "berserker",
+      "motive": "Wants to prove the prophecy doesn't justify the banner, without being called a coward by her old clan."
+    }
   },
   {
     "id": "the-pharaohs-tomb",
-    "teaser": "Grave-robbers woke a buried god-king, and he has every intention of ruling again.",
-    "currentSummary": "The party arrives on a vast grey plain of packed volcanic ash, where nomads report the ash occasionally shifting in patterns too deliberate to be natural -- right after a party of grave-robbers went looking for a buried arena's treasure and never came back.",
+    "teaser": "Grave-robbers broke into a buried tomb on the ash plains, and now the dead king's regalia is turning up in markets across the region.",
+    "currentSummary": "On the grey ash plain of the Ashen Steppe, nomads report the ash shifting in patterns too deliberate to be natural. A party of grave-robbers went looking for a buried arena's treasure, in the capital of a kingdom scholars long dismissed as myth, a month ago; what was left of them turned up last week, and the regalia they took has started turning up in market stalls across the region, and the people who buy it are dying.",
     "startingLocations": [
       "Ashen Steppe"
     ],
     "bbeg": "Pharaoh Sethrenkhar, the Undying Sovereign",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "pcHook": "A nomad clan elder who once saved your life has asked you to help her people, who are being blamed for the deaths. Or: a museum has hired you to recover a funerary mask before it reaches its next buyer.",
+    "incitingIncident": "In a market stall you see a gold scepter for sale, and as you watch, the ash on the stall's awning begins to pour down in the shape of a hand reaching for it.",
+    "secrets": [
+      "The regalia is being gathered by servants of the buried king, who need all of it before he can rise.",
+      "The scholar who translated the tomb's warnings is now being hunted, because he can also read the rite that would bind the king again.",
+      "Of the crown, scepter and funerary mask, the crown has already been reclaimed; the scepter and mask are still loose in the region's markets.",
+      "The nomads have guarded the tomb for generations and know a way in that the grave-robbers didn't use."
+    ],
+    "openingLeads": [
+      "The scholar who translated the tomb's warnings.",
+      "The market stall selling the scepter, and its owner.",
+      "The nomad clan, who know a second way into the tomb."
+    ],
+    "levelRange": [
+      5,
+      11
+    ],
+    "startingStage": 2
   }
 ]

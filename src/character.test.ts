@@ -64,7 +64,27 @@ describe("xpThresholdForLevel", () => {
   });
 });
 
+describe("condition input validation", () => {
+  test("addConditionToList rejects a level or roundsRemaining below 1", () => {
+    assert.throws(() => addConditionToList([], "Exhaustion", { level: -3 }), /level must be at least 1/);
+    assert.throws(() => addConditionToList([], "Poisoned", { roundsRemaining: 0 }), /roundsRemaining must be at least 1/);
+  });
+
+  test("removeConditionFromList rejects levels below 1", () => {
+    const exhausted = [{ name: "Exhaustion", level: 3 }];
+    assert.throws(() => removeConditionFromList(exhausted, "Exhaustion", { levels: -4 }), /levels must be at least 1/);
+  });
+});
+
 describe("Character", () => {
+  test("takeDamage and heal reject negative amounts", () => {
+    const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 3, ac: 15 });
+    assert.throws(() => c.takeDamage(-5), /negative/);
+    assert.throws(() => c.heal(-5), /negative/);
+    assert.equal(c.hp, 3);
+    assert.equal(c.tempHP, 0);
+  });
+
   describe("constructor", () => {
     test("hp defaults to maxHP when not provided", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
@@ -725,6 +745,18 @@ describe("Character", () => {
       c.takeDamage(10);
       c.heal(0);
       assert.equal(c.hasCondition("Unconscious"), true);
+    });
+
+    test("healing by 0 at 0 hp keeps death save failures", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, hp: 0, deathSaveFailures: 2 });
+      c.heal(0);
+      assert.equal(c.deathSaveFailures, 2);
+    });
+
+    test("a long rest at 0 hp is refused", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, hp: 0 });
+      assert.throws(() => c.longRest(), /0 hp/);
+      assert.equal(c.hp, 0);
     });
   });
 
@@ -1622,9 +1654,9 @@ describe("Character", () => {
       assert.equal(c.gold, 10);
     });
 
-    test("spendGold with amount 0 or negative returns false and does not increase gold", () => {
+    test("spendGold(0) succeeds (a free item); a negative amount returns false and does not increase gold", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, gold: 10 });
-      assert.equal(c.spendGold(0), false);
+      assert.equal(c.spendGold(0), true);
       assert.equal(c.spendGold(-5), false);
       assert.equal(c.gold, 10);
     });
@@ -1663,15 +1695,6 @@ describe("Character", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, hp: 3, ac: 15 });
       c.longRest();
       assert.equal(c.hp, 10);
-    });
-
-    test("longRest on an unconscious character removes Unconscious and clears death-save counters", () => {
-      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
-      c.takeDamage(10);
-      c.deathSaveFailures = 2;
-      c.longRest();
-      assert.equal(c.hasCondition("Unconscious"), false);
-      assert.equal(c.deathSaveFailures, 0);
     });
 
     test("longRest restores floor(level / 2) (minimum 1) hit dice, capped at the total", () => {
@@ -2057,5 +2080,161 @@ describe("Character", () => {
       assert.equal(characterSummary(c).isUnconscious, true);
       assert.equal(characterSummary(c).isDead, false);
     });
+  });
+});
+
+describe("death sticks", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  function deadCharacter(): Character {
+    const c = new Character({ name: "Dead", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.deathSaveFailures = 3;
+    return c;
+  }
+
+  test("heal() throws for a dead character and leaves them dead", () => {
+    const c = deadCharacter();
+    assert.throws(() => c.heal(5), /dead/);
+    assert.equal(c.isDead(), true);
+    assert.equal(c.hp, 0);
+  });
+
+  test("longRest() doesn't revive a dead character", () => {
+    const c = deadCharacter();
+    assert.throws(() => c.longRest(), /dead/);
+    assert.equal(c.isDead(), true);
+  });
+});
+
+describe("gold rounding", () => {
+  test("repeated fractional sales don't drift", () => {
+    const c = new Character({ name: "G", abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 });
+    c.addGold(0.1);
+    c.addGold(0.2);
+    assert.equal(c.gold, 0.3);
+  });
+});
+
+describe("damage at 0 hp", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  const downed = () => {
+    const c = new Character({ name: "Down", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    return c;
+  };
+
+  test("a hit on a downed character is one failed death save", () => {
+    const c = downed();
+    c.takeDamage(3);
+    assert.equal(c.deathSaveFailures, 1);
+    assert.equal(c.hp, 0);
+  });
+
+  test("a critical hit on a downed character is two failed death saves", () => {
+    const c = downed();
+    c.takeDamage(3, { critical: true });
+    assert.equal(c.deathSaveFailures, 2);
+  });
+
+  test("damage at 0 hp equal to max hp kills outright", () => {
+    const c = downed();
+    c.takeDamage(10);
+    assert.equal(c.isDead(), true);
+  });
+
+  test("massive damage: leftover damage after dropping to 0 >= max hp kills outright", () => {
+    const c = new Character({ name: "Massive", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(20);
+    assert.equal(c.isDead(), true);
+  });
+
+  test("dropping to 0 with less leftover than max hp is only unconscious", () => {
+    const c = new Character({ name: "Survives", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(19);
+    assert.equal(c.isUnconscious(), true);
+    assert.equal(c.deathSaveFailures, 0);
+  });
+
+  test("temp hp absorbing the whole hit on a downed character adds no failure", () => {
+    const c = downed();
+    c.addTempHP(5);
+    c.takeDamage(3);
+    assert.equal(c.deathSaveFailures, 0);
+  });
+});
+
+describe("levelUp on a downed character", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+
+  test("a dead character stays dead at 0 hp, with max hp still raised", () => {
+    const c = new Character({ name: "DeadLv", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.deathSaveFailures = 3;
+    c.levelUp(8);
+    assert.equal(c.hp, 0);
+    assert.ok(c.maxHP > 10);
+    assert.equal(c.isDead(), true);
+  });
+
+  test("an unconscious character stays unconscious at 0 hp", () => {
+    const c = new Character({ name: "DownLv", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.levelUp(8);
+    assert.equal(c.hp, 0);
+    assert.equal(c.isUnconscious(), true);
+  });
+});
+
+describe("stable characters", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  const stable = () => {
+    const c = new Character({ name: "Stable", abilityScores: scores, maxHP: 10, ac: 10 });
+    c.takeDamage(10);
+    c.deathSaveSuccesses = 3;
+    return c;
+  };
+
+  test("a stable character can't roll death saves (so can't die from them)", () => {
+    const c = stable();
+    assert.throws(() => c.rollDeathSave(), /stable/);
+    assert.equal(c.isDead(), false);
+  });
+
+  test("damage to a stable character restarts death saves: successes reset, one failure added", () => {
+    const c = stable();
+    c.takeDamage(2);
+    assert.equal(c.deathSaveSuccesses, 0);
+    assert.equal(c.deathSaveFailures, 1);
+    assert.doesNotThrow(() => c.rollDeathSave());
+  });
+});
+
+describe("Champion crit range", () => {
+  const champion = (level: number) =>
+    new Character({ name: "C", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, characterClass: "Fighter", subclass: "Champion", level });
+
+  test("critOn follows Improved and Superior Critical", () => {
+    assert.equal(champion(2).critOn(), 20);
+    assert.equal(champion(3).critOn(), 19);
+    assert.equal(champion(15).critOn(), 18);
+    assert.equal(new Character({ name: "N", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, level: 5 }).critOn(), 20);
+  });
+
+  test("a level-3 Champion's attacks crit on a 19", () => {
+    const c = champion(3);
+    for (let i = 0; i < 300; i++) {
+      // AC 100: only a critical hit can land, so every hit proves the crit threshold reached the roll.
+      const result = c.attack("str", "1d8", 100);
+      assert.equal(result.hit, result.roll.chosen >= 19);
+    }
+  });
+});
+
+describe("rollAbilityCheck expertise", () => {
+  test("adds the proficiency bonus twice, and expertise alone implies proficiency", () => {
+    const c = new Character({ name: "E", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+    const base = c.rollAbilityCheck("dex", 10).roll.modifier;
+    assert.equal(c.rollAbilityCheck("dex", 10, { proficient: true, expertise: true }).roll.modifier, base + 2 * c.proficiencyBonus);
+    assert.equal(c.rollAbilityCheck("dex", 10, { expertise: true }).roll.modifier, base + 2 * c.proficiencyBonus);
   });
 });

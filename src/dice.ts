@@ -69,10 +69,13 @@ export function rollD20({
   modifier = 0,
   advantage = false,
   disadvantage = false,
+  critOn = 20,
 }: {
   modifier?: number
   advantage?: boolean
   disadvantage?: boolean
+  /** Lowest face that counts as a critical hit, e.g. 19 for a Champion's Improved Critical. */
+  critOn?: number
 }): D20RollResult {
   if (advantage && disadvantage) {
     // They cancel per the 5e rules; treat as a normal roll.
@@ -99,7 +102,7 @@ export function rollD20({
     modifier,
     total: chosen + modifier,
     mode,
-    isCriticalHit: chosen === 20,
+    isCriticalHit: chosen >= critOn,
     isCriticalMiss: chosen === 1,
   }
 }
@@ -117,6 +120,7 @@ export function rollCheck(
     modifier?: number
     advantage?: boolean
     disadvantage?: boolean
+    critOn?: number
   } = {},
 ): CheckResult {
   const roll = rollD20(options)
@@ -133,6 +137,12 @@ export interface DamageRollResult {
   total: number
 }
 
+/** Damage notation: dice ("1d6+2") or a fixed amount ("1", as some SRD creatures deal), which has no dice to roll or double. */
+export function parseDamageNotation(notation: string): ParsedNotation {
+  const fixed = /^\s*(\d+)\s*$/.exec(notation)
+  return fixed ? { count: 0, sides: 1, modifier: parseInt(fixed[1], 10) } : parseNotation(notation)
+}
+
 /** Rolls damage for an attack; on a critical hit the dice (not the modifier or flatBonus) are rolled twice. */
 export function rollDamage(
   notation: string,
@@ -141,11 +151,12 @@ export function rollDamage(
   resistant: boolean = false,
   flatBonus: number = 0,
 ): DamageRollResult {
-  const { count, sides, modifier } = parseNotation(notation)
+  const { count, sides, modifier } = parseDamageNotation(notation)
   const rolls = Array.from({ length: critical ? count * 2 : count }, () =>
     rollDie(sides),
   )
-  const total = rolls.reduce((sum, r) => sum + r, 0) + modifier + flatBonus
+  // A big negative modifier (e.g. "1d4-3") can't deal negative damage.
+  const total = Math.max(0, rolls.reduce((sum, r) => sum + r, 0) + modifier + flatBonus)
   if (vulnerable && resistant) {
     return { notation, rolls, modifier, critical, flatBonus, total }
   } else if (vulnerable) {
@@ -186,4 +197,97 @@ export function generateInitiativeList(
   })
   const sorted = rolls.sort((a, b) => b.initiative - a.initiative)
   return { sortedList: sorted }
+}
+
+/** Picks one entry uniformly at random. Throws on an empty list rather than returning undefined. */
+export function uniformPick<T>(entries: T[]): T {
+  if (entries.length === 0) {
+    throw new Error("uniformPick called with no entries.")
+  }
+  return entries[Math.floor(Math.random() * entries.length)]
+}
+
+/** A random source with Math.random's contract: a float in [0, 1). Injected so picks can be tested deterministically. */
+export type Rng = () => number
+
+/** Picks one entry with probability proportional to its weight (non-positive weights never win). Throws if nothing has weight. */
+export function weightedPick<T>(entries: T[], weight: (entry: T) => number, rng: Rng = Math.random): T {
+  const weights = entries.map(e => Math.max(0, weight(e)))
+  const total = weights.reduce((sum, w) => sum + w, 0)
+  if (!(total > 0)) {
+    throw new Error("weightedPick called with no positively weighted entries.")
+  }
+  let r = rng() * total
+  for (let i = 0; i < entries.length; i++) {
+    r -= weights[i]
+    if (r < 0) return entries[i]
+  }
+  // Float rounding when rng() is ~1: fall back to the last entry that can win.
+  for (let i = entries.length - 1; i >= 0; i--) if (weights[i] > 0) return entries[i]
+  throw new Error("unreachable")
+}
+
+/** How likely the answer is to be yes, before the dice. */
+export const ORACLE_LIKELIHOODS = ["very_unlikely", "unlikely", "even", "likely", "very_likely"] as const
+export type OracleLikelihood = (typeof ORACLE_LIKELIHOODS)[number]
+
+const ORACLE_YES_CHANCE: Record<OracleLikelihood, number> = {
+  very_unlikely: 15,
+  unlikely: 30,
+  even: 50,
+  likely: 70,
+  very_likely: 85,
+}
+
+/** What the oracle tool takes: a likelihood the DM picks, or "roll" to let the dice pick it (optionally leaning one step). */
+export const ORACLE_ODDS = [...ORACLE_LIKELIHOODS, "roll", "roll_leaning_yes", "roll_leaning_no"] as const
+export type OracleOdds = (typeof ORACLE_ODDS)[number]
+
+// Bell-shaped: "even" most often, the extremes least.
+const ROLLED_LIKELIHOOD_WEIGHTS = [1, 2, 3, 2, 1]
+
+/** Resolves odds to a likelihood: a pick passes through; a roll draws from the bell, then a lean moves it one step. */
+export function resolveOracleOdds(odds: OracleOdds, rng: Rng = Math.random): { likelihood: OracleLikelihood; rolled: boolean } {
+  if ((ORACLE_LIKELIHOODS as readonly string[]).includes(odds)) return { likelihood: odds as OracleLikelihood, rolled: false }
+  const indices = ROLLED_LIKELIHOOD_WEIGHTS.map((_, i) => i)
+  const shift = odds === "roll_leaning_yes" ? 1 : odds === "roll_leaning_no" ? -1 : 0
+  const i = Math.min(4, Math.max(0, weightedPick(indices, i => ROLLED_LIKELIHOOD_WEIGHTS[i], rng) + shift))
+  return { likelihood: ORACLE_LIKELIHOODS[i], rolled: true }
+}
+
+export type OracleAnswer = "yes, and" | "yes" | "yes, but" | "no, but" | "no" | "no, and"
+
+/** Chaos (1-9) when a campaign hasn't set one: random events fire on chaos% of oracle rolls. */
+export const DEFAULT_CHAOS = 5
+
+export interface OracleRoll {
+  roll: number
+  likelihood: OracleLikelihood
+  yesChance: number
+  answer: OracleAnswer
+  chaos: number
+  /** True on doubles (11, 22, ... 99) whose digit is at or under chaos: something else happens too. */
+  eventTriggered: boolean
+}
+
+/**
+ * Answers a yes/no question about the world from a d100, so the dice -- not the DM's wish to
+ * please -- decide. Yes at or under the likelihood's chance. Each side splits by distance from that
+ * threshold: its outer fifth intensifies the answer ("yes, and" / "no, and"), its fifth nearest the
+ * threshold qualifies it ("yes, but" / "no, but"). Doubles whose digit is <= chaos trigger an event,
+ * so the event chance is exactly chaos%.
+ */
+export function oracleResult(roll: number, likelihood: OracleLikelihood, chaos: number = DEFAULT_CHAOS): OracleRoll {
+  const yesChance = ORACLE_YES_CHANCE[likelihood]
+  const yesFifth = yesChance / 5
+  const noFifth = (100 - yesChance) / 5
+  const answer: OracleAnswer =
+    roll <= yesFifth ? "yes, and"
+    : roll <= yesChance - yesFifth ? "yes"
+    : roll <= yesChance ? "yes, but"
+    : roll <= yesChance + noFifth ? "no, but"
+    : roll <= 100 - noFifth ? "no"
+    : "no, and"
+  const doubleDigit = roll < 100 && roll % 11 === 0 ? roll / 11 : 0
+  return { roll, likelihood, yesChance, answer, chaos, eventTriggered: doubleDigit > 0 && doubleDigit <= chaos }
 }

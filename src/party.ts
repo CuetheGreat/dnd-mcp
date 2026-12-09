@@ -1,0 +1,162 @@
+/**
+ * Party-roster logic behind the tools that work on a campaign's partyMembers (get_campaign's
+ * partyRoster, party_short_rest/party_long_rest, start_encounter's includeParty,
+ * suggest_encounter_difficulty). Lives here, not in index.ts, so tests exercise the real code.
+ * No MCP/transport imports.
+ */
+
+import type { Campaign } from "./campaign.js"
+import type { Character, Resource } from "./character.js"
+import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
+import { XP_THRESHOLDS_BY_LEVEL, type Encounter } from "./encounter.js"
+import { syncEncounterCombatant } from "./encounterService.js"
+
+/**
+ * Resolves partyMembers to their saved characters by slug identity, deduping entries that resolve
+ * to the same file (e.g. "Grog"/"GROG"), so nothing is applied twice to one character. Skips
+ * (rather than throws for) a missing character or one whose file fails to load, so one bad file
+ * doesn't abort the whole roster.
+ */
+export function resolvePartyCharacters(
+  partyMembers: string[],
+): { resolved: { name: string; character: Character }[]; skipped: string[] } {
+  const seenSlugs = new Set<string>()
+  const resolved: { name: string; character: Character }[] = []
+  const skipped: string[] = []
+  for (const name of partyMembers) {
+    const slug = slugify(name)
+    if (seenSlugs.has(slug)) continue
+    if (!exists(name)) {
+      skipped.push(name)
+      continue
+    }
+    let character: Character
+    try {
+      character = loadOrThrow(name)
+    } catch (err) {
+      skipped.push(`${name} (${err instanceof Error ? err.message : String(err)})`)
+      continue
+    }
+    seenSlugs.add(slug)
+    resolved.push({ name, character })
+  }
+  return { resolved, skipped }
+}
+
+export function partyShortRest(campaign: Campaign) {
+  const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
+  const rested: { name: string; resources: Resource[] }[] = []
+  for (const { name, character } of resolved) {
+    character.shortRest()
+    save(character)
+    rested.push({ name, resources: character.resources })
+  }
+  return { rested, skipped }
+}
+
+/** party_long_rest. A dead or 0-hp party member is skipped (a long rest needs at least 1 hp) and listed in `skipped`. */
+export function partyLongRest(campaign: Campaign, encounter: Encounter | null = null) {
+  const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
+  const results: { name: string; hp: number; hitDiceRemaining: number; exhaustionLevel: number }[] = []
+  for (const { name, character } of resolved) {
+    if (character.isDead()) {
+      skipped.push(`${name} (dead)`)
+      continue
+    }
+    if (character.hp === 0) {
+      skipped.push(`${name} (at 0 HP)`)
+      continue
+    }
+    character.longRest()
+    save(character)
+    syncEncounterCombatant(encounter, character)
+    results.push({
+      name,
+      hp: character.hp,
+      hitDiceRemaining: character.hitDiceRemaining,
+      exhaustionLevel: character.exhaustionLevel(),
+    })
+  }
+  return { results, skipped }
+}
+
+/** start_encounter's includeParty: appends every living party member not already listed (compared by slug). */
+export function expandCombatantsWithParty<T extends { name: string }>(
+  combatants: T[],
+  includeParty: boolean,
+  campaign: Campaign | null,
+): (T | { name: string; modifier: number; xp: number })[] {
+  if (!includeParty || !campaign) return combatants
+  const explicitSlugs = new Set(combatants.map(c => slugify(c.name)))
+  const partyAdditions = resolvePartyCharacters(campaign.partyMembers)
+    .resolved.filter(({ name, character }) => !character.isDead() && !explicitSlugs.has(slugify(name)))
+    .map(({ name }) => ({ name, modifier: 0, xp: 0 }))
+  return [...combatants, ...partyAdditions]
+}
+
+/** suggest_encounter_difficulty's partyLevels fallback. Throws if no party member has a level. */
+export function resolvePartyLevels(campaign: Campaign): number[] {
+  const levels = resolvePartyCharacters(campaign.partyMembers)
+    .resolved.map(({ character }) => character.level)
+    .filter((level): level is number => level !== undefined)
+  if (levels.length === 0) {
+    throw new Error("No partyMembers resolved to a saved character with a level set -- pass partyLevels explicitly.")
+  }
+  return levels
+}
+
+export type XPAwardDifficulty = "easy" | "medium" | "hard" | "deadly"
+
+export interface XPAward {
+  name: string
+  xpGained: number
+  xp: number
+  level: number
+  readyToLevel: boolean
+}
+
+/**
+ * award_xp: XP for a win that wasn't a fight (a bypassed guard post, a hard bargain, a milestone).
+ * Each named character -- or every party member when `names` is omitted -- gains `amount`, or, by
+ * `difficulty`, their own level's XP threshold for an encounter of that difficulty, so outwitting
+ * a fight pays what winning it would. Loads everyone before saving anyone (as awardEncounterXP),
+ * and appends a log entry to `campaign` (the caller saves it).
+ */
+export function awardXP(
+  campaign: Campaign | null,
+  input: { names?: string[]; amount?: number; difficulty?: XPAwardDifficulty; reason: string },
+  load: (name: string) => Character = loadOrThrow,
+  persist: (character: Character) => void = save,
+): { awards: XPAward[]; logEntry?: string } {
+  const { names, amount, difficulty, reason } = input
+  if ((amount === undefined) === (difficulty === undefined)) {
+    throw new Error("Pass exactly one of amount or difficulty.")
+  }
+  if (amount !== undefined && (!Number.isInteger(amount) || amount < 1)) {
+    throw new Error(`amount must be a positive whole number, got ${amount}.`)
+  }
+  let characters: Character[]
+  if (names && names.length > 0) {
+    // One award per character even if a name is repeated in another spelling ("Thassa"/"thassa").
+    const bySlug = new Map(names.map(n => [slugify(n), n]))
+    characters = [...bySlug.values()].map(load)
+  } else {
+    if (!campaign) throw new Error("No active campaign to take the party from -- pass names.")
+    characters = resolvePartyCharacters(campaign.partyMembers).resolved.map(r => r.character)
+    if (characters.length === 0) throw new Error("The campaign's party is empty -- pass names.")
+  }
+
+  const awards = characters.map(character => {
+    const level = character.level ?? 1
+    const xpGained = amount ?? XP_THRESHOLDS_BY_LEVEL[level][difficulty!]
+    character.xp += xpGained
+    return { name: character.name, xpGained, xp: character.xp, level, readyToLevel: character.canLevelUp() }
+  })
+  characters.forEach(persist)
+
+  const logEntry = campaign
+    ? `XP award (${difficulty ?? "fixed"}): ${awards.map(a => `${a.name} +${a.xpGained}`).join(", ")} -- ${reason}`
+    : undefined
+  if (campaign && logEntry) campaign.addLogEntry(logEntry)
+  return { awards, ...(logEntry ? { logEntry } : {}) }
+}

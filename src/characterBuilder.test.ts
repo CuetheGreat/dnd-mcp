@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  armorClassAfterEquipChange,
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
@@ -136,7 +137,18 @@ describe("buildCharacterFromSRD", () => {
           ...baseOptions,
           abilityScoreIncrease: { int: 3 },
         }),
-      /cannot exceed \+2/,
+      /must be \+1 or \+2/,
+    );
+  });
+
+  test("throws on a negative increase even when the total is +3", () => {
+    assert.throws(
+      () =>
+        buildCharacterFromSRD({
+          ...baseOptions,
+          abilityScoreIncrease: { int: 2, wis: 2, cha: -1 },
+        }),
+      /must be \+1 or \+2/,
     );
   });
 
@@ -213,7 +225,7 @@ describe("buildCharacterFromSRD", () => {
   });
 
   describe("equipment choices", () => {
-    test("resolves the class and background equipment letters into an itemized, equipped inventory", () => {
+    test("resolves the class and background equipment letters into an itemized, equipped inventory, with coins as gold", () => {
       const built = buildCharacterFromSRD(baseOptions);
       assert.deepEqual(
         built.inventory,
@@ -225,15 +237,26 @@ describe("buildCharacterFromSRD", () => {
           "20 Arrows",
           "Quiver",
           "Dungeoneer's Pack",
-          "11 GP",
           "Calligrapher's Supplies",
           "Book (prayers)",
           "Holy Symbol",
           "Parchment (10 sheets)",
           "Robe",
-          "8 GP",
-        ].map(name => ({ name, equipped: true })),
+        ].map(name => ({ name, equipped: false })),
       );
+      assert.equal(built.gold, 19);
+    });
+
+    test("an all-gold equipment option becomes gold, not an inventory item", () => {
+      const built = buildCharacterFromSRD({
+        ...baseOptions,
+        class: "Fighter",
+        skillProficiencies: ["Acrobatics", "Perception"],
+        classEquipmentChoice: "C",
+        armor: undefined,
+      });
+      assert.equal(built.gold, 155 + 8);
+      assert.ok(!built.inventory?.some(i => /GP$/.test(i.name)));
     });
 
     test("throws for an invalid class equipment letter", () => {
@@ -747,5 +770,67 @@ describe("resolveLevelUp", () => {
       resolveLevelUp(c, { hitDieSize: 8, roll: false });
       assert.deepEqual(c.resources, []);
     });
+  });
+});
+
+describe("audit fixes: SRD builder", () => {
+  const rogue: BuildCharacterOptions = {
+    name: "Test Halfling Rogue",
+    species: "Halfling",
+    class: "Rogue",
+    background: "Criminal",
+    abilityScores: { str: 9, dex: 16, con: 15, int: 14, wis: 15, cha: 16 },
+    abilityScoreIncrease: { dex: 2, con: 1 },
+    skillProficiencies: ["Perception", "Deception", "Insight", "Acrobatics"],
+    classEquipmentChoice: "A",
+    backgroundEquipmentChoice: "A",
+    armor: "Leather Armor",
+  };
+
+  test("records species traits, lists Thieves' Tools once, and keeps expertise", () => {
+    const built = buildCharacterFromSRD({ ...rogue, expertise: ["Stealth", "Sleight of Hand"] });
+    const traitNames = built.traits?.map(t => t.name) ?? [];
+    assert.ok(traitNames.includes("Luck") && traitNames.includes("Brave"));
+    assert.ok(!traitNames.includes("Speed"));
+    assert.equal(built.proficiencies?.filter(p => /thieves' tools/i.test(p)).length, 1);
+    assert.deepEqual(built.expertise, ["Stealth", "Sleight of Hand"]);
+  });
+
+  test("refuses expertise in a skill without proficiency", () => {
+    assert.throws(() => buildCharacterFromSRD({ ...rogue, expertise: ["Arcana"] }), /not proficient in: Arcana/);
+  });
+
+  test("only worn armor starts equipped, and taking it off drops AC to unarmored", () => {
+    const character = new Character(buildCharacterFromSRD(rogue));
+    assert.equal(character.inventory.filter(i => i.equipped).map(i => i.name).join(), "Leather Armor");
+    assert.equal(character.ac, 15);
+    character.unequipItem("Leather Armor");
+    assert.equal(armorClassAfterEquipChange(character, "Leather Armor"), 14);
+    assert.equal(armorClassAfterEquipChange(character, "Shortsword"), undefined);
+  });
+});
+
+describe("starting gear with split words in the SRD text", () => {
+  test("a Druid wearing Leather Armor carries one suit, named correctly", () => {
+    const druid = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Druid",
+      skillProficiencies: ["Nature", "Insight"],
+      classEquipmentChoice: "A",
+      armor: "Leather Armor",
+    });
+    assert.deepEqual(druid.inventory?.filter(i => /ar\s*mor/i.test(i.name)), [
+      { name: "Leather Armor", equipped: true, slot: "armor" },
+    ]);
+  });
+
+  test("a Warlock's focus is an Arcane Focus", () => {
+    const warlock = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Warlock",
+      skillProficiencies: ["Arcana", "Deception"],
+      classEquipmentChoice: "A",
+    });
+    assert.ok(warlock.inventory?.some(i => i.name === "Arcane Focus (orb)"));
   });
 });
