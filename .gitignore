@@ -12,3 +12,6 @@ data/
 .codex/
 .DS_Store
 *.mcpb
+
+# Local planning notes, dry-run write-ups and mockups -- kept out of the repo.
+docs/
