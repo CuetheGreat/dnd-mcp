@@ -93,7 +93,7 @@ export function lootLine(loot: { creature: string; items: { name: string; rarity
 
 /** 'Oracle (even): "Is the bridge guarded?" d100 44 → yes, but. Event (chaos 5): npc acts → Sera Vane | spark: Betray / Supplies'. */
 export function oracleLine(question: string, result: OracleAnswerResult): string {
-  const parts = [`Oracle (${result.likelihood.replace("_", " ")}): "${question}" d100 ${result.roll} → ${result.answer}.`]
+  const parts = [`Oracle (${result.likelihoodRolled ? "rolled: " : ""}${result.likelihood.replace("_", " ")}): "${question}" d100 ${result.roll} → ${result.answer}.`]
   if (result.price) parts.push(`Price: ${result.price.map(p => p.category).join("; ")}.`)
   const event = result.randomEvent
   if (event) {

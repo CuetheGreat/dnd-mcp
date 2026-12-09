@@ -1,0 +1,79 @@
+{
+  "firstNames": [
+    "Aldo", "Brisa", "Cael", "Dunja", "Edric", "Fen", "Gisla", "Hobb", "Ilse", "Jory",
+    "Kesh", "Lutz", "Marit", "Nell", "Osk", "Pell", "Quilla", "Rook", "Sanne", "Tam",
+    "Ulla", "Vash", "Wren", "Yorick", "Zell", "Agna", "Bertil", "Corra", "Dagny", "Emmet",
+    "Farra", "Gord", "Hesper", "Ivo", "Jessa", "Kit", "Lio", "Mabry", "Nico", "Odile",
+    "Perrin", "Ros", "Sib", "Teodor", "Uma", "Vey", "Wilm", "Ysolde", "Zora", "Abel"
+  ],
+  "surnames": [
+    "Ashby", "Brack", "Coldwater", "Dunmore", "Elling", "Fisk", "Gant", "Hollis", "Ivers", "Jessop",
+    "Kettle", "Lark", "Mott", "Nash", "Orrin", "Pike", "Quell", "Rudd", "Sallow", "Thorne",
+    "Underhill", "Voss", "Webb", "Yarrow", "Crane", "Dabb", "Hale", "Marsh", "Penn", "Stroud"
+  ],
+  "occupations": [
+    "ferryman", "tanner", "toll keeper", "midwife", "rat catcher", "barge cook", "gravedigger", "chandler",
+    "goat herder", "scribe for hire", "retired soldier", "lamplighter", "tavern keeper", "mule driver",
+    "wool merchant", "tax clerk", "temple sexton", "blacksmith's apprentice", "eel fisher", "night watchman",
+    "herbalist", "debt collector", "bridge mason", "cheesemaker", "pawnbroker", "stable hand",
+    "traveling tinker", "dock foreman", "laundress", "bookbinder", "charcoal burner", "fortune teller",
+    "minor noble's steward", "beekeeper", "caravan guard", "rope maker", "swineherd", "court messenger"
+  ],
+  "wants": [
+    "to get paid what they're owed by someone who left town",
+    "to sell a cart before the axle gives out",
+    "to find out who's been taking from the woodpile",
+    "a quiet night, for once",
+    "to get their kid an apprenticeship somewhere better",
+    "to leave town before a debt comes due",
+    "to keep the watch from looking too closely at their cellar",
+    "to win back a bet they lost last week",
+    "someone to carry a letter they can't carry themselves",
+    "to know whether a missing sibling is alive",
+    "to marry into a better family",
+    "a cure for a cough that won't go away",
+    "to buy back a ring they pawned",
+    "revenge on a neighbor over a fence line",
+    "to be left alone",
+    "to hear news from the capital",
+    "to replace a mule that died on the road",
+    "to get rid of something they found and shouldn't have",
+    "a drink, and someone to listen",
+    "to prove they didn't start the fire",
+    "to make the harvest before the rain",
+    "to hire someone tough for one evening",
+    "to find out what the strangers at the inn are after",
+    "to keep their job through the winter"
+  ],
+  "manners": [
+    "curt: short answers, doesn't volunteer anything",
+    "chatty: drifts off topic, talks about the weather and prices",
+    "evasive: answers a slightly different question than the one asked",
+    "nervous: keeps checking who's listening",
+    "blunt: says the price or the problem first",
+    "friendly but busy: talks while working, half paying attention",
+    "suspicious: asks who you are before answering anything",
+    "tired: slow to answer, wants the conversation over",
+    "boastful: brings everything back to something they did once",
+    "polite and stiff: formal words, gives nothing away",
+    "gossipy: trades a rumor for a rumor",
+    "gruff: complains first, helps second"
+  ],
+  "quirks": [
+    "chews a clove the whole time",
+    "missing two fingers on the left hand",
+    "calls everyone by the wrong name on purpose",
+    "has a dog that won't leave their side",
+    "smells of fish no matter what",
+    "keeps counting coins in a pocket",
+    "has a fresh black eye and won't say why",
+    "wears a too-fine coat that doesn't fit",
+    "hums the same three notes",
+    "keeps a ledger of every favor owed",
+    "won't sit with their back to a door",
+    "very deaf in one ear",
+    "always eating something",
+    "has a strong accent from far away",
+    "writes everything down"
+  ]
+}

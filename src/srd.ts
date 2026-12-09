@@ -142,6 +142,11 @@ export function listMonsters(): { name: string; cr: number }[] {
     .sort(byName)
 }
 
+/** Every cached 2014 monster's name, type and XP, for roll_encounter's pool. */
+export function listMonsterXP(): { name: string; type: string; xp: number }[] {
+  return readCategory<{ name: string; type: string; xp: number }>(srdDir, "monsters").map(({ name, type, xp }) => ({ name, type, xp }))
+}
+
 interface RawMonsterAction {
   name: string
   desc: string

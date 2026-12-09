@@ -23,7 +23,7 @@ import path from "path"
 import { slugifyName } from "./slug.js"
 import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Campaign, type CampaignOptions } from "./campaign.js"
-import { getBBEGToneMismatchNote, loadCampaignSeed } from "./campaignSeed.js"
+import { findSeed, getBBEGToneMismatchNote, loadCampaignSeed, rollBBEGForSeed } from "./campaignSeed.js"
 
 import { dataDir } from "./paths.js"
 
@@ -185,13 +185,13 @@ export function load(): Campaign {
  * start_campaign: creates a new campaign and makes it active, seeded from campaign-seeds.json when
  * seedId is given (bbegOverride swaps in a different BBEG and requires seedId). Refuses a name
  * that's already taken. toneMismatch is a non-blocking note when bbegOverride's tone differs from
- * the seed's.
+ * the seed's. bbegOverride "random" rolls a villain that fits the seed (returned as bbeg).
  */
 export function startCampaign(
   name: string,
   seedId?: string,
   bbegOverride?: string,
-): { campaign: Campaign; toneMismatch?: string } {
+): { campaign: Campaign; toneMismatch?: string; bbeg?: string } {
   if (existsNamed(name)) {
     throw new Error(`A campaign named "${name}" already exists.`)
   }
@@ -200,11 +200,13 @@ export function startCampaign(
       "bbegOverride requires seedId -- pass a seedId from lore_list (kind campaign_seed), or omit bbegOverride to start blank.",
     )
   }
+  const random = bbegOverride?.trim().toLowerCase() === "random"
+  if (random) bbegOverride = rollBBEGForSeed(seedId!)
   const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
   const campaign = new Campaign({ name, ...seed })
   save(campaign)
   const toneMismatch = seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
-  return { campaign, toneMismatch }
+  return { campaign, toneMismatch, ...(random ? { bbeg: bbegOverride ?? findSeed(seedId!).bbeg } : {}) }
 }
 
 /** switch_campaign: makes a saved campaign active (by its stored name) and returns it. Throws if no campaign has that name. */
