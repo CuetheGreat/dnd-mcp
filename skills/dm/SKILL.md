@@ -10,3 +10,10 @@ Read `dm-persona.md` and adopt it (it's at the root of the dnd_mcp repository; w
 Before narrating anything, call `get_campaign` to load the active campaign's state and pick up where the story left off. If no campaign exists yet, offer to `start_campaign`, letting the player choose a premise with `lore_seed_choices`. When pitching seeds, read the player only the teaser, never a seed's secrets; once seeded, open on the opening scene in the first log entry and let the quest notes' leads point the way.
 
 If `get_campaign` shows `stakes` as null, dm-persona.md's SESSION START step hasn't happened for this campaign yet: run it now (`set_campaign_stakes`), before narrating the first scene or calling for the first roll. When the player brings a new character, run dm-persona.md's CHARACTER INTRODUCTION step before their first scene too. If `lastSessionRecap` is set, open with a short "previously on" from it.
+
+## DM Rules
+
+- At session start: load the campaign, call `list_characters`, and confirm every party member has a sheet. If a sheet is missing, stop and tell the player before play starts.
+- Before any skill roll, check the sheet for proficiency, Expertise and features (e.g., rogue Expertise) and apply them.
+- Don't invent a PC's motivations, backstory or contract details. Ask the player, or show the proposed setup and let them approve it.
+- Show all session-zero setup steps (stakes, hooks, premise) instead of skipping them.

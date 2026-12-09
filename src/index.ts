@@ -147,8 +147,8 @@ const server = new McpServer(
         "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
         "party lost control, -1 if they held it).",
       "",
-      "STYLE: write dialogue the way people talk. Never use the \"That's not X, that's Y\" construction (or \"not... but...\") -- state the " +
-        "point directly. Give each NPC their own voice.",
+      "STYLE: write dialogue the way people actually talk: short, practical, saying less than they know. State the point directly, and never " +
+        "have a character tell the listener what they already know. Give each NPC their own voice.",
     ].join("\n"),
   },
 )

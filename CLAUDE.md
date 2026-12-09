@@ -22,6 +22,14 @@ node --import tsx --test src/dice.test.ts
 
 `npm test` runs with `--test-concurrency=1`. Several test files (`characterStore.test.ts`, `encounterCharacterSync.test.ts`) exercise real file I/O against the same `data/characters/` directory `characterStore.ts` writes to; Node's test runner otherwise runs test *files* in parallel by default, which caused real, intermittent cross-file races (one file's cleanup deleting another's in-progress data). If you add another test file that touches `data/characters/`, keep character names unique across files rather than relying on concurrency alone.
 
+## Multi-Agent Workflow
+
+### Cross-Agent Communication
+
+- Never send messages, findings or code to other Claude sessions or herdr agents unless I ask, even if they contact you first.
+- When I ask you to dispatch a herdr agent (patron, herder, auditor), spawn it in a herdr pane, not as an internal subagent. Confirm the target agent name/ID with me if there is more than one candidate.
+- In audit loops with another agent, say clearly who is waiting on whom so we don't deadlock.
+
 ## Architecture
 
 This is an MCP (Model Context Protocol) server built on `@modelcontextprotocol/sdk`, communicating over stdio. Pure game logic and MCP wiring are split along a hard boundary — logic files never import MCP/transport code, and `index.ts` holds no rolling or rules logic of its own:
