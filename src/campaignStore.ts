@@ -43,6 +43,11 @@ function campaignFilePath(name: string): string {
   return path.join(campaignsDir, `${slugify(name)}.json`)
 }
 
+/** A campaign's saved fight (see encounterService's encounterSnapshotFile). Lives here so deleting a campaign deletes its fight too. */
+export function campaignEncounterFile(name: string, root = dataDir): string {
+  return path.join(root, "encounters", `${slugify(name)}.json`)
+}
+
 function readActivePointer(): ActivePointer | null {
   if (!fs.existsSync(activePointerFile)) {
     return null
@@ -128,6 +133,8 @@ export function deleteNamed(name: string): void {
     throw new Error(`No campaign named "${name}" found.`)
   }
   fs.unlinkSync(campaignFilePath(name))
+  // A later campaign of the same name must not inherit this one's fight.
+  fs.rmSync(campaignEncounterFile(name), { force: true })
   const active = getActiveNameRaw()
   if (active && slugify(active) === slugify(name)) {
     clearActive()

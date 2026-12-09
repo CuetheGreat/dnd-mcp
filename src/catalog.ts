@@ -38,7 +38,7 @@ import {
   listWeapons2024,
 } from "./srd2024.js"
 import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, listLocations, listNPCs, listQuestHooks } from "./lore.js"
-import { findSeed, listCampaignSeeds } from "./campaignSeed.js"
+import { findSeedPreview, listCampaignSeeds } from "./campaignSeed.js"
 
 export type Ruleset = "2014" | "2024"
 
@@ -105,7 +105,7 @@ const LORE: Record<LoreKind, { list: () => Array<{ name?: string; id?: string; d
   location: { list: listLocations, find: findLocation },
   quest_hook: { list: listQuestHooks, find: findQuestHook },
   bbeg: { list: listBBEGs, find: findBBEG },
-  campaign_seed: { list: listCampaignSeeds, find: findSeed },
+  campaign_seed: { list: listCampaignSeeds, find: findSeedPreview },
 }
 
 const firstSentence = (text: string) => (text.match(/^.*?[.!?](\s|$)/)?.[0] ?? text).trim()

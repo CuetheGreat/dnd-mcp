@@ -132,7 +132,7 @@ describe("version surfacing in tool responses", () => {
     assert.equal(response.version, before + 1);
   });
 
-  test("next_turn's response version is 2 higher after ending a persisted-character combatant's turn, regardless of whether they had conditions", () => {
+  test("next_turn's response version is 3 higher after ending a persisted-character combatant's turn (a full sync, then the advance), regardless of whether they had conditions", () => {
     const character = makePersistedCharacter("Fjord");
     const encounter = new Encounter([
       asCombatant(character),
@@ -140,7 +140,7 @@ describe("version surfacing in tool responses", () => {
     ]);
     const before = encounter.version;
     const response = nextTurnResponse(encounter);
-    assert.equal(response.version, before + 2);
+    assert.equal(response.version, before + 3);
   });
 
   test("next_turn's response version is 2 higher after ending an ad-hoc combatant that does have conditions set", () => {

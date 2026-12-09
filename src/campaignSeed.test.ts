@@ -9,9 +9,30 @@ import {
   loadCampaignSeed,
   getSeedAndBBEGTone,
   getBBEGToneMismatchNote,
+  randomCampaignSeed,
+  randomCampaignSeeds,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
-import { listBBEGs, listLocations, listNPCs, listQuestHooks } from "./lore.js";
+import { loreFind } from "./catalog.js";
+import { findBBEG, findQuestHook, listBBEGs, listLocations, listNPCs, listQuestHooks } from "./lore.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+interface RawSeed {
+  id: string;
+  teaser: string;
+  currentSummary: string;
+  startingLocations: string[];
+  bbeg: string;
+  pcHook: string;
+  incitingIncident: string;
+  secrets: string[];
+  openingLeads: string[];
+  levelRange: [number, number];
+  startingStage?: number;
+  companion?: { name: string; statBlock: string };
+}
+const rawSeeds = (): RawSeed[] => JSON.parse(fs.readFileSync(path.join(root, "campaign-seeds.json"), "utf-8"));
 
 describe("dedupeByName", () => {
   test("keeps the first occurrence and drops later items with the same name", () => {
@@ -61,9 +82,60 @@ describe("loadCampaignSeed", () => {
 
     const quest = seed.quests!.find(q => q.name === "Blackthorn's Secret");
     assert.ok(quest);
-    assert.match(quest!.notes, /True goal:/);
     assert.ok(quest!.escalationStages && quest!.escalationStages.length > 0);
     assert.equal(quest!.escalationStage, 1);
+  });
+
+  test("the villain's true goal becomes its motive and the first secret, after which come the seed's own secrets, all unrevealed", () => {
+    const raw = rawSeeds().find(s => s.id === "blackthorns-secret")!;
+    const { trueGoal } = findBBEG(raw.bbeg);
+    const seed = loadCampaignSeed("blackthorns-secret");
+    assert.equal(seed.npcs!.find(npc => npc.name === raw.bbeg)!.motive, trueGoal);
+    assert.deepEqual(seed.secrets!.map(s => s.text), [trueGoal, ...raw.secrets]);
+    assert.ok(seed.secrets!.every(s => !s.revealed));
+  });
+
+  test("the quest notes keep the hook's notes and add the PC's way in, the opening leads and the level range", () => {
+    const raw = rawSeeds().find(s => s.id === "blackthorns-secret")!;
+    const notes = loadCampaignSeed("blackthorns-secret").quests![0].notes;
+    assert.ok(notes.includes(findQuestHook(findBBEG(raw.bbeg).hook).notes!));
+    assert.ok(notes.includes(raw.pcHook));
+    raw.openingLeads.forEach(lead => assert.ok(notes.includes(lead), lead));
+    assert.ok(notes.includes(`${raw.levelRange[0]}-${raw.levelRange[1]}`));
+  });
+
+  test("the first log entry holds the premise, the pitch, the tone and the opening scene", () => {
+    const raw = rawSeeds().find(s => s.id === "blackthorns-secret")!;
+    const { log } = loadCampaignSeed("blackthorns-secret");
+    assert.equal(log!.length, 1);
+    for (const part of [raw.currentSummary, raw.teaser, "gothic-horror", raw.incitingIncident]) {
+      assert.ok(log![0].text.includes(part), part);
+    }
+    assert.ok(!Number.isNaN(Date.parse(log![0].timestamp)));
+  });
+
+  test("a seed's companion joins as a friendly NPC with its stat block", () => {
+    const raw = rawSeeds().find(s => s.companion)!;
+    const companion = loadCampaignSeed(raw.id).npcs!.find(npc => npc.name === raw.companion!.name)!;
+    assert.equal(companion.disposition, "friendly");
+    assert.equal(companion.statBlock, raw.companion!.statBlock);
+  });
+
+  test("under bbegOverride only the new villain's true goal is seeded as a secret, and its track starts at stage 1", () => {
+    const seed = loadCampaignSeed("zombie-apocalypse", "Ashkar Vell");
+    assert.deepEqual(seed.secrets!.map(s => s.text), [findBBEG("Ashkar Vell").trueGoal]);
+    assert.equal(seed.quests![0].escalationStage, 1);
+  });
+
+  test("a seed whose opening is already past stage 1 starts its quest there", () => {
+    const raw = rawSeeds().find(s => s.id === "zombie-apocalypse")!;
+    assert.ok(raw.startingStage! > 1);
+    assert.equal(loadCampaignSeed("zombie-apocalypse").quests![0].escalationStage, raw.startingStage);
+  });
+
+    test("the views used while pitching a seed to the player leave out its secrets", () => {
+    assert.equal("secrets" in (loreFind("campaign_seed", "blackthorns-secret") as object), false);
+    assert.equal("secrets" in randomCampaignSeed(), false);
   });
 
   test("bbegOverride slots a different BBEG into the seed's setting", () => {
@@ -154,5 +226,117 @@ describe("lore references", () => {
       bbeg.tiedLocations.forEach(l => need(locations, l, `bbeg ${bbeg.name} tiedLocation`));
     }
     assert.deepEqual(missing, []);
+  });
+});
+
+describe("seed content", () => {
+  const seeds = rawSeeds();
+  const words = (text: string) => new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
+  // Titles and place words in villain names that a teaser may use without naming the villain.
+  const NOT_NAMES = new Set("lord lady captain magistrate duchess chancellor baroness high regent archmage archivist ringmaster magus general prelate pharaoh sultan warden whoever need unmade undying sovereign court that walks waits deep fallen mind star sleepless rootbound withering collector glass threshold iron oni bladed coin undercity".split(" "));
+
+  test("every seed has a PC hook, an opening scene, at least three secrets, two or three leads and a level range", () => {
+    for (const seed of seeds) {
+      assert.ok(seed.pcHook?.trim() && seed.incitingIncident?.trim(), seed.id);
+      assert.ok(seed.secrets?.length >= 3, `${seed.id} secrets`);
+      assert.ok(seed.openingLeads?.length >= 2 && seed.openingLeads.length <= 3, `${seed.id} leads`);
+      const [min, max] = seed.levelRange ?? [];
+      assert.ok(Number.isInteger(min) && Number.isInteger(max) && min >= 1 && min <= max && max <= 20, `${seed.id} levelRange`);
+    }
+  });
+
+  test("a teaser or a seed secret never names the default villain", () => {
+    const named: string[] = [];
+    for (const seed of seeds) {
+      const name = [...words(seed.bbeg)].filter(w => w.length >= 4 && !NOT_NAMES.has(w));
+      for (const [field, text] of [["teaser", seed.teaser], ["secrets", seed.secrets.join(" ")]]) {
+        const hits = name.filter(w => words(text).has(w));
+        if (hits.length) named.push(`${seed.id} ${field}: ${hits.join(", ")}`);
+      }
+    }
+    assert.deepEqual(named, []);
+  });
+
+  test("a starting stage is a real stage of the default villain's escalation", () => {
+    for (const seed of seeds.filter(s => s.startingStage !== undefined)) {
+      const stage = seed.startingStage!;
+      assert.ok(Number.isInteger(stage) && stage >= 1 && stage <= findBBEG(seed.bbeg).escalation.length, seed.id);
+    }
+  });
+
+  test("a seed secret adds something the villain's true goal (already seeded as a secret) doesn't say", () => {
+    const STOP = new Set("about after again their there these those which while would could should every other being where still since never someone something anyone nobody people years before under along night nights first three until whose seems whole".split(" "));
+    const content = (text: string) => [...words(text)].filter(w => w.length >= 5 && !STOP.has(w));
+    const repeats: string[] = [];
+    for (const seed of seeds) {
+      const goal = new Set(content(findBBEG(seed.bbeg).trueGoal));
+      for (const secret of seed.secrets) {
+        const own = content(secret);
+        if (own.filter(w => goal.has(w)).length / Math.max(1, own.length) > 0.55) repeats.push(`${seed.id}: ${secret}`);
+      }
+    }
+    assert.deepEqual(repeats, []);
+  });
+
+    test("at most two seeds share a starting location", () => {
+    const counts = new Map<string, number>();
+    seeds.flatMap(s => s.startingLocations).forEach(l => counts.set(l, (counts.get(l) ?? 0) + 1));
+    assert.deepEqual([...counts].filter(([, n]) => n > 2), []);
+  });
+
+  test("seeds speak to one player, and summaries don't share an opening", () => {
+    assert.deepEqual(seeds.filter(s => /\bthe party\b/i.test(JSON.stringify(s))).map(s => s.id), []);
+    const openings = new Map<string, number>();
+    seeds.forEach(s => {
+      const opening = s.currentSummary.split(/\s+/).slice(0, 2).join(" ").toLowerCase();
+      openings.set(opening, (openings.get(opening) ?? 0) + 1);
+    });
+    assert.deepEqual([...openings].filter(([, n]) => n > 2), []);
+  });
+
+  test("a villain meant to be faced is at most 5 CR above the top of the seed's level range (calamities are sealed or survived, not fought)", () => {
+    const tooStrong: string[] = [];
+    for (const seed of seeds) {
+      const bbeg = findBBEG(seed.bbeg);
+      const { challenge_rating: cr } = JSON.parse(fs.readFileSync(path.join(root, "srd/monsters", `${bbeg.statBlock}.json`), "utf-8"));
+      if (bbeg.archetype !== "calamity" && cr > seed.levelRange[1] + 5) tooStrong.push(`${seed.id}: CR ${cr} vs level ${seed.levelRange[1]}`);
+    }
+    assert.deepEqual(tooStrong, []);
+  });
+
+  test("every companion's stat block is an SRD monster, by exact index", () => {
+    for (const seed of seeds.filter(s => s.companion)) {
+      assert.ok(fs.existsSync(path.join(root, "srd/monsters", `${seed.companion!.statBlock}.json`)), seed.id);
+    }
+  });
+
+  test("the default villain's quest hook shares a word with the seed's own text, so it belongs to this premise", () => {
+    const STOP = new Set("about after again their there these those which while would could should every other being where still since never someone something anyone nobody people years before under along night nights first three until whose seems whole that this with from have been into what when they them than then were your will only just like more most some such over also each very good hook ties".split(" "));
+    const content = (text: string) => new Set([...words(text)].filter(w => w.length >= 4 && !STOP.has(w)));
+    const unrelated: string[] = [];
+    for (const seed of seeds) {
+      const hook = findQuestHook(findBBEG(seed.bbeg).hook);
+      const hookWords = content(`${hook.name} ${hook.description} ${hook.notes ?? ""}`);
+      const seedWords = content([seed.teaser, seed.currentSummary, seed.incitingIncident, seed.pcHook, ...seed.openingLeads].join(" "));
+      if (![...hookWords].some(w => seedWords.has(w))) unrelated.push(`${seed.id}: ${hook.name}`);
+    }
+    assert.deepEqual(unrelated, []);
+  });
+});
+
+describe("randomCampaignSeeds", () => {
+  test("offers the requested number of different seeds, without secrets", () => {
+    const picks = randomCampaignSeeds(5);
+    assert.equal(picks.length, 5);
+    assert.equal(new Set(picks.map(p => p.id)).size, 5);
+    assert.ok(picks.every(p => !("secrets" in p)));
+  });
+
+  test("different rolls give different sets, and asking for more than exist returns them all", () => {
+    let n = 0;
+    const counter = () => (n++ * 0.37) % 1;
+    const first = randomCampaignSeeds(5, () => 0).map(p => p.id);
+    assert.notDeepEqual(randomCampaignSeeds(5, counter).map(p => p.id), first);
+    assert.equal(randomCampaignSeeds(1000).length, listCampaignSeeds().length);
   });
 });

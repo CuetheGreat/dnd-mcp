@@ -10,6 +10,7 @@ import {
   listMagicItems,
   listEquipment,
   equipmentCostInGold,
+  resaleValueInGold,
 } from "./srd.js";
 
 describe("srdSlugify", () => {
@@ -114,6 +115,19 @@ describe("listMagicItems", () => {
     assert.equal(items.length, 362);
     const ring = items.find(i => i.name === "Ring of Protection");
     assert.deepEqual(ring, { name: "Ring of Protection", rarity: "Rare" });
+  });
+});
+
+describe("resaleValueInGold", () => {
+  test("pays half the cost of the exact item, ignoring case and spacing", () => {
+    assert.equal(resaleValueInGold("Longsword"), 7.5);
+    assert.equal(resaleValueInGold("chainmail"), 37.5);
+  });
+
+  test("refuses a near-miss instead of pricing it as the plain item", () => {
+    for (const name of ["Longsword +1", "Plate Armor +2", "Shield +1", "Rope"]) {
+      assert.throws(() => resaleValueInGold(name), /not found/, name);
+    }
   });
 });
 

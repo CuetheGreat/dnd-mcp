@@ -12,6 +12,7 @@ import {
   existsNamed,
   loadNamed,
   deleteNamed,
+  campaignEncounterFile,
   list,
   getActiveName,
   setActive,
@@ -195,6 +196,15 @@ describe("deleteNamed", () => {
 
   test("throws for a campaign that was never saved", () => {
     assert.throws(() => deleteNamed("Never Existed"), /No campaign named/);
+  });
+
+  test("deleting a campaign deletes its saved fight, so a new campaign of the same name starts without it", () => {
+    save(makeCampaign("Fight Left Behind"));
+    const fight = campaignEncounterFile("Fight Left Behind");
+    fs.mkdirSync(path.dirname(fight), { recursive: true });
+    fs.writeFileSync(fight, "{}");
+    deleteNamed("Fight Left Behind");
+    assert.equal(fs.existsSync(fight), false);
   });
 });
 
