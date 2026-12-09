@@ -68,10 +68,9 @@ import {
 } from "./flavor.js"
 import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type CreatureLoot } from "./loot.js"
 import {
-  equipmentCostInGold,
   findCondition,
-  findEquipment,
   findMonster,
+  resaleValueInGold,
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
@@ -1582,7 +1581,7 @@ server.registerTool(
 /* -- Encounter Tooling -- */
 
 
-/** One encounter serves the whole server, so changing campaigns mid-fight would log it into the wrong one. */
+/** Each campaign keeps its own fight, so changing campaigns mid-fight would strand this one where end_encounter can't reach it. */
 function assertNoEncounterForCampaignChange(): void {
   if (currentEncounter) {
     throw new Error("An encounter is active. Call end_encounter or discard_encounter before starting or switching campaigns.")
@@ -2691,15 +2690,11 @@ server.registerTool(
 
     let resolvedPrice = price
     if (resolvedPrice === undefined) {
-      let equipment: unknown
       try {
-        equipment = findEquipment(itemName)
-      } catch {
-        throw new Error(
-          `No price given and "${itemName}" isn't in the SRD equipment cache -- pass "price" explicitly.`,
-        )
+        resolvedPrice = resaleValueInGold(itemName)
+      } catch (error) {
+        throw new Error(`No price given and no SRD price for it: ${(error as Error).message}. Pass "price" explicitly.`)
       }
-      resolvedPrice = equipmentCostInGold(equipment) / 2
     }
 
     character.removeItem(itemName)

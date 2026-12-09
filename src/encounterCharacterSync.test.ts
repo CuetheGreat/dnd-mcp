@@ -403,6 +403,21 @@ describe("next_turn's condition-ticking sync", () => {
     assert.deepEqual(encounter.combatants.find(c => c.name === "Nott")!.conditions, []);
   });
 
+  test("clears a persisted character's expired rounds-based temp HP from the combatant too", () => {
+    const character = makePersistedCharacter("Tempra Vell");
+    character.addTempHP(5, { expiresIn: { rounds: 1 } });
+    save(character);
+    const encounter = new Encounter([
+      asCombatant(character, { initiative: 20, tempHp: 5 }),
+      { name: "Rando", hp: 5, maxHp: 5, ac: 10, initiative: 5, isPersistedCharacter: false, xp: 0 },
+    ]);
+
+    endTurnAndTick(encounter);
+
+    assert.equal(loadOrThrow("Tempra Vell").tempHP, 0);
+    assert.equal(encounter.combatants.find(c => c.name === "Tempra Vell")!.tempHp, undefined);
+  });
+
   test("does not touch characterStore when ticking an ad-hoc combatant's conditions", () => {
     const encounter = new Encounter([
       { name: "Goblin", hp: 7, maxHp: 7, ac: 12, initiative: 20, isPersistedCharacter: false, xp: 50 },

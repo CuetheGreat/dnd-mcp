@@ -226,7 +226,8 @@ export function endTurn(encounter: Encounter): void {
     const character = loadOrThrow(ending.name)
     character.tickConditions()
     save(character)
-    encounter.setConditions(ending.name, character.conditions)
+    // tickConditions also expires rounds-based temp HP, so sync it all, not just the conditions.
+    syncEncounterCombatant(encounter, character)
   } else if (ending.conditions) {
     encounter.setConditions(ending.name, tickConditionsList(ending.conditions))
   }

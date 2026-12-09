@@ -101,6 +101,20 @@ export function equipmentCostInGold(equipment: unknown): number {
   return (cost.quantity * centicopperPerUnit) / 100
 }
 
+/**
+ * sell_item's default price: half an SRD equipment entry's cost. Only for that exact item (case,
+ * spaces and hyphens aside) -- findEquipment's fuzzy fallback would price "Longsword +1" or
+ * "Shield +1" as the plain item, so a near-miss throws instead.
+ */
+export function resaleValueInGold(itemName: string): number {
+  const entry = findEquipment(itemName) as { name: string }
+  const key = (name: string) => srdSlugify(name).replace(/-/g, "")
+  if (key(entry.name) !== key(itemName)) {
+    throw new Error(`SRD equipment "${itemName}" not found (closest is "${entry.name}", a different item)`)
+  }
+  return equipmentCostInGold(entry) / 2
+}
+
 /** 15 entries -- small enough to enumerate, unlike monsters/equipment/magic-items. */
 export function listConditions(): string[] {
   return readCategory<{ name: string }>(srdDir, "conditions").map(d => d.name).sort()
