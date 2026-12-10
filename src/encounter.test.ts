@@ -107,16 +107,31 @@ describe("Encounter", () => {
     });
   });
 
-  describe("getInitiativeOrder", () => {
-    test("returns combatants sorted by initiative, descending", () => {
+  describe("initiative order", () => {
+    test("combatants are sorted by initiative, descending", () => {
       const e = new Encounter([
         makeCombatant({ name: "A", initiative: 5 }),
         makeCombatant({ name: "B", initiative: 20 }),
       ]);
       assert.deepEqual(
-        e.getInitiativeOrder().map((c) => c.name),
+        e.combatants.map((c) => c.name),
         ["B", "A"],
       );
+    });
+  });
+
+  describe("dead with hp left (Exhaustion 6)", () => {
+    test("takes no turn and doesn't count as conscious for isCombatOver", () => {
+      const e = new Encounter([
+        makeCombatant({ name: "Hero", initiative: 20, isPersistedCharacter: true, isDead: true, hp: 7, team: "party" }),
+        makeCombatant({ name: "Orc", initiative: 10, team: "enemies" }),
+        makeCombatant({ name: "Orc 2", initiative: 5, team: "enemies" }),
+      ]);
+      assert.equal(e.getCurrentTurn().name, "Orc");
+      e.nextTurn();
+      e.nextTurn();
+      assert.equal(e.getCurrentTurn().name, "Orc");
+      assert.equal(e.isCombatOver(), true);
     });
   });
 
@@ -622,7 +637,6 @@ describe("Encounter", () => {
     test("read-only methods leave version unchanged", () => {
       const e = new Encounter([makeCombatant({ name: "A" })]);
       e.getCurrentTurn();
-      e.getInitiativeOrder();
       e.isCombatOver();
       e.totalXPEarned();
       assert.equal(e.version, 0);

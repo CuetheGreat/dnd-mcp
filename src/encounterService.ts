@@ -21,12 +21,12 @@ import {
   type Character,
 } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
-import { rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
+import { parseDamageNotation, rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
 import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
-import { findCondition, findMonster, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
 import { findSpecies2024, parseSizeCategory, weaponProfile } from "./srd2024.js"
 
@@ -68,7 +68,13 @@ export function resolveCombatant(c: CombatantInput): Combatant {
       hp: char.hp,
       maxHp: char.maxHP,
       ac: char.effectiveAC(),
-      initiative: rollD20({ modifier: char.abilityModifier("dex") }).total,
+      // 2024 Alert adds Proficiency Bonus to Initiative; Exhaustion is -2 per level on every d20 test.
+      initiative: rollD20({
+        modifier:
+          char.abilityModifier("dex") +
+          ([...char.feats, char.backgroundFeat].includes("Alert") ? char.proficiencyBonus : 0) -
+          2 * char.exhaustionLevel(),
+      }).total,
       isPersistedCharacter: true,
       xp: 0,
       team: c.team,
@@ -273,9 +279,13 @@ export function endTurn(encounter: Encounter): void {
 }
 
 /** end_encounter: sets a baseline lastSeen on every campaign NPC that fell in the fight (matched by combatant name). Returns their names. */
-export function markDefeatedNPCs(encounter: Encounter, campaign: Campaign): string[] {
+export function markDefeatedNPCs(
+  encounter: Encounter,
+  campaign: Campaign,
+  isParty: (c: Combatant) => boolean = partyCombatantFilter(encounter, campaign.partyMembers),
+): string[] {
   const defeated = encounter.combatants
-    .filter(c => !c.isPersistedCharacter && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name))
+    .filter(c => !isParty(c) && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name))
     .map(c => c.name)
   for (const name of defeated) {
     campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
@@ -287,11 +297,16 @@ export function markDefeatedNPCs(encounter: Encounter, campaign: Campaign): stri
  * end_encounter's baseline campaign log line. A tracked NPC is named by its own name rather than
  * its monsterName (e.g. "Grung the Butcher", not "Bandit Captain").
  */
-export function endEncounterLogText(encounter: Encounter, total: number, defeatedNPCs: string[] = []): string {
+export function endEncounterLogText(
+  encounter: Encounter,
+  total: number,
+  defeatedNPCs: string[] = [],
+  isParty: (c: Combatant) => boolean = partyCombatantFilter(encounter),
+): string {
   const names = (list: Combatant[]) => (list.length > 0 ? list.map(c => c.name).join(", ") : "none")
-  const party = encounter.combatants.filter(c => c.isPersistedCharacter)
+  const party = encounter.combatants.filter(isParty)
   const defeatedEnemies = encounter.combatants
-    .filter(c => !c.isPersistedCharacter && c.hp <= 0)
+    .filter(c => !isParty(c) && c.hp <= 0)
     .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
   return (
     `Encounter ended: ${total} XP earned. ` +
@@ -381,6 +396,13 @@ export interface WeaponAttackResult {
   line: string
 }
 
+/** Folds a modifier into damage notation's own ("1d8+1" + 3 -> "1d8+4"); a fixed amount ("1", a Blowgun) stays a number, floored at 0. */
+export function addDamageModifier(dice: string, m: number): string {
+  const { count, sides, modifier } = parseDamageNotation(dice)
+  const total = modifier + m
+  return count === 0 ? String(Math.max(0, total)) : `${count}d${sides}${total > 0 ? `+${total}` : total < 0 ? total : ""}`
+}
+
 /**
  * A saved character's attack with a named weapon. The ability is STR, DEX for ammunition weapons,
  * and the better of the two for finesse, unless `ability` is given. The first damage part takes that
@@ -397,10 +419,7 @@ export function weaponAttack(
   const mod = (a: Ability) => character.abilityModifier(a)
   const ability = options.ability ?? (weapon.finesse ? (mod("dex") > mod("str") ? "dex" : "str") : weapon.ranged ? "dex" : "str")
   const [base, ...extraParts] = weapon.damage
-  const m = mod(ability)
-  // A fixed-damage weapon ("1" for a Blowgun) has no dice to put "+3" after: add the modifier to the number.
-  const notation = base.dice.includes("d") ? `${base.dice}${m > 0 ? `+${m}` : m < 0 ? m : ""}` : String(Math.max(0, Number(base.dice) + m))
-  const attack = character.attack(ability, notation, targetAC, options)
+  const attack = character.attack(ability, addDamageModifier(base.dice, mod(ability)), targetAC, options)
   const extras = attack.damage
     ? extraParts.map(d => ({ ...rollDamage(d.dice, attack.damage!.critical, options.vulnerable, options.resistant), type: d.type }))
     : []
@@ -500,15 +519,14 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
           advantage: input.advantage,
           disadvantage: input.disadvantage || conditions.disadvantage,
         })
-        // Same as Character.rollAbilityCheck's saves: a nat 20 always saves and a nat 1 always fails.
-        if (result.roll.isCriticalHit) result.success = true
-        else if (result.roll.isCriticalMiss) result.success = false
         if (conditions.autoFail) result.success = false
       }
       save = { ...result, ability, onSave: action.dc.onSave }
-      const rolled = action.damage.map(d => rollDamage(d.split(" ")[0], false, input.vulnerable, input.resistant))
+      // Halve for the save first, then resistance/vulnerability (applied through rollDamage's own scaling).
+      const rolled = action.damage.map(d => rollDamage(d.split(" ")[0]))
       const full = input.immune ? 0 : rolled.reduce((sum, d) => sum + d.total, 0)
-      damageTotal = !result.success ? full : action.dc.onSave === "half" ? Math.floor(full / 2) : 0
+      const afterSave = !result.success ? full : action.dc.onSave === "half" ? Math.floor(full / 2) : 0
+      damageTotal = rollDamage(String(afterSave), false, input.vulnerable, input.resistant).total
       line =
         checkLine(`${target.name} ${ability} save vs ${attacker.name}'s ${action.name}`, result) +
         (rolled.length > 0 ? `, takes ${damageTotal}${result.success && action.dc.onSave === "half" ? " (half)" : ""} of ${rolled.map(damageText).join(" + ")}` : "")
