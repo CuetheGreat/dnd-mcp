@@ -12,23 +12,18 @@ import { atomicWriteFileSync } from "./atomicWrite.js"
 import { parseDamageNotation, parseNotation } from "./dice.js"
 import { homebrewDir, srdFileFor, srdSlugify } from "./srd.js"
 
-export const HOMEBREW_CATEGORIES = ["monster", "equipment", "magic_item"] as const
-export type HomebrewCategory = (typeof HOMEBREW_CATEGORIES)[number]
-
-/** The homebrew folder per category -- the same names srd/ uses, so srd.ts reads both alike. */
-const FOLDER: Record<HomebrewCategory, string> = { monster: "monsters", equipment: "equipment", magic_item: "magic-items" }
+export const HOMEBREW_KINDS = ["monster", "weapon", "armor", "item"] as const
+export type HomebrewKind = (typeof HOMEBREW_KINDS)[number]
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-/** Every SRD folder (either rulebook) a homebrew name must not collide with, per category. Equipment and magic items share one list, since weapon/armor lookups read homebrew magic items too. */
+/** Every SRD folder (either rulebook) a homebrew name must not collide with. Weapons, armor and items share one list, since weapon/armor lookups read homebrew magic items too. */
 const ITEM_FOLDERS = ["srd/equipment", "srd/magic-items", "srd2024/equipment", "srd2024/weapons", "srd2024/armor", "srd2024/magic-items"]
-const SRD_FOLDERS: Record<HomebrewCategory, string[]> = {
-  monster: ["srd/monsters"],
-  equipment: ITEM_FOLDERS,
-  magic_item: ITEM_FOLDERS,
-}
+const srdFolders = (kind: HomebrewKind) => (kind === "monster" ? ["srd/monsters"] : ITEM_FOLDERS)
+/** Homebrew folders (the names srd/ uses, so srd.ts reads both alike). A weapon, armor or item with a rarity is a magic item. */
+const ITEM_HOMEBREW_FOLDERS = ["equipment", "magic-items"]
 
 const parses = (parse: (notation: string) => unknown) =>
-  z.string().refine(
+  z.string().trim().refine(
     notation => {
       try {
         parse(notation)
@@ -41,6 +36,8 @@ const parses = (parse: (notation: string) => unknown) =>
   )
 const dice = parses(parseNotation)
 const named = z.object({ name: z.string().min(1) }).passthrough()
+const rarity = z.object({ name: z.enum(["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact", "Varies"]) }).passthrough()
+const cost = z.object({ quantity: z.number().min(0), unit: z.enum(["cp", "sp", "ep", "gp", "pp"]) })
 /** Damage may also be a flat number ("1"), as some SRD creatures deal. */
 const damage = z.object({ damage_dice: parses(parseDamageNotation), damage_type: named }).passthrough()
 const ability = z.object({ name: z.string().min(1), desc: z.string() }).passthrough()
@@ -51,7 +48,7 @@ const score = z.number().int().min(1).max(30)
 const armorClass = z
   .object({ base: z.number().int().min(1).max(30), dex_bonus: z.boolean(), max_bonus: z.number().int().min(0).max(10).optional() })
   .strict()
-  .optional()
+  .describe('Worn AC, e.g. plate { base: 18, dex_bonus: false }, studded leather { base: 12, dex_bonus: true }, half plate { base: 15, dex_bonus: true, max_bonus: 2 }')
 
 const action = ability.extend({
   attack_bonus: z.number().int().min(-5).max(30).optional(),
@@ -70,11 +67,12 @@ const action = ability.extend({
     .optional(),
 })
 
-const monster = z
+/** Each kind's fields, in the raw 2014 SRD shape. Plain objects, so index.ts uses them as tool input schemas; cross-field rules live in REFINE. */
+export const monsterInput = z
   .object({
     name: z.string().trim().min(1),
     size: z.enum(["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"]),
-    type: z.string().min(1),
+    type: z.string().trim().toLowerCase().min(1).describe('e.g. "construct"'),
     alignment: z.string().default("unaligned"),
     armor_class: z.array(z.object({ value: z.number().int().min(1).max(30) }).passthrough()).min(1),
     hit_points: z.number().int().min(1),
@@ -96,51 +94,103 @@ const monster = z
     senses: z.record(z.union([z.string(), z.number()])).default({}),
     languages: z.string().default(""),
     special_abilities: z.array(ability).default([]),
-    actions: z.array(action).default([]),
+    actions: z
+      .array(action)
+      .default([])
+      .describe(
+        'e.g. { name: "Slam", desc, attack_bonus: 7, damage: [{ damage_dice: "2d10+5", damage_type: { name: "Bludgeoning" } }] } or a save ' +
+          '{ name: "Cone of Fire", desc, dc: { dc_type: { name: "DEX" }, dc_value: 16, success_type: "half" }, damage: [...], usage: { type: "recharge on roll", dice: "1d6", min_value: 5 } }',
+      ),
     legendary_actions: z.array(ability).default([]),
     reactions: z.array(ability).default([]),
   })
   .passthrough()
-  // Saves are read only from proficiencies; a natural saving_throws key would be kept and silently ignored.
-  .refine(m => !("saving_throws" in m), {
-    message: 'put saves in proficiencies, e.g. [{ value: 6, proficiency: { index: "saving-throw-con" } }]',
-    path: ["saving_throws"],
-  })
 
-const equipment = z
+const itemBase = {
+  name: z.string().trim().min(1),
+  desc: paragraphs,
+  rarity: rarity.optional().describe("Only for a magic item; with it the entry is saved as a magic item"),
+  cost: cost.optional(),
+  weight: z.number().min(0).optional(),
+}
+
+export const weaponInput = z
   .object({
-    name: z.string().trim().min(1),
-    equipment_category: named,
-    desc: paragraphs,
-    cost: z.object({ quantity: z.number().min(0), unit: z.enum(["cp", "sp", "ep", "gp", "pp"]) }).optional(),
-    damage: damage.optional(),
+    ...itemBase,
+    damage: damage.describe('e.g. { damage_dice: "1d8", damage_type: { name: "Slashing" } }'),
     two_handed_damage: damage.optional(),
-    /** Damage added on every hit (e.g. 1d6 fire on a flame tongue), rolled by a weapon attack. */
-    extra_damage: z.array(damage).optional(),
-    /** 2024 Weapon Mastery (e.g. Topple), kept as text for the DM. */
-    mastery: ability.optional(),
-    armor_class: armorClass,
+    extra_damage: z.array(damage).optional().describe('Damage added on every hit, e.g. [{ damage_dice: "1d6", damage_type: { name: "Fire" } }]'),
+    properties: z.array(named).optional().describe('e.g. [{ name: "Finesse" }, { name: "Light" }]'),
+    weapon_category: z.string().optional().describe('"Simple" or "Martial"'),
+    weapon_range: z.string().optional().describe('"Melee" or "Ranged"'),
+    range: z.object({ normal: z.number().int().min(0), long: z.number().int().min(0).optional() }).passthrough().optional(),
+    mastery: ability.optional().describe("2024 Weapon Mastery (e.g. Topple), kept as text for the DM"),
   })
   .passthrough()
-  .refine(e => e.equipment_category.name !== "Weapon" || e.damage, { message: "a weapon needs damage dice", path: ["damage"] })
 
-const magicItem = z
+export const armorInput = z
   .object({
-    name: z.string().trim().min(1),
-    rarity: z.object({ name: z.enum(["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact", "Varies"]) }).passthrough(),
-    equipment_category: named.default({ name: "Wondrous Items" }),
-    desc: paragraphs,
+    ...itemBase,
     armor_class: armorClass,
-    /** A magic weapon's own dice and on-hit extras, as on homebrew equipment; weapon attacks roll them. */
-    damage: damage.optional(),
-    extra_damage: z.array(damage).optional(),
+    armor_category: z.string().optional().describe('"Light", "Medium" or "Heavy"'),
+    str_minimum: z.number().int().min(0).max(30).optional(),
+    stealth_disadvantage: z.boolean().optional(),
   })
   .passthrough()
 
-const SCHEMA: Record<HomebrewCategory, z.ZodType<{ name: string }, z.ZodTypeDef, unknown>> = { monster, equipment, magic_item: magicItem }
+export const itemInput = z
+  .object({
+    ...itemBase,
+    equipment_category: named.optional().describe('e.g. { name: "Potion" }; defaults to Wondrous Items for a magic item, Adventuring Gear otherwise'),
+  })
+  .passthrough()
 
-function homebrewFile(category: HomebrewCategory, slug: string): string {
-  return path.join(homebrewDir, FOLDER[category], `${slug}.json`)
+const INPUT: Record<HomebrewKind, z.AnyZodObject> = { monster: monsterInput, weapon: weaponInput, armor: armorInput, item: itemInput }
+
+/** Cross-field rules, kept out of the input schemas so those stay plain objects. */
+const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx: z.RefinementCtx) => void>> = {
+  monster: (m, ctx) => {
+    // Saves are read only from proficiencies; a natural saving_throws key would be kept and silently ignored.
+    if ("saving_throws" in m) {
+      ctx.addIssue({ code: "custom", path: ["saving_throws"], message: 'put saves in proficiencies, e.g. [{ value: 6, proficiency: { index: "saving-throw-con" } }]' })
+    }
+    ;(m.actions as Array<{ usage?: { type: string; min_value?: number } }>).forEach((a, i) => {
+      if (a.usage && /recharge on roll/i.test(a.usage.type) && a.usage.min_value === undefined) {
+        ctx.addIssue({ code: "custom", path: ["actions", i, "usage", "min_value"], message: 'a recharge needs min_value (Recharge 5-6 is { type: "recharge on roll", dice: "1d6", min_value: 5 })' })
+      }
+    })
+  },
+  item: (e, ctx) => {
+    const category = (e.equipment_category as { name: string } | undefined)?.name.toLowerCase()
+    if (category === "weapon" || category === "armor") {
+      ctx.addIssue({ code: "custom", path: ["equipment_category"], message: `use homebrew_add_${category} for a ${category}` })
+    }
+  },
+}
+
+/** What a saved entry is, read from the fields readers use (so files from before the per-kind tools sort the same way). */
+function kindOf(folder: string, entry: { equipment_category?: { name: string }; armor_class?: unknown }): HomebrewKind {
+  if (folder === "monsters") return "monster"
+  const category = entry.equipment_category?.name.toLowerCase()
+  if (category === "weapon") return "weapon"
+  if (category === "armor" || (entry.armor_class && !Array.isArray(entry.armor_class))) return "armor"
+  return "item"
+}
+
+/** The 2014 equipment_category readers (isWeapon, homebrewArmor, loot) expect, and the folder the entry goes in. */
+function placement(kind: HomebrewKind, entry: Record<string, unknown>): { folder: string; category?: { name: string } } {
+  if (kind === "monster") return { folder: "monsters" }
+  const folder = entry.rarity ? "magic-items" : "equipment"
+  if (kind === "weapon") return { folder, category: { name: "Weapon" } }
+  if (kind === "armor") return { folder, category: { name: "Armor" } }
+  return { folder, category: (entry.equipment_category as { name: string } | undefined) ?? { name: entry.rarity ? "Wondrous Items" : "Adventuring Gear" } }
+}
+
+const homebrewFile = (folder: string, slug: string) => path.join(homebrewDir, folder, `${slug}.json`)
+const foldersFor = (kind: HomebrewKind) => (kind === "monster" ? ["monsters"] : ITEM_HOMEBREW_FOLDERS)
+/** The saved file of this kind's slug, in whichever folder it went to. */
+function existingFile(kind: HomebrewKind, slug: string): string | undefined {
+  return foldersFor(kind).map(folder => homebrewFile(folder, slug)).find(file => fs.existsSync(file))
 }
 
 function slugOrThrow(name: string): string {
@@ -150,32 +200,36 @@ function slugOrThrow(name: string): string {
 }
 
 /** Validates and saves one homebrew entry; returns what was saved. Refuses SRD names, and an existing homebrew name unless `replace`. */
-export function addHomebrew(category: HomebrewCategory, entry: unknown, replace = false): { entry: Record<string, unknown>; replaced: boolean } {
-  const parsed = SCHEMA[category].safeParse(entry)
+export function addHomebrew(kind: HomebrewKind, entry: unknown, replace = false): { entry: Record<string, unknown>; replaced: boolean } {
+  const refine = REFINE[kind]
+  const parsed = (refine ? INPUT[kind].superRefine(refine) : INPUT[kind]).safeParse(entry)
   if (!parsed.success) {
     const problems = parsed.error.issues.map(i => `${i.path.join(".") || "(entry)"}: ${i.message}`)
-    throw new Error(`Invalid homebrew ${category}: ${problems.join("; ")}`)
+    throw new Error(`Invalid homebrew ${kind}: ${problems.join("; ")}`)
   }
-  const slug = slugOrThrow(parsed.data.name)
-  const srdFolder = SRD_FOLDERS[category].find(folder => srdFileFor(path.join(repoRoot, folder), parsed.data.name))
+  const data = parsed.data as Record<string, unknown> & { name: string }
+  const slug = slugOrThrow(data.name)
+  const srdFolder = srdFolders(kind).find(folder => srdFileFor(path.join(repoRoot, folder), data.name))
   if (srdFolder) {
-    throw new Error(`"${parsed.data.name}" is already an SRD ${category.replace("_", " ")} (${srdFolder}). Pick a different name, e.g. "${parsed.data.name} (Homebrew)".`)
+    throw new Error(`"${data.name}" is already an SRD entry (${srdFolder}). Pick a different name, e.g. "${data.name} (Homebrew)".`)
   }
-  const file = homebrewFile(category, slug)
-  const replaced = fs.existsSync(file)
-  if (replaced && !replace) {
-    throw new Error(`Homebrew ${category.replace("_", " ")} "${parsed.data.name}" already exists. Pass replace: true to overwrite it.`)
-  }
-  const saved = { ...parsed.data, index: slug, homebrew: true }
+  const previous = existingFile(kind, slug)
+  if (previous && !replace) throw new Error(`Homebrew "${data.name}" already exists. Pass replace: true to overwrite it.`)
+  const { folder, category } = placement(kind, data)
+  const saved = { ...data, ...(category && { equipment_category: category }), index: slug, homebrew: true }
+  const file = homebrewFile(folder, slug)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   atomicWriteFileSync(file, JSON.stringify(saved, null, 2))
-  return { entry: saved, replaced }
+  // Adding or dropping a rarity moves the entry between equipment and magic-items.
+  if (previous && previous !== file) fs.unlinkSync(previous)
+  return { entry: saved, replaced: Boolean(previous) }
 }
 
-export function removeHomebrew(category: HomebrewCategory, name: string): void {
-  const file = homebrewFile(category, slugOrThrow(name))
-  if (!fs.existsSync(file)) {
-    throw new Error(`No homebrew ${category.replace("_", " ")} named "${name}". srd_list shows homebrew entries marked homebrew: true.`)
-  }
-  fs.unlinkSync(file)
+export function removeHomebrew(kind: HomebrewKind, name: string): void {
+  const slug = slugOrThrow(name)
+  const file = foldersFor(kind)
+    .map(folder => ({ folder, file: homebrewFile(folder, slug) }))
+    .find(({ folder, file }) => fs.existsSync(file) && kindOf(folder, JSON.parse(fs.readFileSync(file, "utf8"))) === kind)
+  if (!file) throw new Error(`No homebrew ${kind} named "${name}". srd_list shows homebrew entries marked homebrew: true.`)
+  fs.unlinkSync(file.file)
 }

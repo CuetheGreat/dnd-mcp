@@ -30,7 +30,7 @@ export function readHomebrew<T = HomebrewEntry>(category: string): T[] {
 /** Carries the homebrew mark through a list helper's projection, so srd_list shows which entries are homebrew. */
 export const homebrewMark = (entry: { homebrew?: boolean }) => (entry.homebrew ? { homebrew: true as const } : {})
 
-export const isWeapon = (entry: HomebrewEntry) => entry.equipment_category?.name === "Weapon"
+export const isWeapon = (entry: HomebrewEntry) => entry.equipment_category?.name.toLowerCase() === "weapon"
 
 /**
  * Normalizes a display name to the SRD API's own hyphenated index convention,

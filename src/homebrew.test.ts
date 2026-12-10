@@ -100,17 +100,17 @@ describe("adding homebrew", () => {
   })
 
   test("an SRD name is rejected, naming the SRD entry", () => {
-    assert.throws(() => addHomebrew("monster", candleGolem({ name: "Stone Golem" })), /already an SRD monster/)
-    assert.throws(() => addHomebrew("equipment", { ...waxblade, name: "Longsword" }), /already an SRD equipment/)
+    assert.throws(() => addHomebrew("monster", candleGolem({ name: "Stone Golem" })), /already an SRD entry \(srd\/monsters\)/)
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Longsword" }), /already an SRD entry/)
   })
 
   test("an SRD entry whose file isn't named after it is still refused", () => {
-    assert.throws(() => addHomebrew("equipment", { ...waxblade, name: "Ball bearings (bag of 1,000)" }), /already an SRD equipment/)
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Ball bearings (bag of 1,000)" }), /already an SRD entry/)
   })
 
   test("a magic item can't take an SRD weapon or armor name", () => {
-    assert.throws(() => addHomebrew("magic_item", { ...waxblade, name: "Longsword", rarity: { name: "Rare" } }), /already an SRD magic item/)
-    assert.throws(() => addHomebrew("magic_item", { name: "Chain Mail", rarity: { name: "Rare" } }), /already an SRD magic item/)
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Longsword", rarity: { name: "Rare" } }), /already an SRD entry/)
+    assert.throws(() => addHomebrew("item", { name: "Chain Mail", rarity: { name: "Rare" } }), /already an SRD entry/)
   })
 
   test("a misread dice string is rejected with its field path, and nothing is saved", () => {
@@ -121,7 +121,7 @@ describe("adding homebrew", () => {
   })
 
   test("flat damage like the SRD's \"1 piercing\" is accepted; hit dice still need dice", () => {
-    addHomebrew("equipment", { ...waxblade, name: "Wax Pin", damage: { damage_dice: "1", damage_type: { name: "Piercing" } } })
+    addHomebrew("weapon", { ...waxblade, name: "Wax Pin", damage: { damage_dice: "1", damage_type: { name: "Piercing" } } })
     assert.throws(() => addHomebrew("monster", candleGolem({ hit_dice: "104" })), /hit_dice: invalid dice notation/)
   })
 
@@ -149,15 +149,15 @@ describe("adding homebrew", () => {
     assert.equal((srd.findMonsterExact("Candle Golem") as { hit_points: number }).hit_points, 120)
   })
 
-  test("a magic item needs a rarity and a weapon needs damage dice", () => {
-    assert.throws(() => addHomebrew("magic_item", { name: "Ember Charm" }), /rarity/)
+  test("a weapon needs damage dice and an armor needs armor_class", () => {
     const { damage, ...noDamage } = waxblade
     void damage
-    assert.throws(() => addHomebrew("equipment", noDamage), /damage: a weapon needs damage dice/)
+    assert.throws(() => addHomebrew("weapon", noDamage), /weapon: damage: Required/)
+    assert.throws(() => addHomebrew("armor", { name: "Wax Mail" }), /armor: armor_class: Required/)
   })
 
   test("a weapon keeps its 2024 Weapon Mastery, and its lookup shows it", () => {
-    addHomebrew("equipment", waxblade)
+    addHomebrew("weapon", waxblade)
     const entry = srdLookup("weapon", "Waxblade", "2024") as { mastery: { name: string }; homebrew: boolean }
     assert.equal(entry.mastery.name, "Topple")
     assert.equal(entry.homebrew, true)
@@ -205,8 +205,8 @@ describe("the SRD helpers serve homebrew", () => {
   })
 
   test("homebrew items show up under both rulesets", () => {
-    addHomebrew("magic_item", emberCharm)
-    addHomebrew("equipment", waxblade)
+    addHomebrew("item", emberCharm)
+    addHomebrew("weapon", waxblade)
     assert.deepEqual(srd.listMagicItems().find(i => i.name === "Ember Charm"), { name: "Ember Charm", rarity: "Uncommon", homebrew: true })
     assert.deepEqual(srd2024.listMagicItems2024().find(i => i.name === "Ember Charm"), { name: "Ember Charm", rarity: "Uncommon", homebrew: true })
     assert.ok(srd2024.listWeapons2024().includes("Waxblade"))
@@ -215,7 +215,7 @@ describe("the SRD helpers serve homebrew", () => {
   })
 
   test("a weapon lookup only considers homebrew weapons", () => {
-    addHomebrew("equipment", { name: "Waxplate", equipment_category: { name: "Armor" }, desc: "Wax armor." })
+    addHomebrew("armor", { name: "Waxplate", armor_class: { base: 13, dex_bonus: true }, desc: "Wax armor." })
     const found = (() => {
       try {
         return (srd2024.findWeapon2024("Waxplate") as { name: string }).name
@@ -245,7 +245,7 @@ describe("playing with homebrew", () => {
   })
 
   test("a homebrew monster drops the homebrew weapon its attack is named after", () => {
-    addHomebrew("equipment", waxblade)
+    addHomebrew("weapon", waxblade)
     addHomebrew("monster", candleGolem({
       name: "Wax Knight",
       type: "humanoid",
@@ -260,7 +260,7 @@ describe("playing with homebrew", () => {
   })
 
   test("a homebrew weapon with a cost sells for half", () => {
-    addHomebrew("equipment", waxblade)
+    addHomebrew("weapon", waxblade)
     assert.equal(srd.resaleValueInGold("Waxblade"), 20)
   })
 
@@ -279,7 +279,7 @@ describe("homebrew armor", () => {
   test("a homebrew magic armor with armor_class is found as armor and sets AC when worn", async () => {
     const { Character } = await import("./character.js")
     const { refreshArmorClass } = await import("./characterBuilder.js")
-    addHomebrew("magic_item", aegis)
+    addHomebrew("armor", aegis)
     assert.equal((srdLookup("armor", "Auric Aegis") as { ac_display: string }).ac_display, "19")
     assert.ok(srd2024.listArmorNames2024().includes("Auric Aegis"))
     const wizard = new Character({ name: "Homebrew Armor Wizard", abilityScores: { str: 15, dex: 14, con: 12, int: 16, wis: 10, cha: 8 }, maxHP: 8, ac: 12, characterClass: "Wizard" })
@@ -292,9 +292,9 @@ describe("homebrew armor", () => {
   })
 
   test("armor_class with a dex cap becomes the matching ac_display; a bad armor_class is refused", () => {
-    addHomebrew("equipment", { name: "Wax Scale", equipment_category: { name: "Armor" }, armor_class: { base: 14, dex_bonus: true, max_bonus: 2 } })
+    addHomebrew("armor", { name: "Wax Scale", armor_class: { base: 14, dex_bonus: true, max_bonus: 2 } })
     assert.equal((srd2024.findArmor2024("Wax Scale") as { ac_display: string }).ac_display, "14 + Dex modifier (max 2)")
-    assert.throws(() => addHomebrew("equipment", { name: "Wax Mail", equipment_category: { name: "Armor" }, armor_class: { base: 16 } }), /dex_bonus/)
+    assert.throws(() => addHomebrew("armor", { name: "Wax Mail", armor_class: { base: 16 } }), /dex_bonus/)
   })
 })
 
@@ -318,7 +318,7 @@ describe("weapon attacks", () => {
   test("a homebrew magic weapon rolls its dice with DEX for finesse, plus its extra thunder damage, in a fight", async () => {
     const { Character } = await import("./character.js")
     const characterStore = await import("./characterStore.js")
-    addHomebrew("magic_item", hummingbird)
+    addHomebrew("weapon", hummingbird)
     characterStore.save(new Character({ name: "Homebrew Weapon Duelist", abilityScores: { str: 10, dex: 18, con: 12, int: 10, wis: 10, cha: 10 }, maxHP: 30, ac: 15, characterClass: "Fighter" }))
     try {
       const encounter = startEncounter(null, [
@@ -333,5 +333,71 @@ describe("weapon attacks", () => {
     } finally {
       characterStore.deleteCharacter("Homebrew Weapon Duelist")
     }
+  })
+})
+
+describe("per-kind homebrew tools", () => {
+  const file = (folder: string, slug: string) => path.join(tmp, "homebrew", folder, `${slug}.json`)
+  const saved = (folder: string, slug: string) => JSON.parse(fs.readFileSync(file(folder, slug), "utf8"))
+
+  test("the kind sets the category, and a rarity makes it a magic item", () => {
+    addHomebrew("weapon", { ...waxblade, equipment_category: undefined })
+    assert.equal(saved("equipment", "waxblade").equipment_category.name, "Weapon")
+    assert.equal(srd2024.weaponProfile("Waxblade").damage[0].dice, "1d8")
+    addHomebrew("armor", { name: "Ember Plate", rarity: { name: "Rare" }, armor_class: { base: 18, dex_bonus: false } })
+    assert.equal(saved("magic-items", "ember-plate").equipment_category.name, "Armor")
+    addHomebrew("item", { name: "Wax Lantern", cost: { quantity: 5, unit: "gp" } })
+    assert.equal(saved("equipment", "wax-lantern").equipment_category.name, "Adventuring Gear")
+    assert.ok(srd.listEquipment().some(e => e.name === "Wax Lantern"))
+    assert.ok(!srd2024.listWeapons2024().includes("Wax Lantern"))
+    assert.ok(!srd2024.listArmorNames2024().includes("Wax Lantern"))
+    assert.equal(saved("magic-items", "ember-plate").equipment_category.name, "Armor")
+  })
+
+  test("an item can't be a weapon or armor; those have their own tools", () => {
+    assert.throws(() => addHomebrew("item", { name: "Wax Club", equipment_category: { name: "weapon" } }), /use homebrew_add_weapon/)
+  })
+
+  test("an SRD name is refused for each kind", () => {
+    assert.throws(() => addHomebrew("armor", { name: "Plate Armor", armor_class: { base: 18, dex_bonus: false } }), /already an SRD entry/)
+    assert.throws(() => addHomebrew("item", { name: "Bag of Holding", rarity: { name: "Uncommon" } }), /already an SRD entry/)
+  })
+
+  test("dice are trimmed, a monster's type is lowercased, and a recharge needs min_value", () => {
+    const golem = candleGolem({ type: "Humanoid" })
+    golem.actions[1].damage![0].damage_dice = " 2d10+5 "
+    addHomebrew("monster", golem)
+    const raw = saved("monsters", "candle-golem")
+    assert.equal(raw.actions[1].damage[0].damage_dice, "2d10+5")
+    assert.equal(raw.type, "humanoid")
+    assert.ok(lootCreature(srd.findMonsterExact("Candle Golem")).gp > 0)
+    const noMin = candleGolem({ name: "Wick Golem" })
+    delete (noMin.actions[2] as { usage?: { min_value?: number } }).usage!.min_value
+    assert.throws(() => addHomebrew("monster", noMin), /actions\.2\.usage\.min_value: a recharge needs min_value/)
+  })
+
+  test("replacing an entry with a new rarity moves it, so only one copy is left", () => {
+    addHomebrew("weapon", waxblade)
+    addHomebrew("weapon", { ...waxblade, rarity: { name: "Rare" } }, true)
+    assert.equal(fs.existsSync(file("equipment", "waxblade")), false)
+    assert.equal(saved("magic-items", "waxblade").rarity.name, "Rare")
+    assert.throws(() => addHomebrew("item", { name: "Waxblade" }), /already exists/)
+  })
+
+  test("remove finds the entry in either folder, only for its own kind", () => {
+    addHomebrew("weapon", { ...waxblade, rarity: { name: "Rare" } })
+    addHomebrew("armor", { name: "Waxplate", armor_class: { base: 13, dex_bonus: true } })
+    assert.throws(() => removeHomebrew("weapon", "Waxplate"), /No homebrew weapon/)
+    removeHomebrew("weapon", "Waxblade")
+    assert.equal(fs.existsSync(file("magic-items", "waxblade")), false)
+    removeHomebrew("armor", "Waxplate")
+  })
+
+  test("a weapon saved before the per-kind tools can still be removed as a weapon", () => {
+    fs.mkdirSync(path.join(tmp, "homebrew", "equipment"), { recursive: true })
+    fs.writeFileSync(file("equipment", "old-blade"), JSON.stringify({ ...waxblade, name: "Old Blade", index: "old-blade", homebrew: true }))
+    assert.equal(srd2024.weaponProfile("Old Blade").name, "Old Blade")
+    removeHomebrew("weapon", "Old Blade")
+    assert.equal(fs.existsSync(file("equipment", "old-blade")), false)
   })
 })
