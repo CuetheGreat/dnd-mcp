@@ -42,6 +42,7 @@ import {
   lootCombatant,
   toggleConditionInEncounter,
   assertNotInEncounter,
+  damageTypeCheck,
   assertMonsterNotInEncounter,
   awardEncounterXP,
   endEncounterLogText,
@@ -72,7 +73,6 @@ import {
 import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type CreatureLoot } from "./loot.js"
 import {
   findCondition,
-  findMonster,
   findMonsterExact,
   resaleValueInGold,
 } from "./srd.js"
@@ -1263,7 +1263,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return json(partyShortRest(loadCampaign()))
+    return json(partyShortRest(loadCampaign(), currentEncounter))
   },
 )
 
@@ -1850,7 +1850,7 @@ server.registerTool(
       vulnerable: z.boolean().default(false).describe("Target is vulnerable to this damage (check_damage_type tells you)"),
       resistant: z.boolean().default(false).describe("Target resists this damage"),
       immune: z.boolean().default(false).describe("Target is immune to this damage"),
-      withinFiveFeet: z.boolean().default(false).describe("Only used when the target has no zone set"),
+      withinFiveFeet: z.boolean().optional().describe('Whether the attacker is within 5 ft of the target. Given, it wins over the target\'s zone; omitted, a target in the "melee" zone counts as within 5 ft and any other target doesn\'t'),
     }).strict(),
   },
   async input => {
@@ -1983,7 +1983,7 @@ server.registerTool(
   {
     title: "Declare a combatant's position in the current encounter",
     description:
-      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. Purely descriptive: it never changes character_attack's withinFiveFeet or any other mechanic, and persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
+      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. encounter_attack treats a target in \"melee\" as within 5 ft of the attacker (Prone advantage, auto-crits on Paralyzed/Unconscious) unless its withinFiveFeet is passed; character_attack ignores zones. A zone persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
     inputSchema: z.object({
       combatantName: z.string().describe("Name of the combatant in the active encounter"),
       zone: z.enum(["melee", "near", "far"]).describe("The combatant's declared position"),
@@ -2009,35 +2009,7 @@ server.registerTool(
   },
   async ({ targetName, damageType }) => {
     assertEncounterActive(currentEncounter)
-    const target = currentEncounter.combatantNamed(targetName)
-    if (!target.monsterName) {
-      return json({
-              resistant: false,
-              resistantDetail: null,
-              vulnerable: false,
-              vulnerableDetail: null,
-              immune: false,
-              immuneDetail: null,
-            })
-    }
-    const monster = findMonster(target.monsterName) as {
-      damage_resistances: string[]
-      damage_vulnerabilities: string[]
-      damage_immunities: string[]
-    }
-    const findMatch = (entries: string[]) =>
-      entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
-    const resistantDetail = findMatch(monster.damage_resistances)
-    const vulnerableDetail = findMatch(monster.damage_vulnerabilities)
-    const immuneDetail = findMatch(monster.damage_immunities)
-    return json({
-            resistant: resistantDetail !== null,
-            resistantDetail,
-            vulnerable: vulnerableDetail !== null,
-            vulnerableDetail,
-            immune: immuneDetail !== null,
-            immuneDetail,
-          })
+    return json(damageTypeCheck(currentEncounter, targetName, damageType))
   },
 )
 
@@ -2053,10 +2025,12 @@ server.registerTool(
     assertEncounterActive(currentEncounter)
     const encounter = currentEncounter
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
-    // clearing the encounter right after the award means a later failure can't be retried into a second payout.
+    // clearing the encounter before any XP is saved means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
-    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter)
-    currentEncounter = null
+    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter, undefined, undefined, {
+      partyMembers: campaign?.partyMembers,
+      beforeSave: () => (currentEncounter = null),
+    })
 
     let defeatedNPCs: string[] = []
     if (campaign) {
@@ -2679,7 +2653,7 @@ server.registerTool(
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().min(0).describe("Price in gp"),
+            price: z.number().finite().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -2750,7 +2724,7 @@ server.registerTool(
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().min(0).describe("Price in gp"),
+            price: z.number().finite().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -2836,6 +2810,7 @@ server.registerTool(
       itemName: z.string().describe("Name of the item to sell"),
       price: z
         .number()
+        .finite()
         .min(0)
         .optional()
         .describe(

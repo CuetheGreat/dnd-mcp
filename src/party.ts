@@ -43,12 +43,13 @@ export function resolvePartyCharacters(
   return { resolved, skipped }
 }
 
-export function partyShortRest(campaign: Campaign) {
+export function partyShortRest(campaign: Campaign, encounter: Encounter | null = null) {
   const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
   const rested: { name: string; resources: Resource[] }[] = []
   for (const { name, character } of resolved) {
     character.shortRest()
     save(character)
+    syncEncounterCombatant(encounter, character)
     rested.push({ name, resources: character.resources })
   }
   return { rested, skipped }
