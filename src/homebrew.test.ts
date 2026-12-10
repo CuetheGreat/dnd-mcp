@@ -263,3 +263,28 @@ describe("playing with homebrew", () => {
     assert.equal((srdLookup("monster", "Candle Golem") as { name: string }).name, "Candle Golem")
   })
 })
+
+describe("homebrew armor", () => {
+  const aegis = { name: "Auric Aegis", rarity: { name: "Rare" }, equipment_category: { name: "Armor" }, armor_category: "Heavy", armor_class: { base: 19, dex_bonus: false }, desc: "Arcane plate." }
+
+  test("a homebrew magic armor with armor_class is found as armor and sets AC when worn", async () => {
+    const { Character } = await import("./character.js")
+    const { refreshArmorClass } = await import("./characterBuilder.js")
+    addHomebrew("magic_item", aegis)
+    assert.equal((srdLookup("armor", "Auric Aegis") as { ac_display: string }).ac_display, "19")
+    assert.ok(srd2024.listArmorNames2024().includes("Auric Aegis"))
+    const wizard = new Character({ name: "Homebrew Armor Wizard", abilityScores: { str: 15, dex: 14, con: 12, int: 16, wis: 10, cha: 8 }, maxHP: 8, ac: 12, characterClass: "Wizard" })
+    wizard.addItem({ name: "Auric Aegis", slot: "armor", equipped: true })
+    refreshArmorClass(wizard, "Auric Aegis")
+    assert.equal(wizard.ac, 19)
+    wizard.unequipItem("Auric Aegis")
+    refreshArmorClass(wizard, "Auric Aegis")
+    assert.equal(wizard.ac, 12)
+  })
+
+  test("armor_class with a dex cap becomes the matching ac_display; a bad armor_class is refused", () => {
+    addHomebrew("equipment", { name: "Wax Scale", equipment_category: { name: "Armor" }, armor_class: { base: 14, dex_bonus: true, max_bonus: 2 } })
+    assert.equal((srd2024.findArmor2024("Wax Scale") as { ac_display: string }).ac_display, "14 + Dex modifier (max 2)")
+    assert.throws(() => addHomebrew("equipment", { name: "Wax Mail", equipment_category: { name: "Armor" }, armor_class: { base: 16 } }), /dex_bonus/)
+  })
+})

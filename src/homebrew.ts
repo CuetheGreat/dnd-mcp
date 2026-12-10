@@ -46,6 +46,11 @@ const ability = z.object({ name: z.string().min(1), desc: z.string() }).passthro
 /** SRD equipment and magic items keep desc as an array of paragraphs; a single string is accepted too. */
 const paragraphs = z.preprocess(v => (typeof v === "string" ? [v] : v), z.array(z.string())).default([])
 const score = z.number().int().min(1).max(30)
+/** Worn armor's AC in the 2014 SRD equipment shape (plate: { base: 18, dex_bonus: false }); srd2024.ts turns it into ac_display so AC is computed from it. */
+const armorClass = z
+  .object({ base: z.number().int().min(1).max(30), dex_bonus: z.boolean(), max_bonus: z.number().int().min(0).max(10).optional() })
+  .strict()
+  .optional()
 
 const action = ability.extend({
   attack_bonus: z.number().int().min(-5).max(30).optional(),
@@ -111,6 +116,7 @@ const equipment = z
     two_handed_damage: damage.optional(),
     /** 2024 Weapon Mastery (e.g. Topple), kept as text for the DM. */
     mastery: ability.optional(),
+    armor_class: armorClass,
   })
   .passthrough()
   .refine(e => e.equipment_category.name !== "Weapon" || e.damage, { message: "a weapon needs damage dice", path: ["damage"] })
@@ -121,6 +127,7 @@ const magicItem = z
     rarity: z.object({ name: z.enum(["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact", "Varies"]) }).passthrough(),
     equipment_category: named.default({ name: "Wondrous Items" }),
     desc: paragraphs,
+    armor_class: armorClass,
   })
   .passthrough()
 

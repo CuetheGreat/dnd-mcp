@@ -41,8 +41,30 @@ export function findBackground2024(name: string): unknown {
   return findResource("backgrounds", "background", name)
 }
 
+type HomebrewArmor = { name: string; armor_category?: string; armor_class?: { base: number; dex_bonus: boolean; max_bonus?: number } }
+
+/**
+ * Homebrew equipment and magic items with a root-level armor_class, in the 2024 armor shape
+ * (ac_display) so AC is computed from them like SRD armor. Shields are left out: AC only
+ * recognizes the SRD "Shield" by name, so a homebrew shield's AC stays hand-set.
+ */
+function homebrewArmor(): Array<HomebrewArmor & { ac_display: string; homebrew: true }> {
+  return [...readHomebrew<HomebrewArmor>("equipment"), ...readHomebrew<HomebrewArmor>("magic-items")]
+    .filter(e => e.armor_class && e.armor_category?.toLowerCase() !== "shield")
+    .map(e => {
+      const { base, dex_bonus, max_bonus } = e.armor_class!
+      const dex = dex_bonus ? (max_bonus !== undefined ? ` + Dex modifier (max ${max_bonus})` : " + Dex modifier") : ""
+      return { ...e, ac_display: `${base}${dex}`, homebrew: true as const }
+    })
+}
+
 export function findArmor2024(name: string): unknown {
-  return findResource("armor", "armor", name)
+  return homebrewArmor().find(a => srdSlugify(a.name) === srdSlugify(name)) ?? findResource("armor", "armor", name)
+}
+
+/** SRD armor names plus homebrew armor (see homebrewArmor). */
+export function listArmorNames2024(): string[] {
+  return [...listResourceNames("armor"), ...homebrewArmor().map(a => a.name)].sort()
 }
 
 export function findWeapon2024(name: string): unknown {

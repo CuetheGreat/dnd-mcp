@@ -21,6 +21,7 @@ import {
   ABILITY_KEYS,
   abilityKeyFromName,
   findArmor2024,
+  listArmorNames2024,
   findBackground2024,
   findClass2024,
   findFeat2024,
@@ -246,7 +247,7 @@ function startingInventory(items: string[], armorName: string | undefined, shiel
  * bonuses add on top.
  */
 export function refreshArmorClass(character: Character, itemName?: string): void {
-  const armorNames = new Map(listResourceNames("armor").map(n => [n.toLowerCase(), n]))
+  const armorNames = new Map(listArmorNames2024().map(n => [n.toLowerCase(), n]))
   const classKnown = listResourceNames("classes").some(n => n.toLowerCase() === character.characterClass?.toLowerCase())
   if ((itemName && !armorNames.has(itemName.toLowerCase())) || !classKnown) return
   const wornNonSRD = character.inventory.some(

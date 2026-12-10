@@ -2234,7 +2234,7 @@ server.registerTool(
       "or a save { name: \"Cone of Fire\", desc, dc: { dc_type: { name: \"DEX\" }, dc_value: 16, success_type: \"half\" }, damage: [...], " +
       "usage: { type: \"recharge on roll\", dice: \"1d6\", min_value: 5 } }. Equipment: name, equipment_category { name } (\"Weapon\" needs " +
       "damage { damage_dice, damage_type }), desc, optional cost { quantity, unit }, optional 2024 mastery { name, desc }. Magic item: name, " +
-      "rarity { name }, desc. Homebrew armor is found under srd_lookup \"equipment\", not \"armor\", and doesn't change AC: set AC by hand. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
+      "rarity { name }, desc. Wearable armor (equipment or magic item) also takes armor_class { base, dex_bonus, optional max_bonus } (plate: { base: 18, dex_bonus: false }) and optional armor_category (\"Heavy\"); then srd_lookup armor finds it and equipping it sets AC. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
     inputSchema: z.object({
       category: z.enum(HOMEBREW_CATEGORIES).describe("monster, equipment (weapons, armor, gear) or magic_item"),
       entry: z.record(z.unknown()).describe("The stat block in the raw 2014 SRD shape"),
