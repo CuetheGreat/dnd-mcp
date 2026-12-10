@@ -26,6 +26,11 @@ describe("srdSlugify", () => {
 });
 
 describe("findMonsterExact", () => {
+  test("finds an entry whose cached file isn't named after it", () => {
+    assert.equal((findMonsterExact("Wererat, Rat Form") as { name: string }).name, "Wererat, Rat Form");
+    assert.equal((findMagicItem("Black Dragon Scale Mail") as { name: string }).name, "Black Dragon Scale Mail");
+  });
+
   test("returns an exact match but refuses findMonster's close guess", () => {
     assert.equal((findMonsterExact("goblin") as { name: string }).name, "Goblin");
     assert.throws(() => findMonsterExact("dragon"), /closest is "Pseudodragon"/);

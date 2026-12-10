@@ -45,8 +45,29 @@ export function srdSlugify(name: string): string {
     .replace(/^-+|-+$/g, "")
 }
 
+/** Per category folder: srdSlugify(entry.name) -> file, for the cached files not named after their entry ("Wererat, Rat Form" is wererat-rat.json). */
+const nameIndex = new Map<string, Map<string, string>>()
+
+/** The SRD file in `categoryDir` whose file name or entry name slugs to `name`, if any. Shared with homebrew.ts's SRD-name check. */
+export function srdFileFor(categoryDir: string, name: string): string | undefined {
+  const slug = srdSlugify(name)
+  const direct = path.join(categoryDir, `${slug}.json`)
+  if (fs.existsSync(direct)) return direct
+  if (!fs.existsSync(categoryDir)) return undefined
+  let index = nameIndex.get(categoryDir)
+  if (!index) {
+    index = new Map()
+    for (const file of fs.readdirSync(categoryDir).filter(f => f.endsWith(".json"))) {
+      const full = path.join(categoryDir, file)
+      index.set(srdSlugify(readJson<{ name: string }>(full).name), full)
+    }
+    nameIndex.set(categoryDir, index)
+  }
+  return index.get(slug)
+}
+
 /**
- * Looks up `<dir>/<category>/<slug>.json` by exact slug, then an exact homebrew entry from
+ * Looks up `<dir>/<category>/<slug>.json` by exact slug (file name or entry name), then an exact homebrew entry from
  * `homebrew` (a homebrew category folder, optionally filtered), then by fuzzy match over both.
  * Shared with srd2024.ts; `notFoundLabel` is the prefix of the "not found" error (e.g. `SRD monster`).
  */
@@ -58,8 +79,8 @@ export function findResourceIn(
   homebrew?: { category: string; keep?: (entry: HomebrewEntry) => boolean },
 ): unknown {
   const slug = srdSlugify(name)
-  const filePath = path.join(dir, category, `${slug}.json`)
-  if (fs.existsSync(filePath)) {
+  const filePath = srdFileFor(path.join(dir, category), name)
+  if (filePath) {
     return readJson(filePath)
   }
 
