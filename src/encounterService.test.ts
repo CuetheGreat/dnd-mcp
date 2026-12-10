@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { assertNotInEncounter, awardEncounterXP, encounterAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { assertNotInEncounter, awardEncounterXP, encounterAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 
@@ -300,6 +300,27 @@ describe("encounter snapshots", () => {
     assert.equal(loadEncounterSnapshot(file), null);
   });
 
+  test("withSavedEncounter saves a change even when the call throws, and writes nothing when nothing changed", async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+    saveEncounterSnapshot(new Encounter([combatant({ name: "A" }), combatant({ name: "B" })]), file);
+    let current: Encounter | null = null;
+    const set = (e: Encounter | null) => (current = e);
+    const get = () => current;
+
+    await assert.rejects(withSavedEncounter(set, get, () => {
+      current!.applyDamage("A", 3);
+      throw new Error("part-way failure");
+    }, file));
+    assert.equal(loadEncounterSnapshot(file)!.combatants.find(c => c.name === "A")!.hp, 7);
+
+    fs.utimesSync(file, 0, 0); // a rewrite would bump the mtime
+    await withSavedEncounter(set, get, () => current!.getCurrentTurn(), file);
+    assert.equal(fs.statSync(file).mtimeMs, 0);
+
+    await withSavedEncounter(set, get, () => { current = null; }, file);
+    assert.equal(fs.existsSync(file), false);
+  });
+
   test("each campaign has its own fight; a fight in the old shared file goes to the first campaign that looks", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-"));
     const legacy = path.join(root, "active-encounter.json");
@@ -351,5 +372,16 @@ describe("encounter view edits", () => {
     assert.deepEqual(toggleConditionInEncounter(encounter, hero.name, "Prone").conditions, []);
     assert.deepEqual(toggleConditionInEncounter(encounter, "Rat", "Poisoned").conditions?.map(c => c.name), ["Poisoned"]);
     assert.deepEqual(toggleConditionInEncounter(encounter, "Rat", "Poisoned").conditions, []);
+  });
+});
+
+describe("startEncounter monster names", () => {
+  test("refuses a guessed monster instead of silently swapping it in", () => {
+    assert.throws(() => startEncounter(null, [{ name: "Wyrm", modifier: 0, monster: "dragon" }]), /closest is "Pseudodragon"/);
+  });
+
+  test("accepts the exact name in any case", () => {
+    const encounter = startEncounter(null, [{ name: "Gob", modifier: 0, monster: "goblin" }]);
+    assert.equal(encounter.combatants[0].monsterName, "Goblin");
   });
 });

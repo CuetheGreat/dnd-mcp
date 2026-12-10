@@ -6,7 +6,7 @@
  */
 
 const READ_ONLY = [
-  /^(get|list|lookup|find|srd|lore)_/,
+  /^(get|list|srd|lore)_/,
   /^roll/,
   /^(oracle|suggest_encounter_difficulty|check_damage_type|initiative_list|ability_score_generator|character_ability_check)$/,
 ]

@@ -342,6 +342,14 @@ describe("party", () => {
     assert.throws(() => c.removePartyMember("Nobody"), /not in the party/);
   });
 
+  test("party membership ignores case, like character file names", () => {
+    const c = makeCampaign();
+    c.addPartyMember("grog");
+    assert.throws(() => c.addPartyMember("Grog"), /already in the party/);
+    c.removePartyMember("Grog");
+    assert.deepEqual(c.partyMembers, []);
+  });
+
   test("toJSON includes partyMembers", () => {
     const c = makeCampaign();
     c.addPartyMember("Kael");
@@ -376,6 +384,15 @@ describe("session state: stakes, recap, secrets", () => {
     campaign.addSecret("The innkeeper is the cult's courier");
     assert.equal(campaign.revealSecret("innkeeper").revealed, true);
     assert.throws(() => campaign.revealSecret("innkeeper"), /No unrevealed secret/);
+  });
+
+  test("revealSecret refuses text that several secrets contain, rather than guessing", () => {
+    const campaign = new Campaign({ name: "Secrets" });
+    campaign.addSecret("The duke funds the cult");
+    campaign.addSecret("The duke secretly leads the cult");
+    assert.throws(() => campaign.revealSecret("the duke"), /matches 2 unrevealed secrets/);
+    assert.equal(campaign.secrets.some(s => s.revealed), false);
+    assert.equal(campaign.revealSecret("secretly leads").text, "The duke secretly leads the cult");
   });
 });
 

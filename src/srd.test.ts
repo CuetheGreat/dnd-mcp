@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   srdSlugify,
   findMonster,
+  findMonsterExact,
   findEquipment,
   findMagicItem,
   findCondition,
@@ -21,6 +22,13 @@ describe("srdSlugify", () => {
 
   test("strips plus signs and collapses punctuation into hyphens", () => {
     assert.equal(srdSlugify("Ammunition, +1"), "ammunition-1");
+  });
+});
+
+describe("findMonsterExact", () => {
+  test("returns an exact match but refuses findMonster's close guess", () => {
+    assert.equal((findMonsterExact("goblin") as { name: string }).name, "Goblin");
+    assert.throws(() => findMonsterExact("dragon"), /closest is "Pseudodragon"/);
   });
 });
 

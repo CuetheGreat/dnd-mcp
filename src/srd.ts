@@ -67,6 +67,15 @@ export function findMonster(name: string): unknown {
   return findResource("monsters", name)
 }
 
+/** findMonster without its close-guess fallback ("dragon" -> Pseudodragon): a fight, loot or XP needs the exact creature. */
+export function findMonsterExact(name: string): unknown {
+  const monster = findMonster(name) as { name: string }
+  if (srdSlugify(monster.name) !== srdSlugify(name)) {
+    throw new Error(`SRD monster "${name}" not found (closest is "${monster.name}"). Use the exact name.`)
+  }
+  return monster
+}
+
 export function findEquipment(name: string): unknown {
   return findResource("equipment", name)
 }

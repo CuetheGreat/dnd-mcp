@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  armorClassAfterEquipChange,
+  refreshArmorClass,
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
@@ -529,6 +529,26 @@ describe("resolveLevelUp", () => {
       assert.deepEqual(c.feats, ["Ability Score Improvement"]);
     });
 
+    test("a Constitution increase raises max HP for every level, past ones included", () => {
+      const c = newFighterCharacter(3); // con 14 (+2)
+      const before = c.maxHP;
+      const result = resolveLevelUp(c, { roll: false, featChoice: "Ability Score Improvement", abilityScoreIncrease: { con: 2 } });
+      // Fighter average 6 + con 2 = 8, plus (+3 - +2) x 4 levels = 4.
+      assert.equal(result.hpGained, 12);
+      assert.equal(c.maxHP, before + 12);
+    });
+
+    test("Tough adds 2 HP per level when taken and 2 at every later level; Boon of Fortitude adds 40", () => {
+      const c = newFighterCharacter(3);
+      assert.equal(resolveLevelUp(c, { roll: false, featChoice: "Tough" }).hpGained, 8 + 8);
+      assert.equal(resolveLevelUp(c, { roll: false }).hpGained, 8 + 2);
+
+      const epic = newFighterCharacter(18);
+      epic.abilityScores.str = 20; // Boons go past 20
+      assert.equal(resolveLevelUp(epic, { roll: false, featChoice: "Boon of Fortitude", featAbilityChoice: "str" }).hpGained, 8 + 40);
+      assert.equal(epic.abilityScores.str, 21);
+    });
+
     test("applies a two-ability +1/+1 Ability Score Improvement split", () => {
       const c = newFighterCharacter(3);
       resolveLevelUp(c, {
@@ -805,8 +825,36 @@ describe("audit fixes: SRD builder", () => {
     assert.equal(character.inventory.filter(i => i.equipped).map(i => i.name).join(), "Leather Armor");
     assert.equal(character.ac, 15);
     character.unequipItem("Leather Armor");
-    assert.equal(armorClassAfterEquipChange(character, "Leather Armor"), 14);
-    assert.equal(armorClassAfterEquipChange(character, "Shortsword"), undefined);
+    refreshArmorClass(character, "Leather Armor");
+    assert.equal(character.ac, 14);
+    character.ac = 99; // a non-armor item leaves a hand-set AC alone
+    refreshArmorClass(character, "Shortsword");
+    assert.equal(character.ac, 99);
+  });
+
+  test("selling the old suit leaves AC alone while non-SRD magic armor is worn", () => {
+    const character = new Character(buildCharacterFromSRD(rogue));
+    character.addItem({ name: "+1 Leather Armor", slot: "armor", acBonus: 1, equipped: true });
+    character.removeItem("Leather Armor");
+    refreshArmorClass(character, "Leather Armor");
+    assert.equal(character.effectiveAC(), 16); // 15 base from the old suit's build, +1
+  });
+
+  test("a Dexterity increase at level-up raises AC in light armor", () => {
+    const character = new Character({ ...buildCharacterFromSRD(rogue), level: 3 });
+    assert.equal(character.ac, 15); // Leather 11 + Dex 18 (+4)
+    resolveLevelUp(character, { roll: false, featChoice: "Ability Score Improvement", abilityScoreIncrease: { dex: 2 } });
+    assert.equal(character.ac, 16); // Dex 20 (+5)
+  });
+
+  test("removing worn armor, or adding armor already worn, recomputes AC", () => {
+    const character = new Character(buildCharacterFromSRD(rogue));
+    character.removeItem("Leather Armor");
+    refreshArmorClass(character, "Leather Armor");
+    assert.equal(character.ac, 14);
+    character.addItem({ name: "Studded Leather Armor", slot: "armor", equipped: true });
+    refreshArmorClass(character, "Studded Leather Armor");
+    assert.equal(character.ac, 16);
   });
 });
 

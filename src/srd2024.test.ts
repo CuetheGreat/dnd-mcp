@@ -296,6 +296,11 @@ describe("parseFeatAbilityIncrease", () => {
     assert.deepEqual(result, { abilities: [], requiresSavingThrowGap: true });
   });
 
+  test("detects an Epic Boon's any-ability +1 and its cap of 30", () => {
+    const result = parseFeatAbilityIncrease([{ desc: "Increase one ability score of your choice by 1, to a maximum of 30." }]);
+    assert.deepEqual(result, { abilities: ["str", "dex", "con", "int", "wis", "cha"], requiresSavingThrowGap: false, max: 30 });
+  });
+
   test("returns null for a feat with no ability score increase", () => {
     const result = parseFeatAbilityIncrease([
       { desc: "When you roll Initiative, you can add your Proficiency Bonus to the roll." },
