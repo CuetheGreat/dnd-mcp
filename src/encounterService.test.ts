@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { assertNotInEncounter, awardEncounterXP, encounterAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { assertNotInEncounter, awardEncounterXP, damageTypeCheck, encounterAttack, weaponAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 
@@ -383,5 +383,86 @@ describe("startEncounter monster names", () => {
   test("accepts the exact name in any case", () => {
     const encounter = startEncounter(null, [{ name: "Gob", modifier: 0, monster: "goblin" }]);
     assert.equal(encounter.combatants[0].monsterName, "Goblin");
+  });
+});
+
+describe("audit fixes", () => {
+  const goblin = (overrides: Partial<Combatant> = {}) =>
+    combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 7, maxHp: 7, xp: 50, ...overrides });
+  const newCharacter = (name: string) => new Character({ name, abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 });
+
+  test("two withSavedEncounter calls started together both persist", async () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+    saveEncounterSnapshot(new Encounter([combatant({ name: "A", hp: 20, maxHp: 20 }), combatant({ name: "B" })]), file);
+    let current: Encounter | null = null;
+    const hit = (amount: number) =>
+      withSavedEncounter(e => (current = e), () => current, async () => {
+        const mine = current!;
+        await new Promise(resolve => setTimeout(resolve, 5));
+        mine.applyDamage("A", amount);
+      }, file);
+    await Promise.all([hit(3), hit(4)]);
+    assert.equal(loadEncounterSnapshot(file)!.combatants.find(c => c.name === "A")!.hp, 13);
+  });
+
+  test("a fixed-damage weapon (Blowgun) adds the modifier to its number", () => {
+    const hero = persisted("AF Blowgunner"); // Dex 14: +2
+    mock.method(Math, "random", () => 0.99);
+    const result = weaponAttack(hero, "Blowgun", 10, {});
+    assert.equal(result.attack.damage?.total, 3);
+  });
+
+  test("a saved villain on the enemy team doesn't zero the fight's XP or take a share", () => {
+    const encounter = new Encounter([
+      combatant({ name: "AF Hero", isPersistedCharacter: true, team: "party" }),
+      combatant({ name: "AF Villain", isPersistedCharacter: true, team: "enemies" }),
+      goblin({ hp: 0, team: "enemies" }),
+    ]);
+    const saved: string[] = [];
+    const result = awardEncounterXP(encounter, newCharacter, c => saved.push(c.name), { partyMembers: ["af hero"] });
+    assert.equal(result.total, 50);
+    assert.deepEqual(result.survivors, ["AF Hero"]);
+    assert.deepEqual(saved, ["AF Hero"]);
+  });
+
+  test("beforeSave runs after every load and before any save", () => {
+    const encounter = new Encounter([combatant({ name: "AF One", isPersistedCharacter: true }), goblin({ hp: 0 })]);
+    const order: string[] = [];
+    awardEncounterXP(encounter, n => (order.push(`load ${n}`), newCharacter(n)), c => order.push(`save ${c.name}`), { beforeSave: () => order.push("clear") });
+    assert.deepEqual(order, ["load AF One", "clear", "save AF One"]);
+  });
+
+  test("delete guard also sees fights saved by other campaigns", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-"));
+    fs.mkdirSync(path.join(root, "encounters"));
+    saveEncounterSnapshot(new Encounter([combatant({ name: "AF Elsewhere", isPersistedCharacter: true }), goblin()]), path.join(root, "encounters", "other.json"));
+    assert.throws(() => assertNotInEncounter(null, "af elsewhere", root), /in the active encounter/);
+    assert.doesNotThrow(() => assertNotInEncounter(null, "Nobody", root));
+  });
+
+  test("an explicit withinFiveFeet: false wins over the melee zone", () => {
+    const encounter = new Encounter([goblin(), combatant({ name: "Orc", monsterName: "Orc", ac: 13, hp: 15, maxHp: 15, zone: "melee", conditions: [{ name: "Prone" }] })]);
+    assert.equal(encounterAttack(encounter, { attacker: "Goblin", target: "Orc", action: "Scimitar", withinFiveFeet: false }).attack?.roll.mode, "disadvantage");
+  });
+
+  test("a save against a monster action honours advantage, nat 20 and Exhaustion", () => {
+    const make = (conditions: Combatant["conditions"] = []) =>
+      new Encounter([combatant({ name: "Breather", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }), goblin({ hp: 200, maxHp: 200, conditions })]);
+    mock.method(Math, "random", () => 0.99);
+    assert.equal(encounterAttack(make(), { attacker: "Breather", target: "Goblin", action: "Fire Breath", advantage: true }).save?.roll.mode, "advantage");
+    const tired = encounterAttack(make([{ name: "Exhaustion", level: 3 }]), { attacker: "Breather", target: "Goblin", action: "Fire Breath" });
+    assert.equal(tired.save?.roll.modifier, -4); // Dex +2, -6 for Exhaustion 3
+    assert.equal(tired.save?.success, true); // 20 - 4 = 16 vs DC 21, but a nat 20 saves
+  });
+
+  test("damageTypeCheck reads the target's stat block", () => {
+    const encounter = new Encounter([combatant({ name: "Bones", monsterName: "Skeleton", ac: 13, hp: 13, maxHp: 13 }), goblin()]);
+    assert.equal(damageTypeCheck(encounter, "Bones", "bludgeoning").vulnerable, true);
+    assert.equal(damageTypeCheck(encounter, "Goblin", "fire").resistant, false);
+  });
+
+  test("start_encounter refuses one saved character listed twice in different case", () => {
+    persisted("AF Grog");
+    assert.throws(() => startEncounter(null, [{ name: "AF Grog", modifier: 0 }, { name: "af grog", modifier: 0 }]), /listed twice/);
   });
 });

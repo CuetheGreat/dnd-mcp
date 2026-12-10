@@ -120,16 +120,31 @@ export function startEncounter(current: Encounter | null, inputs: CombatantInput
   if (current) {
     throw new Error("An encounter is already active. Call end_encounter (awards XP) or discard_encounter first.")
   }
-  return new Encounter(inputs.map(resolveCombatant))
+  const combatants = inputs.map(resolveCombatant)
+  // "Grog" and "grog" resolve to one saved file; two combatants on it would fight over one sheet.
+  const seen = new Set<string>()
+  for (const c of combatants.filter(c => c.isPersistedCharacter)) {
+    if (seen.has(slugify(c.name))) throw new Error(`"${c.name}" is listed twice (names that differ only in case or punctuation are the same saved character).`)
+    seen.add(slugify(c.name))
+  }
+  return new Encounter(combatants)
 }
 
 /** Throws if `name` is a persisted-character combatant in the active encounter -- deleting them would make next_turn/end_encounter fail on every later call. */
-export function assertNotInEncounter(encounter: Encounter | null, name: string): void {
+export function assertNotInEncounter(encounter: Encounter | null, name: string, root = dataDir): void {
   // Compare slugs, not raw names: deleteCharacter resolves the file by slug, so "bob_smith" deletes "Bob Smith".
   const slug = slugify(name)
-  const combatant = encounter?.combatants.find(c => c.isPersistedCharacter && slugify(c.name) === slug)
-  if (combatant) {
-    throw new Error(`"${combatant.name}" is in the active encounter. Call end_encounter or discard_encounter before deleting them.`)
+  // Every saved fight, not just this process's: another campaign or session sharing data/ may have them in one.
+  const encountersDir = path.join(root, "encounters")
+  const files = [
+    path.join(root, "active-encounter.json"),
+    ...(fs.existsSync(encountersDir) ? fs.readdirSync(encountersDir).filter(f => f.endsWith(".json")).map(f => path.join(encountersDir, f)) : []),
+  ]
+  for (const fight of [encounter, ...files.map(f => loadEncounterSnapshot(f))]) {
+    const combatant = fight?.combatants.find(c => c.isPersistedCharacter && slugify(c.name) === slug)
+    if (combatant) {
+      throw new Error(`"${combatant.name}" is in the active encounter. Call end_encounter or discard_encounter before deleting them.`)
+    }
   }
 }
 
@@ -142,20 +157,35 @@ export function assertMonsterNotInEncounter(encounter: Encounter | null, name: s
 }
 
 /**
- * Splits the encounter's earned XP evenly (rounded down) among surviving (not dead) persisted characters and
- * saves each. Loads every survivor before saving any: a failed load must not leave half the party
- * paid, since a retry would pay them twice. `load`/`persist` default to the real character store;
- * tests inject fakes.
+ * Which combatants are the party: saved characters on the campaign's partyMembers roster, so a saved
+ * villain on the other side neither earns a share nor makes its own team's deaths pay nothing. With
+ * no roster (or none of the fight's saved characters on it), every saved character counts.
+ */
+export function partyCombatantFilter(encounter: Encounter, partyMembers: string[] = []): (c: Combatant) => boolean {
+  const roster = new Set(partyMembers.map(slugify))
+  const onRoster = (c: Combatant) => c.isPersistedCharacter && roster.has(slugify(c.name))
+  return encounter.combatants.some(onRoster) ? onRoster : c => c.isPersistedCharacter
+}
+
+/**
+ * Splits the encounter's earned XP evenly (rounded down) among surviving (not dead) party members (see
+ * partyCombatantFilter) and saves each. Loads every survivor before saving any: a failed load must not
+ * leave half the party paid, since a retry would pay them twice. `beforeSave` runs between the loads and
+ * the saves -- end_encounter clears the fight there, so a save failing part-way can't be retried into a
+ * second payout. `load`/`persist` default to the real character store; tests inject fakes.
  */
 export function awardEncounterXP(
   encounter: Encounter,
   load: (name: string) => Character = loadOrThrow,
   persist: (character: Character) => void = save,
+  options: { partyMembers?: string[]; beforeSave?: () => void } = {},
 ): { total: number; xpEach: number; survivors: string[]; readyToLevel: string[] } {
-  const total = encounter.totalXPEarned()
+  const isParty = partyCombatantFilter(encounter, options.partyMembers)
+  const total = encounter.totalXPEarned(isParty)
   // A hero at 0 hp who isn't dead (dying or stable) survived the fight and still earns a share.
-  const survivors = encounter.combatants.filter(c => c.isPersistedCharacter && !c.isDead).map(c => load(c.name))
+  const survivors = encounter.combatants.filter(c => isParty(c) && !c.isDead).map(c => load(c.name))
   const xpEach = survivors.length > 0 ? Math.floor(total / survivors.length) : 0
+  options.beforeSave?.()
   for (const character of survivors) {
     character.xp += xpEach
     persist(character)
@@ -287,7 +317,7 @@ export interface EncounterAttackInput {
   vulnerable?: boolean
   resistant?: boolean
   immune?: boolean
-  /** Only consulted when the target has no zone; a target in the "melee" zone is within 5 ft. */
+  /** Given, it wins; omitted, a target in the "melee" zone is within 5 ft and any other target isn't. */
   withinFiveFeet?: boolean
 }
 
@@ -301,6 +331,23 @@ export interface EncounterAttackOutcome {
   target: Combatant
   combatOver: boolean
   version: number
+}
+
+/** check_damage_type: which of a combatant's SRD resistance/vulnerability/immunity entries mention `damageType` (substring match; a conditional entry still shows in *Detail). */
+export function damageTypeCheck(encounter: Encounter, targetName: string, damageType: string) {
+  const block = statBlockFor(encounter.combatantNamed(targetName))
+  const match = (entries: string[] = []) => entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
+  const resistantDetail = match(block?.resistances)
+  const vulnerableDetail = match(block?.vulnerabilities)
+  const immuneDetail = match(block?.immunities)
+  return {
+    resistant: resistantDetail !== null,
+    resistantDetail,
+    vulnerable: vulnerableDetail !== null,
+    vulnerableDetail,
+    immune: immuneDetail !== null,
+    immuneDetail,
+  }
 }
 
 function statBlockFor(combatant: Combatant): MonsterStatBlock | undefined {
@@ -351,7 +398,9 @@ export function weaponAttack(
   const ability = options.ability ?? (weapon.finesse ? (mod("dex") > mod("str") ? "dex" : "str") : weapon.ranged ? "dex" : "str")
   const [base, ...extraParts] = weapon.damage
   const m = mod(ability)
-  const attack = character.attack(ability, `${base.dice}${m > 0 ? `+${m}` : m < 0 ? m : ""}`, targetAC, options)
+  // A fixed-damage weapon ("1" for a Blowgun) has no dice to put "+3" after: add the modifier to the number.
+  const notation = base.dice.includes("d") ? `${base.dice}${m > 0 ? `+${m}` : m < 0 ? m : ""}` : String(Math.max(0, Number(base.dice) + m))
+  const attack = character.attack(ability, notation, targetAC, options)
   const extras = attack.damage
     ? extraParts.map(d => ({ ...rollDamage(d.dice, attack.damage!.critical, options.vulnerable, options.resistant), type: d.type }))
     : []
@@ -363,7 +412,7 @@ export function weaponAttack(
 export function encounterAttack(encounter: Encounter, input: EncounterAttackInput): EncounterAttackOutcome {
   const attacker = encounter.combatantNamed(input.attacker)
   const target = encounter.combatantNamed(input.target)
-  const withinFiveFeet = target.zone ? target.zone === "melee" : (input.withinFiveFeet ?? false)
+  const withinFiveFeet = input.withinFiveFeet ?? target.zone === "melee"
   const flags = {
     advantage: input.advantage,
     disadvantage: input.disadvantage,
@@ -439,14 +488,21 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         result = character.rollAbilityCheck(ability, action.dc.value, {
           isSavingThrow: true,
           proficient: character.savingThrowProficiencies?.includes(ability) ?? false,
+          advantage: input.advantage,
+          disadvantage: input.disadvantage,
         })
       } else {
         const targetBlock = statBlockFor(target)
         const conditions = saveConditionEffects(target.conditions ?? [], ability)
+        const exhaustion = target.conditions?.find(c => c.name === "Exhaustion")?.level ?? 0
         result = rollCheck(action.dc.value, {
-          modifier: targetBlock ? (targetBlock.saves[ability] ?? abilityModifier(targetBlock.abilities[ability])) : 0,
-          disadvantage: conditions.disadvantage,
+          modifier: (targetBlock ? (targetBlock.saves[ability] ?? abilityModifier(targetBlock.abilities[ability])) : 0) - 2 * exhaustion,
+          advantage: input.advantage,
+          disadvantage: input.disadvantage || conditions.disadvantage,
         })
+        // Same as Character.rollAbilityCheck's saves: a nat 20 always saves and a nat 1 always fails.
+        if (result.roll.isCriticalHit) result.success = true
+        else if (result.roll.isCriticalMiss) result.success = false
         if (conditions.autoFail) result.success = false
       }
       save = { ...result, ability, onSave: action.dc.onSave }
@@ -527,7 +583,21 @@ export function loadEncounterSnapshot(file = encounterSnapshotFile()): Encounter
  * hands it over with `set`, runs the call, then saves whatever `get` returns if it was replaced, ended
  * or changed -- even when the call threw part-way, so a partial change isn't lost on restart.
  */
-export async function withSavedEncounter<T>(
+let encounterQueue: Promise<unknown> = Promise.resolve()
+
+/** Runs one call after the previous one finished: two calls started together would otherwise both load the old fight, and the later save would drop the earlier change. */
+export function withSavedEncounter<T>(
+  set: (encounter: Encounter | null) => void,
+  get: () => Encounter | null,
+  run: () => T | Promise<T>,
+  file?: string,
+): Promise<T> {
+  const result = encounterQueue.then(() => runWithSavedEncounter(set, get, run, file))
+  encounterQueue = result.catch(() => {})
+  return result
+}
+
+async function runWithSavedEncounter<T>(
   set: (encounter: Encounter | null) => void,
   get: () => Encounter | null,
   run: () => T | Promise<T>,
