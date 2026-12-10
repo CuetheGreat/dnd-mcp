@@ -121,6 +121,18 @@ describe("listCharacters", () => {
     assert.ok(listCharacters().characters.every(c => c instanceof Character));
   });
 
+  test("skips a valid-JSON file that isn't a character, here and in loadOrThrow's suggestion", () => {
+    const badFile = path.join(charactersDir, "store_test_wrong_shape.json");
+    fs.mkdirSync(charactersDir, { recursive: true });
+    fs.writeFileSync(badFile, JSON.stringify({ name: "Store Test Wrong Shape" }));
+    try {
+      assert.ok(listCharacters().skipped.some(s => s.includes("Store Test Wrong Shape")));
+      assert.throws(() => loadOrThrow("Store Test Nobody"), /does not exist/);
+    } finally {
+      fs.rmSync(badFile, { force: true });
+    }
+  });
+
   test("ignores a stray non-.json file in the characters directory", () => {
     const strayFile = path.join(charactersDir, "README.txt");
     fs.mkdirSync(charactersDir, { recursive: true });

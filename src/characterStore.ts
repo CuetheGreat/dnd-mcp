@@ -49,7 +49,15 @@ export function loadOrThrow(name: string): Character {
 /** Every saved character, for a roster listing. Unreadable files are reported in `skipped` (see readAllJson). */
 export function listCharacters(): { characters: Character[]; skipped: string[] } {
   const { items, skipped } = readAllJson<CharacterOptions>(charactersDir)
-  return { characters: items.map(json => Character.fromJSON(json)), skipped }
+  const characters: Character[] = []
+  for (const json of items) {
+    try {
+      characters.push(Character.fromJSON(json))
+    } catch (err) {
+      skipped.push(`${(json as { name?: unknown })?.name ?? "(unnamed)"}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+  return { characters, skipped }
 }
 
 export function deleteCharacter(name: string): void {
