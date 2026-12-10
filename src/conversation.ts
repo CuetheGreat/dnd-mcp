@@ -58,14 +58,14 @@ export class ConversationTurn {
 
   contextFor(name: string) {
     if (this.closed) throw new Error("Conversation turn is closed; wait for player input before beginning another.")
-    if (name !== this.speakers[this.accepted.length]) throw new Error("Only the next speaker in the conversation plan may respond.")
+    if (identity(name) !== identity(this.speakers[this.accepted.length] ?? "")) throw new Error("Only the next speaker in the conversation plan may respond.")
     // Only public dialogue enters the next agent's context. Never copy intent or rationale.
     return structuredClone([...this.options.recentExchange, ...this.accepted.filter(line => line.text.trim())].slice(-12))
   }
 
   accept(name: string, dialogue: string) {
     this.contextFor(name)
-    this.accepted.push({ speaker: name, text: z.string().max(2000).parse(dialogue) })
+    this.accepted.push({ speaker: this.speakers[this.accepted.length], text: z.string().max(2000).parse(dialogue) })
   }
 
   render(rawBlocks: unknown) {
@@ -77,7 +77,7 @@ export class ConversationTurn {
     const paragraphs = blocks.map((block, position) => {
       if (block.kind === "companion") {
         const line = spoken[index++]
-        if (!line || block.speaker !== line.speaker) throw new Error("Render accepted companion dialogue exactly once in speaking order.")
+        if (!line || identity(block.speaker) !== identity(line.speaker)) throw new Error("Render accepted companion dialogue exactly once in speaking order.")
         return `**${escapeMarkdown(line.speaker)}:** ${escapeMarkdown(line.text)}`
       }
       if (block.kind === "prompt" && position !== blocks.length - 1) throw new Error("A player prompt must end the scene.")
