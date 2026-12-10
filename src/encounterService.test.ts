@@ -208,7 +208,7 @@ describe("encounterAttack", () => {
     const hero = persisted("EA Archer");
     const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
     assert.throws(() => encounterAttack(encounter, { attacker: "Goblin", target: hero.name, action: "Fireball" }), /no action "Fireball". Actions: Scimitar, Shortbow/);
-    assert.throws(() => encounterAttack(encounter, { attacker: hero.name, target: "Goblin" }), /pass ability and damageNotation/);
+    assert.throws(() => encounterAttack(encounter, { attacker: hero.name, target: "Goblin" }), /pass weapon, or ability and damageNotation/);
   });
 
   test("a creature whose attack deals a fixed amount (a rat's 1) can attack", () => {

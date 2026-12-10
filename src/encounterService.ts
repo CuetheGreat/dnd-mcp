@@ -21,14 +21,14 @@ import {
   type Character,
 } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
-import { rollCheck, rollD20, rollDamage, type CheckResult } from "./dice.js"
+import { rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
 import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
 import { findCondition, findMonster, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
-import { findSpecies2024, parseSizeCategory } from "./srd2024.js"
+import { findSpecies2024, parseSizeCategory, weaponProfile } from "./srd2024.js"
 
 /** One raw combatant as passed to start_encounter, before it's resolved to a persisted character, SRD monster, or ad-hoc entry. */
 export interface CombatantInput {
@@ -278,6 +278,8 @@ export interface EncounterAttackInput {
   ability?: Ability
   damageNotation?: string
   proficient?: boolean
+  /** Persisted-character attacker: a weapon by exact name (SRD or homebrew) instead of ability + damageNotation; see weaponAttack. */
+  weapon?: string
   /** Monster attacker: the SRD action to use (fuzzy-matched against its stat block). */
   action?: string
   advantage?: boolean
@@ -322,6 +324,42 @@ const ABILITY_KEYS: Record<string, Ability> = { str: "str", dex: "dex", con: "co
  * damage goes through applyEncounterDamage -- so a persisted target's sheet is updated too. An
  * effect that hits several creatures is resolved once per target.
  */
+export interface WeaponAttackResult {
+  attack: AttackResult
+  ability: Ability
+  weapon: string
+  /** The weapon's extra parts rolled on a hit, each with its damage type (none on a miss). */
+  extras: Array<DamageRollResult & { type: string }>
+  damageTotal: number
+  line: string
+}
+
+/**
+ * A saved character's attack with a named weapon. The ability is STR, DEX for ammunition weapons,
+ * and the better of the two for finesse, unless `ability` is given. The first damage part takes that
+ * modifier and item bonuses; extra parts ("+ 5d10 thunder") share the crit and the resistance flags,
+ * like a monster action's extra components.
+ */
+export function weaponAttack(
+  character: Character,
+  weaponName: string,
+  targetAC: number,
+  options: NonNullable<Parameters<Character["attack"]>[3]> & { ability?: Ability; targetName?: string },
+): WeaponAttackResult {
+  const weapon = weaponProfile(weaponName)
+  const mod = (a: Ability) => character.abilityModifier(a)
+  const ability = options.ability ?? (weapon.finesse ? (mod("dex") > mod("str") ? "dex" : "str") : weapon.ranged ? "dex" : "str")
+  const [base, ...extraParts] = weapon.damage
+  const m = mod(ability)
+  const attack = character.attack(ability, `${base.dice}${m > 0 ? `+${m}` : m < 0 ? m : ""}`, targetAC, options)
+  const extras = attack.damage
+    ? extraParts.map(d => ({ ...rollDamage(d.dice, attack.damage!.critical, options.vulnerable, options.resistant), type: d.type }))
+    : []
+  const damageTotal = options.immune ? 0 : (attack.damage?.total ?? 0) + extras.reduce((sum, d) => sum + d.total, 0)
+  const line = attackLine(`${character.name} (${weapon.name})`, attack, options.targetName) + extras.map(d => ` + ${damageText(d)} ${d.type}`).join("")
+  return { attack, ability, weapon: weapon.name, extras, damageTotal, line }
+}
+
 export function encounterAttack(encounter: Encounter, input: EncounterAttackInput): EncounterAttackOutcome {
   const attacker = encounter.combatantNamed(input.attacker)
   const target = encounter.combatantNamed(input.target)
@@ -340,9 +378,21 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
   let line: string
   let monsterActionText: string | undefined
 
-  if (attacker.isPersistedCharacter) {
+  if (attacker.isPersistedCharacter && input.weapon) {
+    const result = weaponAttack(loadOrThrow(attacker.name), input.weapon, target.ac, {
+      ...flags,
+      ability: input.ability,
+      proficient: input.proficient,
+      targetConditions: target.conditions,
+      withinFiveFeet,
+      targetName: target.name,
+    })
+    attack = result.attack
+    damageTotal = result.damageTotal
+    line = result.line
+  } else if (attacker.isPersistedCharacter) {
     if (!input.ability || !input.damageNotation) {
-      throw new Error(`${attacker.name} is a saved character: pass ability and damageNotation (e.g. "str", "1d8+3").`)
+      throw new Error(`${attacker.name} is a saved character: pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").`)
     }
     attack = loadOrThrow(attacker.name).attack(input.ability, input.damageNotation, target.ac, {
       ...flags,

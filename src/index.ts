@@ -50,6 +50,7 @@ import {
   markDefeatedNPCs,
   startEncounter,
   syncEncounterCombatant,
+  weaponAttack,
 } from "./encounterService.js"
 import {
   expandCombatantsWithParty,
@@ -889,11 +890,12 @@ server.registerTool(
   {
     title: "Make an attack for a character",
     description:
-      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
+      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus. Pass weapon (exact SRD or homebrew weapon name) to roll its dice, its extra damage and STR/DEX/finesse automatically, or ability and damageNotation. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      ability: abilitySchema,
-      damageNotation: z.string().describe('Damage dice notation, e.g. "1d8+3"'),
+      ability: abilitySchema.optional().describe("Ability for the attack; required without weapon, overrides the weapon's pick with it"),
+      damageNotation: z.string().optional().describe('Damage dice notation, e.g. "1d8+3"; required without weapon'),
+      weapon: z.string().optional().describe('Weapon name, e.g. "Rapier" or a homebrew weapon -- replaces damageNotation'),
       targetAC: z.number().int().describe("Target's Armor Class"),
       proficient: z
         .boolean()
@@ -943,6 +945,7 @@ server.registerTool(
     name,
     ability,
     damageNotation,
+    weapon,
     targetAC,
     proficient,
     advantage,
@@ -965,16 +968,13 @@ server.registerTool(
     } else {
       resolvedTargetConditions = targetConditions.map(c => findCondition(c) as { name: string })
     }
-    const result = character.attack(ability, damageNotation, targetAC, {
-      proficient,
-      advantage,
-      disadvantage,
-      vulnerable,
-      resistant,
-      immune,
-      targetConditions: resolvedTargetConditions,
-      withinFiveFeet,
-    })
+    const options = { proficient, advantage, disadvantage, vulnerable, resistant, immune, targetConditions: resolvedTargetConditions, withinFiveFeet }
+    if (weapon) {
+      const { line, attack, ...rest } = weaponAttack(character, weapon, targetAC, { ...options, ability, targetName })
+      return reply(line, { ...attack, ...rest, flavor: flavorForAttack(attack, rest.ability) })
+    }
+    if (!ability || !damageNotation) throw new Error('Pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").')
+    const result = character.attack(ability, damageNotation, targetAC, options)
     return reply(attackLine(character.name, result, targetName), { ...result, flavor: flavorForAttack(result, ability) })
   },
 )
@@ -1832,7 +1832,8 @@ server.registerTool(
     description:
       "Resolve one attack inside the current encounter in a single call: rolls to hit against the target's real AC (with advantage/disadvantage " +
       "from both sides' conditions), rolls damage, and applies it to the target (syncing a saved character's sheet). A saved-character attacker " +
-      "passes ability and damageNotation. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
+      "passes weapon (exact SRD or homebrew weapon name: its dice, its extra damage like 5d10 thunder, and STR/DEX/finesse are applied; ability overrides the pick), " +
+      "or ability and damageNotation for anything else. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
       "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
       "or no damage. Multiattack and area effects: call once per attack or per target. A monster result carries actionText, the action's full text: when the line says the hit has an extra effect (a poison save, prone, a grapple), resolve it from that text with character_ability_check/roll_check and the encounter tools. A target in the melee zone counts as within 5 ft " +
       "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",
@@ -1841,6 +1842,7 @@ server.registerTool(
       target: z.string().describe("Combatant being attacked"),
       ability: abilitySchema.optional().describe("Saved-character attacker: ability for the attack roll"),
       damageNotation: z.string().optional().describe('Saved-character attacker: damage dice, e.g. "1d8+3"'),
+      weapon: z.string().optional().describe('Saved-character attacker: weapon name, e.g. "Rapier" or a homebrew weapon -- replaces damageNotation'),
       proficient: z.boolean().default(true).describe("Saved-character attacker: add their proficiency bonus"),
       action: z.string().optional().describe('Monster attacker: SRD action name, e.g. "Scimitar", "Fire Breath"'),
       advantage: z.boolean().default(false).describe("Extra advantage from the situation (conditions are applied automatically)"),
@@ -2233,8 +2235,8 @@ server.registerTool(
       "damage: [{ damage_dice: \"2d10+5\", damage_type: { name: \"Bludgeoning\" } }, { damage_dice: \"1d8\", damage_type: { name: \"Fire\" } }] } " +
       "or a save { name: \"Cone of Fire\", desc, dc: { dc_type: { name: \"DEX\" }, dc_value: 16, success_type: \"half\" }, damage: [...], " +
       "usage: { type: \"recharge on roll\", dice: \"1d6\", min_value: 5 } }. Equipment: name, equipment_category { name } (\"Weapon\" needs " +
-      "damage { damage_dice, damage_type }), desc, optional cost { quantity, unit }, optional 2024 mastery { name, desc }. Magic item: name, " +
-      "rarity { name }, desc. Wearable armor (equipment or magic item) also takes armor_class { base, dex_bonus, optional max_bonus } (plate: { base: 18, dex_bonus: false }) and optional armor_category (\"Heavy\"); then srd_lookup armor finds it and equipping it sets AC. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
+      "damage { damage_dice, damage_type }, optional extra_damage [{ damage_dice, damage_type }] for on-hit extras, properties [{ name: \"Finesse\" }]), desc, optional cost { quantity, unit }, optional 2024 mastery { name, desc }. Magic item: name, " +
+      "rarity { name }, desc; a magic weapon also takes damage, extra_damage and properties like a weapon, so attacks with weapon roll it. Wearable armor (equipment or magic item) also takes armor_class { base, dex_bonus, optional max_bonus } (plate: { base: 18, dex_bonus: false }) and optional armor_category (\"Heavy\"); then srd_lookup armor finds it and equipping it sets AC. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
     inputSchema: z.object({
       category: z.enum(HOMEBREW_CATEGORIES).describe("monster, equipment (weapons, armor, gear) or magic_item"),
       entry: z.record(z.unknown()).describe("The stat block in the raw 2014 SRD shape"),

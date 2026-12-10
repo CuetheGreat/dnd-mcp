@@ -114,6 +114,8 @@ const equipment = z
     cost: z.object({ quantity: z.number().min(0), unit: z.enum(["cp", "sp", "ep", "gp", "pp"]) }).optional(),
     damage: damage.optional(),
     two_handed_damage: damage.optional(),
+    /** Damage added on every hit (e.g. 1d6 fire on a flame tongue), rolled by a weapon attack. */
+    extra_damage: z.array(damage).optional(),
     /** 2024 Weapon Mastery (e.g. Topple), kept as text for the DM. */
     mastery: ability.optional(),
     armor_class: armorClass,
@@ -128,6 +130,9 @@ const magicItem = z
     equipment_category: named.default({ name: "Wondrous Items" }),
     desc: paragraphs,
     armor_class: armorClass,
+    /** A magic weapon's own dice and on-hit extras, as on homebrew equipment; weapon attacks roll them. */
+    damage: damage.optional(),
+    extra_damage: z.array(damage).optional(),
   })
   .passthrough()
 

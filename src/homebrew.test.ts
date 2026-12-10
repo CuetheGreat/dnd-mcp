@@ -1,4 +1,4 @@
-import { describe, test, before, beforeEach } from "node:test"
+import { describe, test, before, beforeEach, afterEach, mock } from "node:test"
 import assert from "node:assert/strict"
 import fs from "fs"
 import os from "os"
@@ -286,5 +286,43 @@ describe("homebrew armor", () => {
     addHomebrew("equipment", { name: "Wax Scale", equipment_category: { name: "Armor" }, armor_class: { base: 14, dex_bonus: true, max_bonus: 2 } })
     assert.equal((srd2024.findArmor2024("Wax Scale") as { ac_display: string }).ac_display, "14 + Dex modifier (max 2)")
     assert.throws(() => addHomebrew("equipment", { name: "Wax Mail", equipment_category: { name: "Armor" }, armor_class: { base: 16 } }), /dex_bonus/)
+  })
+})
+
+describe("weapon attacks", () => {
+  const hummingbird = {
+    name: "Hummingbird",
+    rarity: { name: "Artifact" },
+    equipment_category: { name: "Weapon" },
+    damage: { damage_dice: "1d8", damage_type: { name: "Piercing" } },
+    extra_damage: [{ damage_dice: "5d10", damage_type: { name: "Thunder" } }],
+    properties: [{ name: "Finesse" }],
+  }
+  afterEach(() => mock.restoreAll())
+
+  test("weaponProfile reads SRD 2024 weapons and refuses a near-miss name", () => {
+    assert.deepEqual(srd2024.weaponProfile("Rapier"), { name: "Rapier", damage: [{ dice: "1d8", type: "piercing" }], finesse: true, ranged: false })
+    assert.equal(srd2024.weaponProfile("Longbow").ranged, true)
+    assert.throws(() => srd2024.weaponProfile("Rapie"), /closest is "Rapier"/)
+  })
+
+  test("a homebrew magic weapon rolls its dice with DEX for finesse, plus its extra thunder damage, in a fight", async () => {
+    const { Character } = await import("./character.js")
+    const characterStore = await import("./characterStore.js")
+    addHomebrew("magic_item", hummingbird)
+    characterStore.save(new Character({ name: "Homebrew Weapon Duelist", abilityScores: { str: 10, dex: 18, con: 12, int: 10, wis: 10, cha: 10 }, maxHP: 30, ac: 15, characterClass: "Fighter" }))
+    try {
+      const encounter = startEncounter(null, [
+        { name: "Homebrew Weapon Duelist", modifier: 0 },
+        { name: "Dummy", modifier: 0, hp: 100, maxHp: 100, ac: 10 },
+      ])
+      mock.method(Math, "random", () => 0.5) // d20 11, d8 5, d10 6
+      const outcome = encounterAttack(encounter, { attacker: "Homebrew Weapon Duelist", target: "Dummy", weapon: "Hummingbird" })
+      assert.equal(outcome.damageTotal, 5 + 4 + 30) // 1d8 + DEX 4, then 5d10 thunder
+      assert.equal(outcome.target.hp, 100 - 39)
+      assert.match(outcome.line, /\(Hummingbird\).*\+ 30 .*thunder/)
+    } finally {
+      characterStore.deleteCharacter("Homebrew Weapon Duelist")
+    }
   })
 })
