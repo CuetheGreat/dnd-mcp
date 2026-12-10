@@ -340,10 +340,10 @@ export class Encounter {
     return combatant
   }
 
-  /** XP of every downed combatant, except allies: a downed combatant on a persisted character's team pays nothing. */
-  totalXPEarned(): number {
+  /** XP of every downed combatant, except allies: a downed combatant on a party member's team pays nothing. `isParty` defaults to every persisted character. */
+  totalXPEarned(isParty: (c: Combatant) => boolean = c => c.isPersistedCharacter): number {
     const partyTeams = new Set(
-      this.combatants.filter(c => c.isPersistedCharacter && c.team !== undefined).map(c => c.team),
+      this.combatants.filter(c => isParty(c) && c.team !== undefined).map(c => c.team),
     )
     return this.combatants
       .filter(c => c.hp <= 0 && !(c.team !== undefined && partyTeams.has(c.team)))

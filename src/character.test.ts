@@ -1213,6 +1213,16 @@ describe("Character", () => {
       }
     });
 
+    test("Exhaustion's -2 per level applies to death saves", (t) => {
+      t.mock.method(Math, "random", () => 0.5); // d20 shows 11
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addCondition("Exhaustion", { level: 1 });
+      c.takeDamage(10);
+      const outcome = c.rollDeathSave();
+      assert.equal(outcome.roll.total, 9);
+      assert.equal(outcome.success, false);
+    });
+
     test("deathSaveFailures never exceeds 3, even from a nat 1 at 2 failures", () => {
       for (let i = 0; i < 300; i++) {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
@@ -1697,11 +1707,11 @@ describe("Character", () => {
       assert.equal(c.hp, 10);
     });
 
-    test("longRest restores floor(level / 2) (minimum 1) hit dice, capped at the total", () => {
+    test("longRest restores all spent hit dice (2024 rule)", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 100, ac: 15, level: 7 });
       c.spendHitDice(4, 10, { roll: false }); // 7 - 4 = 3 remaining
       c.longRest();
-      assert.equal(c.hitDiceRemaining, 6); // 3 + floor(7/2)=3, capped at 7
+      assert.equal(c.hitDiceRemaining, 7);
     });
 
     test("longRest at level 1 restores exactly 1 hit die, not 0", () => {

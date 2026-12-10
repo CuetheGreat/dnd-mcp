@@ -10,7 +10,7 @@ import { fileURLToPath } from "url"
 import { z } from "zod"
 import { atomicWriteFileSync } from "./atomicWrite.js"
 import { parseDamageNotation, parseNotation } from "./dice.js"
-import { homebrewDir, srdSlugify } from "./srd.js"
+import { homebrewDir, srdFileFor, srdSlugify } from "./srd.js"
 
 export const HOMEBREW_CATEGORIES = ["monster", "equipment", "magic_item"] as const
 export type HomebrewCategory = (typeof HOMEBREW_CATEGORIES)[number]
@@ -19,11 +19,12 @@ export type HomebrewCategory = (typeof HOMEBREW_CATEGORIES)[number]
 const FOLDER: Record<HomebrewCategory, string> = { monster: "monsters", equipment: "equipment", magic_item: "magic-items" }
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
-/** Every SRD folder (either rulebook) a homebrew name must not collide with, per category. */
+/** Every SRD folder (either rulebook) a homebrew name must not collide with, per category. Equipment and magic items share one list, since weapon/armor lookups read homebrew magic items too. */
+const ITEM_FOLDERS = ["srd/equipment", "srd/magic-items", "srd2024/equipment", "srd2024/weapons", "srd2024/armor", "srd2024/magic-items"]
 const SRD_FOLDERS: Record<HomebrewCategory, string[]> = {
   monster: ["srd/monsters"],
-  equipment: ["srd/equipment", "srd2024/equipment", "srd2024/weapons", "srd2024/armor"],
-  magic_item: ["srd/magic-items", "srd2024/magic-items"],
+  equipment: ITEM_FOLDERS,
+  magic_item: ITEM_FOLDERS,
 }
 
 const parses = (parse: (notation: string) => unknown) =>
@@ -114,6 +115,8 @@ const equipment = z
     cost: z.object({ quantity: z.number().min(0), unit: z.enum(["cp", "sp", "ep", "gp", "pp"]) }).optional(),
     damage: damage.optional(),
     two_handed_damage: damage.optional(),
+    /** Damage added on every hit (e.g. 1d6 fire on a flame tongue), rolled by a weapon attack. */
+    extra_damage: z.array(damage).optional(),
     /** 2024 Weapon Mastery (e.g. Topple), kept as text for the DM. */
     mastery: ability.optional(),
     armor_class: armorClass,
@@ -128,6 +131,9 @@ const magicItem = z
     equipment_category: named.default({ name: "Wondrous Items" }),
     desc: paragraphs,
     armor_class: armorClass,
+    /** A magic weapon's own dice and on-hit extras, as on homebrew equipment; weapon attacks roll them. */
+    damage: damage.optional(),
+    extra_damage: z.array(damage).optional(),
   })
   .passthrough()
 
@@ -151,7 +157,7 @@ export function addHomebrew(category: HomebrewCategory, entry: unknown, replace 
     throw new Error(`Invalid homebrew ${category}: ${problems.join("; ")}`)
   }
   const slug = slugOrThrow(parsed.data.name)
-  const srdFolder = SRD_FOLDERS[category].find(folder => fs.existsSync(path.join(repoRoot, folder, `${slug}.json`)))
+  const srdFolder = SRD_FOLDERS[category].find(folder => srdFileFor(path.join(repoRoot, folder), parsed.data.name))
   if (srdFolder) {
     throw new Error(`"${parsed.data.name}" is already an SRD ${category.replace("_", " ")} (${srdFolder}). Pick a different name, e.g. "${parsed.data.name} (Homebrew)".`)
   }

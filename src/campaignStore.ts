@@ -74,8 +74,10 @@ export function setActive(name: string): void {
   activeName = name
 }
 
-function clearActive(): void {
-  fs.rmSync(activePointerFile, { force: true })
+// Another session may have since pointed the file at a different campaign; leave that one alone.
+function clearActive(name: string): void {
+  const pointed = readActivePointer()?.name
+  if (pointed && slugify(pointed) === slugify(name)) fs.rmSync(activePointerFile, { force: true })
   activeName = null
 }
 
@@ -137,7 +139,7 @@ export function deleteNamed(name: string): void {
   fs.rmSync(campaignEncounterFile(name), { force: true })
   const active = getActiveNameRaw()
   if (active && slugify(active) === slugify(name)) {
-    clearActive()
+    clearActive(name)
   }
 }
 

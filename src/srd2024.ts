@@ -71,6 +71,45 @@ export function findWeapon2024(name: string): unknown {
   return findResource("weapons", "weapon", name, { category: "equipment", keep: isWeapon })
 }
 
+type DamagePart = { damage_dice: string; damage_type: { name: string } }
+type WeaponEntry = {
+  name: string
+  damage_dice?: string
+  damage_type?: { name: string }
+  damage?: DamagePart
+  extra_damage?: DamagePart[]
+  properties?: Array<{ name?: string; property?: { name: string } }>
+  weapon_range?: string
+}
+
+export interface WeaponProfile {
+  name: string
+  /** The weapon's own dice first, then extra parts (e.g. "5d10 thunder") that ride along on a hit. */
+  damage: Array<{ dice: string; type: string }>
+  finesse: boolean
+  ranged: boolean
+}
+
+/**
+ * What a weapon attack rolls: an SRD 2024 weapon (its 2024 shape), a homebrew weapon, or a homebrew
+ * magic item with weapon damage (both in the 2014 shape, with optional extra_damage). Exact name only,
+ * since a fuzzy match would silently roll another weapon's dice.
+ */
+export function weaponProfile(name: string): WeaponProfile {
+  const magic = readHomebrew<WeaponEntry>("magic-items").find(e => e.damage && srdSlugify(e.name) === srdSlugify(name))
+  const entry = magic ?? (findWeapon2024(name) as WeaponEntry)
+  if (srdSlugify(entry.name) !== srdSlugify(name)) throw new Error(`Weapon "${name}" not found (closest is "${entry.name}"). Use the exact name.`)
+  const base = entry.damage ?? (entry.damage_dice && entry.damage_type ? { damage_dice: entry.damage_dice, damage_type: entry.damage_type } : undefined)
+  if (!base) throw new Error(`${entry.name} has no damage dice to roll.`)
+  const properties = (entry.properties ?? []).map(p => (p.property?.name ?? p.name ?? "").toLowerCase())
+  return {
+    name: entry.name,
+    damage: [base, ...(entry.extra_damage ?? [])].map(d => ({ dice: d.damage_dice, type: d.damage_type.name.toLowerCase() })),
+    finesse: properties.includes("finesse"),
+    ranged: properties.includes("ammunition") || entry.weapon_range === "Ranged",
+  }
+}
+
 export function findSubclass2024(name: string): unknown {
   return findResource("subclasses", "subclass", name)
 }

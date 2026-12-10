@@ -42,6 +42,7 @@ import {
   lootCombatant,
   toggleConditionInEncounter,
   assertNotInEncounter,
+  damageTypeCheck,
   assertMonsterNotInEncounter,
   awardEncounterXP,
   endEncounterLogText,
@@ -50,6 +51,7 @@ import {
   markDefeatedNPCs,
   startEncounter,
   syncEncounterCombatant,
+  weaponAttack,
 } from "./encounterService.js"
 import {
   expandCombatantsWithParty,
@@ -71,7 +73,6 @@ import {
 import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type CreatureLoot } from "./loot.js"
 import {
   findCondition,
-  findMonster,
   findMonsterExact,
   resaleValueInGold,
 } from "./srd.js"
@@ -889,11 +890,12 @@ server.registerTool(
   {
     title: "Make an attack for a character",
     description:
-      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
+      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus. Pass weapon (exact SRD or homebrew weapon name) to roll its dice, its extra damage and STR/DEX/finesse automatically, or ability and damageNotation. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      ability: abilitySchema,
-      damageNotation: z.string().describe('Damage dice notation, e.g. "1d8+3"'),
+      ability: abilitySchema.optional().describe("Ability for the attack; required without weapon, overrides the weapon's pick with it"),
+      damageNotation: z.string().optional().describe('Damage dice notation, e.g. "1d8+3"; required without weapon'),
+      weapon: z.string().optional().describe('Weapon name, e.g. "Rapier" or a homebrew weapon -- replaces damageNotation'),
       targetAC: z.number().int().describe("Target's Armor Class"),
       proficient: z
         .boolean()
@@ -943,6 +945,7 @@ server.registerTool(
     name,
     ability,
     damageNotation,
+    weapon,
     targetAC,
     proficient,
     advantage,
@@ -965,16 +968,13 @@ server.registerTool(
     } else {
       resolvedTargetConditions = targetConditions.map(c => findCondition(c) as { name: string })
     }
-    const result = character.attack(ability, damageNotation, targetAC, {
-      proficient,
-      advantage,
-      disadvantage,
-      vulnerable,
-      resistant,
-      immune,
-      targetConditions: resolvedTargetConditions,
-      withinFiveFeet,
-    })
+    const options = { proficient, advantage, disadvantage, vulnerable, resistant, immune, targetConditions: resolvedTargetConditions, withinFiveFeet }
+    if (weapon) {
+      const { line, attack, ...rest } = weaponAttack(character, weapon, targetAC, { ...options, ability, targetName })
+      return reply(line, { ...attack, ...rest, flavor: flavorForAttack(attack, rest.ability) })
+    }
+    if (!ability || !damageNotation) throw new Error('Pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").')
+    const result = character.attack(ability, damageNotation, targetAC, options)
     return reply(attackLine(character.name, result, targetName), { ...result, flavor: flavorForAttack(result, ability) })
   },
 )
@@ -1263,7 +1263,7 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    return json(partyShortRest(loadCampaign()))
+    return json(partyShortRest(loadCampaign(), currentEncounter))
   },
 )
 
@@ -1832,7 +1832,8 @@ server.registerTool(
     description:
       "Resolve one attack inside the current encounter in a single call: rolls to hit against the target's real AC (with advantage/disadvantage " +
       "from both sides' conditions), rolls damage, and applies it to the target (syncing a saved character's sheet). A saved-character attacker " +
-      "passes ability and damageNotation. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
+      "passes weapon (exact SRD or homebrew weapon name: its dice, its extra damage like 5d10 thunder, and STR/DEX/finesse are applied; ability overrides the pick), " +
+      "or ability and damageNotation for anything else. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
       "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
       "or no damage. Multiattack and area effects: call once per attack or per target. A monster result carries actionText, the action's full text: when the line says the hit has an extra effect (a poison save, prone, a grapple), resolve it from that text with character_ability_check/roll_check and the encounter tools. A target in the melee zone counts as within 5 ft " +
       "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",
@@ -1841,6 +1842,7 @@ server.registerTool(
       target: z.string().describe("Combatant being attacked"),
       ability: abilitySchema.optional().describe("Saved-character attacker: ability for the attack roll"),
       damageNotation: z.string().optional().describe('Saved-character attacker: damage dice, e.g. "1d8+3"'),
+      weapon: z.string().optional().describe('Saved-character attacker: weapon name, e.g. "Rapier" or a homebrew weapon -- replaces damageNotation'),
       proficient: z.boolean().default(true).describe("Saved-character attacker: add their proficiency bonus"),
       action: z.string().optional().describe('Monster attacker: SRD action name, e.g. "Scimitar", "Fire Breath"'),
       advantage: z.boolean().default(false).describe("Extra advantage from the situation (conditions are applied automatically)"),
@@ -1848,7 +1850,7 @@ server.registerTool(
       vulnerable: z.boolean().default(false).describe("Target is vulnerable to this damage (check_damage_type tells you)"),
       resistant: z.boolean().default(false).describe("Target resists this damage"),
       immune: z.boolean().default(false).describe("Target is immune to this damage"),
-      withinFiveFeet: z.boolean().default(false).describe("Only used when the target has no zone set"),
+      withinFiveFeet: z.boolean().optional().describe('Whether the attacker is within 5 ft of the target. Given, it wins over the target\'s zone; omitted, a target in the "melee" zone counts as within 5 ft and any other target doesn\'t'),
     }).strict(),
   },
   async input => {
@@ -1981,7 +1983,7 @@ server.registerTool(
   {
     title: "Declare a combatant's position in the current encounter",
     description:
-      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. Purely descriptive: it never changes character_attack's withinFiveFeet or any other mechanic, and persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
+      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. encounter_attack treats a target in \"melee\" as within 5 ft of the attacker (Prone advantage, auto-crits on Paralyzed/Unconscious) unless its withinFiveFeet is passed; character_attack ignores zones. A zone persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
     inputSchema: z.object({
       combatantName: z.string().describe("Name of the combatant in the active encounter"),
       zone: z.enum(["melee", "near", "far"]).describe("The combatant's declared position"),
@@ -2007,35 +2009,7 @@ server.registerTool(
   },
   async ({ targetName, damageType }) => {
     assertEncounterActive(currentEncounter)
-    const target = currentEncounter.combatantNamed(targetName)
-    if (!target.monsterName) {
-      return json({
-              resistant: false,
-              resistantDetail: null,
-              vulnerable: false,
-              vulnerableDetail: null,
-              immune: false,
-              immuneDetail: null,
-            })
-    }
-    const monster = findMonster(target.monsterName) as {
-      damage_resistances: string[]
-      damage_vulnerabilities: string[]
-      damage_immunities: string[]
-    }
-    const findMatch = (entries: string[]) =>
-      entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
-    const resistantDetail = findMatch(monster.damage_resistances)
-    const vulnerableDetail = findMatch(monster.damage_vulnerabilities)
-    const immuneDetail = findMatch(monster.damage_immunities)
-    return json({
-            resistant: resistantDetail !== null,
-            resistantDetail,
-            vulnerable: vulnerableDetail !== null,
-            vulnerableDetail,
-            immune: immuneDetail !== null,
-            immuneDetail,
-          })
+    return json(damageTypeCheck(currentEncounter, targetName, damageType))
   },
 )
 
@@ -2051,10 +2025,12 @@ server.registerTool(
     assertEncounterActive(currentEncounter)
     const encounter = currentEncounter
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
-    // clearing the encounter right after the award means a later failure can't be retried into a second payout.
+    // clearing the encounter before any XP is saved means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
-    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter)
-    currentEncounter = null
+    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter, undefined, undefined, {
+      partyMembers: campaign?.partyMembers,
+      beforeSave: () => (currentEncounter = null),
+    })
 
     let defeatedNPCs: string[] = []
     if (campaign) {
@@ -2233,8 +2209,8 @@ server.registerTool(
       "damage: [{ damage_dice: \"2d10+5\", damage_type: { name: \"Bludgeoning\" } }, { damage_dice: \"1d8\", damage_type: { name: \"Fire\" } }] } " +
       "or a save { name: \"Cone of Fire\", desc, dc: { dc_type: { name: \"DEX\" }, dc_value: 16, success_type: \"half\" }, damage: [...], " +
       "usage: { type: \"recharge on roll\", dice: \"1d6\", min_value: 5 } }. Equipment: name, equipment_category { name } (\"Weapon\" needs " +
-      "damage { damage_dice, damage_type }), desc, optional cost { quantity, unit }, optional 2024 mastery { name, desc }. Magic item: name, " +
-      "rarity { name }, desc. Wearable armor (equipment or magic item) also takes armor_class { base, dex_bonus, optional max_bonus } (plate: { base: 18, dex_bonus: false }) and optional armor_category (\"Heavy\"); then srd_lookup armor finds it and equipping it sets AC. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
+      "damage { damage_dice, damage_type }, optional extra_damage [{ damage_dice, damage_type }] for on-hit extras, properties [{ name: \"Finesse\" }]), desc, optional cost { quantity, unit }, optional 2024 mastery { name, desc }. Magic item: name, " +
+      "rarity { name }, desc; a magic weapon also takes damage, extra_damage and properties like a weapon, so attacks with weapon roll it. Wearable armor (equipment or magic item) also takes armor_class { base, dex_bonus, optional max_bonus } (plate: { base: 18, dex_bonus: false }) and optional armor_category (\"Heavy\"); then srd_lookup armor finds it and equipping it sets AC. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
     inputSchema: z.object({
       category: z.enum(HOMEBREW_CATEGORIES).describe("monster, equipment (weapons, armor, gear) or magic_item"),
       entry: z.record(z.unknown()).describe("The stat block in the raw 2014 SRD shape"),
@@ -2677,7 +2653,7 @@ server.registerTool(
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().min(0).describe("Price in gp"),
+            price: z.number().finite().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -2748,7 +2724,7 @@ server.registerTool(
         .array(
           z.object({
             itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().min(0).describe("Price in gp"),
+            price: z.number().finite().min(0).describe("Price in gp"),
           }),
         )
         .optional()
@@ -2834,6 +2810,7 @@ server.registerTool(
       itemName: z.string().describe("Name of the item to sell"),
       price: z
         .number()
+        .finite()
         .min(0)
         .optional()
         .describe(
