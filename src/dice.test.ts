@@ -93,10 +93,9 @@ describe("rollDamage", () => {
     assert.equal(result.total, Math.floor(base / 2));
   });
 
-  test("vulnerable and resistant cancel out to normal damage", () => {
-    const result = rollDamage("2d6+3", false, true, true);
-    const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier;
-    assert.equal(result.total, base);
+  test("vulnerable and resistant: halve (round down) then double, so 7 becomes 6", (t) => {
+    t.mock.method(Math, "random", () => 0); // every die rolls 1
+    assert.equal(rollDamage("1d6+6", false, true, true).total, 6);
   });
 
   test("flatBonus defaults to 0 and is included in the reported result", () => {
@@ -188,6 +187,11 @@ describe("uniformPick", () => {
 
   test("returns one of the entries", () => {
     assert.ok(["a", "b"].includes(uniformPick(["a", "b"])));
+  });
+
+  test("uses an injected rng", () => {
+    assert.equal(uniformPick(["a", "b", "c"], () => 0.99), "c");
+    assert.equal(uniformPick(["a", "b", "c"], () => 0), "a");
   });
 });
 

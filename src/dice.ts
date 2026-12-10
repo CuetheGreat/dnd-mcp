@@ -157,14 +157,9 @@ export function rollDamage(
   )
   // A big negative modifier (e.g. "1d4-3") can't deal negative damage.
   const total = Math.max(0, rolls.reduce((sum, r) => sum + r, 0) + modifier + flatBonus)
-  if (vulnerable && resistant) {
-    return { notation, rolls, modifier, critical, flatBonus, total }
-  } else if (vulnerable) {
-    return { notation, rolls, modifier, critical, flatBonus, total: total * 2 }
-  } else if (resistant) {
-    return { notation, rolls, modifier, critical, flatBonus, total: Math.floor(total / 2) }
-  }
-  return { notation, rolls, modifier, critical, flatBonus, total }
+  // 5e order: resistance halves (round down) first, then vulnerability doubles; both don't cancel.
+  const halved = resistant ? Math.floor(total / 2) : total
+  return { notation, rolls, modifier, critical, flatBonus, total: vulnerable ? halved * 2 : halved }
 }
 
 export interface AbilityScoreRollResult {
@@ -200,11 +195,11 @@ export function generateInitiativeList(
 }
 
 /** Picks one entry uniformly at random. Throws on an empty list rather than returning undefined. */
-export function uniformPick<T>(entries: T[]): T {
+export function uniformPick<T>(entries: T[], rng: Rng = Math.random): T {
   if (entries.length === 0) {
     throw new Error("uniformPick called with no entries.")
   }
-  return entries[Math.floor(Math.random() * entries.length)]
+  return entries[Math.floor(rng() * entries.length)]
 }
 
 /** A random source with Math.random's contract: a float in [0, 1). Injected so picks can be tested deterministically. */

@@ -109,7 +109,7 @@ function bbegFitsSeed(seed: CampaignSeed, bbeg: LoreBBEG): boolean {
 export function rollBBEGForSeed(id: string, rng: Rng = Math.random): string | undefined {
   const seed = findSeed(id)
   const pool = listBBEGs().filter(b => b.name === seed.bbeg || bbegFitsSeed(seed, b))
-  const pick = pool[Math.floor(rng() * pool.length)].name
+  const pick = uniformPick(pool, rng).name
   return pick === seed.bbeg ? undefined : pick
 }
 

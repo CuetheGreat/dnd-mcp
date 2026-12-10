@@ -346,7 +346,9 @@ export function buildCharacterFromSRD(
 
   const classData = findClass2024(options.class) as Open5eClass
   const hitDie = parseHitDieSize(classData.hit_dice)
-  const maxHP = hitDie + abilityModifier(finalScores.con) + speciesHPBonus
+  const backgroundFeat = resolveBackgroundFeat(background)
+  // Tough (e.g. Farmer's background feat): +2 HP per level, so +2 at level 1.
+  const maxHP = hitDie + abilityModifier(finalScores.con) + speciesHPBonus + (backgroundFeat === "Tough" ? 2 : 0)
   const savingThrowProficiencies = classData.saving_throws.map(s =>
     abilityKeyFromName(s.name),
   )
@@ -415,7 +417,7 @@ export function buildCharacterFromSRD(
     race: speciesData.name,
     characterClass: classData.name,
     background: background.name,
-    backgroundFeat: resolveBackgroundFeat(background),
+    backgroundFeat,
     level: 1,
     speed,
     proficiencies,
@@ -713,7 +715,7 @@ export function resolveLevelUp(
     summary.hpGained += amount
   }
   // Tough: +2 HP at every level after the one it was taken at.
-  if (character.feats.includes("Tough")) gainMaxHP(2)
+  if (character.feats.includes("Tough") || character.backgroundFeat === "Tough") gainMaxHP(2)
 
   if (character.race) {
     const speciesData = findSpecies2024(character.race) as Open5eSpecies

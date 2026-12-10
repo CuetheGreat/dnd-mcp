@@ -9,7 +9,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import type { Campaign, LinesAndVeils } from "./campaign.js"
-import { oracleResult, resolveOracleOdds, weightedPick, type OracleOdds, type OracleRoll, type Rng } from "./dice.js"
+import { oracleResult, resolveOracleOdds, uniformPick, weightedPick, type OracleOdds, type OracleRoll, type Rng } from "./dice.js"
 
 /** Every event's logLine starts with this, so later events can find recent picks in the log. */
 export const ORACLE_EVENT_PREFIX = "Oracle event:"
@@ -118,8 +118,6 @@ function sparkWords() {
   return words!
 }
 
-const pickOne = <T>(entries: T[], rng: Rng) => weightedPick(entries, () => 1, rng)
-
 /** Rolls a random event: a focus (never one with nothing to point at), a real referent from the campaign, and a spark. */
 export function rollOracleEvent(candidates: OracleCandidates | undefined, rng: Rng = Math.random): OracleEvent {
   const c = candidates ?? { npcs: [], quests: [], secrets: [], locations: [], recentEvents: [] }
@@ -127,7 +125,7 @@ export function rollOracleEvent(candidates: OracleCandidates | undefined, rng: R
   const pool = referentsFor(focus, c)
   const referent = pool.length > 0 ? weightedPick(pool, r => referentWeight(r, c.recentEvents), rng) : undefined
   const { verbs, nouns } = sparkWords()
-  const spark = { verb: pickOne(verbs, rng), noun: pickOne(nouns, rng) }
+  const spark = { verb: uniformPick(verbs, rng), noun: uniformPick(nouns, rng) }
   return { focus, ...(referent ? { referent } : {}), spark, guidance: guidanceFor(focus, referent) }
 }
 

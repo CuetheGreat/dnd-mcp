@@ -3,7 +3,7 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { weightedPick, type Rng } from "./dice.js"
+import { uniformPick, weightedPick, type Rng } from "./dice.js"
 import { suggestEncounterDifficulty, type EncounterDifficulty, type EncounterDifficultyResult } from "./encounter.js"
 import { listMonsterXP } from "./srd.js"
 
@@ -22,8 +22,6 @@ function npcTables(): NpcTables {
   return tables!
 }
 
-const pick = <T>(entries: T[], rng: Rng) => entries[Math.floor(rng() * entries.length)]
-
 export interface RolledNPC {
   name: string
   occupation: string
@@ -36,11 +34,11 @@ export interface RolledNPC {
 export function rollNPC(rng: Rng = Math.random): RolledNPC {
   const t = npcTables()
   return {
-    name: `${pick(t.firstNames, rng)} ${pick(t.surnames, rng)}`,
-    occupation: pick(t.occupations, rng),
-    wants: pick(t.wants, rng),
-    manner: pick(t.manners, rng),
-    quirk: pick(t.quirks, rng),
+    name: `${uniformPick(t.firstNames, rng)} ${uniformPick(t.surnames, rng)}`,
+    occupation: uniformPick(t.occupations, rng),
+    wants: uniformPick(t.wants, rng),
+    manner: uniformPick(t.manners, rng),
+    quirk: uniformPick(t.quirks, rng),
   }
 }
 
@@ -77,8 +75,8 @@ export function rollEncounter(
   if (fits.size === 0) {
     throw new Error(`No ${type ? `${type} ` : ""}monster group of 1-${MAX_COUNT} makes a ${difficulty} fight for party levels [${partyLevels.join(", ")}].`)
   }
-  const count = pick([...fits.keys()], rng)
-  const monster = pick(fits.get(count)!, rng)
+  const count = uniformPick([...fits.keys()], rng)
+  const monster = uniformPick(fits.get(count)!, rng)
   return {
     monster: monster.name,
     type: monster.type,
