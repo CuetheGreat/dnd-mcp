@@ -78,7 +78,7 @@ import {
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
-import { HOMEBREW_CATEGORIES, addHomebrew, removeHomebrew } from "./homebrew.js"
+import { HOMEBREW_KINDS, type HomebrewKind, addHomebrew, armorInput, itemInput, monsterInput, removeHomebrew, weaponInput } from "./homebrew.js"
 import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
 import { rollEncounter, rollNPC } from "./randomTables.js"
 
@@ -2163,7 +2163,7 @@ server.registerTool(
   {
     title: "Look up an SRD rules entry",
     description:
-      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated); homebrew added with add_homebrew is included and marked homebrew: true. Categories: monster and condition (2014 data); " +
+      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated); homebrew (added with the homebrew_add_* tools) is included, marked homebrew: true, and always comes back in the raw 2014 shape. Categories: monster and condition (2014 data); " +
       "class, subclass, species, background, feat, weapon (with damage dice), armor, spell (2024 data); equipment and magic_item (both -- " +
       "2024 by default; 2024 equipment is general gear such as tools and packs, while 2014 equipment also covers weapons and armor). " +
       "A monster comes back as a compact stat block (AC, HP, speed, ability scores, attacks with to-hit/damage/save DC); pass " +
@@ -2194,52 +2194,49 @@ server.registerTool(
   async ({ category, ruleset, limit, offset }) => json(srdList(category, ruleset, limit, offset)),
 )
 
-server.registerTool(
-  "add_homebrew",
-  {
-    title: "Add a homebrew monster, weapon or item",
-    description:
-      "Save a homebrew stat block the player shared (an image, pasted text or a page) so it plays like SRD content: start_encounter, " +
-      "encounter_attack, loot_creature, roll_encounter, generate_loot, sell_item, srd_lookup and srd_list all find it, under both rulesets. " +
-      "Transcribe it into the raw 2014 SRD shape (srd_lookup with detail \"full\" on a similar SRD entry shows one), SHOW the transcription " +
-      "to the player, and call this only after they approve it. Monster: name, size, type, alignment, armor_class [{ value }], hit_points, " +
-      "hit_dice, speed { walk: \"30 ft.\" }, strength..charisma, challenge_rating, xp, optional saves as proficiencies [{ value: 6, " +
-      "proficiency: { index: \"saving-throw-con\" } }], optional damage_* and condition_immunities, senses, " +
-      "languages, special_abilities/reactions/legendary_actions [{ name, desc }], and actions: e.g. { name: \"Slam\", desc, attack_bonus: 7, " +
-      "damage: [{ damage_dice: \"2d10+5\", damage_type: { name: \"Bludgeoning\" } }, { damage_dice: \"1d8\", damage_type: { name: \"Fire\" } }] } " +
-      "or a save { name: \"Cone of Fire\", desc, dc: { dc_type: { name: \"DEX\" }, dc_value: 16, success_type: \"half\" }, damage: [...], " +
-      "usage: { type: \"recharge on roll\", dice: \"1d6\", min_value: 5 } }. Equipment: name, equipment_category { name } (\"Weapon\" needs " +
-      "damage { damage_dice, damage_type }, optional extra_damage [{ damage_dice, damage_type }] for on-hit extras, properties [{ name: \"Finesse\" }]), desc, optional cost { quantity, unit }, optional 2024 mastery { name, desc }. Magic item: name, " +
-      "rarity { name }, desc; a magic weapon also takes damage, extra_damage and properties like a weapon, so attacks with weapon roll it. Wearable armor (equipment or magic item) also takes armor_class { base, dex_bonus, optional max_bonus } (plate: { base: 18, dex_bonus: false }) and optional armor_category (\"Heavy\"); then srd_lookup armor finds it and equipping it sets AC. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
-    inputSchema: z.object({
-      category: z.enum(HOMEBREW_CATEGORIES).describe("monster, equipment (weapons, armor, gear) or magic_item"),
-      entry: z.record(z.unknown()).describe("The stat block in the raw 2014 SRD shape"),
-      replace: z.boolean().default(false).describe("Overwrite an existing homebrew entry with the same name"),
-    }).strict(),
-  },
-  async ({ category, entry, replace }) => {
-    if (replace && category === "monster" && typeof entry.name === "string") assertMonsterNotInEncounter(currentEncounter, entry.name)
-    const { entry: saved, replaced } = addHomebrew(category, entry, replace)
-    const e = saved as { name: string; challenge_rating?: number; armor_class?: Array<{ value: number }>; hit_points?: number; rarity?: { name: string } }
-    const detail = category === "monster" ? ` (CR ${e.challenge_rating}, AC ${e.armor_class?.[0]?.value}, ${e.hit_points} HP)` : e.rarity ? ` (${e.rarity.name})` : ""
-    return reply(`${replaced ? "Replaced" : "Saved"} homebrew ${category.replace("_", " ")}: ${e.name}${detail}`, { saved, replaced })
-  },
-)
+const HOMEBREW_TOOLS: Array<{ kind: HomebrewKind; schema: z.AnyZodObject; title: string; unlocks: string }> = [
+  { kind: "monster", schema: monsterInput, title: "Add a homebrew monster", unlocks: "start_encounter, encounter_attack (its attacks and save actions), loot_creature, roll_encounter, suggest_encounter_difficulty, srd_lookup and srd_list all use it" },
+  { kind: "weapon", schema: weaponInput, title: "Add a homebrew weapon", unlocks: "character_attack and encounter_attack with weapon roll its damage and extra_damage, and it shows up in lookups, shops and loot; with a rarity it's a magic weapon" },
+  { kind: "armor", schema: armorInput, title: "Add a homebrew armor", unlocks: "srd_lookup armor finds it and equipping it sets AC from armor_class; with a rarity it's magic armor" },
+  { kind: "item", schema: itemInput, title: "Add a homebrew item", unlocks: "with a rarity it's a magic item (generate_loot, srd_lookup magic_item); without one it's mundane gear (shops, sell_item, srd_lookup equipment). Weapons and armor have their own tools" },
+]
+
+for (const { kind, schema, title, unlocks } of HOMEBREW_TOOLS) {
+  server.registerTool(
+    `homebrew_add_${kind}`,
+    {
+      title,
+      description:
+        `Save a homebrew ${kind} the player shared (an image, pasted text or a page) so it plays like SRD content under both rulesets: ${unlocks}. ` +
+        "Transcribe it into these fields (the raw 2014 SRD shape; srd_lookup with detail \"full\" on a similar SRD entry shows one), SHOW the " +
+        "transcription to the player, and call this only after they approve it. Special traits stay text: apply them by hand in play. " +
+        "An SRD name is refused; an existing homebrew name needs replace.",
+      inputSchema: schema.extend({ replace: z.boolean().default(false).describe("Overwrite an existing homebrew entry with the same name") }),
+    },
+    async ({ replace, ...entry }) => {
+      if (replace && kind === "monster") assertMonsterNotInEncounter(currentEncounter, String(entry.name))
+      const { entry: saved, replaced } = addHomebrew(kind, entry, replace === true)
+      const e = saved as { name: string; challenge_rating?: number; armor_class?: Array<{ value: number }>; hit_points?: number; rarity?: { name: string } }
+      const detail = kind === "monster" ? ` (CR ${e.challenge_rating}, AC ${e.armor_class?.[0]?.value}, ${e.hit_points} HP)` : e.rarity ? ` (${e.rarity.name})` : ""
+      return reply(`${replaced ? "Replaced" : "Saved"} homebrew ${kind}: ${e.name}${detail}`, { saved, replaced })
+    },
+  )
+}
 
 server.registerTool(
   "remove_homebrew",
   {
     title: "Remove a homebrew entry",
-    description: "Delete a homebrew monster, weapon or item added with add_homebrew. Refused for a monster that's in the active encounter.",
+    description: "Delete a homebrew monster, weapon, armor or item added with a homebrew_add_* tool. Refused for a monster that's in the active encounter.",
     inputSchema: z.object({
-      category: z.enum(HOMEBREW_CATEGORIES).describe("monster, equipment or magic_item"),
+      kind: z.enum(HOMEBREW_KINDS).describe("monster, weapon, armor or item"),
       name: z.string().describe("Name of the homebrew entry"),
     }).strict(),
   },
-  async ({ category, name }) => {
-    if (category === "monster") assertMonsterNotInEncounter(currentEncounter, name)
-    removeHomebrew(category, name)
-    return reply(`Removed homebrew ${category.replace("_", " ")}: ${name}`, { category, name, removed: true })
+  async ({ kind, name }) => {
+    if (kind === "monster") assertMonsterNotInEncounter(currentEncounter, name)
+    removeHomebrew(kind, name)
+    return reply(`Removed homebrew ${kind}: ${name}`, { kind, name, removed: true })
   },
 )
 
