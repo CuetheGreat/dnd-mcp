@@ -104,6 +104,15 @@ describe("adding homebrew", () => {
     assert.throws(() => addHomebrew("equipment", { ...waxblade, name: "Longsword" }), /already an SRD equipment/)
   })
 
+  test("an SRD entry whose file isn't named after it is still refused", () => {
+    assert.throws(() => addHomebrew("equipment", { ...waxblade, name: "Ball bearings (bag of 1,000)" }), /already an SRD equipment/)
+  })
+
+  test("a magic item can't take an SRD weapon or armor name", () => {
+    assert.throws(() => addHomebrew("magic_item", { ...waxblade, name: "Longsword", rarity: { name: "Rare" } }), /already an SRD magic item/)
+    assert.throws(() => addHomebrew("magic_item", { name: "Chain Mail", rarity: { name: "Rare" } }), /already an SRD magic item/)
+  })
+
   test("a misread dice string is rejected with its field path, and nothing is saved", () => {
     const golem = candleGolem()
     golem.actions[1].damage![0].damage_dice = "2d1O+5"
