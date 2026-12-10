@@ -67,8 +67,11 @@ export function listArmorNames2024(): string[] {
   return [...listResourceNames("armor"), ...homebrewArmor().map(a => a.name)].sort()
 }
 
+/** Homebrew weapons, mundane or magic (a weapon with a rarity is saved in magic-items). */
+const homebrewWeapons = () => [...readHomebrew("equipment"), ...readHomebrew("magic-items")].filter(isWeapon)
+
 export function findWeapon2024(name: string): unknown {
-  return findResource("weapons", "weapon", name, { category: "equipment", keep: isWeapon })
+  return homebrewWeapons().find(w => srdSlugify(w.name) === srdSlugify(name)) ?? findResource("weapons", "weapon", name, { category: "equipment", keep: isWeapon })
 }
 
 type DamagePart = { damage_dice: string; damage_type: { name: string } }
@@ -91,13 +94,12 @@ export interface WeaponProfile {
 }
 
 /**
- * What a weapon attack rolls: an SRD 2024 weapon (its 2024 shape), a homebrew weapon, or a homebrew
- * magic item with weapon damage (both in the 2014 shape, with optional extra_damage). Exact name only,
+ * What a weapon attack rolls: an SRD 2024 weapon (its 2024 shape) or a homebrew weapon, mundane or
+ * magic (the 2014 shape, with optional extra_damage). Exact name only,
  * since a fuzzy match would silently roll another weapon's dice.
  */
 export function weaponProfile(name: string): WeaponProfile {
-  const magic = readHomebrew<WeaponEntry>("magic-items").find(e => e.damage && srdSlugify(e.name) === srdSlugify(name))
-  const entry = magic ?? (findWeapon2024(name) as WeaponEntry)
+  const entry = findWeapon2024(name) as WeaponEntry
   if (srdSlugify(entry.name) !== srdSlugify(name)) throw new Error(`Weapon "${name}" not found (closest is "${entry.name}"). Use the exact name.`)
   const base = entry.damage ?? (entry.damage_dice && entry.damage_type ? { damage_dice: entry.damage_dice, damage_type: entry.damage_type } : undefined)
   if (!base) throw new Error(`${entry.name} has no damage dice to roll.`)
@@ -168,7 +170,7 @@ export function listBackgrounds2024(): string[] {
 
 /** Names only, so homebrew weapons are listed but unmarked here; their lookup carries the mark. */
 export function listWeapons2024(): string[] {
-  return [...listResourceNames("weapons"), ...readHomebrew("equipment").filter(isWeapon).map(w => w.name)].sort()
+  return [...listResourceNames("weapons"), ...homebrewWeapons().map(w => w.name)].sort()
 }
 
 export function listSubclasses2024(): string[] {

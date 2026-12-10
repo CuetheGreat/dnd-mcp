@@ -351,32 +351,32 @@ describe("Character", () => {
       });
     });
 
-    describe("2024 nat-20-succeeds / nat-1-fails saving throw rule", () => {
-      test("a natural 20 saving throw succeeds even against an unreachable DC", () => {
+    describe("natural 20 / 1 on checks and saves (no auto-success, unlike attacks)", () => {
+      test("a natural 20 saving throw still fails an unreachable DC", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         for (let i = 0; i < 500; i++) {
           const result = c.rollAbilityCheck("str", 999, { isSavingThrow: true });
           if (result.roll.isCriticalHit) {
-            assert.equal(result.success, true);
+            assert.equal(result.success, false);
             return;
           }
         }
         assert.fail("expected at least one natural 20 in 500 saving throws");
       });
 
-      test("a natural 1 saving throw fails even against a guaranteed-success DC", () => {
+      test("a natural 1 saving throw still succeeds a guaranteed DC", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         for (let i = 0; i < 500; i++) {
           const result = c.rollAbilityCheck("str", -999, { isSavingThrow: true });
           if (result.roll.isCriticalMiss) {
-            assert.equal(result.success, false);
+            assert.equal(result.success, true);
             return;
           }
         }
         assert.fail("expected at least one natural 1 in 500 saving throws");
       });
 
-      test("a natural 20 does NOT auto-succeed a plain ability check (only saving throws get the override)", () => {
+      test("a natural 20 does NOT auto-succeed a plain ability check", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         for (let i = 0; i < 500; i++) {
           const result = c.rollAbilityCheck("str", 999, { isSavingThrow: false });

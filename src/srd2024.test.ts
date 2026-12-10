@@ -214,7 +214,7 @@ describe("list helpers", () => {
 
   test("listWeapons2024 returns 38 weapons", () => {
     // Only the cached SRD: a developer's own homebrew weapons in data/ must not break the count.
-    const homebrew = new Set(readHomebrew("equipment").map(e => e.name));
+    const homebrew = new Set([...readHomebrew("equipment"), ...readHomebrew("magic-items")].map(e => e.name));
     assert.equal(listWeapons2024().filter(name => !homebrew.has(name)).length, 38);
   });
 

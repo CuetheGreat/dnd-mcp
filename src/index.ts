@@ -19,7 +19,7 @@ import {
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
-import { refreshArmorClass, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
+import { refreshArmorClass, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, hitDieFor } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
 import {
   generateInitiativeList,
@@ -49,6 +49,7 @@ import {
   endTurn,
   healInEncounter,
   markDefeatedNPCs,
+  partyCombatantFilter,
   startEncounter,
   syncEncounterCombatant,
   weaponAttack,
@@ -208,6 +209,9 @@ server.registerResource(
   }),
 )
 
+// The SDK's 60 s default request timeout would drop a slow player's form answers.
+const ELICIT_TIMEOUT_MS = 10 * 60_000
+
 /**
  * Session zero through an MCP elicitation form, for clients that can show one. Returns null when
  * the client can't, the player declines, or the request fails -- the caller then asks in chat.
@@ -230,7 +234,7 @@ async function askStakes(): Promise<{ stakes?: string; lines?: string[]; veils?:
         },
         required: ["stakes"],
       },
-    })
+    }, { timeout: ELICIT_TIMEOUT_MS })
     if (result.action !== "accept" || !result.content) return null
     const list = (value: unknown) =>
       typeof value === "string" ? value.split(",").map(item => item.trim()).filter(Boolean) : []
@@ -261,7 +265,7 @@ async function askSeedChoice(choices: SeedPreview[]): Promise<SeedPreview | null
         },
         required: ["seed"],
       },
-    })
+    }, { timeout: ELICIT_TIMEOUT_MS })
     if (result.action !== "accept") return null
     return choices.find(c => c.id === result.content?.seed) ?? null
   } catch {
@@ -502,6 +506,15 @@ server.registerTool(
 
 /* -- Character Management Tooling -- */
 
+const abilityScoresSchema = z.object({
+  str: z.number().int().describe("Strength score"),
+  dex: z.number().int().describe("Dexterity score"),
+  con: z.number().int().describe("Constitution score"),
+  int: z.number().int().describe("Intelligence score"),
+  wis: z.number().int().describe("Wisdom score"),
+  cha: z.number().int().describe("Charisma score"),
+})
+
 server.registerTool(
   "create_character",
   {
@@ -510,15 +523,7 @@ server.registerTool(
       "Create a new character with a name, ability scores, and hit points.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      abilityScores: z
-        .object({
-          str: z.number().int().describe("Strength score"),
-          dex: z.number().int().describe("Dexterity score"),
-          con: z.number().int().describe("Constitution score"),
-          int: z.number().int().describe("Intelligence score"),
-          wis: z.number().int().describe("Wisdom score"),
-          cha: z.number().int().describe("Charisma score"),
-        })
+      abilityScores: abilityScoresSchema
         .describe("Ability scores for the character"),
       maxHP: z.number().int().describe("Maximum hit points"),
       ac: z.number().int().describe("Armor Class"),
@@ -567,15 +572,7 @@ server.registerTool(
       species: z.string().describe('SRD species name, e.g. "Elf"'),
       class: z.string().describe('SRD base class name, e.g. "Fighter"'),
       background: z.string().describe('SRD background name, e.g. "Acolyte"'),
-      abilityScores: z
-        .object({
-          str: z.number().int().describe("Strength score"),
-          dex: z.number().int().describe("Dexterity score"),
-          con: z.number().int().describe("Constitution score"),
-          int: z.number().int().describe("Intelligence score"),
-          wis: z.number().int().describe("Wisdom score"),
-          cha: z.number().int().describe("Charisma score"),
-        })
+      abilityScores: abilityScoresSchema
         .describe("Base ability scores, before the background's increase is applied"),
       abilityScoreIncrease: abilityIncreaseSchema,
       armor: z
@@ -670,7 +667,7 @@ server.registerTool(
     let warning: string | undefined
     if (campaignExists()) {
       const campaign = loadCampaign()
-      if (!campaign.partyMembers.includes(name)) {
+      if (!campaign.partyMembers.some(member => slugify(member) === slugify(name))) {
         warning =
           `'${name}' is not currently in this campaign's party (partyMembers). dm-persona.md's companion-voicing ` +
           "rules (dispatching a subagent for their dialogue/reactions) only apply to party members with a persona -- " +
@@ -1193,11 +1190,13 @@ server.registerTool(
   {
     title: "Spend hit dice to heal on a short rest",
     description:
-      "Load a saved character, spend count hit dice (rolling hitDieSize + Constitution modifier per die, floored at 0 each), heal the total, decrement remaining hit dice, and save.",
+      "Load a saved character, spend count hit dice (rolling the class hit die, or hitDieSize for a classless character, + Constitution modifier per die, floored at 0 each), heal the total, decrement remaining hit dice, and save.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       count: z.number().int().describe("Number of hit dice to spend"),
-      hitDieSize: z.number().int().describe('Hit die size (e.g. 10 for a d10)'),
+      hitDieSize: z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)])
+        .optional()
+        .describe("Hit die size (6, 8, 10 or 12). Only needed when the character has no characterClass; otherwise the class's own die is used."),
       roll: z
         .boolean()
         .default(true)
@@ -1206,7 +1205,7 @@ server.registerTool(
   },
   async ({ name, count, hitDieSize, roll }) => {
     const character = loadOrThrow(name)
-    const result = character.spendHitDice(count, hitDieSize, { roll })
+    const result = character.spendHitDice(count, hitDieFor(character, hitDieSize), { roll })
     saveAndSync(character)
     return json({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining })
   },
@@ -1600,12 +1599,10 @@ server.registerTool(
       "Load a saved character, increase their level by 1, roll (or average) hit points for the new level, recompute their proficiency bonus, and save. GM-triggered (milestone-style) -- not gated on accumulated xp. Optionally records a subclass choice once the class's subclass-grant level is reached.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      hitDieSize: z
-        .number()
-        .int()
+      hitDieSize: z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)])
         .optional()
         .describe(
-          "Hit die size (e.g. 10 for a d10). Required unless the character has a characterClass set, in which case it's resolved from SRD 2024 class data automatically.",
+          "Hit die size (6, 8, 10 or 12). Required unless the character has a characterClass set, in which case it's resolved from SRD 2024 class data automatically.",
         ),
       roll: z
         .boolean()
@@ -2035,7 +2032,7 @@ server.registerTool(
     let defeatedNPCs: string[] = []
     if (campaign) {
       defeatedNPCs = markDefeatedNPCs(encounter, campaign)
-      campaign.addLogEntry(endEncounterLogText(encounter, total, defeatedNPCs))
+      campaign.addLogEntry(endEncounterLogText(encounter, total, defeatedNPCs, partyCombatantFilter(encounter, campaign.partyMembers)))
       saveCampaign(campaign)
     }
 
@@ -2631,6 +2628,13 @@ server.registerTool(
   },
 )
 
+const shopStockSchema = z.array(
+  z.object({
+    itemName: z.string().describe("Name of the item for sale"),
+    price: z.number().finite().min(0).describe("Price in gp"),
+  }),
+)
+
 server.registerTool(
   "add_npc",
   {
@@ -2646,13 +2650,7 @@ server.registerTool(
         .string()
         .optional()
         .describe("An SRD monster index for their mechanics, if relevant"),
-      shop: z
-        .array(
-          z.object({
-            itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().finite().min(0).describe("Price in gp"),
-          }),
-        )
+      shop: shopStockSchema
         .optional()
         .describe(
           "Makes this NPC a vendor with this stock. Stock is infinite/always-available -- buy_item never decrements it.",
@@ -2717,13 +2715,7 @@ server.registerTool(
       motive: z.string().optional(),
       lastSeen: z.string().optional(),
       statBlock: z.string().optional(),
-      shop: z
-        .array(
-          z.object({
-            itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().finite().min(0).describe("Price in gp"),
-          }),
-        )
+      shop: shopStockSchema
         .optional()
         .describe(
           "Replaces this NPC's shop stock, or adds one to make them a vendor. Stock is infinite/always-available -- buy_item never decrements it.",

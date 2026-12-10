@@ -76,3 +76,10 @@ test("public context is bounded and speaker labels escape markup without changin
   turn.accept("Wick", "")
   assert.equal(turn.render([{ kind: "companion", speaker: c.name }]).markdown, "**\\*Kael\\*:** \\*Careful.\\*")
 })
+
+test("speaker names match case-insensitively through accept and render", () => {
+  const turn = new ConversationTurn(roster, { addressedTo: "kael" })
+  turn.accept("kael", "On it.")
+  const scene = turn.render([{ kind: "companion", speaker: "KAEL" }])
+  assert.match(scene.markdown, /\*\*Kael:\*\* On it\./)
+})

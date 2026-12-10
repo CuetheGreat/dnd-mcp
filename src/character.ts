@@ -665,11 +665,10 @@ export class Character {
    * to saves. Equipment/trait bonuses split by mode too: `equipmentSavingThrowBonus()` feeds
    * save-mode calls, `equipmentAbilityCheckBonus()` feeds check-mode calls (a Stone of Good Luck
    * carries both; a Ring of Protection only the former).
-   * Exhaustion's cumulative -2-per-level penalty applies to both. Saves also get the
-   * 2024 rule that a natural 20 always succeeds and a natural 1 always fails regardless of
-   * modifiers/DC (ability checks don't) -- an unconditional condition-based auto-fail (e.g.
-   * Paralyzed's Str/Dex auto-fail) still overrides even a natural 20, per that effect's own
-   * "regardless of the roll" wording.
+   * Exhaustion's cumulative -2-per-level penalty applies to both. Neither checks nor saves
+   * treat a natural 20 or 1 specially (the 2024 rules reserve that for attack rolls; death
+   * saves have their own rule in rollDeathSave) -- an unconditional condition-based auto-fail
+   * (e.g. Paralyzed's Str/Dex auto-fail) fails the save regardless of the roll.
    *
    * `requiresAction` (default true) narrows the incapacitation throw to match the SRD's actual
    * text -- "can't take actions or reactions" -- rather than blocking every ability check. Pass
@@ -746,13 +745,6 @@ export class Character {
       advantage,
       disadvantage: disadvantage || conditionDisadvantage,
     })
-    if (isSavingThrow) {
-      if (result.roll.isCriticalHit) {
-        result.success = true
-      } else if (result.roll.isCriticalMiss) {
-        result.success = false
-      }
-    }
     if (autoFail) {
       result.success = false
     }

@@ -112,11 +112,6 @@ export class Encounter {
     this.version = 0
   }
 
-  /** Returns the combatants sorted by initiative, descending. */
-  getInitiativeOrder(): Combatant[] {
-    return [...this.combatants].sort((a, b) => b.initiative - a.initiative)
-  }
-
   /** The combatant an absolute (unbounded, ever-incrementing) turn index maps to in the roster. */
   private combatantAt(turnIndex: number): Combatant {
     return this.combatants[turnIndex % this.combatants.length]
@@ -127,11 +122,11 @@ export class Encounter {
   }
 
   /**
-   * Whether a combatant gets a turn: anyone above 0 hp, plus a persisted character at 0 hp who
+   * Whether a combatant gets a turn: anyone not dead (Exhaustion 6 kills at any hp) and above 0 hp, plus a persisted character at 0 hp who
    * isn't dead (they roll death saves on their turn). A monster/ad-hoc combatant at 0 hp is out.
    */
   private takesTurn(c: Combatant): boolean {
-    return c.hp > 0 || (c.isPersistedCharacter && !c.isDead)
+    return !c.isDead && (c.hp > 0 || c.isPersistedCharacter)
   }
 
   /**
@@ -361,7 +356,7 @@ export class Encounter {
    * informational either way: never auto-ends the encounter.
    */
   isCombatOver(): boolean {
-    const conscious = this.combatants.filter(c => c.hp > 0)
+    const conscious = this.combatants.filter(c => c.hp > 0 && !c.isDead)
     const teamsInUse = new Set(this.combatants.map(c => c.team)).size > 1
     return teamsInUse
       ? new Set(conscious.map(c => c.team)).size <= 1

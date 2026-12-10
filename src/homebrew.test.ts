@@ -400,4 +400,31 @@ describe("per-kind homebrew tools", () => {
     removeHomebrew("weapon", "Old Blade")
     assert.equal(fs.existsSync(file("equipment", "old-blade")), false)
   })
+
+  test("an item can't carry weapon damage or armor_class, nor armor weapon damage", () => {
+    assert.throws(() => addHomebrew("item", { name: "Fire Stone", damage: "2d6 fire" }), /damage: use homebrew_add_weapon/)
+    assert.throws(() => addHomebrew("item", { name: "Fire Stone", extra_damage: [] }), /extra_damage: use homebrew_add_weapon/)
+    assert.throws(() => addHomebrew("item", { name: "Stone Skin", armor_class: 15 }), /armor_class: use homebrew_add_armor/)
+    assert.throws(() => addHomebrew("armor", { name: "Spiked Wax", armor_class: { base: 13, dex_bonus: true }, damage: { damage_dice: "1d4", damage_type: { name: "Piercing" } } }), /damage: use homebrew_add_weapon/)
+  })
+
+  test("replace can't change an entry's kind", () => {
+    addHomebrew("item", { name: "Glowstone" })
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true), /already exists as a item.*remove_homebrew/)
+    removeHomebrew("item", "Glowstone")
+    addHomebrew("weapon", { ...waxblade, name: "Glowstone" })
+    assert.equal(addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true).replaced, true)
+  })
+
+  test("a magic homebrew weapon is found and listed as a weapon", () => {
+    addHomebrew("weapon", { ...waxblade, name: "Frostfang", rarity: { name: "Rare" } })
+    assert.equal((srd2024.findWeapon2024("Frostfang") as { name: string }).name, "Frostfang")
+    assert.ok(srd2024.listWeapons2024().includes("Frostfang"))
+    assert.ok(srd2024.listMagicItems2024().some(i => i.name === "Frostfang"))
+  })
+
+  test("weapon_range must be Melee or Ranged; monster armor must be named", () => {
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, weapon_range: "ranged" }), /weapon_range:/)
+    assert.throws(() => addHomebrew("monster", candleGolem({ armor_class: [{ value: 16, armor: ["Chain Mail"] }] })), /armor_class\.0\.armor\.0:/)
+  })
 })
