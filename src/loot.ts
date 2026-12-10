@@ -1,6 +1,6 @@
 /** Pure loot-generation logic built on srd.ts's/srd2024.ts's cached SRD data. No MCP/transport imports. */
 
-import { rollNotation, uniformPick } from "./dice.js"
+import { rollNotation, uniformPick, weightedPick } from "./dice.js"
 import { listEquipment, listMagicItems } from "./srd.js"
 import { listEquipment2024, listMagicItems2024 } from "./srd2024.js"
 
@@ -41,20 +41,6 @@ function eligibleRaritiesForLevel(partyLevel: number): Rarity[] {
   return tier ? tier.eligible : LEVEL_RARITY_CAPS[LEVEL_RARITY_CAPS.length - 1].eligible
 }
 
-/** Picks one entry from `entries`, weighted by each entry's paired weight. Throws on an empty list. */
-function weightedPick<T>(entries: [T, number][]): T {
-  if (entries.length === 0) {
-    throw new Error("weightedPick called with no entries.")
-  }
-  const total = entries.reduce((sum, [, weight]) => sum + weight, 0)
-  let roll = Math.random() * total
-  for (const [value, weight] of entries) {
-    roll -= weight
-    if (roll <= 0) return value
-  }
-  return entries[entries.length - 1][0]
-}
-
 /**
  * Rolls a random magic item appropriate for `partyLevel`, weighted by rarity. Draws from the
  * 2014 SRD's magic-items cache (srd.ts) by default, matching this function's existing behavior --
@@ -75,7 +61,7 @@ export function generateMagicItemLoot(
     throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
   }
   const eligible = eligibleRaritiesForLevel(partyLevel)
-  const rarity = weightedPick(eligible.map(r => [r, RARITY_WEIGHTS[r]] as [Rarity, number]))
+  const rarity = weightedPick(eligible, r => RARITY_WEIGHTS[r])
   const pool = ruleset === "2024" ? listMagicItems2024() : listMagicItems()
   const itemsOfRarity = pool.filter(i => i.rarity === rarity)
   if (itemsOfRarity.length === 0) {

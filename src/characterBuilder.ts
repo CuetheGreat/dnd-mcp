@@ -224,7 +224,7 @@ function computeArmorClass(
 
 /**
  * Starting gear as inventory: only the armor worn and shield carried start equipped (in their
- * capped slots), so unequipping them later recomputes AC (see armorClassAfterEquipChange).
+ * capped slots), so unequipping them later recomputes AC (see refreshArmorClass).
  */
 function startingInventory(items: string[], armorName: string | undefined, shield: boolean): InventoryItem[] {
   const inventory: InventoryItem[] = items.map(name => {
@@ -239,18 +239,24 @@ function startingInventory(items: string[], armorName: string | undefined, shiel
 }
 
 /**
- * The AC a character should have after `itemName` was equipped or unequipped, or undefined to
- * leave `ac` alone: only when the item is SRD armor (exact name) and the character has an SRD
- * class, since otherwise `ac` was set by hand. `ac` stays base AC; item/trait bonuses add on top.
+ * Recomputes base `ac` after `itemName` was equipped, unequipped, added or removed (or, with no
+ * item, after an ability score changed) -- only when the item is SRD armor (exact name), the
+ * character has an SRD class, and nothing worn in an armor/shield slot is non-SRD (e.g. "+1 Chain
+ * Mail"), since otherwise `ac` was set by hand and is left alone. `ac` stays base AC; item/trait
+ * bonuses add on top.
  */
-export function armorClassAfterEquipChange(character: Character, itemName: string): number | undefined {
+export function refreshArmorClass(character: Character, itemName?: string): void {
   const armorNames = new Map(listResourceNames("armor").map(n => [n.toLowerCase(), n]))
   const classKnown = listResourceNames("classes").some(n => n.toLowerCase() === character.characterClass?.toLowerCase())
-  if (!armorNames.has(itemName.toLowerCase()) || !classKnown) return undefined
+  if ((itemName && !armorNames.has(itemName.toLowerCase())) || !classKnown) return
+  const wornNonSRD = character.inventory.some(
+    i => i.equipped && (i.slot === "armor" || i.slot === "shield") && !armorNames.has(i.name.toLowerCase()),
+  )
+  if (wornNonSRD) return
   const worn = character.inventory.filter(i => i.equipped && armorNames.has(i.name.toLowerCase()))
   const shield = worn.find(i => i.name.toLowerCase() === "shield")
   const body = worn.find(i => i.name.toLowerCase() !== "shield")
-  return computeArmorClass(
+  character.ac = computeArmorClass(
     findClass2024(character.characterClass!) as Open5eClass,
     character.abilityScores,
     body ? (findArmor2024(armorNames.get(body.name.toLowerCase())!) as Open5eArmor) : undefined,
@@ -616,7 +622,7 @@ function applyHalfFeatIncrease(
         `"${featAbilityChoice}" isn't eligible for "${featData.name}" -- choose one of: ${eligible.join(", ")} (abilities "${character.name}" already has saving throw proficiency in are excluded)`,
       )
     }
-    if (character.abilityScores[featAbilityChoice] < 20) {
+    if (character.abilityScores[featAbilityChoice] < (increase.max ?? 20)) {
       character.abilityScores[featAbilityChoice] += 1
     }
     character.savingThrowProficiencies = [
@@ -633,7 +639,7 @@ function applyHalfFeatIncrease(
         `"${featData.name}" only grants +1 to "${ability}" -- featAbilityChoice "${featAbilityChoice}" doesn't apply`,
       )
     }
-    if (character.abilityScores[ability] < 20) {
+    if (character.abilityScores[ability] < (increase.max ?? 20)) {
       character.abilityScores[ability] += 1
     }
     return
@@ -649,7 +655,7 @@ function applyHalfFeatIncrease(
       `"${featAbilityChoice}" isn't one of "${featData.name}"'s eligible abilities: ${increase.abilities.join(", ")}`,
     )
   }
-  if (character.abilityScores[featAbilityChoice] < 20) {
+  if (character.abilityScores[featAbilityChoice] < (increase.max ?? 20)) {
     character.abilityScores[featAbilityChoice] += 1
   }
 }
@@ -696,16 +702,23 @@ export function resolveLevelUp(
   const summary = character.levelUp(parseHitDieSize(classData.hit_dice), {
     roll: options.roll,
   })
+  const conModBefore = character.abilityModifier("con")
+  const scoresBefore = { ...character.abilityScores }
+  /** Raises max HP (and current HP, unless downed) as part of this level's gain. */
+  const gainMaxHP = (amount: number) => {
+    if (amount <= 0) return
+    character.maxHP += amount
+    if (character.hp > 0) character.hp += amount
+    summary.hpGained += amount
+  }
+  // Tough: +2 HP at every level after the one it was taken at.
+  if (character.feats.includes("Tough")) gainMaxHP(2)
 
   if (character.race) {
     const speciesData = findSpecies2024(character.race) as Open5eSpecies
     const hpTrait = findSpeciesHPTrait(speciesData.traits)
     const perLevel = hpTrait ? parseHPIncreaseTrait(hpTrait.desc).perLevel : 0
-    if (perLevel > 0) {
-      character.maxHP += perLevel
-      if (character.hp > 0) character.hp += perLevel
-      summary.hpGained += perLevel
-    }
+    gainMaxHP(perLevel)
   }
 
   if (options.subclass) {
@@ -753,7 +766,11 @@ export function resolveLevelUp(
       applyHalfFeatIncrease(character, featData, options.featAbilityChoice)
     }
     character.addFeat(resolvedFeatName)
+    if (resolvedFeatName === "Tough") gainMaxHP(2 * summary.newLevel)
+    if (resolvedFeatName.toLowerCase() === "boon of fortitude") gainMaxHP(40)
   }
+  // A higher Constitution modifier raises max HP for every level, past ones included.
+  gainMaxHP((character.abilityModifier("con") - conModBefore) * summary.newLevel)
 
   const newLevelFeatures = [
     ...featuresAtLevel(classData.features, summary.newLevel),
@@ -774,6 +791,9 @@ export function resolveLevelUp(
   if (seededResource) {
     character.addResource(seededResource.name, seededResource.max, seededResource.recharge)
   }
+
+  // Dex feeds armor and Unarmored Defense; Con and Wis feed Unarmored Defense too.
+  if ((["dex", "con", "wis"] as const).some(a => character.abilityScores[a] !== scoresBefore[a])) refreshArmorClass(character)
 
   return { ...summary, newLevelFeatures, classFeatureProgressions }
 }

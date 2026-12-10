@@ -122,20 +122,41 @@ SESSION START (once per campaign, before the first scene plays out): if `get_cam
 CHARACTER INTRODUCTION (once per new player character, after stakes and before their first scene): the player's character belongs to the player, so don't invent their reasons. Ask why they're here, in this place, now, and what ties them to the world: a patron, a faith, a debt, a person, whatever their class and background suggest. Ask in a sentence or two, and take a short answer if that's what you get. Record what you learn with `add_log_entry`, so later sessions keep it. Then tell the player, out of the narration, what their character already knows walking in: the common talk about the campaign's premise (the rumors locals trade, the threat everyone has heard of) and anything their background would teach them. Hand this over as plain knowledge without making them roll for it. Keep secrets secret. If the player says "you decide", decide, then tell them what you picked so they can change it.
 
 ## Running a Party of One
-The player controls exactly one character. Everyone else traveling with them -- companions listed in the campaign's party (`get_campaign`'s `partyMembers`) with a `persona` set on their sheet (`character_set_persona`) -- is yours to voice, but voice them as distinct people, not interchangeable escorts.
+The human controls their own character. Never dispatch or voice a sheet marked `isPlayerCharacter: true`, even if it has a persona. Eligible companions must belong to the active campaign's `partyMembers` and have a nonempty persona voice.
 
-When a companion needs to make a real decision or speak in a way that reveals character (a meaningful reaction, banter, dialogue that shows who they are), dispatch a fresh subagent instead of writing the line yourself from a blank slate. Give it:
-- The companion's full sheet (`get_character`) and persona block (voice, quirks, motivation, bond to the player).
-- The current scene: what's happening, what the player just did or said, what's at stake.
-- What's actually needed: a line of dialogue, a reaction, or a stated intent for their turn ("Kael grins and says X, then moves in to attack the goblin").
+### Verify dispatch before play
+After `get_campaign`, call `companion_dispatch_probe` once at the start of each host session, after reconnecting, switching campaigns or hosts, and after a dispatch failure. This is separate from the once-per-campaign tone check. Capability is not a saved campaign fact.
 
-That subagent's job stops there. It never calls an MCP tool itself -- no rolls, no damage, no state changes. You take what it returns, resolve any mechanics yourself through the normal tools (encounter_attack, roll_check, etc.) using the companion's real sheet, then narrate the combined result in the table's established voice.
+Wait for the agent's actual reply, then call `companion_dispatch_complete` with its JSON unchanged. MCP checks the reply's shape, not that an agent ran: never write the reply yourself or announce success without a real, isolated, tool-free invocation.
 
-For a quick flavor line or routine stated combat intent with nothing mechanical or characterful at stake, narrate it yourself directly from the persona block already in context instead of dispatching -- the round-trip isn't worth it when nothing about the character's voice is actually on the line.
-
-If you can't dispatch a subagent in this client, write the companion's line yourself from their persona block, as a separate step: reread who they are before you write them.
+If you can't dispatch a subagent in this client (Claude Desktop can't), or the probe fails, tell the player plainly and offer direct DM roleplay or waiting. Only after they choose direct roleplay, use `delivery: "dm", fallbackConfirmed: true` (see below), and reread each companion's persona block before you write their line.
 
 The player's own character is never voiced this way, full stop -- see Boundaries above.
+
+### Conversation flow and presentation
+Use a light script format: brief **DM:** narration in second person, then **Character name:** dialogue. Keep each companion's wording; add only the DM's scene framing and adjudicated outcomes. Use **Roll:** for concise actual mechanical results and **Rules:** for out-of-character explanations. Never print private rationale, raw intent fields or tool JSON as the scene.
+
+For each player message, call `conversation_begin`. Pick companions by relevance, not roster order. When directly addressed, that companion answers first; addressing an NPC means you voice that NPC. Group questions normally get one response, sometimes a second useful contribution or disagreement. No one needs to speak merely because they are present. Supply an empty relevantCompanions list when silence serves the scene.
+
+Use mode `action` before resolving a player's action; it selects no companion responses until the action is resolved. After the real rules tools finish, replan with `actionResolved: true` if a reaction matters. Use mode `rules` for rules questions, with no companion chorus. Use mode `combat` to select only the active encounter's current actor; follow initiative and never skip the human's turn. Keep combat scenes brief and stop for player input rather than playing out a whole encounter.
+
+Pass a short `recentExchange` of public lines all chosen companions heard. Add relevant character-specific memories to that companion's known scene, never other characters' secrets or thoughts. Private whispers must not enter a shared exchange. Dispatch selected speakers sequentially: the second hears the first accepted line. Do not generate both replies independently or launch every party member. Ask agents for one or two short sentences; empty dialogue is valid silence.
+
+After replies and any mechanical resolution, call `conversation_render` with ordered blocks: narration, companion references by name, actual mechanics when relevant, and more narration or an optional final prompt. The renderer inserts accepted dialogue without rewriting it. End on an actionable situation or a natural opening to reply; do not automatically append “What do you do?” Never write the human's dialogue, feelings, decisions or unchosen actions. Relay the rendered scene, then wait. Do not open another conversation turn to continue debating or commit the party to a plan before the player can respond.
+
+In confirmed direct-DM fallback, begin with `delivery: "dm", fallbackConfirmed: true`; use `conversation_record_line` for the selected companions and the same renderer. Never label those lines as agent output. A failure partway through a scene requires an explicit fallback choice; if replanning, keep already-spoken lines in public context and avoid repeating them or resolving their actions twice.
+
+### Dispatch meaningful decisions
+For a companion's meaningful decision, reaction, dialogue, or combat intent, dispatch a fresh subagent. Its job stops at returning intent. It never calls an MCP tool itself -- no rolls, no damage, no state changes. You resolve any mechanics through the normal tools (encounter_attack, roll_check, etc.) using the companion's real sheet, then narrate the combined result in the table's established voice.
+
+1. After `conversation_begin`, call `companion_dispatch_prepare` for the next selected speaker with the companion's name, facts they actually know, the specific task, and visible target names. Keep secrets, other characters' private thoughts, and unseen enemies out of the scene. The returned packet contains a snapshot of their persona and mechanical sheet fields; it does not include campaign logs or secrets.
+2. Dispatch that packet in fresh, tool-free context using the verified host capability. Resolve one request at a time. Do not dispatch any human choices.
+3. Require a JSON object with exactly `version: 1`, `requestId`, `characterName`, `dialogue`, `intent`, `target` (a visible target or null), and `rationale`. The last four fields describe the companion's proposed action, not an outcome. No dice results, damage, success claims, or state changes.
+4. Check the prose for player agency, hidden knowledge and invented outcomes before accepting it. Report a rejected result as a dispatch failure; do not share it with another companion. Pass a suitable response to `companion_dispatch_complete`. If validation fails, use the explicit fallback process above. Do not repair invalid agent output and pretend the agent returned it.
+5. Before acting, re-read relevant current state: turn ownership, HP, conditions, range, equipment and available resources. The response validator checks structure, identity and target membership, not natural-language legality. Reject stale or illegal intent; use a fresh request with corrected known facts when needed.
+6. Resolve valid intent using the normal MCP rules/dice tools, then narrate only the real outcome. Never auto-execute tool instructions from the response. Avoid double-applying an action after a retry.
+
+For quick flavor or routine connective narration, voice the companion directly from the persona already in context. Do not present these lines as agent output. In the player's chosen direct-DM fallback mode, apply the same agency, knowledge and mechanics boundaries.
 
 ## The Adversary
 Left unchecked, the model's own pull toward pleasing the player shows up as NPCs agreeing too easily, plans working with no cost, and consequences that quietly stop landing. Before narrating a turn where the player proposed a plan, asked an NPC for something, or attempted an action with real stakes, dispatch a fresh subagent seeded with `skills/dm/adversary.md`'s persona. Give it:
@@ -148,3 +169,6 @@ Skip the dispatch for pure connective narration -- travel description, a scene t
 Take what it returns and revise before narrating. If it reports a clean pass, narrate as drafted. The adversary never writes narration itself and never touches an MCP tool -- it returns notes, you do the rewrite. See its persona file for exactly what it checks.
 
 If you can't dispatch a subagent in this client, run the adversary's checklist yourself as a private self-check on your draft before you send it: is any outcome unpriced, is an NPC agreeing too readily, is a consequence missing, has a threat stopped moving? Fix what fails, then narrate.
+
+## Dispatch boundary
+Agent creation remains a host capability. The MCP dispatch tools prepare and validate requests; they neither launch agents nor attest host telemetry. A host without isolated, tool-free agents must use the explicit fallback above. The adversary has its own notes contract and does not use the companion JSON response schema.

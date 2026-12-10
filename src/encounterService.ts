@@ -26,7 +26,7 @@ import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.j
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
-import { findCondition, findMonster, monsterStatBlock, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { findCondition, findMonster, findMonsterExact, monsterStatBlock, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
 import { findSpecies2024, parseSizeCategory } from "./srd2024.js"
 
@@ -79,7 +79,7 @@ export function resolveCombatant(c: CombatantInput): Combatant {
     }
   }
   if (c.monster) {
-    const monster = findMonster(c.monster) as {
+    const monster = findMonsterExact(c.monster) as {
       name: string
       hit_points: number
       armor_class: Array<{ value: number }>
@@ -460,6 +460,28 @@ export function loadEncounterSnapshot(file = encounterSnapshotFile()): Encounter
   } catch (error) {
     console.error(`Ignoring unreadable encounter snapshot ${file}: ${(error as Error).message}`)
     return null
+  }
+}
+
+/**
+ * One tool call against the saved fight: loads it (another session sharing data/ may have changed it),
+ * hands it over with `set`, runs the call, then saves whatever `get` returns if it was replaced, ended
+ * or changed -- even when the call threw part-way, so a partial change isn't lost on restart.
+ */
+export async function withSavedEncounter<T>(
+  set: (encounter: Encounter | null) => void,
+  get: () => Encounter | null,
+  run: () => T | Promise<T>,
+  file?: string,
+): Promise<T> {
+  const loaded = loadEncounterSnapshot(file)
+  const loadedVersion = loaded?.version ?? 0
+  set(loaded)
+  try {
+    return await run()
+  } finally {
+    const current = get()
+    if (current !== loaded || (current?.version ?? 0) !== loadedVersion) saveEncounterSnapshot(current, file)
   }
 }
 

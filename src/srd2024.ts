@@ -145,10 +145,13 @@ export interface FeatAbilityIncrease {
    * the character's own `savingThrowProficiencies` at apply time.
    */
   requiresSavingThrowGap: boolean
+  /** The score cap when it isn't 20: an Epic Boon's "to a maximum of 30". */
+  max?: number
 }
 
 const FEAT_ABILITY_INCREASE_RE = /Increase your ([A-Za-z, ]+?) score by 1, to a maximum of 20/i
 const FEAT_SAVING_THROW_GAP_RE = /lack saving throw proficiency/i
+const FEAT_ANY_ABILITY_RE = /Increase one ability score of your choice by 1, to a maximum of (\d+)/i
 
 /**
  * Detects a 2024 "half-feat"'s built-in ability score increase from its `benefits` prose --
@@ -162,6 +165,11 @@ export function parseFeatAbilityIncrease(
   for (const benefit of benefits) {
     if (FEAT_SAVING_THROW_GAP_RE.test(benefit.desc)) {
       return { abilities: [], requiresSavingThrowGap: true }
+    }
+    const any = FEAT_ANY_ABILITY_RE.exec(benefit.desc)
+    if (any) {
+      const max = parseInt(any[1], 10)
+      return { abilities: [...ABILITY_KEYS], requiresSavingThrowGap: false, ...(max !== 20 ? { max } : {}) }
     }
     const match = FEAT_ABILITY_INCREASE_RE.exec(benefit.desc)
     if (match) {

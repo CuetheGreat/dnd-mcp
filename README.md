@@ -17,6 +17,20 @@ The repo ships a `.mcp.json`, so opening Claude Code in this folder offers to en
 
 The Dungeon Master persona ("Ael") comes with it as a project skill: type `/dm` to start a session.
 
+### Companion dispatch
+
+- `conversation_begin` — choose up to two relevant speakers, respecting direct address, player actions, rules questions and initiative.
+- `conversation_record_line` — record named dialogue only in the player's confirmed direct-DM fallback mode.
+- `conversation_render` — compose short DM narration, accepted named dialogue and roll results, then pause for the player.
+
+- `companion_dispatch_probe` — begin a fresh host capability check with a synthetic companion; no saves are changed.
+- `companion_dispatch_prepare` — prepare a current party companion's persona and known scene after the probe passes; rejects human characters.
+- `companion_dispatch_complete` — validate an agent's intent, or report a failure requiring an explicit fallback.
+
+The host must actually launch an isolated agent with tools disabled; MCP cannot check that one ran. `npm run test:companion-host` is the opt-in smoke test that proves it for Claude Code. Load [the DM persona](dm-persona.md) in your host.
+
+In Claude Code, start play with `npm run build && npm run play` (extra args pass through to `claude`). This launches `claude` with a named `companion` subagent that has no tools, plus DM instructions to dispatch to it, so the probe can pass. A plain `claude` session has no such agent and falls back to direct DM roleplay.
+
 To use it from any folder instead, install it as a plugin (server plus `/dm` skill) from your clone:
 
 ```

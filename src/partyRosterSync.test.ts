@@ -56,9 +56,8 @@ function makePersistedCharacter(name: string, overrides: Partial<Character> = {}
 }
 
 function makeCampaign(partyMembers: string[]): Campaign {
-  const campaign = new Campaign({ name: "The Ember Hollow Saga" });
-  for (const name of partyMembers) campaign.addPartyMember(name);
-  return campaign;
+  // Built like a loaded save, so older saves with case-duplicate entries can still be tested.
+  return new Campaign({ name: "The Ember Hollow Saga", partyMembers: [...partyMembers] });
 }
 
 describe("start_encounter's includeParty expansion", () => {
@@ -73,6 +72,20 @@ describe("start_encounter's includeParty expansion", () => {
       expanded.map(c => c.name).sort(),
       ["Beau", "Yasha"],
     );
+  });
+
+  test("added members join a listed party member's team, so the fight can end", () => {
+    makePersistedCharacter("Yasha");
+    makePersistedCharacter("Beau");
+    const campaign = makeCampaign(["Yasha", "Beau"]);
+
+    const expanded = expandCombatantsWithParty(
+      [{ name: "Yasha", modifier: 0, xp: 0, team: "party" }, { name: "Goblin", modifier: 0, xp: 50, team: "enemies" }],
+      true,
+      campaign,
+    );
+
+    assert.equal(expanded.find(c => c.name === "Beau")!.team, "party");
   });
 
   test("does not duplicate a party member already listed explicitly", () => {

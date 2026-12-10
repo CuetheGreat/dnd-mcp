@@ -2,6 +2,7 @@
 
 import { DEFAULT_CHAOS } from "./dice.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
+import { slugifyName } from "./slug.js"
 
 export interface Quest {
   name: string
@@ -151,7 +152,13 @@ export class Campaign {
   /** Marks the unrevealed secret best matching `text` as revealed. */
   revealSecret(text: string): Secret {
     const hidden = this.secrets.filter(s => !s.revealed)
-    const match = hidden.find(s => s.text === text) ?? hidden.find(s => s.text === fuzzyMatch(text, hidden.map(h => h.text)))
+    const exact = hidden.find(s => s.text === text)
+    // fuzzyMatch would pick the shortest of several containing secrets; a reveal has no undo, so ask instead.
+    const containing = hidden.filter(s => s.text.toLowerCase().includes(text.trim().toLowerCase()))
+    if (!exact && containing.length > 1) {
+      throw new Error(`"${text}" matches ${containing.length} unrevealed secrets: ${containing.map(s => `"${s.text}"`).join(", ")}. Give more of the text.`)
+    }
+    const match = exact ?? hidden.find(s => s.text === fuzzyMatch(text, hidden.map(h => h.text)))
     if (!match) {
       throw new Error(`No unrevealed secret matches "${text}". Unrevealed: ${hidden.map(s => `"${s.text}"`).join(", ") || "none"}.`)
     }
@@ -280,7 +287,7 @@ export class Campaign {
 
   /** Adds a character (by name) to the traveling party. Throws if already listed -- catches an accidental double-add. */
   addPartyMember(name: string): void {
-    if (this.partyMembers.includes(name)) {
+    if (this.partyIndex(name) !== -1) {
       throw new Error(`"${name}" is already in the party.`)
     }
     this.partyMembers.push(name)
@@ -288,11 +295,17 @@ export class Campaign {
 
   /** Removes a character (by name) from the traveling party. Throws if not listed. */
   removePartyMember(name: string): void {
-    const index = this.partyMembers.indexOf(name)
+    const index = this.partyIndex(name)
     if (index === -1) {
       throw new Error(`"${name}" is not in the party.`)
     }
     this.partyMembers.splice(index, 1)
+  }
+
+  /** Same identity as the character files: "Grog" and "grog" are one member. */
+  private partyIndex(name: string): number {
+    const slug = slugifyName(name, "Character")
+    return this.partyMembers.findIndex(member => slugifyName(member, "Character") === slug)
   }
 
   static fromJSON(json: CampaignOptions): Campaign {

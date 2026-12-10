@@ -5,6 +5,8 @@ import { fileURLToPath } from "url"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
+import { CompanionDispatchSession } from "./companionDispatch.js"
+import { conversationOptionsSchema, sceneBlockSchema } from "./conversation.js"
 import { campaignBrief, type Quest } from "./campaign.js"
 import { randomCampaignSeed, randomCampaignSeeds, type SeedPreview } from "./campaignSeed.js"
 import {
@@ -17,8 +19,8 @@ import {
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
-import { armorClassAfterEquipChange, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
-import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
+import { refreshArmorClass, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp } from "./characterBuilder.js"
+import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
 import {
   generateInitiativeList,
   roll4d6DropLowest,
@@ -34,12 +36,11 @@ import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
   applyEncounterDamage,
   encounterAttack,
-  loadEncounterSnapshot,
+  withSavedEncounter,
   adjustHpInEncounter,
   depositLoot,
   lootCombatant,
   toggleConditionInEncounter,
-  saveEncounterSnapshot,
   assertNotInEncounter,
   awardEncounterXP,
   endEncounterLogText,
@@ -70,6 +71,7 @@ import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type Creatu
 import {
   findCondition,
   findMonster,
+  findMonsterExact,
   resaleValueInGold,
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
@@ -100,17 +102,8 @@ function turnSummary(encounter: Encounter): string {
 /** The repo (or installed package) root, where dm-persona.md, the skills and ui/ live. */
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
-// Re-read from disk at the start of every tool call (another session may share data/); every call that changes it re-saves (see the registerTool wrapper).
+// Re-read from disk at the start of every tool call and re-saved after any call that changed it (see the registerTool wrapper).
 let currentEncounter: Encounter | null = null
-let savedEncounter: { encounter: Encounter | null; version: number } = { encounter: null, version: 0 }
-
-/** Saves the active encounter if it was replaced, ended or changed since the last save. */
-function persistEncounterIfChanged(): void {
-  const version = currentEncounter?.version ?? 0
-  if (currentEncounter === savedEncounter.encounter && version === savedEncounter.version) return
-  saveEncounterSnapshot(currentEncounter)
-  savedEncounter = { encounter: currentEncounter, version }
-}
 
 /** Saves a character, then copies its hp/max hp/AC/conditions into the active fight (a no-op outside one). Every character_* tool saves through this. */
 function saveAndSync(character: Character): void {
@@ -150,6 +143,19 @@ const server = new McpServer(
       "",
       "STYLE: write dialogue the way people actually talk: short, practical, saying less than they know. State the point directly, and never " +
         "have a character tell the listener what they already know. Give each NPC their own voice.",
+      "",
+      "COMPANION DISPATCH: after get_campaign, before play, call companion_dispatch_probe once per host session " +
+      "(also after reconnecting or switching campaigns/hosts). Use a real fresh isolated host agent with all tools disabled, " +
+      "then companion_dispatch_complete with its response. MCP does not spawn agents " +
+      "or verify that one ran. If unavailable, unsafe to isolate, timed out, or invalid, report the failure and " +
+      "offer direct DM roleplay or waiting; obtain the player's choice. Never pretend a dispatch occurred. " +
+      "For each player message call conversation_begin to choose at most two relevant speakers (direct address wins). " +
+      "Use companion_dispatch_prepare, dispatch, then companion_dispatch_complete in that order for each chosen speaker. " +
+      "Review dialogue for agency and secrets BEFORE completing; accepted public lines enter the next speaker's packet. " +
+      "Use conversation_render for a short scene with DM narration, named companion dialogue and actual roll results. " +
+      "Relay its markdown and stop for player input. Use second-person narration; never invent the player's words/actions. " +
+      "No automatic round-robin chorus or repeated 'What do you do?' prompt. Rules questions get direct rules answers. " +
+      "Agents return intent only; the DM checks player agency and resolves all mechanics. Never dispatch a player character.",
     ].join("\n"),
   },
 )
@@ -169,16 +175,12 @@ server.registerTool = ((name: string, config: Record<string, unknown>, handler: 
         ...(ALWAYS_LOAD.has(name) ? { "anthropic/alwaysLoad": true } : {}),
       },
     },
-    (async (...args: unknown[]) => {
-      // Another session sharing data/ may have changed or ended the fight since our last call.
-      currentEncounter = loadEncounterSnapshot()
-      savedEncounter = { encounter: currentEncounter, version: currentEncounter?.version ?? 0 }
-      try {
-        return await handler(...args)
-      } finally {
-        persistEncounterIfChanged()
-      }
-    }) as never,
+    ((...args: unknown[]) =>
+      withSavedEncounter(
+        encounter => (currentEncounter = encounter),
+        () => currentEncounter,
+        () => handler(...args),
+      )) as never,
   )) as typeof server.registerTool
 
 /* -- Encounter view (MCP Apps): an interactive initiative tracker in clients that render apps -- */
@@ -263,6 +265,63 @@ async function askSeedChoice(choices: SeedPreview[]): Promise<SeedPreview | null
     return null
   }
 }
+
+// Scoped to this stdio connection; these tools never mutate saved game state.
+const companionDispatch = new CompanionDispatchSession()
+
+server.registerTool("conversation_begin", {
+  title: "Plan the next conversational scene",
+  description: "Begin one short response to the player's latest message. Select up to two relevantCompanions in supplied relevance order; addressedTo takes precedence. Empty relevance means silence. Rules questions and unresolved player actions select none. Combat selects only the active encounter's current actor. recentExchange must contain only public lines all selected companions heard. Replaces the prior scene and invalidates outstanding dispatch. Use delivery:dm only after the player chose direct-DM fallback, with fallbackConfirmed:true. Do not begin another scene to bypass the speaking budget before player input (except replanning after resolving their action).",
+  inputSchema: conversationOptionsSchema.omit({ actingCharacter: true }),
+}, async options => {
+  const roster = options.mode === "rules" ? [] : resolvePartyCharacters(loadCampaign().partyMembers).resolved.map(member => member.character)
+  const actingCharacter = options.mode === "combat" ? (assertEncounterActive(currentEncounter), currentEncounter.getCurrentTurn().name) : undefined
+  return json(companionDispatch.beginConversation(roster, { ...options, actingCharacter }))
+})
+
+server.registerTool("conversation_record_line", {
+  title: "Record a companion line in confirmed direct-DM fallback",
+  description: "Only for a conversation planned with delivery:dm after the player chose that fallback. Records the next selected companion's public line (empty string means silence), preserving order and the two-speaker budget. Cannot substitute for an agent response in agent mode.",
+  inputSchema: z.object({ turnId: z.string().uuid(), name: z.string(), dialogue: z.string().max(2000) }).strict(),
+}, async ({ turnId, name, dialogue }) => json(companionDispatch.recordDirectDialogue(turnId, name, dialogue)))
+
+server.registerTool("conversation_render", {
+  title: "Render the scene and return control to the player",
+  description: "Render ordered narration, accepted companion lines, mechanics, rules, and an optional final prompt. Companion blocks reference a speaker; their accepted dialogue is inserted unchanged, never private intent/rationale. Include every nonempty accepted line once, in order. Mechanics text MUST reflect actual tool results; sourceTool is host-reported provenance, not independent verification. Use second-person narration without inventing player choices. A natural pause needs no prompt. Display the markdown, then stop for the player's message. Closes the scene.",
+  inputSchema: z.object({ turnId: z.string().uuid(), blocks: z.array(sceneBlockSchema).min(1).max(12) }).strict(),
+}, async ({ turnId, blocks }) => json(companionDispatch.renderConversation(turnId, blocks)))
+
+server.registerTool("companion_dispatch_probe", {
+  title: "Prepare a host agent capability probe",
+  description: "Begin/reset this session's companion dispatch check. Returns a synthetic packet; the HOST must invoke a fresh isolated agent with NO tools and complete it via companion_dispatch_complete. This tool does not launch agents. Run after get_campaign on each host session/reconnect/campaign switch. No campaign or character saves are changed.",
+  inputSchema: z.object({}).strict(),
+}, async () => json(companionDispatch.probe()))
+
+server.registerTool("companion_dispatch_prepare", {
+  title: "Prepare a companion's decision",
+  description: "After a successful host probe and conversation_begin, prepare the next selected companion's decision. The packet automatically includes recent public dialogue and earlier accepted companion lines. Supply ONLY facts this companion knows and visible target names, never campaign secrets. Rejects player characters and companions without a voice. Dispatch the returned packet in fresh context with no tools; it expires after 60 seconds. Only one request may be pending.",
+  inputSchema: z.object({
+    name: z.string(), scene: z.string().min(1).max(12000), task: z.string().min(1).max(2000),
+    visibleTargets: z.array(z.string().min(1).max(200)).max(100).default([]),
+  }).strict(),
+}, async ({ name, scene, task, visibleTargets }) => {
+  const campaign = loadCampaign()
+  const character = loadOrThrow(name)
+  if (!campaign.partyMembers.some(member => slugify(member) === slugify(character.name))) {
+    throw new Error(`"${character.name}" is not in the active party.`)
+  }
+  return json(companionDispatch.prepare(character, scene, task, visibleTargets))
+})
+
+server.registerTool("companion_dispatch_complete", {
+  title: "Validate a host agent result or report dispatch failure",
+  description: "Consume a pending request exactly once. Before submitting, review the dialogue for player agency, hidden knowledge and invented outcomes; accepted dialogue enters the next speaker's public context. Supply the agent's response exactly as it returned it, or failure with the actual unavailable/timeout/error reason. Validates structure and identity, NOT proof of execution or natural-language legality. Only submit a response from an isolated, tool-free agent you actually launched; the DM must re-check current state and player agency before resolving anything. Invalid replies require an explicit fallback choice.",
+  inputSchema: z.object({
+    requestId: z.string().uuid(), response: z.unknown().optional(),
+    failure: z.string().trim().min(1).optional(),
+  }).strict(),
+}, async ({ requestId, response, failure }) =>
+  json(failure ? companionDispatch.fail(requestId, failure) : companionDispatch.complete(requestId, response)))
 
 server.registerTool(
   "roll",
@@ -708,15 +767,22 @@ server.registerTool(
   "delete_character",
   {
     title: "Delete a character",
-    description: "Delete a saved character by name.",
+    description: "Delete a saved character by name. Also removes them from the active campaign's party (other campaigns keep the name until they're active).",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
     }).strict(),
   },
   async ({ name }) => {
     assertNotInEncounter(currentEncounter, name)
+    const campaign = campaignExists() ? loadCampaign() : null
     deleteCharacter(name)
-    return json({ name, deleted: true })
+    // Otherwise a later character with the same name would silently rejoin the party.
+    const inParty = campaign?.partyMembers.some(member => slugify(member) === slugify(name))
+    if (campaign && inParty) {
+      campaign.removePartyMember(name)
+      saveCampaign(campaign)
+    }
+    return json({ name, deleted: true, ...(inParty ? { removedFromParty: true } : {}) })
   },
 )
 
@@ -1318,6 +1384,7 @@ server.registerTool(
       abilityCheckBonus,
       equipped,
     })
+    refreshArmorClass(character, itemName)
     saveAndSync(character)
     return json({ name, inventory: character.inventory, ...result })
   },
@@ -1337,7 +1404,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     const result = character.equipItem(itemName)
-    character.ac = armorClassAfterEquipChange(character, itemName) ?? character.ac
+    refreshArmorClass(character, itemName)
     saveAndSync(character)
     return json({ name, inventory: character.inventory, ...result })
   },
@@ -1356,7 +1423,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     character.unequipItem(itemName)
-    character.ac = armorClassAfterEquipChange(character, itemName) ?? character.ac
+    refreshArmorClass(character, itemName)
     saveAndSync(character)
     return json({ name, inventory: character.inventory })
   },
@@ -1376,6 +1443,7 @@ server.registerTool(
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
     character.removeItem(itemName)
+    refreshArmorClass(character, itemName)
     saveAndSync(character)
     return json({ name, inventory: character.inventory })
   },
@@ -1478,7 +1546,7 @@ server.registerTool(
     if (currentEncounter) {
       loot = lootCombatant(currentEncounter, target, lootedBy)
     } else {
-      loot = lootCreature(findMonster(target))
+      loot = lootCreature(findMonsterExact(target))
       if (lootedBy) depositLoot(loot, loadOrThrow(lootedBy), null)
     }
     return reply(lootLine(loot, lootedBy), { ...loot, ...(lootedBy ? { lootedBy } : {}) })
@@ -1586,7 +1654,7 @@ server.registerTool(
 /** Each campaign keeps its own fight, so changing campaigns mid-fight would strand this one where end_encounter can't reach it. */
 function assertNoEncounterForCampaignChange(): void {
   if (currentEncounter) {
-    throw new Error("An encounter is active. Call end_encounter or discard_encounter before starting or switching campaigns.")
+    throw new Error("An encounter is active. Call end_encounter or discard_encounter before starting, switching or deleting campaigns.")
   }
 }
 
@@ -2070,7 +2138,7 @@ server.registerTool(
   async ({ partyLevels, monsters }) => {
     const resolvedPartyLevels = partyLevels ?? resolvePartyLevels(loadCampaign())
     const monsterXPs = monsters.flatMap(({ name, count }) => {
-      const monster = findMonster(name) as { xp: number }
+      const monster = findMonsterExact(name) as { xp: number }
       return Array(count).fill(monster.xp)
     })
     const result = suggestEncounterDifficulty(resolvedPartyLevels, monsterXPs)
@@ -2320,7 +2388,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ stakes, lines, veils }) => {
-    const campaign = loadCampaign()
+    let campaign = loadCampaign()
     let answers: { stakes?: string; lines?: string[]; veils?: string[] } = { stakes, lines, veils }
     if (stakes === undefined && lines === undefined && veils === undefined) {
       const asked = await askStakes()
@@ -2331,6 +2399,8 @@ server.registerTool(
         })
       }
       answers = asked
+      // The form can stay open a while; reload so changes made meanwhile aren't overwritten.
+      campaign = loadCampaign()
     }
     campaign.setStakes(answers)
     saveCampaign(campaign)
@@ -2690,6 +2760,7 @@ server.registerTool(
       )
     }
     character.addItem({ name: itemName })
+    refreshArmorClass(character, itemName)
     saveAndSync(character)
     return json({
             characterName,
@@ -2732,6 +2803,7 @@ server.registerTool(
     }
 
     character.removeItem(itemName)
+    refreshArmorClass(character, itemName)
     character.addGold(resolvedPrice)
     saveAndSync(character)
     return json({
@@ -2810,6 +2882,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
+    assertNoEncounterForCampaignChange()
     deleteCampaignNamed(name)
     return {
       content: [{ type: "text", text: `Campaign "${name}" deleted.` }],
