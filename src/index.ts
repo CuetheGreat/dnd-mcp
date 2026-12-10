@@ -49,6 +49,7 @@ import {
   endTurn,
   healInEncounter,
   markDefeatedNPCs,
+  partyCombatantFilter,
   startEncounter,
   syncEncounterCombatant,
   weaponAttack,
@@ -2031,7 +2032,7 @@ server.registerTool(
     let defeatedNPCs: string[] = []
     if (campaign) {
       defeatedNPCs = markDefeatedNPCs(encounter, campaign)
-      campaign.addLogEntry(endEncounterLogText(encounter, total, defeatedNPCs))
+      campaign.addLogEntry(endEncounterLogText(encounter, total, defeatedNPCs, partyCombatantFilter(encounter, campaign.partyMembers)))
       saveCampaign(campaign)
     }
 
