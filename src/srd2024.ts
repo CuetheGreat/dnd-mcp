@@ -9,15 +9,16 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import type { Ability } from "./character.js"
-import { byName, findResourceIn, readCategory, srdSlugify } from "./srd.js"
+import { byName, findResourceIn, homebrewMark, isWeapon, readCategory, readHomebrew, srdSlugify } from "./srd.js"
 
 const srd2024Dir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../srd2024",
 )
 
-function findResource(category: string, label: string, name: string): unknown {
-  return findResourceIn(srd2024Dir, category, `SRD 2024 ${label}`, name)
+/** `homebrew` names the 2014-shaped homebrew folder that also answers this 2024 category (see homebrew.ts). */
+function findResource(category: string, label: string, name: string, homebrew?: Parameters<typeof findResourceIn>[4]): unknown {
+  return findResourceIn(srd2024Dir, category, `SRD 2024 ${label}`, name, homebrew)
 }
 
 export function listResourceNames(category: string): string[] {
@@ -40,12 +41,34 @@ export function findBackground2024(name: string): unknown {
   return findResource("backgrounds", "background", name)
 }
 
+type HomebrewArmor = { name: string; armor_category?: string; armor_class?: { base: number; dex_bonus: boolean; max_bonus?: number } }
+
+/**
+ * Homebrew equipment and magic items with a root-level armor_class, in the 2024 armor shape
+ * (ac_display) so AC is computed from them like SRD armor. Shields are left out: AC only
+ * recognizes the SRD "Shield" by name, so a homebrew shield's AC stays hand-set.
+ */
+function homebrewArmor(): Array<HomebrewArmor & { ac_display: string; homebrew: true }> {
+  return [...readHomebrew<HomebrewArmor>("equipment"), ...readHomebrew<HomebrewArmor>("magic-items")]
+    .filter(e => e.armor_class && e.armor_category?.toLowerCase() !== "shield")
+    .map(e => {
+      const { base, dex_bonus, max_bonus } = e.armor_class!
+      const dex = dex_bonus ? (max_bonus !== undefined ? ` + Dex modifier (max ${max_bonus})` : " + Dex modifier") : ""
+      return { ...e, ac_display: `${base}${dex}`, homebrew: true as const }
+    })
+}
+
 export function findArmor2024(name: string): unknown {
-  return findResource("armor", "armor", name)
+  return homebrewArmor().find(a => srdSlugify(a.name) === srdSlugify(name)) ?? findResource("armor", "armor", name)
+}
+
+/** SRD armor names plus homebrew armor (see homebrewArmor). */
+export function listArmorNames2024(): string[] {
+  return [...listResourceNames("armor"), ...homebrewArmor().map(a => a.name)].sort()
 }
 
 export function findWeapon2024(name: string): unknown {
-  return findResource("weapons", "weapon", name)
+  return findResource("weapons", "weapon", name, { category: "equipment", keep: isWeapon })
 }
 
 export function findSubclass2024(name: string): unknown {
@@ -54,7 +77,7 @@ export function findSubclass2024(name: string): unknown {
 
 /** General adventuring gear (tools, potions, wondrous items, etc.) -- no list helper: 440 entries, too many to usefully enumerate (same call the 2014 srd/equipment and srd/monsters caches already made). */
 export function findEquipment2024(name: string): unknown {
-  return findResource("equipment", "equipment", name)
+  return findResource("equipment", "equipment", name, { category: "equipment" })
 }
 
 /** A 2024 SRD spell by name, e.g. "Fireball" -- no list helper: 339 entries, too many to usefully enumerate (same call findEquipment2024 already makes). */
@@ -63,16 +86,16 @@ export function findSpell2024(name: string): unknown {
 }
 
 export function findMagicItem2024(name: string): unknown {
-  return findResource("magic-items", "magic item", name)
+  return findResource("magic-items", "magic item", name, { category: "magic-items" })
 }
 
 /**
  * Needs rarity alongside name (loot.ts), unlike listResourceNames's bare name list -- mirrors
  * srd.ts's listMagicItems() shape exactly, sourced from srd2024/ instead.
  */
-export function listMagicItems2024(): { name: string; rarity: string }[] {
-  return readCategory<{ name: string; rarity: { name: string } }>(srd2024Dir, "magic-items")
-    .map(d => ({ name: d.name, rarity: d.rarity.name }))
+export function listMagicItems2024(): { name: string; rarity: string; homebrew?: true }[] {
+  return [...readCategory<{ name: string; rarity: { name: string }; homebrew?: boolean }>(srd2024Dir, "magic-items"), ...readHomebrew<{ name: string; rarity: { name: string }; homebrew?: boolean }>("magic-items")]
+    .map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
     .sort(byName)
 }
 
@@ -82,8 +105,10 @@ export function listMagicItems2024(): { name: string; rarity: string }[] {
  * That single directory already contains every 2024 armor/weapon name too (Open5e's general
  * "equipment" bucket is a superset), so no armor/weapons-directory merge is needed here.
  */
-export function listEquipment2024(): { name: string }[] {
-  return readCategory<{ name: string }>(srd2024Dir, "equipment").map(d => ({ name: d.name })).sort(byName)
+export function listEquipment2024(): { name: string; homebrew?: true }[] {
+  return [...readCategory<{ name: string; homebrew?: boolean }>(srd2024Dir, "equipment"), ...readHomebrew("equipment")]
+    .map(d => ({ name: d.name, ...homebrewMark(d) }))
+    .sort(byName)
 }
 
 export function listClasses2024(): string[] {
@@ -102,8 +127,9 @@ export function listBackgrounds2024(): string[] {
   return listResourceNames("backgrounds")
 }
 
+/** Names only, so homebrew weapons are listed but unmarked here; their lookup carries the mark. */
 export function listWeapons2024(): string[] {
-  return listResourceNames("weapons")
+  return [...listResourceNames("weapons"), ...readHomebrew("equipment").filter(isWeapon).map(w => w.name)].sort()
 }
 
 export function listSubclasses2024(): string[] {

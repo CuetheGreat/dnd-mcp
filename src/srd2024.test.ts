@@ -33,6 +33,7 @@ import {
   listMagicItems2024,
 } from "./srd2024.js";
 import { parseNotation } from "./dice.js";
+import { readHomebrew } from "./srd.js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -212,7 +213,9 @@ describe("list helpers", () => {
   });
 
   test("listWeapons2024 returns 38 weapons", () => {
-    assert.equal(listWeapons2024().length, 38);
+    // Only the cached SRD: a developer's own homebrew weapons in data/ must not break the count.
+    const homebrew = new Set(readHomebrew("equipment").map(e => e.name));
+    assert.equal(listWeapons2024().filter(name => !homebrew.has(name)).length, 38);
   });
 
   test("listSubclasses2024 returns 12 subclasses", () => {
@@ -220,7 +223,7 @@ describe("list helpers", () => {
   });
 
   test("listMagicItems2024 returns 874 magic items, each with a name and rarity", () => {
-    const items = listMagicItems2024();
+    const items = listMagicItems2024().filter(i => !i.homebrew);
     assert.equal(items.length, 874);
     const orb = items.find(i => i.name === "Dragon Orb");
     assert.deepEqual(orb, { name: "Dragon Orb", rarity: "Artifact" });
@@ -228,13 +231,13 @@ describe("list helpers", () => {
 
   test("listMagicItems2024 rarities are all real SRD rarity tiers, no stray 'Varies' value", () => {
     const validRarities = new Set(["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"]);
-    for (const item of listMagicItems2024()) {
+    for (const item of listMagicItems2024().filter(i => !i.homebrew)) {
       assert.ok(validRarities.has(item.rarity), `${item.rarity} should be a real SRD rarity`);
     }
   });
 
   test("listMagicItems2024 has multiple Common and Artifact items, including the original two", () => {
-    const items = listMagicItems2024();
+    const items = listMagicItems2024().filter(i => !i.homebrew);
     const common = items.filter(i => i.rarity === "Common");
     const artifact = items.filter(i => i.rarity === "Artifact");
     assert.equal(common.length, 51);

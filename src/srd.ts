@@ -3,13 +3,34 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
-import { readJson } from "./atomicWrite.js"
+import { readAllJson, readJson } from "./atomicWrite.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
+import { dataDir } from "./paths.js"
 
 const srdDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../srd",
 )
+
+/** Player-added stat blocks (see homebrew.ts), saved in the 2014 SRD shape under the same category folder names. Runtime state, so it lives under dataDir, not next to srd/. */
+export const homebrewDir = path.join(dataDir, "homebrew")
+
+type HomebrewEntry = { name: string; homebrew?: boolean; equipment_category?: { name: string } }
+
+/** Every homebrew entry in one category folder; none if the folder doesn't exist yet. */
+export function readHomebrew<T = HomebrewEntry>(category: string): T[] {
+  const dir = path.join(homebrewDir, category)
+  if (!fs.existsSync(dir)) return []
+  // One hand-edited or sync-damaged file must not break every lookup and list in the category.
+  const { items, skipped } = readAllJson<T>(dir)
+  for (const problem of skipped) console.error(`Skipping homebrew file: ${problem}`)
+  return items
+}
+
+/** Carries the homebrew mark through a list helper's projection, so srd_list shows which entries are homebrew. */
+export const homebrewMark = (entry: { homebrew?: boolean }) => (entry.homebrew ? { homebrew: true as const } : {})
+
+export const isWeapon = (entry: HomebrewEntry) => entry.equipment_category?.name === "Weapon"
 
 /**
  * Normalizes a display name to the SRD API's own hyphenated index convention,
@@ -25,14 +46,28 @@ export function srdSlugify(name: string): string {
 }
 
 /**
- * Looks up `<dir>/<category>/<slug>.json` by exact slug, then by fuzzy match. Shared with
- * srd2024.ts; `notFoundLabel` is the prefix of the "not found" error (e.g. `SRD monster`).
+ * Looks up `<dir>/<category>/<slug>.json` by exact slug, then an exact homebrew entry from
+ * `homebrew` (a homebrew category folder, optionally filtered), then by fuzzy match over both.
+ * Shared with srd2024.ts; `notFoundLabel` is the prefix of the "not found" error (e.g. `SRD monster`).
  */
-export function findResourceIn(dir: string, category: string, notFoundLabel: string, name: string): unknown {
+export function findResourceIn(
+  dir: string,
+  category: string,
+  notFoundLabel: string,
+  name: string,
+  homebrew?: { category: string; keep?: (entry: HomebrewEntry) => boolean },
+): unknown {
   const slug = srdSlugify(name)
   const filePath = path.join(dir, category, `${slug}.json`)
   if (fs.existsSync(filePath)) {
     return readJson(filePath)
+  }
+
+  const brew = homebrew ? readHomebrew(homebrew.category).filter(homebrew.keep ?? (() => true)) : []
+  const brewBySlug = new Map(brew.map(entry => [srdSlugify(entry.name), entry]))
+  const exactBrew = brewBySlug.get(slug)
+  if (exactBrew) {
+    return exactBrew
   }
 
   const categoryDir = path.join(dir, category)
@@ -40,9 +75,9 @@ export function findResourceIn(dir: string, category: string, notFoundLabel: str
     .readdirSync(categoryDir)
     .filter(file => file.endsWith(".json"))
     .map(file => file.slice(0, -".json".length))
-  const match = fuzzyMatch(slug, slugs)
+  const match = fuzzyMatch(slug, [...slugs, ...brewBySlug.keys()])
   if (match) {
-    return readJson(path.join(categoryDir, `${match}.json`))
+    return brewBySlug.get(match) ?? readJson(path.join(categoryDir, `${match}.json`))
   }
 
   throw new Error(`${notFoundLabel} "${name}" not found`)
@@ -59,8 +94,14 @@ export function readCategory<T>(dir: string, category: string): T[] {
 
 export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
 
-function findResource(category: string, name: string): unknown {
-  return findResourceIn(srdDir, category, `SRD ${category.replace(/s$/, "")}`, name)
+/** `withHomebrew` is false only for conditions, which homebrew can't add. */
+function findResource(category: string, name: string, withHomebrew = true): unknown {
+  return findResourceIn(srdDir, category, `SRD ${category.replace(/s$/, "")}`, name, withHomebrew ? { category } : undefined)
+}
+
+/** A 2014 category's cached entries plus that category's homebrew. */
+function withHomebrew<T>(category: string): T[] {
+  return [...readCategory<T>(srdDir, category), ...readHomebrew<T>(category)]
 }
 
 export function findMonster(name: string): unknown {
@@ -85,7 +126,7 @@ export function findMagicItem(name: string): unknown {
 }
 
 export function findCondition(name: string): unknown {
-  return findResource("conditions", name)
+  return findResource("conditions", name, false)
 }
 
 const CP_PER_UNIT: Record<string, number> = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 }
@@ -133,27 +174,27 @@ export function listConditions(): string[] {
  * 362 entries -- unlike listConditions, too many to eagerly cache, but loot.ts needs the full
  * set (with rarity) to weighted-pick from. Computed at call time; not a hot path.
  */
-export function listMagicItems(): { name: string; rarity: string }[] {
-  return readCategory<{ name: string; rarity: { name: string } }>(srdDir, "magic-items")
-    .map(d => ({ name: d.name, rarity: d.rarity.name }))
+export function listMagicItems(): { name: string; rarity: string; homebrew?: true }[] {
+  return withHomebrew<{ name: string; rarity: { name: string }; homebrew?: boolean }>("magic-items")
+    .map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
     .sort(byName)
 }
 
 /** 237 entries -- same call-time-computed approach as listMagicItems, for loot.ts's mundane-gear roll. */
-export function listEquipment(): { name: string }[] {
-  return readCategory<{ name: string }>(srdDir, "equipment").map(d => ({ name: d.name })).sort(byName)
+export function listEquipment(): { name: string; homebrew?: true }[] {
+  return withHomebrew<{ name: string; homebrew?: boolean }>("equipment").map(d => ({ name: d.name, ...homebrewMark(d) })).sort(byName)
 }
 
 /** Every cached 2014 monster's name and challenge rating, for srd_list. */
-export function listMonsters(): { name: string; cr: number }[] {
-  return readCategory<{ name: string; challenge_rating: number }>(srdDir, "monsters")
-    .map(d => ({ name: d.name, cr: d.challenge_rating }))
+export function listMonsters(): { name: string; cr: number; homebrew?: true }[] {
+  return withHomebrew<{ name: string; challenge_rating: number; homebrew?: boolean }>("monsters")
+    .map(d => ({ name: d.name, cr: d.challenge_rating, ...homebrewMark(d) }))
     .sort(byName)
 }
 
 /** Every cached 2014 monster's name, type and XP, for roll_encounter's pool. */
 export function listMonsterXP(): { name: string; type: string; xp: number }[] {
-  return readCategory<{ name: string; type: string; xp: number }>(srdDir, "monsters").map(({ name, type, xp }) => ({ name, type, xp }))
+  return withHomebrew<{ name: string; type: string; xp: number }>("monsters").map(({ name, type, xp }) => ({ name, type, xp }))
 }
 
 interface RawMonsterAction {

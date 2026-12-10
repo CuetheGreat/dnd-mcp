@@ -26,7 +26,7 @@ import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.j
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
-import { findCondition, findMonster, findMonsterExact, monsterStatBlock, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { findCondition, findMonster, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
 import { findSpecies2024, parseSizeCategory } from "./srd2024.js"
 
@@ -130,6 +130,14 @@ export function assertNotInEncounter(encounter: Encounter | null, name: string):
   const combatant = encounter?.combatants.find(c => c.isPersistedCharacter && slugify(c.name) === slug)
   if (combatant) {
     throw new Error(`"${combatant.name}" is in the active encounter. Call end_encounter or discard_encounter before deleting them.`)
+  }
+}
+
+/** Throws if a combatant in the active encounter is the monster `name`: attacks and loot re-resolve it by name, so removing or replacing it mid-fight would silently swap its stat block. */
+export function assertMonsterNotInEncounter(encounter: Encounter | null, name: string): void {
+  const combatant = encounter?.combatants.find(c => c.monsterName && srdSlugify(c.monsterName) === srdSlugify(name))
+  if (combatant) {
+    throw new Error(`"${combatant.name}" in the active encounter is a ${combatant.monsterName}. Call end_encounter or discard_encounter before changing it.`)
   }
 }
 
@@ -294,7 +302,8 @@ export interface EncounterAttackOutcome {
 }
 
 function statBlockFor(combatant: Combatant): MonsterStatBlock | undefined {
-  return combatant.monsterName ? monsterStatBlock(findMonster(combatant.monsterName)) : undefined
+  // Exact: a combatant's monsterName is the resolved name, so a homebrew monster removed since then fails loudly instead of fuzzy-matching a different creature.
+  return combatant.monsterName ? monsterStatBlock(findMonsterExact(combatant.monsterName)) : undefined
 }
 
 function monsterAction(block: MonsterStatBlock, name: string): MonsterAction {
@@ -521,7 +530,7 @@ export function lootCombatant(encounter: Encounter, name: string, lootedBy?: str
   const looter = lootedBy ? loadOrThrow(lootedBy) : undefined
   const combatant = encounter.markLooted(name)
   const loot: CreatureLoot & { note?: string } = combatant.monsterName
-    ? { ...lootCreature(findMonster(combatant.monsterName)), creature: combatant.name }
+    ? { ...lootCreature(findMonsterExact(combatant.monsterName)), creature: combatant.name }
     : { creature: combatant.name, items: [], gp: 0, note: "Not an SRD monster: hand out whatever it carried with character_add_item." }
   if (looter) depositLoot(loot, looter, encounter)
   return loot
