@@ -194,6 +194,26 @@ describe("deleteNamed", () => {
     assert.equal(existsNamed("Gets Deleted"), false);
   });
 
+  test("deleting the active campaign keeps a pointer another session moved to a different campaign", () => {
+    save(makeCampaign("Beta"));
+    save(makeCampaign("Alpha"));
+    fs.writeFileSync(activePointerFile, JSON.stringify({ name: "Beta" })); // another session switched
+
+    deleteNamed("Alpha");
+
+    assert.equal(getActiveName(), null);
+    forgetActive(); // a newly started process takes the pointer file
+    assert.equal(getActiveName(), "Beta");
+  });
+
+  test("deleting the active campaign removes a pointer that still names it", () => {
+    save(makeCampaign("Alpha"));
+
+    deleteNamed("alpha");
+
+    assert.equal(fs.existsSync(activePointerFile), false);
+  });
+
   test("throws for a campaign that was never saved", () => {
     assert.throws(() => deleteNamed("Never Existed"), /No campaign named/);
   });
