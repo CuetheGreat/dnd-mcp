@@ -62,6 +62,20 @@ describe("buildCharacterFromSRD", () => {
     assert.equal(built.maxHP, 12);
   });
 
+  test("a Farmer's Tough background feat adds 2 HP at creation and 2 per later level", () => {
+    const built = buildCharacterFromSRD({
+      ...baseOptions,
+      background: "Farmer",
+      abilityScoreIncrease: { str: 2, wis: 1 },
+      skillProficiencies: ["Athletics", "Perception"],
+    });
+    assert.equal(built.backgroundFeat, "Tough");
+    assert.equal(built.maxHP, 13); // baseline 11 + Tough's 2
+    const c = newFighterCharacter(1);
+    c.backgroundFeat = "Tough";
+    assert.equal(resolveLevelUp(c, { roll: false }).hpGained, 8 + 2);
+  });
+
   test("computes unarmored AC as 10 + dex modifier", () => {
     const built = buildCharacterFromSRD(baseOptions);
     // dex 14 -> modifier +2

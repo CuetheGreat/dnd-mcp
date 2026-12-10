@@ -634,7 +634,8 @@ export class Character {
         `${this.name} is not unconscious and cannot make death saves.`,
       )
     }
-    const result = rollCheck(10)
+    // 2024: Exhaustion's -2 per level applies to every d20 test, death saves included.
+    const result = rollCheck(10, { modifier: -2 * this.exhaustionLevel() })
     if (result.roll.isCriticalHit) {
       this.hp = 1
       this.deathSaveSuccesses = 0
@@ -1263,8 +1264,7 @@ export class Character {
 
   /**
    * Restores hp to maxHP (via heal(), which also clears death saves and removes Unconscious),
-   * restores hit dice equal to half the character's total (current level) rounded down
-   * (minimum 1), restores every "longRest"/"both" resource pool to max, reduces Exhaustion
+   * restores all spent hit dice (2024 rule), restores every "longRest"/"both" resource pool to max, reduces Exhaustion
    * by 1 level, and clears `tempHP` (and its source/expiry) if it carries any rest-boundary
    * expiry -- a long rest subsumes a short rest's boundary too, so both `"shortRest"` and
    * `"longRest"` expiries clear here, not just `"longRest"`.
@@ -1273,9 +1273,7 @@ export class Character {
     // 5e (2014 and 2024): a long rest needs at least 1 hp to start.
     if (this.hp === 0 && !this.isDead()) throw new Error(`${this.name} is at 0 hp and can't benefit from a long rest.`)
     this.heal(this.maxHP)
-    const totalHitDice = this.level ?? 1
-    const restored = Math.max(1, Math.floor(totalHitDice / 2))
-    this.hitDiceRemaining = Math.min(totalHitDice, this.hitDiceRemaining + restored)
+    this.hitDiceRemaining = this.level ?? 1
     for (const r of this.resources) {
       if (r.recharge === "longRest" || r.recharge === "both") {
         r.current = r.max

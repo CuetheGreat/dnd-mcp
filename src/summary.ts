@@ -18,7 +18,8 @@ export function d20Text(roll: D20RollResult): string {
     roll.mode === "normal"
       ? `d20 ${roll.chosen}`
       : `d20 [${roll.rolls.join(", ")}] ${roll.mode === "advantage" ? "adv" : "dis"} → ${roll.chosen}`
-  const note = roll.isCriticalHit ? " (nat 20)" : roll.isCriticalMiss ? " (nat 1)" : ""
+  // Only the die face: a crit on 19 (Champion) isn't a nat 20; attackLine reports the crit itself.
+  const note = roll.chosen === 20 ? " (nat 20)" : roll.isCriticalMiss ? " (nat 1)" : ""
   return `${withModifier(die, roll.modifier)} = ${roll.total}${note}`
 }
 
@@ -41,7 +42,7 @@ export function checkLine(label: string, result: CheckResult): string {
 export function attackLine(attacker: string, result: AttackResult, targetName?: string): string {
   const head = `${attacker} attacks${targetName ? ` ${targetName}` : ""}: ${d20Text(result.roll)} vs AC ${result.targetAC}`
   if (!result.hit) return `${head} → miss`
-  return `${head} → ${result.roll.isCriticalHit ? "critical hit" : "hit"}${result.damage ? `, ${damageText(result.damage)} damage` : ""}`
+  return `${head} → ${result.roll.isCriticalHit || result.damage?.critical ? "critical hit" : "hit"}${result.damage ? `, ${damageText(result.damage)} damage` : ""}`
 }
 
 /** "Goblin: 3/7 HP, bloodied" -- bloodied at half or below, "down" at 0. */

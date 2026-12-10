@@ -31,6 +31,18 @@ describe("summary lines", () => {
     );
   });
 
+  test("a crit on 19 says crit but not nat 20; an automatic crit says critical hit", () => {
+    const dmg = { notation: "1d8+3", rolls: [4, 6], modifier: 3, critical: true, flatBonus: 0, total: 13 };
+    assert.equal(
+      attackLine("Thorn", { roll: d20({ rolls: [19], chosen: 19, total: 24, isCriticalHit: true }), targetAC: 15, hit: true, damage: dmg }),
+      "Thorn attacks: d20 19 + 5 = 24 vs AC 15 → critical hit, 13 crit (1d8+3: [4, 6] + 3) damage",
+    );
+    assert.equal(
+      attackLine("Thorn", { roll: d20(), targetAC: 15, hit: true, damage: dmg }),
+      "Thorn attacks: d20 14 + 5 = 19 vs AC 15 → critical hit, 13 crit (1d8+3: [4, 6] + 3) damage",
+    );
+  });
+
   test("hp marks bloodied and down", () => {
     assert.equal(hpText("Goblin", 7, 7), "Goblin: 7/7 HP");
     assert.equal(hpText("Goblin", 3, 7), "Goblin: 3/7 HP, bloodied");
