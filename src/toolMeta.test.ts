@@ -13,13 +13,14 @@ describe("toolAnnotations", () => {
   });
 
   test("deletes and removals are destructive", () => {
-    for (const name of ["delete_character", "delete_campaign", "remove_quest", "trim_log", "discard_encounter"]) {
+    for (const name of ["delete_character", "delete_campaign", "remove_quest", "remove_homebrew", "trim_log", "discard_encounter"]) {
       assert.equal(toolAnnotations(name).destructiveHint, true, name);
     }
   });
 
   test("ordinary writers are neither read-only nor destructive; setters are idempotent", () => {
     assert.deepEqual(toolAnnotations("character_take_damage"), { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+    assert.deepEqual(toolAnnotations("add_homebrew"), { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
     assert.equal(toolAnnotations("update_campaign_summary").idempotentHint, true);
     assert.equal(toolAnnotations("encounter_set_zone").idempotentHint, true);
     assert.deepEqual(toolAnnotations("set_campaign_chaos"), { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });

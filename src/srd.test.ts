@@ -119,7 +119,8 @@ describe("listConditions", () => {
 
 describe("listMagicItems", () => {
   test("returns all 362 cached magic items, each with a name and rarity", () => {
-    const items = listMagicItems();
+    // Only the cached SRD: a developer's own homebrew in data/ must not break the count.
+    const items = listMagicItems().filter(i => !i.homebrew);
     assert.equal(items.length, 362);
     const ring = items.find(i => i.name === "Ring of Protection");
     assert.deepEqual(ring, { name: "Ring of Protection", rarity: "Rare" });
@@ -166,7 +167,7 @@ describe("equipmentCostInGold", () => {
 
 describe("listEquipment", () => {
   test("returns all 237 cached equipment entries", () => {
-    const items = listEquipment();
+    const items = listEquipment().filter(i => !i.homebrew);
     assert.equal(items.length, 237);
     assert.ok(items.some(i => i.name === "Longsword"));
   });

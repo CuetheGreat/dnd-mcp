@@ -42,6 +42,7 @@ import {
   lootCombatant,
   toggleConditionInEncounter,
   assertNotInEncounter,
+  assertMonsterNotInEncounter,
   awardEncounterXP,
   endEncounterLogText,
   endTurn,
@@ -76,6 +77,7 @@ import {
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
+import { HOMEBREW_CATEGORIES, addHomebrew, removeHomebrew } from "./homebrew.js"
 import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
 import { rollEncounter, rollNPC } from "./randomTables.js"
 
@@ -2185,7 +2187,7 @@ server.registerTool(
   {
     title: "Look up an SRD rules entry",
     description:
-      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated). Categories: monster and condition (2014 data); " +
+      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated); homebrew added with add_homebrew is included and marked homebrew: true. Categories: monster and condition (2014 data); " +
       "class, subclass, species, background, feat, weapon (with damage dice), armor, spell (2024 data); equipment and magic_item (both -- " +
       "2024 by default; 2024 equipment is general gear such as tools and packs, while 2014 equipment also covers weapons and armor). " +
       "A monster comes back as a compact stat block (AC, HP, speed, ability scores, attacks with to-hit/damage/save DC); pass " +
@@ -2205,7 +2207,7 @@ server.registerTool(
   {
     title: "List SRD entries in a category",
     description:
-      "List the names in one SRD category (same categories and ruleset defaults as srd_lookup). Monsters include challenge rating; magic items include rarity. Paged: total tells you how many there are.",
+      "List the names in one SRD category (same categories and ruleset defaults as srd_lookup), homebrew included. Monsters include challenge rating; magic items include rarity; homebrew monsters, equipment and magic items are marked homebrew: true. Paged: total tells you how many there are.",
     inputSchema: z.object({
       category: z.enum(SRD_CATEGORIES).describe("What kind of entry"),
       ruleset: z.enum(["2014", "2024"]).optional().describe("Which SRD edition; defaults as in srd_lookup"),
@@ -2214,6 +2216,55 @@ server.registerTool(
     }).strict(),
   },
   async ({ category, ruleset, limit, offset }) => json(srdList(category, ruleset, limit, offset)),
+)
+
+server.registerTool(
+  "add_homebrew",
+  {
+    title: "Add a homebrew monster, weapon or item",
+    description:
+      "Save a homebrew stat block the player shared (an image, pasted text or a page) so it plays like SRD content: start_encounter, " +
+      "encounter_attack, loot_creature, roll_encounter, generate_loot, sell_item, srd_lookup and srd_list all find it, under both rulesets. " +
+      "Transcribe it into the raw 2014 SRD shape (srd_lookup with detail \"full\" on a similar SRD entry shows one), SHOW the transcription " +
+      "to the player, and call this only after they approve it. Monster: name, size, type, alignment, armor_class [{ value }], hit_points, " +
+      "hit_dice, speed { walk: \"30 ft.\" }, strength..charisma, challenge_rating, xp, optional saves as proficiencies [{ value: 6, " +
+      "proficiency: { index: \"saving-throw-con\" } }], optional damage_* and condition_immunities, senses, " +
+      "languages, special_abilities/reactions/legendary_actions [{ name, desc }], and actions: e.g. { name: \"Slam\", desc, attack_bonus: 7, " +
+      "damage: [{ damage_dice: \"2d10+5\", damage_type: { name: \"Bludgeoning\" } }, { damage_dice: \"1d8\", damage_type: { name: \"Fire\" } }] } " +
+      "or a save { name: \"Cone of Fire\", desc, dc: { dc_type: { name: \"DEX\" }, dc_value: 16, success_type: \"half\" }, damage: [...], " +
+      "usage: { type: \"recharge on roll\", dice: \"1d6\", min_value: 5 } }. Equipment: name, equipment_category { name } (\"Weapon\" needs " +
+      "damage { damage_dice, damage_type }), desc, optional cost { quantity, unit }, optional 2024 mastery { name, desc }. Magic item: name, " +
+      "rarity { name }, desc. Homebrew armor is found under srd_lookup \"equipment\", not \"armor\", and doesn't change AC: set AC by hand. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace.",
+    inputSchema: z.object({
+      category: z.enum(HOMEBREW_CATEGORIES).describe("monster, equipment (weapons, armor, gear) or magic_item"),
+      entry: z.record(z.unknown()).describe("The stat block in the raw 2014 SRD shape"),
+      replace: z.boolean().default(false).describe("Overwrite an existing homebrew entry with the same name"),
+    }).strict(),
+  },
+  async ({ category, entry, replace }) => {
+    if (replace && category === "monster" && typeof entry.name === "string") assertMonsterNotInEncounter(currentEncounter, entry.name)
+    const { entry: saved, replaced } = addHomebrew(category, entry, replace)
+    const e = saved as { name: string; challenge_rating?: number; armor_class?: Array<{ value: number }>; hit_points?: number; rarity?: { name: string } }
+    const detail = category === "monster" ? ` (CR ${e.challenge_rating}, AC ${e.armor_class?.[0]?.value}, ${e.hit_points} HP)` : e.rarity ? ` (${e.rarity.name})` : ""
+    return reply(`${replaced ? "Replaced" : "Saved"} homebrew ${category.replace("_", " ")}: ${e.name}${detail}`, { saved, replaced })
+  },
+)
+
+server.registerTool(
+  "remove_homebrew",
+  {
+    title: "Remove a homebrew entry",
+    description: "Delete a homebrew monster, weapon or item added with add_homebrew. Refused for a monster that's in the active encounter.",
+    inputSchema: z.object({
+      category: z.enum(HOMEBREW_CATEGORIES).describe("monster, equipment or magic_item"),
+      name: z.string().describe("Name of the homebrew entry"),
+    }).strict(),
+  },
+  async ({ category, name }) => {
+    if (category === "monster") assertMonsterNotInEncounter(currentEncounter, name)
+    removeHomebrew(category, name)
+    return reply(`Removed homebrew ${category.replace("_", " ")}: ${name}`, { category, name, removed: true })
+  },
 )
 
 server.registerTool(
