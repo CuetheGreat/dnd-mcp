@@ -5,6 +5,7 @@ import {
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
+  hitDieFor,
   seedClassResource,
   type BuildCharacterOptions,
 } from "./characterBuilder.js";
@@ -894,5 +895,46 @@ describe("starting gear with split words in the SRD text", () => {
       classEquipmentChoice: "A",
     });
     assert.ok(warlock.inventory?.some(i => i.name === "Arcane Focus (orb)"));
+  });
+});
+
+describe("hitDieFor", () => {
+  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+  test("uses the class's own die and ignores the fallback", () => {
+    const wizard = new Character({ name: "HitDie Wizard", characterClass: "Wizard", abilityScores: scores, maxHP: 6, ac: 10 });
+    assert.equal(hitDieFor(wizard, 100), 6);
+  });
+
+  test("a classless character needs a real class die size", () => {
+    const freeform = new Character({ name: "HitDie Freeform", abilityScores: scores, maxHP: 8, ac: 10 });
+    assert.equal(hitDieFor(freeform, 8), 8);
+    assert.throws(() => hitDieFor(freeform, 1000), /6, 8, 10 or 12/);
+    assert.throws(() => hitDieFor(freeform), /pass hitDieSize/);
+    assert.throws(() => resolveLevelUp(freeform, { hitDieSize: 1000 }), /6, 8, 10 or 12/);
+  });
+});
+
+describe("Unarmored Defense with a shield", () => {
+  const scores = { str: 10, dex: 16, con: 14, int: 10, wis: 14, cha: 10 };
+  const withShield = (characterClass: string, shield: boolean) => {
+    const c = new Character({
+      name: `Shield Test ${characterClass}`,
+      characterClass,
+      abilityScores: scores,
+      maxHP: 10,
+      ac: 0,
+      inventory: shield ? [{ name: "Shield", equipped: true, slot: "shield" }] : [],
+    });
+    refreshArmorClass(c);
+    return c.ac;
+  };
+
+  test("a Monk's Unarmored Defense needs no shield", () => {
+    assert.equal(withShield("Monk", false), 15); // 10 + Dex 3 + Wis 2
+    assert.equal(withShield("Monk", true), 15); // 10 + Dex 3 + Shield 2, no Wis
+  });
+
+  test("a Barbarian keeps Unarmored Defense with a shield", () => {
+    assert.equal(withShield("Barbarian", true), 17); // 10 + Dex 3 + Con 2 + Shield 2
   });
 });
