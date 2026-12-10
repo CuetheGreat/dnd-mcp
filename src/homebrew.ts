@@ -74,7 +74,7 @@ export const monsterInput = z
     size: z.enum(["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"]),
     type: z.string().trim().toLowerCase().min(1).describe('e.g. "construct"'),
     alignment: z.string().default("unaligned"),
-    armor_class: z.array(z.object({ value: z.number().int().min(1).max(30) }).passthrough()).min(1),
+    armor_class: z.array(z.object({ value: z.number().int().min(1).max(30), armor: z.array(named).optional() }).passthrough()).min(1),
     hit_points: z.number().int().min(1),
     hit_dice: dice,
     speed: z.record(z.string()),
@@ -122,7 +122,7 @@ export const weaponInput = z
     extra_damage: z.array(damage).optional().describe('Damage added on every hit, e.g. [{ damage_dice: "1d6", damage_type: { name: "Fire" } }]'),
     properties: z.array(named).optional().describe('e.g. [{ name: "Finesse" }, { name: "Light" }]'),
     weapon_category: z.string().optional().describe('"Simple" or "Martial"'),
-    weapon_range: z.string().optional().describe('"Melee" or "Ranged"'),
+    weapon_range: z.enum(["Melee", "Ranged"]).optional(),
     range: z.object({ normal: z.number().int().min(0), long: z.number().int().min(0).optional() }).passthrough().optional(),
     mastery: ability.optional().describe("2024 Weapon Mastery (e.g. Topple), kept as text for the DM"),
   })
@@ -147,6 +147,11 @@ export const itemInput = z
 
 const INPUT: Record<HomebrewKind, z.AnyZodObject> = { monster: monsterInput, weapon: weaponInput, armor: armorInput, item: itemInput }
 
+/** Passthrough keeps unknown keys, and weapon/armor readers act on these ones, so they must come in through the tool that checks them. */
+function rejectKeys(entry: Record<string, unknown>, ctx: z.RefinementCtx, keys: string[], tool: string): void {
+  for (const key of keys.filter(k => k in entry)) ctx.addIssue({ code: "custom", path: [key], message: `use ${tool} for ${key}` })
+}
+
 /** Cross-field rules, kept out of the input schemas so those stay plain objects. */
 const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx: z.RefinementCtx) => void>> = {
   monster: (m, ctx) => {
@@ -160,7 +165,10 @@ const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx:
       }
     })
   },
+  armor: (e, ctx) => rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon"),
   item: (e, ctx) => {
+    rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon")
+    rejectKeys(e, ctx, ["armor_class"], "homebrew_add_armor")
     const category = (e.equipment_category as { name: string } | undefined)?.name.toLowerCase()
     if (category === "weapon" || category === "armor") {
       ctx.addIssue({ code: "custom", path: ["equipment_category"], message: `use homebrew_add_${category} for a ${category}` })
@@ -214,6 +222,10 @@ export function addHomebrew(kind: HomebrewKind, entry: unknown, replace = false)
     throw new Error(`"${data.name}" is already an SRD entry (${srdFolder}). Pick a different name, e.g. "${data.name} (Homebrew)".`)
   }
   const previous = existingFile(kind, slug)
+  const previousKind = previous && kindOf(path.basename(path.dirname(previous)), JSON.parse(fs.readFileSync(previous, "utf8")))
+  if (previousKind && previousKind !== kind) {
+    throw new Error(`Homebrew "${data.name}" already exists as a ${previousKind}. remove_homebrew it (kind: "${previousKind}") first to reuse the name.`)
+  }
   if (previous && !replace) throw new Error(`Homebrew "${data.name}" already exists. Pass replace: true to overwrite it.`)
   const { folder, category } = placement(kind, data)
   const saved = { ...data, ...(category && { equipment_category: category }), index: slug, homebrew: true }
