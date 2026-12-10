@@ -208,6 +208,9 @@ server.registerResource(
   }),
 )
 
+// The SDK's 60 s default request timeout would drop a slow player's form answers.
+const ELICIT_TIMEOUT_MS = 10 * 60_000
+
 /**
  * Session zero through an MCP elicitation form, for clients that can show one. Returns null when
  * the client can't, the player declines, or the request fails -- the caller then asks in chat.
@@ -230,7 +233,7 @@ async function askStakes(): Promise<{ stakes?: string; lines?: string[]; veils?:
         },
         required: ["stakes"],
       },
-    })
+    }, { timeout: ELICIT_TIMEOUT_MS })
     if (result.action !== "accept" || !result.content) return null
     const list = (value: unknown) =>
       typeof value === "string" ? value.split(",").map(item => item.trim()).filter(Boolean) : []
@@ -261,7 +264,7 @@ async function askSeedChoice(choices: SeedPreview[]): Promise<SeedPreview | null
         },
         required: ["seed"],
       },
-    })
+    }, { timeout: ELICIT_TIMEOUT_MS })
     if (result.action !== "accept") return null
     return choices.find(c => c.id === result.content?.seed) ?? null
   } catch {
@@ -502,6 +505,15 @@ server.registerTool(
 
 /* -- Character Management Tooling -- */
 
+const abilityScoresSchema = z.object({
+  str: z.number().int().describe("Strength score"),
+  dex: z.number().int().describe("Dexterity score"),
+  con: z.number().int().describe("Constitution score"),
+  int: z.number().int().describe("Intelligence score"),
+  wis: z.number().int().describe("Wisdom score"),
+  cha: z.number().int().describe("Charisma score"),
+})
+
 server.registerTool(
   "create_character",
   {
@@ -510,15 +522,7 @@ server.registerTool(
       "Create a new character with a name, ability scores, and hit points.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      abilityScores: z
-        .object({
-          str: z.number().int().describe("Strength score"),
-          dex: z.number().int().describe("Dexterity score"),
-          con: z.number().int().describe("Constitution score"),
-          int: z.number().int().describe("Intelligence score"),
-          wis: z.number().int().describe("Wisdom score"),
-          cha: z.number().int().describe("Charisma score"),
-        })
+      abilityScores: abilityScoresSchema
         .describe("Ability scores for the character"),
       maxHP: z.number().int().describe("Maximum hit points"),
       ac: z.number().int().describe("Armor Class"),
@@ -567,15 +571,7 @@ server.registerTool(
       species: z.string().describe('SRD species name, e.g. "Elf"'),
       class: z.string().describe('SRD base class name, e.g. "Fighter"'),
       background: z.string().describe('SRD background name, e.g. "Acolyte"'),
-      abilityScores: z
-        .object({
-          str: z.number().int().describe("Strength score"),
-          dex: z.number().int().describe("Dexterity score"),
-          con: z.number().int().describe("Constitution score"),
-          int: z.number().int().describe("Intelligence score"),
-          wis: z.number().int().describe("Wisdom score"),
-          cha: z.number().int().describe("Charisma score"),
-        })
+      abilityScores: abilityScoresSchema
         .describe("Base ability scores, before the background's increase is applied"),
       abilityScoreIncrease: abilityIncreaseSchema,
       armor: z
@@ -670,7 +666,7 @@ server.registerTool(
     let warning: string | undefined
     if (campaignExists()) {
       const campaign = loadCampaign()
-      if (!campaign.partyMembers.includes(name)) {
+      if (!campaign.partyMembers.some(member => slugify(member) === slugify(name))) {
         warning =
           `'${name}' is not currently in this campaign's party (partyMembers). dm-persona.md's companion-voicing ` +
           "rules (dispatching a subagent for their dialogue/reactions) only apply to party members with a persona -- " +
@@ -2631,6 +2627,13 @@ server.registerTool(
   },
 )
 
+const shopStockSchema = z.array(
+  z.object({
+    itemName: z.string().describe("Name of the item for sale"),
+    price: z.number().finite().min(0).describe("Price in gp"),
+  }),
+)
+
 server.registerTool(
   "add_npc",
   {
@@ -2646,13 +2649,7 @@ server.registerTool(
         .string()
         .optional()
         .describe("An SRD monster index for their mechanics, if relevant"),
-      shop: z
-        .array(
-          z.object({
-            itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().finite().min(0).describe("Price in gp"),
-          }),
-        )
+      shop: shopStockSchema
         .optional()
         .describe(
           "Makes this NPC a vendor with this stock. Stock is infinite/always-available -- buy_item never decrements it.",
@@ -2717,13 +2714,7 @@ server.registerTool(
       motive: z.string().optional(),
       lastSeen: z.string().optional(),
       statBlock: z.string().optional(),
-      shop: z
-        .array(
-          z.object({
-            itemName: z.string().describe("Name of the item for sale"),
-            price: z.number().finite().min(0).describe("Price in gp"),
-          }),
-        )
+      shop: shopStockSchema
         .optional()
         .describe(
           "Replaces this NPC's shop stock, or adds one to make them a vendor. Stock is infinite/always-available -- buy_item never decrements it.",
