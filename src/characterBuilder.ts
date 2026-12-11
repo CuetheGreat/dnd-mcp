@@ -188,10 +188,13 @@ function resolveBackgroundFeat(background: Open5eBackground): string | undefined
   }
 }
 
-/** A class's Unarmored Defense abilities (e.g. Barbarian's [dex, con]), or undefined if it has none or a worn shield turns it off (Monk's "or wielding a Shield"). */
+/**
+ * A class's Unarmored Defense abilities (e.g. Barbarian's [dex, con]), or undefined if it has none
+ * or its text forbids the Shield being carried (Monk: "or wielding a Shield").
+ */
 function unarmoredDefenseAbilities(classData: Open5eClass, shield: boolean): Ability[] | undefined {
   const feature = classData.features.find(f => f.name === "Unarmored Defense")
-  if (!feature || (shield && /or wielding a Shield/i.test(feature.desc))) return undefined
+  if (!feature || (shield && /wielding a Shield/i.test(feature.desc))) return undefined
   return parseUnarmoredDefenseAbilities(feature.desc)
 }
 

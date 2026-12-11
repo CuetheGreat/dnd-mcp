@@ -94,6 +94,28 @@ describe("buildCharacterFromSRD", () => {
     assert.equal(built.ac, 13);
   });
 
+  test("a Monk's Unarmored Defense doesn't apply with a Shield; a Barbarian's does", () => {
+    const monk = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Monk",
+      abilityScores: { ...baseOptions.abilityScores, dex: 16, wis: 15 }, // wis 16 after the +1
+      skillProficiencies: ["Acrobatics", "Insight"],
+      classEquipmentChoice: "A",
+      shield: true,
+    });
+    // 10 + dex 3 + shield 2, not 10 + dex 3 + wis 3 + shield 2
+    assert.equal(monk.ac, 15);
+    const barbarian = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Barbarian",
+      skillProficiencies: ["Athletics", "Perception"],
+      classEquipmentChoice: "A",
+      shield: true,
+    });
+    // 10 + dex 2 + con 1 + shield 2
+    assert.equal(barbarian.ac, 15);
+  });
+
   test("computes AC with armor", () => {
     const built = buildCharacterFromSRD({ ...baseOptions, armor: "Leather Armor" });
     // Leather Armor: 11 + Dex modifier (unlimited) -> 11 + 2
