@@ -28,11 +28,16 @@ export function rollText(result: RollResult): string {
   return `${result.notation}: ${withModifier(`[${result.rolls.join(", ")}]`, result.modifier)} = ${result.total}`
 }
 
-/** "7 (1d8+3: [4] + 3)", "16 crit (1d8+3: [4, 6] + 3 + 3)". */
+const SCALING_TEXT = { resisted: "halved", vulnerable: "doubled", "resisted and vulnerable": "halved then doubled", immune: "immune" }
+
+/** "7 (1d8+3: [4] + 3)", "16 crit (1d8+3: [4, 6] + 3 + 3)", "3 (1d8+3: [4] + 3 = 7, halved)". */
 export function damageText(damage: DamageRollResult): string {
-  if (damage.rolls.length === 0) return `${damage.total}${damage.critical ? " crit" : ""} (fixed)`
+  const base = Math.max(0, damage.rolls.reduce((sum, r) => sum + r, 0) + damage.modifier + damage.flatBonus)
+  const scaled = damage.scaling ? `${base}, ${SCALING_TEXT[damage.scaling]}` : ""
+  const head = `${damage.total}${damage.critical ? " crit" : ""}`
+  if (damage.rolls.length === 0) return `${head} (fixed${scaled && ` ${scaled}`})`
   const parts = withModifier(withModifier(`[${damage.rolls.join(", ")}]`, damage.modifier), damage.flatBonus)
-  return `${damage.total}${damage.critical ? " crit" : ""} (${damage.notation}: ${parts})`
+  return `${head} (${damage.notation}: ${parts}${scaled && ` = ${scaled}`})`
 }
 
 export function checkLine(label: string, result: CheckResult): string {

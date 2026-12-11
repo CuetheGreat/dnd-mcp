@@ -1,4 +1,5 @@
 import { describe, test } from "node:test";
+import { save, deleteCharacter } from "./characterStore.js";
 import assert from "node:assert/strict";
 import { Character } from "./character.js";
 import { Campaign } from "./campaign.js";
@@ -57,5 +58,27 @@ describe("awardXP", () => {
     assert.throws(() => awardXP(null, { names: ["Thief"], reason: "x" }, load, persist), /exactly one/);
     assert.throws(() => awardXP(null, { names: ["Thief"], amount: 5, difficulty: "easy", reason: "x" }, load, persist), /exactly one/);
     assert.throws(() => awardXP(new Campaign({ name: "Empty" }), { amount: 5, reason: "x" }, load, persist), /party is empty/);
+  });
+
+  test("with no names, the dead party member is not paid", () => {
+    const alive = new Character({ name: "AwardXP Alive", abilityScores: scores, maxHP: 10, ac: 10, level: 1 });
+    const dead = new Character({ name: "AwardXP Dead", abilityScores: scores, maxHP: 10, ac: 10, level: 1 });
+    dead.hp = 0;
+    dead.deathSaveFailures = 3;
+    save(alive);
+    save(dead);
+    try {
+      const campaign = new Campaign({ name: "Test Dead Award" });
+      campaign.partyMembers = [alive.name, dead.name];
+      const saved: string[] = [];
+      const result = awardXP(campaign, { difficulty: "medium", reason: "x" }, undefined, c => saved.push(c.name));
+      assert.deepEqual(result.awards.map(a => a.name), [alive.name]);
+      assert.deepEqual(saved, [alive.name]);
+      campaign.partyMembers = [dead.name];
+      assert.throws(() => awardXP(campaign, { amount: 5, reason: "x" }, undefined, () => {}), /all dead/);
+    } finally {
+      deleteCharacter(alive.name);
+      deleteCharacter(dead.name);
+    }
   });
 });

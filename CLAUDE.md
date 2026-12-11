@@ -72,4 +72,4 @@ The project uses `"module": "NodeNext"` with `"type": "module"` in package.json.
 
 ### Dice notation
 
-`parseNotation`/`rollNotation` in `dice.ts` support standard `NdM[+/-K]` notation (count 1-100, sides 2-1000) via a single regex (`NOTATION_RE`). `rollD20` is a separate path specifically for d20 mechanics (advantage/disadvantage, critical hit/miss detection) rather than being generalized into the NdM parser, since 5e's advantage/disadvantage rule (roll twice, keep one) doesn't generalize to arbitrary dice pools.
+`parseNotation`/`rollNotation` in `dice.ts` support standard `NdM[+/-K]` notation (count 1-100, sides 2-1000, modifier ±1000) via a single regex (`NOTATION_RE`). `rollD20` is a separate path specifically for d20 mechanics (advantage/disadvantage, critical hit/miss detection) rather than being generalized into the NdM parser, since 5e's advantage/disadvantage rule (roll twice, keep one) doesn't generalize to arbitrary dice pools.

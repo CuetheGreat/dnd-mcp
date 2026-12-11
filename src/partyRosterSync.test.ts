@@ -97,6 +97,15 @@ describe("start_encounter's includeParty expansion", () => {
     assert.equal(expanded.filter(c => c.name === "Yasha").length, 1);
   });
 
+  test("an explicit symbol-only combatant (\"???\") doesn't break the expansion", () => {
+    makePersistedCharacter("Yasha");
+    const campaign = makeCampaign(["Yasha"]);
+
+    const expanded = expandCombatantsWithParty([{ name: "???", modifier: 0, xp: 0 }], true, campaign);
+
+    assert.deepEqual(expanded.map(c => c.name), ["???", "Yasha"]);
+  });
+
   test("silently skips a party member with no matching character record", () => {
     const campaign = makeCampaign(["Ghost"]);
 

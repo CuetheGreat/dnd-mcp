@@ -13,6 +13,7 @@ import type { Campaign } from "./campaign.js"
 import { campaignEncounterFile, getActiveName } from "./campaignStore.js"
 import {
   abilityModifier,
+  exhaustionPenalty,
   saveConditionEffects,
   resolveAttack,
   tickConditionsList,
@@ -21,7 +22,7 @@ import {
   type Character,
 } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
-import { parseDamageNotation, rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
+import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
 import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
@@ -59,22 +60,35 @@ export function resolvePersistedCharacterSizeCategory(race: string | undefined):
   }
 }
 
+/** A saved character's initiative modifier: 2024 Alert adds Proficiency Bonus; Exhaustion is -2 per level on every d20 test. */
+export function initiativeModifier(char: Character): number {
+  return (
+    char.abilityModifier("dex") +
+    ([...char.feats, char.backgroundFeat].includes("Alert") ? char.proficiencyBonus : 0) -
+    char.exhaustionPenalty()
+  )
+}
+
+// A name with no usable slug ("???", an emoji) can't be a saved character, so it's ad-hoc.
+function isSavedName(name: string): boolean {
+  try {
+    return exists(name)
+  } catch {
+    return false
+  }
+}
+
 /** Resolves one raw input to a Combatant: a persisted character's real stats win, then an SRD monster's, else the caller-supplied ad-hoc values. */
 export function resolveCombatant(c: CombatantInput): Combatant {
-  if (exists(c.name)) {
+  if (isSavedName(c.name)) {
+    if (c.monster) throw new Error(`"${c.name}" is a saved character, so it can't also be a "${c.monster}" monster: give the monster combatant a different name (e.g. "${c.name} 1").`)
     const char = loadOrThrow(c.name)
     return {
       name: char.name,
       hp: char.hp,
       maxHp: char.maxHP,
       ac: char.effectiveAC(),
-      // 2024 Alert adds Proficiency Bonus to Initiative; Exhaustion is -2 per level on every d20 test.
-      initiative: rollD20({
-        modifier:
-          char.abilityModifier("dex") +
-          ([...char.feats, char.backgroundFeat].includes("Alert") ? char.proficiencyBonus : 0) -
-          2 * char.exhaustionLevel(),
-      }).total,
+      initiative: rollD20({ modifier: initiativeModifier(char) }).total,
       isPersistedCharacter: true,
       xp: c.xp ?? 0,
       team: c.team,
@@ -284,8 +298,9 @@ export function markDefeatedNPCs(
   campaign: Campaign,
   isParty: (c: Combatant) => boolean = partyCombatantFilter(encounter, campaign.partyMembers),
 ): string[] {
+  const isEnemy = encounter.enemyFilter(isParty)
   const defeated = encounter.combatants
-    .filter(c => !isParty(c) && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name))
+    .filter(c => isEnemy(c) && c.hp <= 0 && campaign.npcs.some(npc => npc.name === c.name))
     .map(c => c.name)
   for (const name of defeated) {
     campaign.updateNPC(name, { lastSeen: "Defeated in the party's last encounter." })
@@ -305,8 +320,9 @@ export function endEncounterLogText(
 ): string {
   const names = (list: Combatant[]) => (list.length > 0 ? list.map(c => c.name).join(", ") : "none")
   const party = encounter.combatants.filter(isParty)
+  const isEnemy = encounter.enemyFilter(isParty)
   const defeatedEnemies = encounter.combatants
-    .filter(c => !isParty(c) && c.hp <= 0)
+    .filter(c => isEnemy(c) && c.hp <= 0)
     .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
   return (
     `Encounter ended: ${total} XP earned. ` +
@@ -421,7 +437,10 @@ export function weaponAttack(
   const [base, ...extraParts] = weapon.damage
   const attack = character.attack(ability, addDamageModifier(base.dice, mod(ability)), targetAC, options)
   const extras = attack.damage
-    ? extraParts.map(d => ({ ...rollDamage(d.dice, attack.damage!.critical, options.vulnerable, options.resistant), type: d.type }))
+    ? extraParts.map(d => {
+        const rolled = rollDamage(d.dice, attack.damage!.critical, options.vulnerable, options.resistant)
+        return { ...(options.immune ? makeImmune(rolled) : rolled), type: d.type }
+      })
     : []
   const damageTotal = options.immune ? 0 : (attack.damage?.total ?? 0) + extras.reduce((sum, d) => sum + d.total, 0)
   const line = attackLine(`${character.name} (${weapon.name})`, attack, options.targetName) + extras.map(d => ` + ${damageText(d)} ${d.type}`).join("")
@@ -432,6 +451,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
   const attacker = encounter.combatantNamed(input.attacker)
   const target = encounter.combatantNamed(input.target)
   // Saved characters at 0 hp are already blocked by Unconscious; monsters/ad-hoc combatants have no such condition.
+  if (attacker.isDead) throw new Error(`${attacker.name} is dead and can't attack.`) // e.g. Exhaustion 6: dead with hp > 0, no Unconscious
   if (!attacker.isPersistedCharacter && attacker.hp <= 0) throw new Error(`${attacker.name} is at 0 HP and can't attack.`)
   const withinFiveFeet = input.withinFiveFeet ?? target.zone === "melee"
   const flags = {
@@ -494,7 +514,10 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
       if (attack.damage) {
         // Extra components ("+ 2d6 fire") share the hit's crit; the flags apply to every component. An
         // action with its own save (a rider) leaves those components to that save, which actionText describes.
-        const extras = (action.dc ? [] : extra).map(d => rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, input.resistant))
+        const extras = (action.dc ? [] : extra).map(d => {
+          const rolled = rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, input.resistant)
+          return input.immune ? makeImmune(rolled) : rolled
+        })
         damageTotal = input.immune ? 0 : attack.damage.total + extras.reduce((sum, d) => sum + d.total, 0)
         line = attackLine(attacker.name, attack, target.name) + extras.map(d => ` + ${damageText(d)}`).join("")
         if (action.dc || /saving throw|prone|grappled|restrained/i.test(action.desc)) line += " (the hit has an extra effect: see actionText)"
@@ -515,9 +538,8 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
       } else {
         const targetBlock = statBlockFor(target)
         const conditions = saveConditionEffects(target.conditions ?? [], ability)
-        const exhaustion = target.conditions?.find(c => c.name === "Exhaustion")?.level ?? 0
         result = rollCheck(action.dc.value, {
-          modifier: (targetBlock ? (targetBlock.saves[ability] ?? abilityModifier(targetBlock.abilities[ability])) : 0) - 2 * exhaustion,
+          modifier: (targetBlock ? (targetBlock.saves[ability] ?? abilityModifier(targetBlock.abilities[ability])) : 0) - exhaustionPenalty(target.conditions ?? []),
           advantage: input.advantage,
           disadvantage: input.disadvantage || conditions.disadvantage,
         })
@@ -593,6 +615,7 @@ export function loadEncounterSnapshot(file = encounterSnapshotFile()): Encounter
   try {
     return Encounter.fromJSON(readJson<EncounterSnapshot>(file))
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null // another session deleted it after the exists check
     const aside = `${file}.corrupt-${Date.now()}`
     fs.renameSync(file, aside)
     console.error(`Moved unreadable encounter snapshot ${file} to ${aside}: ${(error as Error).message}`)

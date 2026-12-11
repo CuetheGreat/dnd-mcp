@@ -1788,6 +1788,13 @@ describe("Character", () => {
       assert.equal(c.tempHP, 0);
     });
 
+    test("longRest clears tempHP granted with no expiry", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addTempHP(5);
+      c.longRest();
+      assert.equal(c.tempHP, 0);
+    });
+
     test("a character with tempHP already 0 and no expiry is unaffected by rest calls", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
       assert.doesNotThrow(() => c.shortRest());
@@ -2224,6 +2231,14 @@ describe("stable characters", () => {
     assert.equal(c.deathSaveSuccesses, 0);
     assert.equal(c.deathSaveFailures, 1);
     assert.doesNotThrow(() => c.rollDeathSave());
+  });
+
+  test("damage to a dying (not stable) character keeps its successes", () => {
+    const c = stable();
+    c.deathSaveSuccesses = 2;
+    c.takeDamage(1);
+    assert.equal(c.deathSaveSuccesses, 2);
+    assert.equal(c.deathSaveFailures, 1);
   });
 });
 

@@ -223,7 +223,7 @@ export function addHomebrew(kind: HomebrewKind, entry: unknown, replace = false)
   }
   const previous = existingFile(kind, slug)
   // Weapons, armor and items share folders, so the same slug can hold another kind: replace must never cross kinds.
-  const previousKind = previous && kindOf(path.basename(path.dirname(previous)), readJson(previous))
+  const previousKind = previous && !unparsable(previous) && kindOf(path.basename(path.dirname(previous)), readJson(previous))
   if (previousKind && previousKind !== kind) {
     throw new Error(`"${data.name}" is already a homebrew ${previousKind}. Pick a different name, or remove_homebrew the ${previousKind} first.`)
   }
@@ -238,11 +238,11 @@ export function addHomebrew(kind: HomebrewKind, entry: unknown, replace = false)
   return { entry: saved, replaced: Boolean(previous) }
 }
 
-/** A corrupt file readHomebrew skips: its kind can't be told, so remove_homebrew may delete it. */
+/** A file readHomebrew skips (bad JSON, or not an object with a string name): its kind can't be told, so remove_homebrew may delete it. */
 function unparsable(file: string): boolean {
   try {
-    readJson(file)
-    return false
+    const value = readJson<unknown>(file)
+    return typeof value !== "object" || value === null || typeof (value as { name?: unknown }).name !== "string"
   } catch {
     return true
   }

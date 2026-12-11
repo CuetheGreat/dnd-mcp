@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { addDamageModifier, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { addDamageModifier, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
@@ -210,6 +210,11 @@ describe("encounterAttack", () => {
     assert.throws(() => encounterAttack(encounter, { attacker: "Goblin", target: "Orc", action: "Scimitar" }), /Goblin is at 0 HP/);
   });
 
+  test("a dead saved character with hp left can't attack", () => {
+    const encounter = new Encounter([goblin(), combatant({ name: "Dead Hero", isPersistedCharacter: true, isDead: true, ac: 12, hp: 10, maxHp: 10 })]);
+    assert.throws(() => encounterAttack(encounter, { attacker: "Dead Hero", target: "Goblin", ability: "str", damageNotation: "1d6" }), /Dead Hero is dead/);
+  });
+
   test("an unknown action lists the real ones; a saved attacker needs ability and dice", () => {
     const hero = persisted("EA Archer");
     const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
@@ -338,6 +343,16 @@ describe("encounter snapshots", () => {
     const beta = encounterSnapshotFile("Beta", root);
     assert.notEqual(beta, alpha);
     assert.equal(loadEncounterSnapshot(beta), null);
+  });
+
+  test("a snapshot deleted between the exists check and the read loads as null", () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+    const exists = mock.method(fs, "existsSync", () => true);
+    try {
+      assert.equal(loadEncounterSnapshot(file), null);
+    } finally {
+      exists.mock.restore();
+    }
   });
 
   test("an unreadable snapshot is moved aside, not fatal and not overwritten", () => {
@@ -488,5 +503,27 @@ describe("audit fixes", () => {
   test("start_encounter refuses one saved character listed twice in different case", () => {
     persisted("AF Grog");
     assert.throws(() => startEncounter(null, [{ name: "AF Grog", modifier: 0 }, { name: "af grog", modifier: 0 }]), /listed twice/);
+  });
+});
+
+describe("initiativeModifier", () => {
+  test("adds Alert's proficiency bonus and subtracts 2 per Exhaustion level", () => {
+    const c = new Character({ name: "Init Mod", abilityScores: { str: 10, dex: 14, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10, feats: ["Alert"] });
+    assert.equal(initiativeModifier(c), 2 + 2);
+    c.addCondition("Exhaustion", { level: 2 });
+    assert.equal(initiativeModifier(c), 2 + 2 - 4);
+  });
+});
+
+describe("resolveCombatant: saved character vs explicit monster", () => {
+  test("throws instead of silently using the saved character when a monster is named", () => {
+    persisted("Fix08 Bandit");
+    assert.throws(() => resolveCombatant({ name: "Fix08 Bandit", monster: "bandit" }), /saved character.*different name/);
+    assert.equal(resolveCombatant({ name: "Fix08 Bandit" }).isPersistedCharacter, true);
+  });
+
+  test("a symbol-only name (no usable slug) is an ad-hoc combatant, not an error", () => {
+    const c = resolveCombatant({ name: "???", hp: 5, maxHp: 5, ac: 10, modifier: 0 });
+    assert.equal(c.isPersistedCharacter, false);
   });
 });

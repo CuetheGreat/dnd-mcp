@@ -13,6 +13,7 @@ import {
   deleteNamed,
   list,
   getActiveName,
+  isActive,
   startCampaign as realStartCampaign,
   switchCampaign,
 } from "./campaignStore.js";
@@ -145,6 +146,14 @@ describe("delete_campaign", () => {
 
     assert.equal(getActiveName(), "Stays Active");
     assert.equal(existsNamed("Explicitly Deleted"), false);
+  });
+
+  test("isActive (delete_campaign's encounter-guard gate) is true only for the active campaign", () => {
+    startCampaign("Inactive One");
+    startCampaign("Active One");
+
+    assert.equal(isActive("active one"), true);
+    assert.equal(isActive("Inactive One"), false);
   });
 
   test("deleting a name that doesn't exist throws", () => {

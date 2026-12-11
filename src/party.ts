@@ -88,10 +88,12 @@ export function expandCombatantsWithParty<T extends { name: string; team?: strin
   campaign: Campaign | null,
 ): (T | { name: string; modifier: number; xp: number; team?: string })[] {
   if (!includeParty || !campaign) return combatants
-  const explicitSlugs = new Set(combatants.map(c => slugify(c.name)))
+  // A symbol-only ad-hoc name ("???") has no slug and can't match a party member, so keep it raw.
+  const slugOf = (name: string) => { try { return slugify(name) } catch { return name } }
+  const explicitSlugs = new Set(combatants.map(c => slugOf(c.name)))
   const partySlugs = new Set(campaign.partyMembers.map(slugify))
   // Added members join a listed party member's side, or "party" vs "no team" counts as two sides and combat never ends.
-  const team = combatants.find(c => partySlugs.has(slugify(c.name)))?.team
+  const team = combatants.find(c => partySlugs.has(slugOf(c.name)))?.team
   const partyAdditions = resolvePartyCharacters(campaign.partyMembers)
     .resolved.filter(({ name, character }) => !character.isDead() && !explicitSlugs.has(slugify(name)))
     .map(({ name }) => ({ name, modifier: 0, xp: 0, ...(team ? { team } : {}) }))
@@ -146,8 +148,9 @@ export function awardXP(
     characters = [...bySlug.values()].map(load)
   } else {
     if (!campaign) throw new Error("No active campaign to take the party from -- pass names.")
-    characters = resolvePartyCharacters(campaign.partyMembers).resolved.map(r => r.character)
-    if (characters.length === 0) throw new Error("The campaign's party is empty -- pass names.")
+    // The dead earn nothing, as in end_encounter's split.
+    characters = resolvePartyCharacters(campaign.partyMembers).resolved.map(r => r.character).filter(c => !c.isDead())
+    if (characters.length === 0) throw new Error("The campaign's party is empty or all dead -- pass names.")
   }
 
   const awards = characters.map(character => {

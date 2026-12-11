@@ -307,6 +307,10 @@ export class Campaign {
     this.partyMembers.splice(index, 1)
   }
 
+  hasPartyMember(name: string): boolean {
+    return this.partyIndex(name) !== -1
+  }
+
   /** Same identity as the character files: "Grog" and "grog" are one member. */
   private partyIndex(name: string): number {
     const slug = slugifyName(name, "Character")

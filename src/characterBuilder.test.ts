@@ -178,6 +178,17 @@ describe("buildCharacterFromSRD", () => {
     );
   });
 
+  test("throws when a background increase would raise a score above 20", () => {
+    assert.throws(
+      () =>
+        buildCharacterFromSRD({
+          ...baseOptions,
+          abilityScores: { ...baseOptions.abilityScores, int: 20 },
+        }),
+      /"int" would exceed 20/,
+    );
+  });
+
   test("throws on a negative increase even when the total is +3", () => {
     assert.throws(
       () =>
@@ -551,6 +562,13 @@ describe("resolveLevelUp", () => {
     assert.equal(result.newLevel, 2);
     assert.deepEqual(result.newLevelFeatures, []);
     assert.deepEqual(result.classFeatureProgressions, {});
+  });
+
+  test("rejects class-only options for a character with no characterClass, without leveling", () => {
+    const c = new Character({ name: "Freeform Options Test", abilityScores: { ...fighterAbilityScores }, maxHP: 10, ac: 12, level: 1 });
+    assert.throws(() => resolveLevelUp(c, { hitDieSize: 8, roll: false, featChoice: "Alert" }), /featChoice can't be applied/);
+    assert.throws(() => resolveLevelUp(c, { hitDieSize: 8, abilityScoreIncrease: { str: 2 } }), /abilityScoreIncrease/);
+    assert.equal(c.level, 1);
   });
 
   describe("featChoice / abilityScoreIncrease", () => {

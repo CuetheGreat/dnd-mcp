@@ -20,6 +20,11 @@ describe("summary lines", () => {
       damageText({ notation: "1d8+3", rolls: [4, 6], modifier: 3, critical: true, flatBonus: 1, total: 14 }),
       "14 crit (1d8+3: [4, 6] + 3 + 1)",
     );
+    // Scaled damage shows the pre-scaling sum, so the arithmetic adds up.
+    const base = { notation: "1d8+3", rolls: [4], modifier: 3, critical: false, flatBonus: 0 };
+    assert.equal(damageText({ ...base, total: 3, scaling: "resisted" }), "3 (1d8+3: [4] + 3 = 7, halved)");
+    assert.equal(damageText({ ...base, total: 14, scaling: "vulnerable" }), "14 (1d8+3: [4] + 3 = 7, doubled)");
+    assert.equal(damageText({ ...base, total: 0, scaling: "immune" }), "0 (1d8+3: [4] + 3 = 7, immune)");
   });
 
   test("checks and attacks", () => {

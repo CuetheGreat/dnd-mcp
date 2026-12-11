@@ -335,13 +335,19 @@ export class Encounter {
     return combatant
   }
 
-  /** XP of every downed combatant, except allies: a downed combatant on a party member's team pays nothing. `isParty` defaults to every persisted character. */
-  totalXPEarned(isParty: (c: Combatant) => boolean = c => c.isPersistedCharacter): number {
+  /** The "enemy" rule end_encounter shares: not party, and not on a party member's team (an ally). `isParty` defaults to every persisted character. */
+  enemyFilter(isParty: (c: Combatant) => boolean = c => c.isPersistedCharacter): (c: Combatant) => boolean {
     const partyTeams = new Set(
       this.combatants.filter(c => isParty(c) && c.team !== undefined).map(c => c.team),
     )
+    return c => !isParty(c) && !(c.team !== undefined && partyTeams.has(c.team))
+  }
+
+  /** XP of every downed enemy (see enemyFilter): allies and party members pay nothing. */
+  totalXPEarned(isParty: (c: Combatant) => boolean = c => c.isPersistedCharacter): number {
+    const isEnemy = this.enemyFilter(isParty)
     return this.combatants
-      .filter(c => c.hp <= 0 && !(c.team !== undefined && partyTeams.has(c.team)))
+      .filter(c => c.hp <= 0 && isEnemy(c))
       .reduce((total, c) => total + c.xp, 0)
   }
 
