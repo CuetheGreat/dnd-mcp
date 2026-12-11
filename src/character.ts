@@ -727,7 +727,9 @@ export class Character {
     }
 
     let modifier = this.abilityModifier(ability)
-    if (proficient || expertise) {
+    // An omitted `proficient` on a save falls back to the sheet's saving-throw proficiencies.
+    const isProficient = proficient ?? (isSavingThrow === true && (this.savingThrowProficiencies?.includes(ability) ?? false))
+    if (isProficient || expertise) {
       modifier += this.proficiencyBonus
     }
     if (expertise) {

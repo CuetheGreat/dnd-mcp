@@ -202,6 +202,14 @@ describe("Character", () => {
       assert.equal(result.roll.modifier, 3 + c.proficiencyBonus);
     });
 
+    test("a saving throw without `proficient` uses the sheet's saving-throw proficiencies", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, savingThrowProficiencies: ["str", "con"] });
+      assert.equal(c.rollAbilityCheck("str", 10, { isSavingThrow: true }).roll.modifier, 5);
+      assert.equal(c.rollAbilityCheck("dex", 10, { isSavingThrow: true }).roll.modifier, c.abilityModifier("dex"));
+      assert.equal(c.rollAbilityCheck("str", 10, { isSavingThrow: true, proficient: false }).roll.modifier, 3);
+      assert.equal(c.rollAbilityCheck("str", 10).roll.modifier, 3);
+    });
+
     describe("condition effects", () => {
       test("a Poisoned character's ability check rolls with disadvantage even if the caller passes advantage (condition/caller conflict cancels per dice.ts)", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });

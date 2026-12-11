@@ -862,7 +862,7 @@ server.registerTool(
         ? proficient
         : skill !== undefined
           ? hasSkill(character.proficiencies, skill)
-          : false
+          : undefined
     // Expertise is a skill-check feature: never on a save, and an explicit `proficient` overrides it.
     const expertise = !isSavingThrow && proficient === undefined && skill !== undefined && hasSkill(character.expertise, skill)
     const result = character.rollAbilityCheck(ability, dc, {
