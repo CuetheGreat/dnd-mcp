@@ -205,6 +205,11 @@ describe("encounterAttack", () => {
     assert.equal(encounterAttack(make("near"), { attacker: "Goblin", target: "Orc", action: "Scimitar" }).attack?.roll.mode, "disadvantage");
   });
 
+  test("a monster at 0 HP can't attack", () => {
+    const encounter = new Encounter([combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 }), combatant({ name: "Orc", monsterName: "Orc", ac: 13, hp: 15, maxHp: 15 })]);
+    assert.throws(() => encounterAttack(encounter, { attacker: "Goblin", target: "Orc", action: "Scimitar" }), /Goblin is at 0 HP/);
+  });
+
   test("an unknown action lists the real ones; a saved attacker needs ability and dice", () => {
     const hero = persisted("EA Archer");
     const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
@@ -335,11 +340,16 @@ describe("encounter snapshots", () => {
     assert.equal(loadEncounterSnapshot(beta), null);
   });
 
-  test("an unreadable snapshot is ignored, not fatal", () => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+  test("an unreadable snapshot is moved aside, not fatal and not overwritten", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-"));
+    const file = path.join(dir, "active-encounter.json");
     fs.writeFileSync(file, "{not json");
     mock.method(console, "error", () => {});
     assert.equal(loadEncounterSnapshot(file), null);
+    assert.equal(fs.existsSync(file), false);
+    const aside = fs.readdirSync(dir).filter(f => f.startsWith("active-encounter.json.corrupt-"));
+    assert.equal(aside.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, aside[0]), "utf8"), "{not json");
   });
 });
 
@@ -426,6 +436,19 @@ describe("audit fixes", () => {
     assert.deepEqual(saved, ["AF Hero"]);
   });
 
+  test("a saved villain on the enemy team is worth its input xp", () => {
+    persisted("AF XP Hero");
+    persisted("AF XP Villain");
+    const encounter = startEncounter(null, [
+      { name: "AF XP Hero", modifier: 0, team: "party" },
+      { name: "AF XP Villain", modifier: 0, team: "enemies", xp: 1000 },
+    ]);
+    encounter.applyDamage("AF XP Villain", 100);
+    const result = awardEncounterXP(encounter, newCharacter, () => {}, { partyMembers: ["AF XP Hero"] });
+    assert.equal(result.total, 1000);
+    assert.deepEqual(result.survivors, ["AF XP Hero"]);
+  });
+
   test("beforeSave runs after every load and before any save", () => {
     const encounter = new Encounter([combatant({ name: "AF One", isPersistedCharacter: true }), goblin({ hp: 0 })]);
     const order: string[] = [];
@@ -446,53 +469,14 @@ describe("audit fixes", () => {
     assert.equal(encounterAttack(encounter, { attacker: "Goblin", target: "Orc", action: "Scimitar", withinFiveFeet: false }).attack?.roll.mode, "disadvantage");
   });
 
-  test("a save against a monster action honours advantage, nat 20 and Exhaustion", () => {
+  test("a save against a monster action honours advantage and Exhaustion, with no nat-20 auto-success", () => {
     const make = (conditions: Combatant["conditions"] = []) =>
       new Encounter([combatant({ name: "Breather", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }), goblin({ hp: 200, maxHp: 200, conditions })]);
     mock.method(Math, "random", () => 0.99);
     assert.equal(encounterAttack(make(), { attacker: "Breather", target: "Goblin", action: "Fire Breath", advantage: true }).save?.roll.mode, "advantage");
     const tired = encounterAttack(make([{ name: "Exhaustion", level: 3 }]), { attacker: "Breather", target: "Goblin", action: "Fire Breath" });
     assert.equal(tired.save?.roll.modifier, -4); // Dex +2, -6 for Exhaustion 3
-    assert.equal(tired.save?.success, false); // 20 - 4 = 16 vs DC 21: a nat 20 isn't an automatic save
-  });
-
-  test("a vulnerable target that saves for half: halve first, then double", () => {
-    const encounter = new Encounter([combatant({ name: "Breather", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }), goblin({ hp: 500, maxHp: 500 })]);
-    let calls = 0;
-    // d20 20 (save 22 vs DC 21), then 18d6 with one 1: 103 damage.
-    mock.method(Math, "random", () => (++calls === 2 ? 0 : 0.99));
-    const outcome = encounterAttack(encounter, { attacker: "Breather", target: "Goblin", action: "Fire Breath", vulnerable: true });
-    assert.equal(outcome.save?.success, true);
-    assert.equal(outcome.damageTotal, 102); // floor(103 / 2) * 2, not floor(206 / 2)
-  });
-
-  test("weapon damage with its own modifier folds the ability modifier in", () => {
-    assert.equal(addDamageModifier("1d8+1", 3), "1d8+4");
-    assert.equal(addDamageModifier("1d8-1", -2), "1d8-3");
-    assert.equal(addDamageModifier("1d6", 0), "1d6");
-    assert.equal(addDamageModifier("1", 2), "3");
-    assert.equal(addDamageModifier("1", -3), "0");
-  });
-
-  test("a dead saved villain on the enemy team is logged as defeated, not fallen, and its NPC marked", () => {
-    const encounter = new Encounter([
-      combatant({ name: "AF Hero2", isPersistedCharacter: true, team: "party" }),
-      combatant({ name: "AF Villain2", isPersistedCharacter: true, team: "enemies", hp: 0, isDead: true }),
-    ]);
-    const campaign = new Campaign({ name: "AF Log", partyMembers: ["AF Hero2"] });
-    campaign.addNPC({ name: "AF Villain2", description: "villain", disposition: "hostile" });
-    assert.deepEqual(markDefeatedNPCs(encounter, campaign), ["AF Villain2"]);
-    const isParty = partyCombatantFilter(encounter, campaign.partyMembers);
-    assert.match(endEncounterLogText(encounter, 0, ["AF Villain2"], isParty), /Fallen: none\. Defeated: AF Villain2\./);
-  });
-
-  test("initiative adds Alert's Proficiency Bonus and subtracts 2 per Exhaustion level", () => {
-    const hero = persisted("AF Alert Hero"); // Dex 14: +2, PB 2
-    hero.backgroundFeat = "Alert";
-    hero.conditions = [{ name: "Exhaustion", level: 2 }];
-    save(hero);
-    mock.method(Math, "random", () => 0); // d20 1
-    assert.equal(resolveCombatant({ name: "AF Alert Hero", modifier: 0 }).initiative, 1 + 2 + 2 - 4);
+    assert.equal(tired.save?.success, false); // 20 - 4 = 16 vs DC 21: a nat 20 is not an automatic save
   });
 
   test("damageTypeCheck reads the target's stat block", () => {

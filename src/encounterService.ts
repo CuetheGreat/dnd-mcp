@@ -76,7 +76,7 @@ export function resolveCombatant(c: CombatantInput): Combatant {
           2 * char.exhaustionLevel(),
       }).total,
       isPersistedCharacter: true,
-      xp: 0,
+      xp: c.xp ?? 0,
       team: c.team,
       conditions: char.conditions,
       sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
@@ -431,6 +431,8 @@ export function weaponAttack(
 export function encounterAttack(encounter: Encounter, input: EncounterAttackInput): EncounterAttackOutcome {
   const attacker = encounter.combatantNamed(input.attacker)
   const target = encounter.combatantNamed(input.target)
+  // Saved characters at 0 hp are already blocked by Unconscious; monsters/ad-hoc combatants have no such condition.
+  if (!attacker.isPersistedCharacter && attacker.hp <= 0) throw new Error(`${attacker.name} is at 0 HP and can't attack.`)
   const withinFiveFeet = input.withinFiveFeet ?? target.zone === "melee"
   const flags = {
     advantage: input.advantage,
@@ -585,13 +587,15 @@ export function saveEncounterSnapshot(encounter: Encounter | null, file = encoun
   atomicWriteFileSync(file, JSON.stringify(encounter))
 }
 
-/** The saved encounter, or null if none -- an unreadable snapshot is reported on stderr and ignored rather than blocking startup. */
+/** The saved encounter, or null if none -- an unreadable snapshot is moved aside (so the next save can't overwrite it) and reported on stderr rather than blocking startup. */
 export function loadEncounterSnapshot(file = encounterSnapshotFile()): Encounter | null {
   if (!fs.existsSync(file)) return null
   try {
     return Encounter.fromJSON(readJson<EncounterSnapshot>(file))
   } catch (error) {
-    console.error(`Ignoring unreadable encounter snapshot ${file}: ${(error as Error).message}`)
+    const aside = `${file}.corrupt-${Date.now()}`
+    fs.renameSync(file, aside)
+    console.error(`Moved unreadable encounter snapshot ${file} to ${aside}: ${(error as Error).message}`)
     return null
   }
 }

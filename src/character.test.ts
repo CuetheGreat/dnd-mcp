@@ -167,6 +167,13 @@ describe("Character", () => {
       );
     });
 
+    test("throws for a non-positive ac", () => {
+      assert.throws(
+        () => new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 0 }),
+        /ac must be a positive integer, got 0/,
+      );
+    });
+
     test("throws for a negative explicit hp", () => {
       assert.throws(
         () =>
@@ -200,6 +207,14 @@ describe("Character", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
       const result = c.rollAbilityCheck("str", 10, { proficient: true });
       assert.equal(result.roll.modifier, 3 + c.proficiencyBonus);
+    });
+
+    test("a saving throw without `proficient` uses the sheet's saving-throw proficiencies", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, savingThrowProficiencies: ["str", "con"] });
+      assert.equal(c.rollAbilityCheck("str", 10, { isSavingThrow: true }).roll.modifier, 5);
+      assert.equal(c.rollAbilityCheck("dex", 10, { isSavingThrow: true }).roll.modifier, c.abilityModifier("dex"));
+      assert.equal(c.rollAbilityCheck("str", 10, { isSavingThrow: true, proficient: false }).roll.modifier, 3);
+      assert.equal(c.rollAbilityCheck("str", 10).roll.modifier, 3);
     });
 
     describe("condition effects", () => {
@@ -238,15 +253,12 @@ describe("Character", () => {
       test("a Paralyzed character's Wisdom save is unaffected by the Str/Dex auto-fail", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         c.addCondition("Paralyzed");
-        // dc -100 means only a natural 1 -- which auto-fails any saving throw outright, per the
-        // 2024 rule -- can still fail this. Looping (rather than asserting a single roll) rules
-        // out both that expected ~1-in-20 case and a wrongly-applied unconditional Str/Dex-style
-        // auto-fail, which would fail all 50 instead of just an occasional one.
+        // dc -100 can't fail unless a wrongly-applied Str/Dex-style auto-fail kicks in.
         const results = Array.from(
           { length: 50 },
           () => c.rollAbilityCheck("wis", -100, { isSavingThrow: true }).success,
         );
-        assert.ok(results.some(success => success));
+        assert.ok(results.every(success => success));
       });
 
       test("calling rollAbilityCheck as an ability check on an incapacitated character throws", () => {
@@ -318,17 +330,14 @@ describe("Character", () => {
       });
 
       test("requiresSight/requiresHearing are ignored on a saving throw, even against a Blinded/Deafened character", () => {
-        // dc -100 means only a natural 1 (which auto-fails any saving throw outright, per the
-        // 2024 rule) can still fail this -- loop, as in the Wisdom-save test above, to rule out
-        // both that expected ~1-in-20 case and a wrongly-applied requiresSight/requiresHearing
-        // auto-fail, which would fail all 50 instead of just an occasional one.
+        // dc -100 can't fail unless requiresSight/requiresHearing is wrongly applied to a save.
         const blinded = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         blinded.addCondition("Blinded");
         const blindedResults = Array.from(
           { length: 50 },
           () => blinded.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresSight: true }).success,
         );
-        assert.ok(blindedResults.some(success => success));
+        assert.ok(blindedResults.every(success => success));
 
         const deafened = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         deafened.addCondition("Deafened");
@@ -336,7 +345,7 @@ describe("Character", () => {
           { length: 50 },
           () => deafened.rollAbilityCheck("wis", -100, { isSavingThrow: true, requiresHearing: true }).success,
         );
-        assert.ok(deafenedResults.some(success => success));
+        assert.ok(deafenedResults.every(success => success));
       });
 
       test("a Blinded requiresSight auto-fail overrides even an advantage roll", () => {
@@ -351,29 +360,22 @@ describe("Character", () => {
       });
     });
 
-    describe("natural 20 / 1 on checks and saves (no auto-success, unlike attacks)", () => {
-      test("a natural 20 saving throw still fails an unreachable DC", () => {
-        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
-        for (let i = 0; i < 500; i++) {
-          const result = c.rollAbilityCheck("str", 999, { isSavingThrow: true });
-          if (result.roll.isCriticalHit) {
-            assert.equal(result.success, false);
-            return;
-          }
-        }
-        assert.fail("expected at least one natural 20 in 500 saving throws");
+    describe("no nat-20 / nat-1 override on saving throws (5e applies it to attacks and death saves only)", () => {
+      test("a +16 saving throw vs DC 10 succeeds even on a natural 1", (t) => {
+        t.mock.method(Math, "random", () => 0); // d20 shows 1
+        const c = new Character({ name: "T", abilityScores: { ...baseAbilityScores, str: 30 }, proficiencyBonus: 6, maxHP: 10, ac: 15 });
+        const result = c.rollAbilityCheck("str", 10, { isSavingThrow: true, proficient: true });
+        assert.equal(result.roll.isCriticalMiss, true);
+        assert.equal(result.roll.total, 17);
+        assert.equal(result.success, true);
       });
 
-      test("a natural 1 saving throw still succeeds a guaranteed DC", () => {
+      test("a natural 20 saving throw still fails against an unreachable DC", (t) => {
+        t.mock.method(Math, "random", () => 0.99); // d20 shows 20
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
-        for (let i = 0; i < 500; i++) {
-          const result = c.rollAbilityCheck("str", -999, { isSavingThrow: true });
-          if (result.roll.isCriticalMiss) {
-            assert.equal(result.success, true);
-            return;
-          }
-        }
-        assert.fail("expected at least one natural 1 in 500 saving throws");
+        const result = c.rollAbilityCheck("str", 999, { isSavingThrow: true });
+        assert.equal(result.roll.isCriticalHit, true);
+        assert.equal(result.success, false);
       });
 
       test("a natural 20 does NOT auto-succeed a plain ability check", () => {
@@ -541,6 +543,12 @@ describe("Character", () => {
         exhausted.addCondition("Exhaustion", { level: 2 });
         const fresh = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         assert.equal(exhausted.attack("str", "1d6", 15).roll.modifier, fresh.attack("str", "1d6", 15).roll.modifier - 4);
+      });
+
+      test("an attack adds the proficiency bonus unless proficient: false is passed", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        const unproficient = c.attack("str", "1d6", 15, { proficient: false }).roll.modifier;
+        assert.equal(c.attack("str", "1d6", 15).roll.modifier, unproficient + c.proficiencyBonus);
       });
 
       test("an incapacitated attacker throws when attack() is called", () => {

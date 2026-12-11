@@ -149,6 +149,15 @@ describe("adding homebrew", () => {
     assert.equal((srd.findMonsterExact("Candle Golem") as { hit_points: number }).hit_points, 120)
   })
 
+  test("replace never overwrites a different kind with the same name", () => {
+    addHomebrew("weapon", waxblade)
+    const armor = { name: "Waxblade", armor_class: { base: 13, dex_bonus: true } }
+    assert.throws(() => addHomebrew("armor", armor, true), /already a homebrew weapon/)
+    assert.throws(() => addHomebrew("item", { name: "Waxblade" }, true), /already a homebrew weapon/)
+    assert.equal((srdLookup("weapon", "Waxblade", "2024") as { homebrew: boolean }).homebrew, true)
+    removeHomebrew("weapon", "Waxblade")
+  })
+
   test("a weapon needs damage dice and an armor needs armor_class", () => {
     const { damage, ...noDamage } = waxblade
     void damage
@@ -174,6 +183,14 @@ describe("removing homebrew", () => {
     removeHomebrew("monster", "Candle Golem")
     assert.throws(() => srd.findMonsterExact("Candle Golem"))
     assert.throws(() => removeHomebrew("monster", "Candle Golem"), /No homebrew monster/)
+  })
+
+  test("removes a corrupt file readHomebrew skips", () => {
+    const file = path.join(tmp, "homebrew", "equipment", "broken-wax.json")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, "{oops")
+    removeHomebrew("item", "Broken Wax")
+    assert.equal(fs.existsSync(file), false)
   })
 
   test("a monster in the active encounter can't be removed or replaced", () => {
@@ -381,7 +398,7 @@ describe("per-kind homebrew tools", () => {
     addHomebrew("weapon", { ...waxblade, rarity: { name: "Rare" } }, true)
     assert.equal(fs.existsSync(file("equipment", "waxblade")), false)
     assert.equal(saved("magic-items", "waxblade").rarity.name, "Rare")
-    assert.throws(() => addHomebrew("item", { name: "Waxblade" }), /already exists/)
+    assert.throws(() => addHomebrew("item", { name: "Waxblade" }), /already a homebrew weapon/)
   })
 
   test("remove finds the entry in either folder, only for its own kind", () => {
@@ -410,7 +427,7 @@ describe("per-kind homebrew tools", () => {
 
   test("replace can't change an entry's kind", () => {
     addHomebrew("item", { name: "Glowstone" })
-    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true), /already exists as a item.*remove_homebrew/)
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true), /already a homebrew item.*remove_homebrew/)
     removeHomebrew("item", "Glowstone")
     addHomebrew("weapon", { ...waxblade, name: "Glowstone" })
     assert.equal(addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true).replaced, true)

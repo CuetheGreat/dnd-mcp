@@ -182,6 +182,11 @@ export class Campaign {
     if (this.quests.some(q => q.name === quest.name)) {
       throw new Error(`Quest "${quest.name}" already exists. Use updateQuest instead.`)
     }
+    if (quest.escalationStages?.length === 0) {
+      // An empty arc is no arc: a stage into zero stages would make every updateQuest throw.
+      const { escalationStages: _stages, escalationStage: _stage, ...rest } = quest
+      quest = rest
+    }
     this.quests.push(quest)
   }
 

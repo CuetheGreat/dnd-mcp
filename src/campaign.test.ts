@@ -62,6 +62,13 @@ describe("quests", () => {
     assert.equal(c.quests.length, 1);
   });
 
+  test("addQuest treats empty escalationStages as none, so the quest stays updatable", () => {
+    const c = makeCampaign();
+    c.addQuest({ name: "Q", status: "active", notes: "", escalationStages: [], escalationStage: 1 });
+    assert.equal(c.updateQuest("Q", { status: "completed" }).status, "completed");
+    assert.equal(c.quests[0].escalationStages, undefined);
+  });
+
   test("addQuest throws on a duplicate name", () => {
     const c = makeCampaign();
     c.addQuest({ name: "Q", status: "active", notes: "" });

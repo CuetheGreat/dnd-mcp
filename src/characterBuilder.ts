@@ -188,10 +188,13 @@ function resolveBackgroundFeat(background: Open5eBackground): string | undefined
   }
 }
 
-/** A class's Unarmored Defense abilities (e.g. Barbarian's [dex, con]), or undefined if it has none or a worn shield turns it off (Monk's "or wielding a Shield"). */
+/**
+ * A class's Unarmored Defense abilities (e.g. Barbarian's [dex, con]), or undefined if it has none
+ * or its text forbids the Shield being carried (Monk: "or wielding a Shield").
+ */
 function unarmoredDefenseAbilities(classData: Open5eClass, shield: boolean): Ability[] | undefined {
   const feature = classData.features.find(f => f.name === "Unarmored Defense")
-  if (!feature || (shield && /or wielding a Shield/i.test(feature.desc))) return undefined
+  if (!feature || (shield && /wielding a Shield/i.test(feature.desc))) return undefined
   return parseUnarmoredDefenseAbilities(feature.desc)
 }
 
@@ -674,24 +677,21 @@ export interface LevelUpResult {
   classFeatureProgressions: Record<string, string>
 }
 
-/** Class hit die sizes in 5e; a classless character's fallback must be one of these. */
-export const HIT_DIE_SIZES = [6, 8, 10, 12] as const
-
 /**
- * A character's hit die size: its SRD class's when `characterClass` is set (any fallback is
- * ignored), else `fallback`, which must be a real class hit die (6, 8, 10 or 12).
+ * The character's hit die size: from their SRD 2024 class when set (any `hitDieSize` is
+ * ignored), otherwise the caller's `hitDieSize`, which must be a real class hit die.
  */
-export function hitDieFor(character: Character, fallback?: number): number {
+export function resolveHitDieSize(character: Character, hitDieSize?: number): number {
   if (character.characterClass) {
     return parseHitDieSize((findClass2024(character.characterClass) as Open5eClass).hit_dice)
   }
-  if (fallback === undefined) {
+  if (hitDieSize === undefined) {
     throw new Error(`"${character.name}" has no characterClass set -- pass hitDieSize explicitly.`)
   }
-  if (!(HIT_DIE_SIZES as readonly number[]).includes(fallback)) {
-    throw new Error(`hitDieSize must be 6, 8, 10 or 12, got ${fallback}.`)
+  if (![6, 8, 10, 12].includes(hitDieSize)) {
+    throw new Error(`hitDieSize must be 6, 8, 10 or 12, got ${hitDieSize}.`)
   }
-  return fallback
+  return hitDieSize
 }
 
 /**
@@ -712,13 +712,14 @@ export function resolveLevelUp(
     featAbilityChoice?: Ability
   },
 ): LevelUpResult {
+  const hitDie = resolveHitDieSize(character, options.hitDieSize)
   if (!character.characterClass) {
-    const summary = character.levelUp(hitDieFor(character, options.hitDieSize), { roll: options.roll })
+    const summary = character.levelUp(hitDie, { roll: options.roll })
     return { ...summary, newLevelFeatures: [], classFeatureProgressions: {} }
   }
 
   const classData = findClass2024(character.characterClass) as Open5eClass
-  const summary = character.levelUp(hitDieFor(character), {
+  const summary = character.levelUp(hitDie, {
     roll: options.roll,
   })
   const conModBefore = character.abilityModifier("con")

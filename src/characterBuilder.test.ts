@@ -5,7 +5,7 @@ import {
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
-  hitDieFor,
+  resolveHitDieSize,
   seedClassResource,
   type BuildCharacterOptions,
 } from "./characterBuilder.js";
@@ -92,6 +92,28 @@ describe("buildCharacterFromSRD", () => {
     });
     // dex 14 -> modifier +2, con 13 -> modifier +1
     assert.equal(built.ac, 13);
+  });
+
+  test("a Monk's Unarmored Defense doesn't apply with a Shield; a Barbarian's does", () => {
+    const monk = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Monk",
+      abilityScores: { ...baseOptions.abilityScores, dex: 16, wis: 15 }, // wis 16 after the +1
+      skillProficiencies: ["Acrobatics", "Insight"],
+      classEquipmentChoice: "A",
+      shield: true,
+    });
+    // 10 + dex 3 + shield 2, not 10 + dex 3 + wis 3 + shield 2
+    assert.equal(monk.ac, 15);
+    const barbarian = buildCharacterFromSRD({
+      ...baseOptions,
+      class: "Barbarian",
+      skillProficiencies: ["Athletics", "Perception"],
+      classEquipmentChoice: "A",
+      shield: true,
+    });
+    // 10 + dex 2 + con 1 + shield 2
+    assert.equal(barbarian.ac, 15);
   });
 
   test("computes AC with armor", () => {
@@ -898,43 +920,17 @@ describe("starting gear with split words in the SRD text", () => {
   });
 });
 
-describe("hitDieFor", () => {
-  const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
-  test("uses the class's own die and ignores the fallback", () => {
-    const wizard = new Character({ name: "HitDie Wizard", characterClass: "Wizard", abilityScores: scores, maxHP: 6, ac: 10 });
-    assert.equal(hitDieFor(wizard, 100), 6);
+describe("resolveHitDieSize", () => {
+  const scores = () => ({ str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 });
+  test("a Wizard uses its class's d6, whatever size is passed", () => {
+    const c = new Character({ name: "Hit Die Wizard", abilityScores: scores(), maxHP: 6, ac: 10, characterClass: "Wizard" });
+    assert.equal(resolveHitDieSize(c), 6);
+    assert.equal(resolveHitDieSize(c, 12), 6);
   });
-
-  test("a classless character needs a real class die size", () => {
-    const freeform = new Character({ name: "HitDie Freeform", abilityScores: scores, maxHP: 8, ac: 10 });
-    assert.equal(hitDieFor(freeform, 8), 8);
-    assert.throws(() => hitDieFor(freeform, 1000), /6, 8, 10 or 12/);
-    assert.throws(() => hitDieFor(freeform), /pass hitDieSize/);
-    assert.throws(() => resolveLevelUp(freeform, { hitDieSize: 1000 }), /6, 8, 10 or 12/);
-  });
-});
-
-describe("Unarmored Defense with a shield", () => {
-  const scores = { str: 10, dex: 16, con: 14, int: 10, wis: 14, cha: 10 };
-  const withShield = (characterClass: string, shield: boolean) => {
-    const c = new Character({
-      name: `Shield Test ${characterClass}`,
-      characterClass,
-      abilityScores: scores,
-      maxHP: 10,
-      ac: 0,
-      inventory: shield ? [{ name: "Shield", equipped: true, slot: "shield" }] : [],
-    });
-    refreshArmorClass(c);
-    return c.ac;
-  };
-
-  test("a Monk's Unarmored Defense needs no shield", () => {
-    assert.equal(withShield("Monk", false), 15); // 10 + Dex 3 + Wis 2
-    assert.equal(withShield("Monk", true), 15); // 10 + Dex 3 + Shield 2, no Wis
-  });
-
-  test("a Barbarian keeps Unarmored Defense with a shield", () => {
-    assert.equal(withShield("Barbarian", true), 17); // 10 + Dex 3 + Con 2 + Shield 2
+  test("a classless character must pass a real hit die size", () => {
+    const c = new Character({ name: "Hit Die Freeform", abilityScores: scores(), maxHP: 6, ac: 10 });
+    assert.equal(resolveHitDieSize(c, 8), 8);
+    assert.throws(() => resolveHitDieSize(c, 1000), /6, 8, 10 or 12/);
+    assert.throws(() => resolveHitDieSize(c), /pass hitDieSize/);
   });
 });

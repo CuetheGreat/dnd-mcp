@@ -28,8 +28,8 @@ export function atomicWriteFileSync(filePath: string, data: string): void {
 }
 
 /**
- * Parses every .json file in `dir` (created if missing). A file that fails to parse is listed in
- * `skipped` with readJson's file-naming error instead of failing the whole listing, so one bad
+ * Parses every .json file in `dir` (created if missing). A file that fails to parse, or isn't an
+ * object with a string `name`, is listed in `skipped` with readJson's file-naming error instead of failing the whole listing, so one bad
  * save doesn't hide every other one.
  */
 export function readAllJson<T>(dir: string): { items: T[]; skipped: string[] } {
@@ -37,8 +37,15 @@ export function readAllJson<T>(dir: string): { items: T[]; skipped: string[] } {
   const items: T[] = []
   const skipped: string[] = []
   for (const file of fs.readdirSync(dir).filter(f => f.endsWith(".json"))) {
+    const filePath = path.join(dir, file)
     try {
-      items.push(readJson<T>(path.join(dir, file)))
+      const value = readJson<unknown>(filePath)
+      // Every caller (characters, campaigns, homebrew) indexes by name; a wrong-shape file would crash it later.
+      if (typeof value !== "object" || value === null || typeof (value as { name?: unknown }).name !== "string") {
+        skipped.push(`${filePath} is not an object with a string "name" -- skipped.`)
+        continue
+      }
+      items.push(value as T)
     } catch (err) {
       skipped.push(err instanceof Error ? err.message : String(err))
     }

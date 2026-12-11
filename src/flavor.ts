@@ -6,7 +6,7 @@
  * banded into five tiers. For anything rolled against a target number (a DC or AC), the tier is
  * driven by margin -- how far the total cleared or missed the target -- with a natural 20/1
  * shifting the tier rather than overriding success/failure outright (5e's own rules don't make
- * nat 1/20 auto-succeed/fail plain ability checks, only attacks/saves/death saves already do,
+ * nat 1/20 auto-succeed/fail ability checks or saves, only attacks/death saves already do,
  * and this module never changes those booleans, only how the outcome reads). For rolls with no
  * target number (a bare notation roll, a d20 with no DC, a damage roll), the tier instead bands
  * how good the numbers themselves were relative to the roll's own possible range.

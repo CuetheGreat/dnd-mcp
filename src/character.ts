@@ -557,6 +557,9 @@ export class Character {
     if (params.maxHP <= 0) {
       throw new Error(`maxHP must be positive, got ${params.maxHP}.`)
     }
+    if (!Number.isInteger(params.ac) || params.ac < 1) {
+      throw new Error(`ac must be a positive integer, got ${params.ac}.`)
+    }
     const hp = params.hp ?? params.maxHP
     if (hp < 0) {
       throw new Error(`hp can't be negative, got ${hp}.`)
@@ -727,7 +730,9 @@ export class Character {
     }
 
     let modifier = this.abilityModifier(ability)
-    if (proficient || expertise) {
+    // An omitted `proficient` on a save falls back to the sheet's saving-throw proficiencies.
+    const isProficient = proficient ?? (isSavingThrow === true && (this.savingThrowProficiencies?.includes(ability) ?? false))
+    if (isProficient || expertise) {
       modifier += this.proficiencyBonus
     }
     if (expertise) {
@@ -745,6 +750,7 @@ export class Character {
       advantage,
       disadvantage: disadvantage || conditionDisadvantage,
     })
+    // No nat-20/nat-1 override on saves: 5e applies that to attack rolls and death saves only.
     if (autoFail) {
       result.success = false
     }
@@ -782,7 +788,8 @@ export class Character {
     },
   ): AttackResult {
     const {
-      proficient,
+      // A character attacks with their own weapons, so proficiency is the default (character_attack and encounter_attack share it).
+      proficient = true,
       advantage,
       disadvantage,
       vulnerable,

@@ -20,6 +20,7 @@
 
 import fs from "fs"
 import path from "path"
+import { isDeepStrictEqual } from "util"
 import { slugifyName } from "./slug.js"
 import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Campaign, type CampaignOptions } from "./campaign.js"
@@ -98,15 +99,21 @@ function migrateLegacyCampaignIfPresent(): void {
     return
   }
   const campaign = Campaign.fromJSON(readJson<CampaignOptions>(legacyCampaignFile))
-  if (existsNamedRaw(campaign.name)) {
+  const serialized = JSON.stringify(campaign, null, 2)
+  // A crash after the write below but before the remove leaves an identical copy: finish the job.
+  const alreadyMigrated = existsNamedRaw(campaign.name) &&
+    isDeepStrictEqual(readJson(campaignFilePath(campaign.name)), JSON.parse(serialized))
+  if (existsNamedRaw(campaign.name) && !alreadyMigrated) {
     throw new Error(
       `Legacy data/campaign.json ("${campaign.name}") conflicts with an already-saved campaign of ` +
       "the same name. Rename or delete one of them manually (data/campaign.json, or the file under " +
       "data/campaigns/) to resolve.",
     )
   }
-  fs.mkdirSync(campaignsDir, { recursive: true })
-  atomicWriteFileSync(campaignFilePath(campaign.name), JSON.stringify(campaign, null, 2))
+  if (!alreadyMigrated) {
+    fs.mkdirSync(campaignsDir, { recursive: true })
+    atomicWriteFileSync(campaignFilePath(campaign.name), serialized)
+  }
   if (!getActiveNameRaw()) {
     setActive(campaign.name)
   }
