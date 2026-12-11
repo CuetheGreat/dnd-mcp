@@ -193,6 +193,16 @@ describe("removing homebrew", () => {
     assert.equal(fs.existsSync(file), false)
   })
 
+  test("removes valid JSON that isn't an entry", () => {
+    const file = path.join(tmp, "homebrew", "equipment", "odd-wax.json")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    for (const content of ["null", "[]", '{"equipment_category":{}}']) {
+      fs.writeFileSync(file, content)
+      removeHomebrew("item", "Odd Wax")
+      assert.equal(fs.existsSync(file), false)
+    }
+  })
+
   test("a monster in the active encounter can't be removed or replaced", () => {
     addHomebrew("monster", candleGolem())
     const encounter = startEncounter(null, [{ name: "Golem", modifier: 0, monster: "Candle Golem" }])

@@ -12,15 +12,17 @@ import { randomCampaignSeed, randomCampaignSeeds, type SeedPreview } from "./cam
 import {
   exists as campaignExists,
   load as loadCampaign,
+  loadNamed as loadCampaignNamed,
   save as saveCampaign,
   deleteNamed as deleteCampaignNamed,
+  isActive as isActiveCampaign,
   list as listCampaignsStore,
   startCampaign,
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
 import { refreshArmorClass, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
-import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
+import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
   generateInitiativeList,
   roll4d6DropLowest,
@@ -48,6 +50,7 @@ import {
   endEncounterLogText,
   endTurn,
   healInEncounter,
+  initiativeModifier,
   markDefeatedNPCs,
   partyCombatantFilter,
   startEncounter,
@@ -324,7 +327,7 @@ server.registerTool("companion_dispatch_prepare", {
 }, async ({ name, scene, task, visibleTargets }) => {
   const campaign = loadCampaign()
   const character = loadOrThrow(name)
-  if (!campaign.partyMembers.some(member => slugify(member) === slugify(character.name))) {
+  if (!campaign.hasPartyMember(character.name)) {
     throw new Error(`"${character.name}" is not in the active party.`)
   }
   return json(companionDispatch.prepare(character, scene, task, visibleTargets))
@@ -490,7 +493,7 @@ server.registerTool(
     const resolved = combatants.map(({ name, modifier }) => {
       if (exists(name)) {
         const character = loadOrThrow(name)
-        return { name, modifier: character.abilityModifier("dex") }
+        return { name, modifier: initiativeModifier(character) }
       }
       return { name, modifier }
     })
@@ -662,7 +665,7 @@ server.registerTool(
     let warning: string | undefined
     if (campaignExists()) {
       const campaign = loadCampaign()
-      if (!campaign.partyMembers.some(member => slugify(member) === slugify(name))) {
+      if (!campaign.hasPartyMember(name)) {
         warning =
           `'${name}' is not currently in this campaign's party (partyMembers). dm-persona.md's companion-voicing ` +
           "rules (dispatching a subagent for their dialogue/reactions) only apply to party members with a persona -- " +
@@ -772,7 +775,7 @@ server.registerTool(
     const campaign = campaignExists() ? loadCampaign() : null
     deleteCharacter(name)
     // Otherwise a later character with the same name would silently rejoin the party.
-    const inParty = campaign?.partyMembers.some(member => slugify(member) === slugify(name))
+    const inParty = campaign?.hasPartyMember(name)
     if (campaign && inParty) {
       campaign.removePartyMember(name)
       saveCampaign(campaign)
@@ -2406,7 +2409,8 @@ server.registerTool(
       }
       answers = asked
       // The form can stay open a while; reload so changes made meanwhile aren't overwritten.
-      campaign = loadCampaign()
+      // By name: switch_campaign may have run meanwhile, since this tool skips the call queue.
+      campaign = loadCampaignNamed(campaign.name)
     }
     campaign.setStakes(answers)
     saveCampaign(campaign)
@@ -2853,7 +2857,8 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    assertNoEncounterForCampaignChange()
+    // Only the active campaign's fight is the live one; another campaign's file goes with it.
+    if (isActiveCampaign(name)) assertNoEncounterForCampaignChange()
     deleteCampaignNamed(name)
     return {
       content: [{ type: "text", text: `Campaign "${name}" deleted.` }],

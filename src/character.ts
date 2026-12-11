@@ -2,6 +2,7 @@
 
 import {
   roll4d6DropLowest,
+  makeImmune,
   rollCheck,
   rollDamage,
   rollDie,
@@ -114,6 +115,11 @@ export function tickConditionsList(conditions: Condition[]): Condition[] {
 }
 
 /** Per-condition self-side effects on ability checks/attacks/saves, keyed by condition name. */
+/** 2024 Exhaustion penalty to every d20 test (2 per level), for any combatant's condition list. */
+export function exhaustionPenalty(conditions: Condition[]): number {
+  return 2 * (conditions.find(c => c.name === "Exhaustion")?.level ?? 0)
+}
+
 interface ConditionEffect {
   disadvantageOnAbilityChecks?: boolean
   disadvantageOnAttacks?: boolean
@@ -473,9 +479,8 @@ export function resolveAttack(options: {
     if (effect.autoCritWithinFiveFeet) autoCrit = true
   }
 
-  const exhaustion = attackerConditions.find(c => c.name === "Exhaustion")?.level ?? 0
   const check = rollCheck(targetAC, {
-    modifier: options.modifier - 2 * exhaustion,
+    modifier: options.modifier - exhaustionPenalty(attackerConditions),
     advantage: advantage || selfAdvantage || targetAdvantage,
     disadvantage: disadvantage || selfDisadvantage || targetDisadvantage,
     critOn,
@@ -483,9 +488,7 @@ export function resolveAttack(options: {
   const hit = check.roll.isCriticalHit || (check.success && !check.roll.isCriticalMiss)
   const isCrit = check.roll.isCriticalHit || (hit && autoCrit && withinFiveFeet)
   const damage = hit ? rollDamage(damageNotation, isCrit, vulnerable, resistant, damageBonus) : null
-  if (damage && immune) {
-    damage.total = 0
-  }
+  if (damage && immune) makeImmune(damage)
 
   return { roll: check.roll, targetAC, hit, damage }
 }
@@ -638,7 +641,7 @@ export class Character {
       )
     }
     // 2024: Exhaustion's -2 per level applies to every d20 test, death saves included.
-    const result = rollCheck(10, { modifier: -2 * this.exhaustionLevel() })
+    const result = rollCheck(10, { modifier: -this.exhaustionPenalty() })
     if (result.roll.isCriticalHit) {
       this.hp = 1
       this.deathSaveSuccesses = 0
@@ -743,7 +746,7 @@ export class Character {
     } else {
       modifier += this.equipmentAbilityCheckBonus()
     }
-    modifier -= 2 * this.exhaustionLevel()
+    modifier -= this.exhaustionPenalty()
 
     const result = rollCheck(dc, {
       modifier,
@@ -847,7 +850,7 @@ export class Character {
     if (this.hp === 0) {
       // 5e: damage at 0 hp is a failed death save (two on a critical); damage >= max hp kills outright.
       if (remaining > 0 && !this.isDead()) {
-        this.deathSaveSuccesses = 0 // a stable character hit again starts dying again
+        if (this.deathSaveSuccesses >= 3) this.deathSaveSuccesses = 0 // only a stable character hit again starts over
         this.deathSaveFailures =
           remaining >= this.maxHP ? 3 : Math.min(this.deathSaveFailures + (options?.critical ? 2 : 1), 3)
       }
@@ -1006,6 +1009,11 @@ export class Character {
   /** Current Exhaustion level, or 0 if not active. */
   exhaustionLevel(): number {
     return this.conditions.find(c => c.name === "Exhaustion")?.level ?? 0
+  }
+
+  /** 2024 Exhaustion penalty to every d20 test: 2 per level. */
+  exhaustionPenalty(): number {
+    return exhaustionPenalty(this.conditions)
   }
 
   /** True if any active condition blocks taking actions (Incapacitated, Paralyzed, Stunned, Unconscious, Petrified). */
@@ -1264,9 +1272,8 @@ export class Character {
   /**
    * Restores hp to maxHP (via heal(), which also clears death saves and removes Unconscious),
    * restores all spent hit dice (2024 rule), restores every "longRest"/"both" resource pool to max, reduces Exhaustion
-   * by 1 level, and clears `tempHP` (and its source/expiry) if it carries any rest-boundary
-   * expiry -- a long rest subsumes a short rest's boundary too, so both `"shortRest"` and
-   * `"longRest"` expiries clear here, not just `"longRest"`.
+   * by 1 level, and clears `tempHP` (and its source/expiry) whatever its expiry: 5e temp HP
+   * without a stated duration lasts until depleted or a long rest.
    */
   longRest(): void {
     // 5e (2014 and 2024): a long rest needs at least 1 hp to start.
@@ -1279,9 +1286,7 @@ export class Character {
       }
     }
     this.removeCondition("Exhaustion", { levels: 1 })
-    if (this.tempHPExpiry?.type === "rest") {
-      this.clearTempHP()
-    }
+    this.clearTempHP()
   }
 
   /** Sets Heroic Inspiration. Doesn't stack/count -- 2024's Heroic Inspiration is a single yes/no flag. */

@@ -31,6 +31,11 @@ export function parseNotation(notation: string): ParsedNotation {
       `Die sides must be between 2 and 1000, got ${sides}`,
     )
   }
+  if (Math.abs(modifier) > 1000) {
+    throw new DiceNotationError(
+      `Modifier must be between -1000 and +1000, got ${modifierStr}`,
+    )
+  }
   return { count, sides, modifier }
 }
 
@@ -135,6 +140,15 @@ export interface DamageRollResult {
   /** A flat bonus added on top of the notation's own modifier, e.g. an equipped item's damage bonus -- not doubled on a critical hit (only dice are), included in `total` before vulnerable/resistant scaling (5e's ordering: resistance/vulnerability applies to the whole damage total). Defaults to 0. */
   flatBonus: number
   total: number
+  /** Set when `total` was scaled after the roll, so summaries can show the pre-scaling sum. */
+  scaling?: DamageScaling
+}
+
+export type DamageScaling = "resisted" | "vulnerable" | "resisted and vulnerable" | "immune"
+
+/** Zeroes a rolled damage result for an immune target, in place, marking why. */
+export function makeImmune(damage: DamageRollResult): DamageRollResult {
+  return Object.assign(damage, { total: 0, scaling: "immune" as const })
 }
 
 /** Damage notation: dice ("1d6+2") or a fixed amount ("1", as some SRD creatures deal), which has no dice to roll or double. */
@@ -159,7 +173,8 @@ export function rollDamage(
   const total = Math.max(0, rolls.reduce((sum, r) => sum + r, 0) + modifier + flatBonus)
   // 5e order: resistance halves (round down) first, then vulnerability doubles; both don't cancel.
   const halved = resistant ? Math.floor(total / 2) : total
-  return { notation, rolls, modifier, critical, flatBonus, total: vulnerable ? halved * 2 : halved }
+  const scaling = resistant && vulnerable ? "resisted and vulnerable" : resistant ? "resisted" : vulnerable ? "vulnerable" : undefined
+  return { notation, rolls, modifier, critical, flatBonus, total: vulnerable ? halved * 2 : halved, ...(scaling && { scaling }) }
 }
 
 export interface AbilityScoreRollResult {

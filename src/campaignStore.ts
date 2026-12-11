@@ -125,6 +125,12 @@ export function getActiveName(): string | null {
   return getActiveNameRaw()
 }
 
+/** Whether `name` is this process's active campaign (same slug, so case doesn't matter). */
+export function isActive(name: string): boolean {
+  const active = getActiveName()
+  return !!active && slugify(active) === slugify(name)
+}
+
 export function existsNamed(name: string): boolean {
   migrateLegacyCampaignIfPresent()
   return existsNamedRaw(name)
@@ -144,8 +150,7 @@ export function deleteNamed(name: string): void {
   fs.unlinkSync(campaignFilePath(name))
   // A later campaign of the same name must not inherit this one's fight.
   fs.rmSync(campaignEncounterFile(name), { force: true })
-  const active = getActiveNameRaw()
-  if (active && slugify(active) === slugify(name)) {
+  if (isActive(name)) {
     clearActive(name)
   }
 }

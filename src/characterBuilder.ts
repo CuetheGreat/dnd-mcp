@@ -164,6 +164,12 @@ function applyAbilityScoreIncrease(
     Ability,
     number,
   ][]) {
+    // 2024 rules: a background increase can't raise a score above 20
+    if (result[ability] + amount > 20) {
+      throw new Error(
+        `"${ability}" would exceed 20 (currently ${result[ability]}, +${amount})`,
+      )
+    }
     result[ability] += amount
   }
   return result
@@ -714,6 +720,10 @@ export function resolveLevelUp(
 ): LevelUpResult {
   const hitDie = resolveHitDieSize(character, options.hitDieSize)
   if (!character.characterClass) {
+    const unusable = (["subclass", "featChoice", "abilityScoreIncrease", "featAbilityChoice"] as const).filter((k) => options[k] !== undefined)
+    if (unusable.length) {
+      throw new Error(`"${character.name}" has no characterClass set, so ${unusable.join(", ")} can't be applied -- level up without them.`)
+    }
     const summary = character.levelUp(hitDie, { roll: options.roll })
     return { ...summary, newLevelFeatures: [], classFeatureProgressions: {} }
   }

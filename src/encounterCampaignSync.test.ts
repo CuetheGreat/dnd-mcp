@@ -30,6 +30,22 @@ describe("end_encounter's NPC-fate-bridging sync", () => {
     );
   });
 
+  test("a downed campaign NPC ally on the party's team is not marked or logged as defeated", () => {
+    const campaign = makeCampaign();
+    campaign.addNPC({ name: "Brother Aldous", description: "A friendly cleric", disposition: "Friendly" });
+    const encounter = new Encounter([
+      { name: "Hero", hp: 10, maxHp: 10, ac: 15, initiative: 12, isPersistedCharacter: true, xp: 0, team: "party" },
+      { name: "Brother Aldous", hp: 0, maxHp: 12, ac: 13, initiative: 8, isPersistedCharacter: false, xp: 50, team: "party" },
+    ]);
+    const isParty = (c: { name: string }) => c.name === "Hero";
+
+    const defeatedNPCs = bridgeNPCFates(encounter, campaign, isParty);
+
+    assert.deepEqual(defeatedNPCs, []);
+    assert.equal(campaign.npcs.find(n => n.name === "Brother Aldous")!.lastSeen, undefined);
+    assert.match(composeEndEncounterLogText(encounter, 0, defeatedNPCs, isParty), /Defeated: none\./);
+  });
+
   test("leaves a surviving NPC's lastSeen untouched", () => {
     const campaign = makeCampaign();
     campaign.addNPC({ name: "Grung the Butcher", description: "A brute", disposition: "Hostile" });

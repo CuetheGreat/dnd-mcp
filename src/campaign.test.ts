@@ -357,6 +357,13 @@ describe("party", () => {
     assert.deepEqual(c.partyMembers, []);
   });
 
+  test("hasPartyMember matches by slug", () => {
+    const c = makeCampaign();
+    c.addPartyMember("Grog");
+    assert.equal(c.hasPartyMember("grog"), true);
+    assert.equal(c.hasPartyMember("Kael"), false);
+  });
+
   test("toJSON includes partyMembers", () => {
     const c = makeCampaign();
     c.addPartyMember("Kael");

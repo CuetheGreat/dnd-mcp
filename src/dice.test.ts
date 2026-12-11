@@ -26,6 +26,9 @@ describe("parseNotation", () => {
     assert.throws(() => parseNotation("d"), DiceNotationError);
     assert.throws(() => parseNotation("6"), DiceNotationError);
     assert.throws(() => parseNotation("101d6"), DiceNotationError);
+    assert.throws(() => parseNotation("1d20+99999999999999999999"), DiceNotationError);
+    assert.throws(() => parseNotation("1d20-1001"), DiceNotationError);
+    assert.equal(parseNotation("1d20+1000").modifier, 1000);
   });
 });
 
@@ -91,6 +94,13 @@ describe("rollDamage", () => {
     const result = rollDamage("2d6+3", false, false, true);
     const base = result.rolls.reduce((a, b) => a + b, 0) + result.modifier;
     assert.equal(result.total, Math.floor(base / 2));
+  });
+
+  test("records which scaling it applied", () => {
+    assert.equal(rollDamage("2d6+3").scaling, undefined);
+    assert.equal(rollDamage("2d6+3", false, false, true).scaling, "resisted");
+    assert.equal(rollDamage("2d6+3", false, true, false).scaling, "vulnerable");
+    assert.equal(rollDamage("2d6+3", false, true, true).scaling, "resisted and vulnerable");
   });
 
   test("vulnerable and resistant: halve (round down) then double, so 7 becomes 6", (t) => {

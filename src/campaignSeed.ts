@@ -8,6 +8,7 @@ import { uniformPick, type Rng } from "./dice.js"
 import type { CampaignOptions, NPC, Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, type LoreBBEG } from "./lore.js"
 import { findMonster } from "./srd.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
 import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
 
 export { CAMPAIGN_TONES, type CampaignTone }
@@ -59,7 +60,9 @@ function readSeeds(): CampaignSeed[] {
 
 export function findSeed(id: string): CampaignSeed {
   const normalized = id.trim().toLowerCase()
-  const seed = readSeeds().find(s => s.id.toLowerCase() === normalized)
+  const seeds = readSeeds()
+  const fuzzyId = fuzzyMatch(normalized, seeds.map(s => s.id))
+  const seed = seeds.find(s => s.id.toLowerCase() === normalized) ?? seeds.find(s => s.id === fuzzyId)
   if (!seed) {
     throw new Error(`Campaign seed "${id}" not found`)
   }

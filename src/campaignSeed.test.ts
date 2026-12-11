@@ -354,3 +354,9 @@ describe("rollBBEGForSeed", () => {
     }
   });
 });
+
+test("findSeed tolerates typos and partial ids, as lore_find promises", () => {
+  assert.equal(findSeed("generous-lord").id, "the-generous-lord");
+  assert.equal(findSeed("blackthorns-secrte").id, "blackthorns-secret");
+  assert.throws(() => findSeed("zzzzzzzz"), /not found/);
+});
