@@ -431,6 +431,19 @@ describe("audit fixes", () => {
     assert.deepEqual(saved, ["AF Hero"]);
   });
 
+  test("a saved villain on the enemy team is worth its input xp", () => {
+    persisted("AF XP Hero");
+    persisted("AF XP Villain");
+    const encounter = startEncounter(null, [
+      { name: "AF XP Hero", modifier: 0, team: "party" },
+      { name: "AF XP Villain", modifier: 0, team: "enemies", xp: 1000 },
+    ]);
+    encounter.applyDamage("AF XP Villain", 100);
+    const result = awardEncounterXP(encounter, newCharacter, () => {}, { partyMembers: ["AF XP Hero"] });
+    assert.equal(result.total, 1000);
+    assert.deepEqual(result.survivors, ["AF XP Hero"]);
+  });
+
   test("beforeSave runs after every load and before any save", () => {
     const encounter = new Encounter([combatant({ name: "AF One", isPersistedCharacter: true }), goblin({ hp: 0 })]);
     const order: string[] = [];

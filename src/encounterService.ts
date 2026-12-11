@@ -76,7 +76,7 @@ export function resolveCombatant(c: CombatantInput): Combatant {
           2 * char.exhaustionLevel(),
       }).total,
       isPersistedCharacter: true,
-      xp: 0,
+      xp: c.xp ?? 0,
       team: c.team,
       conditions: char.conditions,
       sizeCategory: resolvePersistedCharacterSizeCategory(char.race),
