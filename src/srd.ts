@@ -223,7 +223,8 @@ interface RawMonsterAction {
   desc: string
   attack_bonus?: number
   dc?: { dc_type: { name: string }; dc_value: number; success_type: string }
-  damage?: Array<{ damage_dice?: string; damage_type?: { name: string } }>
+  // A versatile weapon's damage is a choose entry: {choose, from: {options: [one-handed, two-handed]}}
+  damage?: Array<{ damage_dice?: string; damage_type?: { name: string }; from?: { options: Array<{ damage_dice?: string; damage_type?: { name: string } }> } }>
   usage?: { type: string; dice?: string; min_value?: number; times?: number }
 }
 
@@ -335,7 +336,7 @@ export function monsterStatBlock(raw: unknown): MonsterStatBlock {
       name: a.name,
       desc: a.desc,
       ...(a.attack_bonus !== undefined ? { toHit: a.attack_bonus } : {}),
-      damage: (a.damage ?? []).filter(d => d.damage_dice).map(d => `${d.damage_dice}${d.damage_type ? ` ${d.damage_type.name.toLowerCase()}` : ""}`),
+      damage: (a.damage ?? []).map(d => d.from?.options[0] ?? d).filter(d => d.damage_dice).map(d => `${d.damage_dice}${d.damage_type ? ` ${d.damage_type.name.toLowerCase()}` : ""}`),
       ...(a.dc ? { dc: { ability: a.dc.dc_type.name.toLowerCase(), value: a.dc.dc_value, onSave: saveOutcome(a) } } : {}),
       ...(a.usage ? { usage: usageText(a.usage) } : {}),
     })),

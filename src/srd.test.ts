@@ -12,6 +12,7 @@ import {
   listEquipment,
   equipmentCostInGold,
   resaleValueInGold,
+  monsterStatBlock,
 } from "./srd.js";
 
 describe("srdSlugify", () => {
@@ -175,5 +176,14 @@ describe("listEquipment", () => {
     const items = listEquipment().filter(i => !i.homebrew);
     assert.equal(items.length, 237);
     assert.ok(items.some(i => i.name === "Longsword"));
+  });
+});
+
+describe("monsterStatBlock versatile weapons", () => {
+  test("a choose damage entry uses its one-handed option", () => {
+    const spear = monsterStatBlock(findMonsterExact("Guard")).actions.find(a => a.name === "Spear");
+    assert.deepEqual(spear?.damage, ["1d6+1 piercing"]);
+    const longsword = monsterStatBlock(findMonsterExact("Erinyes")).actions.find(a => a.name === "Longsword");
+    assert.deepEqual(longsword?.damage, ["1d8+4 slashing", "3d8 poison"]);
   });
 });
