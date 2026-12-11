@@ -745,6 +745,7 @@ export class Character {
       advantage,
       disadvantage: disadvantage || conditionDisadvantage,
     })
+    // No nat-20/nat-1 override on saves: 5e applies that to attack rolls and death saves only.
     if (autoFail) {
       result.success = false
     }
