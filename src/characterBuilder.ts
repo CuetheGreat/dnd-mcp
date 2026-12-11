@@ -698,6 +698,23 @@ export function hitDieFor(character: Character, fallback?: number): number {
 }
 
 /**
+ * The character's hit die size: from their SRD 2024 class when set (any `hitDieSize` is
+ * ignored), otherwise the caller's `hitDieSize`, which must be a real class hit die.
+ */
+export function resolveHitDieSize(character: Character, hitDieSize?: number): number {
+  if (character.characterClass) {
+    return parseHitDieSize((findClass2024(character.characterClass) as Open5eClass).hit_dice)
+  }
+  if (hitDieSize === undefined) {
+    throw new Error(`"${character.name}" has no characterClass set -- pass hitDieSize explicitly.`)
+  }
+  if (![6, 8, 10, 12].includes(hitDieSize)) {
+    throw new Error(`hitDieSize must be 6, 8, 10 or 12, got ${hitDieSize}.`)
+  }
+  return hitDieSize
+}
+
+/**
  * Resolves a level-up against a character's stored SRD class (and, once chosen, subclass).
  * `hitDieSize` is only needed as a fallback when the character has no `characterClass` set
  * (e.g. a freeform-created character); when it does, the hit die is resolved from SRD data
@@ -715,13 +732,14 @@ export function resolveLevelUp(
     featAbilityChoice?: Ability
   },
 ): LevelUpResult {
+  const hitDie = resolveHitDieSize(character, options.hitDieSize)
   if (!character.characterClass) {
-    const summary = character.levelUp(hitDieFor(character, options.hitDieSize), { roll: options.roll })
+    const summary = character.levelUp(hitDie, { roll: options.roll })
     return { ...summary, newLevelFeatures: [], classFeatureProgressions: {} }
   }
 
   const classData = findClass2024(character.characterClass) as Open5eClass
-  const summary = character.levelUp(hitDieFor(character), {
+  const summary = character.levelUp(hitDie, {
     roll: options.roll,
   })
   const conModBefore = character.abilityModifier("con")

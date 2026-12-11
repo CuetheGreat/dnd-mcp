@@ -19,7 +19,7 @@ import {
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
-import { refreshArmorClass, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, hitDieFor } from "./characterBuilder.js"
+import { refreshArmorClass, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters, slugify } from "./characterStore.js"
 import {
   generateInitiativeList,
@@ -1192,13 +1192,17 @@ server.registerTool(
   {
     title: "Spend hit dice to heal on a short rest",
     description:
-      "Load a saved character, spend count hit dice (rolling the class hit die, or hitDieSize for a classless character, + Constitution modifier per die, floored at 0 each), heal the total, decrement remaining hit dice, and save.",
+      "Load a saved character, spend count hit dice (rolling the class's hit die + Constitution modifier per die, floored at 0 each), heal the total, decrement remaining hit dice, and save.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       count: z.number().int().describe("Number of hit dice to spend"),
-      hitDieSize: z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)])
+      hitDieSize: z
+        .number()
+        .int()
         .optional()
-        .describe("Hit die size (6, 8, 10 or 12). Only needed when the character has no characterClass; otherwise the class's own die is used."),
+        .describe(
+          "Hit die size: 6, 8, 10 or 12. Required unless the character has a characterClass set, in which case it's resolved from SRD 2024 class data and this is ignored.",
+        ),
       roll: z
         .boolean()
         .default(true)
@@ -1207,7 +1211,7 @@ server.registerTool(
   },
   async ({ name, count, hitDieSize, roll }) => {
     const character = loadOrThrow(name)
-    const result = character.spendHitDice(count, hitDieFor(character, hitDieSize), { roll })
+    const result = character.spendHitDice(count, resolveHitDieSize(character, hitDieSize), { roll })
     saveAndSync(character)
     return json({ name, ...result, hp: character.hp, hitDiceRemaining: character.hitDiceRemaining })
   },
