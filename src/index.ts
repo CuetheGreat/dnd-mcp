@@ -168,6 +168,8 @@ const server = new McpServer(
 // rules, so no call site repeats them, and saves the encounter after any call that changed it
 // (even one that threw part-way, so a partial change isn't lost on restart).
 const registerToolRaw = server.registerTool.bind(server)
+/** Tools that hold an elicitation form open for minutes and never touch the encounter: queuing them would block every other call meanwhile. */
+const NO_ENCOUNTER_QUEUE = new Set(["set_campaign_stakes", "lore_seed_choices"])
 server.registerTool = ((name: string, config: Record<string, unknown>, handler: (...args: unknown[]) => unknown) =>
   registerToolRaw(
     name,
@@ -180,7 +182,7 @@ server.registerTool = ((name: string, config: Record<string, unknown>, handler: 
       },
     },
     ((...args: unknown[]) =>
-      withSavedEncounter(
+      NO_ENCOUNTER_QUEUE.has(name) ? handler(...args) : withSavedEncounter(
         encounter => (currentEncounter = encounter),
         () => currentEncounter,
         () => handler(...args),
@@ -209,7 +211,7 @@ server.registerResource(
   }),
 )
 
-// The SDK's 60 s default request timeout would drop a slow player's form answers.
+/** The SDK's default 60 s request timeout is too short for a player filling in a form. */
 const ELICIT_TIMEOUT_MS = 10 * 60_000
 
 /**
