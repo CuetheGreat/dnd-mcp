@@ -1236,7 +1236,7 @@ server.registerTool(
   {
     title: "Take a long rest",
     description:
-      "Load a saved character, restore hp to max, restore half their total hit dice (rounded down, minimum 1), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save. A character at 0 hp can't long rest (5e needs at least 1 hp): heal them first.",
+      "Load a saved character, restore hp to max, restore all spent hit dice (2024 rule), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save. A character at 0 hp can't long rest (5e needs at least 1 hp): heal them first.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
     }).strict(),
