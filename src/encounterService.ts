@@ -587,13 +587,15 @@ export function saveEncounterSnapshot(encounter: Encounter | null, file = encoun
   atomicWriteFileSync(file, JSON.stringify(encounter))
 }
 
-/** The saved encounter, or null if none -- an unreadable snapshot is reported on stderr and ignored rather than blocking startup. */
+/** The saved encounter, or null if none -- an unreadable snapshot is moved aside (so the next save can't overwrite it) and reported on stderr rather than blocking startup. */
 export function loadEncounterSnapshot(file = encounterSnapshotFile()): Encounter | null {
   if (!fs.existsSync(file)) return null
   try {
     return Encounter.fromJSON(readJson<EncounterSnapshot>(file))
   } catch (error) {
-    console.error(`Ignoring unreadable encounter snapshot ${file}: ${(error as Error).message}`)
+    const aside = `${file}.corrupt-${Date.now()}`
+    fs.renameSync(file, aside)
+    console.error(`Moved unreadable encounter snapshot ${file} to ${aside}: ${(error as Error).message}`)
     return null
   }
 }

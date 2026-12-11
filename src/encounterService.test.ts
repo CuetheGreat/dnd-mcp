@@ -340,11 +340,16 @@ describe("encounter snapshots", () => {
     assert.equal(loadEncounterSnapshot(beta), null);
   });
 
-  test("an unreadable snapshot is ignored, not fatal", () => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-")), "active-encounter.json");
+  test("an unreadable snapshot is moved aside, not fatal and not overwritten", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dnd-snap-"));
+    const file = path.join(dir, "active-encounter.json");
     fs.writeFileSync(file, "{not json");
     mock.method(console, "error", () => {});
     assert.equal(loadEncounterSnapshot(file), null);
+    assert.equal(fs.existsSync(file), false);
+    const aside = fs.readdirSync(dir).filter(f => f.startsWith("active-encounter.json.corrupt-"));
+    assert.equal(aside.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, aside[0]), "utf8"), "{not json");
   });
 });
 
