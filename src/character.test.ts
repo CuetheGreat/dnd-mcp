@@ -167,6 +167,13 @@ describe("Character", () => {
       );
     });
 
+    test("throws for a non-positive ac", () => {
+      assert.throws(
+        () => new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 0 }),
+        /ac must be a positive integer, got 0/,
+      );
+    });
+
     test("throws for a negative explicit hp", () => {
       assert.throws(
         () =>

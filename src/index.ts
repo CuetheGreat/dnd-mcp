@@ -528,7 +528,7 @@ server.registerTool(
       abilityScores: abilityScoresSchema
         .describe("Ability scores for the character"),
       maxHP: z.number().int().describe("Maximum hit points"),
-      ac: z.number().int().describe("Armor Class"),
+      ac: z.number().int().min(1).describe("Armor Class"),
       isPlayerCharacter: z
         .boolean()
         .default(false)

@@ -557,6 +557,9 @@ export class Character {
     if (params.maxHP <= 0) {
       throw new Error(`maxHP must be positive, got ${params.maxHP}.`)
     }
+    if (!Number.isInteger(params.ac) || params.ac < 1) {
+      throw new Error(`ac must be a positive integer, got ${params.ac}.`)
+    }
     const hp = params.hp ?? params.maxHP
     if (hp < 0) {
       throw new Error(`hp can't be negative, got ${hp}.`)
