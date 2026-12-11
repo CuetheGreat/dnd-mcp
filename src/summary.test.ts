@@ -69,7 +69,9 @@ describe("oracleLine", () => {
     const event = { focus: "npc_acts" as const, referent: { kind: "npc" as const, name: "Sera", disposition: "wary" }, spark: { verb: "Betray", noun: "Supplies" }, guidance: "" };
     assert.equal(
       oracleLine("Q?", { ...base, answer: "no, and", eventTriggered: true, randomEvent: event, price: [{ category: "It is harmful" }] }),
-      'Oracle (very likely): "Q?" d100 44 → no, and. Price: It is harmful. Event (chaos 5): npc acts → Sera | spark: Betray / Supplies',
+      'Oracle (very likely): "Q?" d100 44 → no, and. Price: It is harmful. Event (chaos 5): npc acts | spark: Betray / Supplies',
     );
+    const place = { focus: "location_shifts" as const, referent: { kind: "location" as const, name: "Old Mill" }, spark: { verb: "Betray", noun: "Supplies" }, guidance: "" };
+    assert.match(oracleLine("Q?", { ...base, eventTriggered: true, randomEvent: place }), /location shifts → Old Mill \|/);
   });
 });

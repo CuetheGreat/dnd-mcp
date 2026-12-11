@@ -92,15 +92,15 @@ export function lootLine(loot: { creature: string; items: { name: string; rarity
   return `${loot.creature} carried: ${things.length > 0 ? things.join(", ") : "nothing of value"}${lootedBy && things.length > 0 ? ` → ${lootedBy}` : ""}`
 }
 
-/** 'Oracle (even): "Is the bridge guarded?" d100 44 → yes, but. Event (chaos 5): npc acts → Sera Vane | spark: Betray / Supplies'. */
+/** 'Oracle (even): "Is the bridge guarded?" d100 44 → yes, but. Event (chaos 5): npc acts | spark: Betray / Supplies'. */
 export function oracleLine(question: string, result: OracleAnswerResult): string {
   const parts = [`Oracle (${result.likelihoodRolled ? "rolled: " : ""}${result.likelihood.replace("_", " ")}): "${question}" d100 ${result.roll} → ${result.answer}.`]
   if (result.price) parts.push(`Price: ${result.price.map(p => p.category).join("; ")}.`)
   const event = result.randomEvent
   if (event) {
     const r = event.referent
-    // This line is shown to the player: a secret appears only as a clue, never by name or focus.
-    const what = r?.kind === "secret" ? "a clue surfaces" : `${event.focus.replace("_", " ")}${r ? ` → ${r.name}` : ""}`
+    // This line is shown to the player: a secret appears only as a clue, and an NPC (maybe one the party hasn't met) is never named.
+    const what = r?.kind === "secret" ? "a clue surfaces" : `${event.focus.replace("_", " ")}${r && r.kind !== "npc" ? ` → ${r.name}` : ""}`
     parts.push(`Event (chaos ${result.chaos}): ${what} | spark: ${event.spark.verb} / ${event.spark.noun}`)
   }
   return parts.join(" ")
