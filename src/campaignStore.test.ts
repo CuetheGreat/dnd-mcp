@@ -294,12 +294,25 @@ describe("legacy data/campaign.json migration", () => {
   });
 
   test("migration does not overwrite an already-saved campaign with a colliding name, and throws instead", () => {
-    save(makeCampaign("Legacy Collision"));
+    const saved = makeCampaign("Legacy Collision");
+    saved.setSummary("A different campaign that happens to share the name.");
+    save(saved);
     writeLegacyCampaign("Legacy Collision");
 
     assert.throws(() => load(), /conflicts with an already-saved campaign/);
     // The legacy file is preserved, not silently deleted, when migration refuses to proceed.
     assert.equal(fs.existsSync(legacyCampaignFile), true);
+  });
+
+  test("a migration that crashed before removing the legacy file finishes instead of reporting a conflict", () => {
+    writeLegacyCampaign("Legacy Half Migrated");
+    // The state a crash between the per-name write and the legacy remove leaves behind.
+    fs.mkdirSync(campaignsDir, { recursive: true });
+    fs.copyFileSync(legacyCampaignFile, path.join(campaignsDir, `${slugify("Legacy Half Migrated")}.json`));
+
+    assert.equal(load().name, "Legacy Half Migrated");
+    assert.equal(fs.existsSync(legacyCampaignFile), false);
+    assert.equal(getActiveName(), "Legacy Half Migrated");
   });
 
   test("a corrupt legacy campaign.json throws a diagnosable error naming the file, not a raw SyntaxError", () => {
