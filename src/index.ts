@@ -2576,7 +2576,7 @@ server.registerTool(
   async ({ name, status, notes, escalationStages }) => {
     const campaign = loadCampaign()
     const quest: Quest = { name, status, notes }
-    if (escalationStages) {
+    if (escalationStages?.length) {
       quest.escalationStages = escalationStages
       quest.escalationStage = 1
     }
