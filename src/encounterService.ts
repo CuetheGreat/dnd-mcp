@@ -431,6 +431,8 @@ export function weaponAttack(
 export function encounterAttack(encounter: Encounter, input: EncounterAttackInput): EncounterAttackOutcome {
   const attacker = encounter.combatantNamed(input.attacker)
   const target = encounter.combatantNamed(input.target)
+  // Saved characters at 0 hp are already blocked by Unconscious; monsters/ad-hoc combatants have no such condition.
+  if (!attacker.isPersistedCharacter && attacker.hp <= 0) throw new Error(`${attacker.name} is at 0 HP and can't attack.`)
   const withinFiveFeet = input.withinFiveFeet ?? target.zone === "melee"
   const flags = {
     advantage: input.advantage,

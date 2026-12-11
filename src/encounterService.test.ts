@@ -205,6 +205,11 @@ describe("encounterAttack", () => {
     assert.equal(encounterAttack(make("near"), { attacker: "Goblin", target: "Orc", action: "Scimitar" }).attack?.roll.mode, "disadvantage");
   });
 
+  test("a monster at 0 HP can't attack", () => {
+    const encounter = new Encounter([combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 }), combatant({ name: "Orc", monsterName: "Orc", ac: 13, hp: 15, maxHp: 15 })]);
+    assert.throws(() => encounterAttack(encounter, { attacker: "Goblin", target: "Orc", action: "Scimitar" }), /Goblin is at 0 HP/);
+  });
+
   test("an unknown action lists the real ones; a saved attacker needs ability and dice", () => {
     const hero = persisted("EA Archer");
     const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
