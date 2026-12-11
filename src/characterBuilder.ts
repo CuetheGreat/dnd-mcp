@@ -677,26 +677,6 @@ export interface LevelUpResult {
   classFeatureProgressions: Record<string, string>
 }
 
-/** Class hit die sizes in 5e; a classless character's fallback must be one of these. */
-export const HIT_DIE_SIZES = [6, 8, 10, 12] as const
-
-/**
- * A character's hit die size: its SRD class's when `characterClass` is set (any fallback is
- * ignored), else `fallback`, which must be a real class hit die (6, 8, 10 or 12).
- */
-export function hitDieFor(character: Character, fallback?: number): number {
-  if (character.characterClass) {
-    return parseHitDieSize((findClass2024(character.characterClass) as Open5eClass).hit_dice)
-  }
-  if (fallback === undefined) {
-    throw new Error(`"${character.name}" has no characterClass set -- pass hitDieSize explicitly.`)
-  }
-  if (!(HIT_DIE_SIZES as readonly number[]).includes(fallback)) {
-    throw new Error(`hitDieSize must be 6, 8, 10 or 12, got ${fallback}.`)
-  }
-  return fallback
-}
-
 /**
  * The character's hit die size: from their SRD 2024 class when set (any `hitDieSize` is
  * ignored), otherwise the caller's `hitDieSize`, which must be a real class hit die.

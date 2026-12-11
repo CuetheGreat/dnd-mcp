@@ -427,7 +427,7 @@ describe("per-kind homebrew tools", () => {
 
   test("replace can't change an entry's kind", () => {
     addHomebrew("item", { name: "Glowstone" })
-    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true), /already exists as a item.*remove_homebrew/)
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true), /already a homebrew item.*remove_homebrew/)
     removeHomebrew("item", "Glowstone")
     addHomebrew("weapon", { ...waxblade, name: "Glowstone" })
     assert.equal(addHomebrew("weapon", { ...waxblade, name: "Glowstone" }, true).replaced, true)

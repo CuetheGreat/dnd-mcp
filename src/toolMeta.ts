@@ -11,7 +11,8 @@ const READ_ONLY = [
   /^(oracle|suggest_encounter_difficulty|check_damage_type|initiative_list|ability_score_generator|character_ability_check)$/,
 ]
 // a removed condition is trivially re-added, so *_remove_condition stays non-destructive
-const DESTRUCTIVE = [/(^|_)(delete|remove)_(?!condition$)/, /^(trim_log|discard_encounter|sell_item)$/]
+// homebrew_add_* can overwrite a saved entry with replace.
+const DESTRUCTIVE = [/(^|_)(delete|remove)_(?!condition$)/, /^homebrew_add_/, /^(trim_log|discard_encounter|sell_item)$/]
 const IDEMPOTENT = [/^(update|set)_/, /_set_/, /^switch_campaign$/]
 
 /** Tools the DM uses nearly every turn: clients that defer tool definitions load these up front. */
