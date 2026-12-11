@@ -896,8 +896,8 @@ server.registerTool(
       targetAC: z.number().int().describe("Target's Armor Class"),
       proficient: z
         .boolean()
-        .default(false)
-        .describe("Whether the character is proficient with this attack"),
+        .optional()
+        .describe("Whether the character is proficient with this attack (default true)"),
       advantage: z
         .boolean()
         .default(false)
@@ -1840,7 +1840,7 @@ server.registerTool(
       ability: abilitySchema.optional().describe("Saved-character attacker: ability for the attack roll"),
       damageNotation: z.string().optional().describe('Saved-character attacker: damage dice, e.g. "1d8+3"'),
       weapon: z.string().optional().describe('Saved-character attacker: weapon name, e.g. "Rapier" or a homebrew weapon -- replaces damageNotation'),
-      proficient: z.boolean().default(true).describe("Saved-character attacker: add their proficiency bonus"),
+      proficient: z.boolean().optional().describe("Saved-character attacker: add their proficiency bonus (default true)"),
       action: z.string().optional().describe('Monster attacker: SRD action name, e.g. "Scimitar", "Fire Breath"'),
       advantage: z.boolean().default(false).describe("Extra advantage from the situation (conditions are applied automatically)"),
       disadvantage: z.boolean().default(false).describe("Extra disadvantage from the situation"),

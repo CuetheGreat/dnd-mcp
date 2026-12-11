@@ -538,6 +538,12 @@ describe("Character", () => {
         assert.equal(exhausted.attack("str", "1d6", 15).roll.modifier, fresh.attack("str", "1d6", 15).roll.modifier - 4);
       });
 
+      test("an attack adds the proficiency bonus unless proficient: false is passed", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        const unproficient = c.attack("str", "1d6", 15, { proficient: false }).roll.modifier;
+        assert.equal(c.attack("str", "1d6", 15).roll.modifier, unproficient + c.proficiencyBonus);
+      });
+
       test("an incapacitated attacker throws when attack() is called", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         c.addCondition("Stunned");

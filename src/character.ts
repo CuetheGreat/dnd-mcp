@@ -785,7 +785,8 @@ export class Character {
     },
   ): AttackResult {
     const {
-      proficient,
+      // A character attacks with their own weapons, so proficiency is the default (character_attack and encounter_attack share it).
+      proficient = true,
       advantage,
       disadvantage,
       vulnerable,
