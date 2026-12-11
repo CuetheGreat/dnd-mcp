@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { CompanionDispatchSession } from "./companionDispatch.js"
 import { conversationOptionsSchema, sceneBlockSchema } from "./conversation.js"
-import { campaignBrief, type Quest } from "./campaign.js"
+import { campaignBrief, type Campaign, type Quest } from "./campaign.js"
 import { randomCampaignSeed, randomCampaignSeeds, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
@@ -86,6 +86,14 @@ import { rollEncounter, rollNPC } from "./randomTables.js"
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] }
+}
+
+/** Load the active campaign, apply fn, save it (not if fn throws), and return fn's result. */
+function withCampaign<T>(fn: (campaign: Campaign) => T): T {
+  const campaign = loadCampaign()
+  const result = fn(campaign)
+  saveCampaign(campaign)
+  return result
 }
 
 /** A result for a roll or state change: a readable line to show the player (see summary.ts), then the full JSON. */
@@ -348,6 +356,15 @@ server.registerTool(
   },
 )
 
+const advantageSchema = {
+  advantage: z.boolean().default(false).describe("Roll twice and keep the higher"),
+  disadvantage: z.boolean().default(false).describe("Roll twice and keep the lower"),
+}
+const rollModifierSchema = {
+  modifier: z.number().int().default(0).describe("Flat modifier to add to the roll"),
+  ...advantageSchema,
+}
+
 server.registerTool(
   "roll_d20",
   {
@@ -355,19 +372,7 @@ server.registerTool(
     description:
       "Roll a d20 for an attack or ability check, with optional advantage/disadvantage.",
     inputSchema: z.object({
-      modifier: z
-        .number()
-        .int()
-        .default(0)
-        .describe("Flat modifier to add to the roll"),
-      advantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the higher"),
-      disadvantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the lower"),
+      ...rollModifierSchema,
     }).strict(),
   },
   async ({ modifier, advantage, disadvantage }) => {
@@ -384,19 +389,7 @@ server.registerTool(
       "Roll a d20-based ability check, saving throw, or attack and compare it against a target DC/AC.",
     inputSchema: z.object({
       dc: z.number().int().describe("Target Difficulty Class or Armor Class"),
-      modifier: z
-        .number()
-        .int()
-        .default(0)
-        .describe("Flat modifier to add to the roll"),
-      advantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the higher"),
-      disadvantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the lower"),
+      ...rollModifierSchema,
     }).strict(),
   },
   async ({ dc, modifier, advantage, disadvantage }) => {
@@ -810,14 +803,7 @@ server.registerTool(
         .describe(
           "Whether the character is proficient in this check/save. If omitted and `skill` is given, derived from the character's proficiencies list; otherwise defaults to false. Pass this explicitly to override the derived value (e.g. a proficiency not modeled as a skill name string); doing so also skips Expertise.",
         ),
-      advantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the higher"),
-      disadvantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the lower"),
+      ...advantageSchema,
       isSavingThrow: z
         .boolean()
         .default(false)
@@ -900,14 +886,7 @@ server.registerTool(
         .boolean()
         .optional()
         .describe("Whether the character is proficient with this attack (default true)"),
-      advantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the higher"),
-      disadvantage: z
-        .boolean()
-        .default(false)
-        .describe("Roll twice and keep the lower"),
+      ...advantageSchema,
       vulnerable: z
         .boolean()
         .default(false)
@@ -2449,10 +2428,10 @@ server.registerTool(
     }).strict(),
   },
   async ({ recap, summary }) => {
-    const campaign = loadCampaign()
-    const entry = campaign.closeSession(recap, summary)
-    saveCampaign(campaign)
-    return json({ lastSessionRecap: campaign.lastSessionRecap, summaryReplaced: summary !== undefined, logged: entry })
+    return withCampaign(campaign => {
+      const entry = campaign.closeSession(recap, summary)
+      return json({ lastSessionRecap: campaign.lastSessionRecap, summaryReplaced: summary !== undefined, logged: entry })
+    })
   },
 )
 
@@ -2469,11 +2448,11 @@ server.registerTool(
     }).strict(),
   },
   async ({ chaos }) => {
-    const campaign = loadCampaign()
-    const previous = campaign.chaos ?? DEFAULT_CHAOS
-    campaign.setChaos(chaos)
-    saveCampaign(campaign)
-    return json({ chaos, previous })
+    return withCampaign(campaign => {
+      const previous = campaign.chaos ?? DEFAULT_CHAOS
+      campaign.setChaos(chaos)
+      return json({ chaos, previous })
+    })
   },
 )
 
@@ -2487,10 +2466,7 @@ server.registerTool(
     inputSchema: z.object({ text: z.string().describe("The secret, stated plainly") }).strict(),
   },
   async ({ text }) => {
-    const campaign = loadCampaign()
-    const secret = campaign.addSecret(text)
-    saveCampaign(campaign)
-    return json(secret)
+    return json(withCampaign(campaign => campaign.addSecret(text)))
   },
 )
 
@@ -2502,10 +2478,7 @@ server.registerTool(
     inputSchema: z.object({ text: z.string().describe("The secret's text, or enough of it to identify it") }).strict(),
   },
   async ({ text }) => {
-    const campaign = loadCampaign()
-    const secret = campaign.revealSecret(text)
-    saveCampaign(campaign)
-    return json(secret)
+    return json(withCampaign(campaign => campaign.revealSecret(text)))
   },
 )
 
@@ -2520,10 +2493,10 @@ server.registerTool(
     }).strict(),
   },
   async ({ summary }) => {
-    const campaign = loadCampaign()
-    campaign.setSummary(summary)
-    saveCampaign(campaign)
-    return json({ currentSummary: campaign.currentSummary })
+    return withCampaign(campaign => {
+      campaign.setSummary(summary)
+      return json({ currentSummary: campaign.currentSummary })
+    })
   },
 )
 
@@ -2537,10 +2510,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ text }) => {
-    const campaign = loadCampaign()
-    const entry = campaign.addLogEntry(text)
-    saveCampaign(campaign)
-    return json(entry)
+    return json(withCampaign(campaign => campaign.addLogEntry(text)))
   },
 )
 
@@ -2555,10 +2525,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ keepLastN }) => {
-    const campaign = loadCampaign()
-    const result = campaign.trimLog(keepLastN)
-    saveCampaign(campaign)
-    return json(result)
+    return json(withCampaign(campaign => campaign.trimLog(keepLastN)))
   },
 )
 
@@ -2580,15 +2547,15 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, status, notes, escalationStages }) => {
-    const campaign = loadCampaign()
-    const quest: Quest = { name, status, notes }
-    if (escalationStages?.length) {
-      quest.escalationStages = escalationStages
-      quest.escalationStage = 1
-    }
-    campaign.addQuest(quest)
-    saveCampaign(campaign)
-    return json(quest)
+    return withCampaign(campaign => {
+      const quest: Quest = { name, status, notes }
+      if (escalationStages?.length) {
+        quest.escalationStages = escalationStages
+        quest.escalationStage = 1
+      }
+      campaign.addQuest(quest)
+      return json(quest)
+    })
   },
 )
 
@@ -2610,10 +2577,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, status, notes, escalationStage }) => {
-    const campaign = loadCampaign()
-    const quest = campaign.updateQuest(name, { status, notes, escalationStage })
-    saveCampaign(campaign)
-    return json(quest)
+    return json(withCampaign(campaign => campaign.updateQuest(name, { status, notes, escalationStage })))
   },
 )
 
@@ -2627,9 +2591,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    const campaign = loadCampaign()
-    campaign.removeQuest(name)
-    saveCampaign(campaign)
+    withCampaign(campaign => campaign.removeQuest(name))
     return json({ name, removed: true })
   },
 )
@@ -2664,9 +2626,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
-    const campaign = loadCampaign()
-    campaign.addNPC({ name, description, disposition, motive, lastSeen, statBlock, shop })
-    saveCampaign(campaign)
+    withCampaign(campaign => campaign.addNPC({ name, description, disposition, motive, lastSeen, statBlock, shop }))
     return json({ name, description, disposition, motive, lastSeen, statBlock, shop })
   },
 )
@@ -2685,10 +2645,10 @@ server.registerTool(
     if (!exists(name)) {
       throw new Error(`Character "${name}" does not exist. Create it first.`)
     }
-    const campaign = loadCampaign()
-    campaign.addPartyMember(name)
-    saveCampaign(campaign)
-    return json({ partyMembers: campaign.partyMembers })
+    return withCampaign(campaign => {
+      campaign.addPartyMember(name)
+      return json({ partyMembers: campaign.partyMembers })
+    })
   },
 )
 
@@ -2702,10 +2662,10 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    const campaign = loadCampaign()
-    campaign.removePartyMember(name)
-    saveCampaign(campaign)
-    return json({ partyMembers: campaign.partyMembers })
+    return withCampaign(campaign => {
+      campaign.removePartyMember(name)
+      return json({ partyMembers: campaign.partyMembers })
+    })
   },
 )
 
@@ -2729,10 +2689,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
-    const campaign = loadCampaign()
-    const npc = campaign.updateNPC(name, { description, disposition, motive, lastSeen, statBlock, shop })
-    saveCampaign(campaign)
-    return json(npc)
+    return json(withCampaign(campaign => campaign.updateNPC(name, { description, disposition, motive, lastSeen, statBlock, shop })))
   },
 )
 
@@ -2746,9 +2703,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    const campaign = loadCampaign()
-    campaign.removeNPC(name)
-    saveCampaign(campaign)
+    withCampaign(campaign => campaign.removeNPC(name))
     return json({ name, removed: true })
   },
 )
@@ -2851,9 +2806,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, description, notes }) => {
-    const campaign = loadCampaign()
-    campaign.addLocation({ name, description, notes })
-    saveCampaign(campaign)
+    withCampaign(campaign => campaign.addLocation({ name, description, notes }))
     return json({ name, description, notes })
   },
 )
@@ -2870,10 +2823,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, description, notes }) => {
-    const campaign = loadCampaign()
-    const location = campaign.updateLocation(name, { description, notes })
-    saveCampaign(campaign)
-    return json(location)
+    return json(withCampaign(campaign => campaign.updateLocation(name, { description, notes })))
   },
 )
 
@@ -2887,9 +2837,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    const campaign = loadCampaign()
-    campaign.removeLocation(name)
-    saveCampaign(campaign)
+    withCampaign(campaign => campaign.removeLocation(name))
     return json({ name, removed: true })
   },
 )
