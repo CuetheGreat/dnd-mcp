@@ -185,6 +185,14 @@ describe("removing homebrew", () => {
     assert.throws(() => removeHomebrew("monster", "Candle Golem"), /No homebrew monster/)
   })
 
+  test("removes a corrupt file readHomebrew skips", () => {
+    const file = path.join(tmp, "homebrew", "equipment", "broken-wax.json")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, "{oops")
+    removeHomebrew("item", "Broken Wax")
+    assert.equal(fs.existsSync(file), false)
+  })
+
   test("a monster in the active encounter can't be removed or replaced", () => {
     addHomebrew("monster", candleGolem())
     const encounter = startEncounter(null, [{ name: "Golem", modifier: 0, monster: "Candle Golem" }])

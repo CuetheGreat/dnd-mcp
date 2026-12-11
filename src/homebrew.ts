@@ -238,11 +238,21 @@ export function addHomebrew(kind: HomebrewKind, entry: unknown, replace = false)
   return { entry: saved, replaced: Boolean(previous) }
 }
 
+/** A corrupt file readHomebrew skips: its kind can't be told, so remove_homebrew may delete it. */
+function unparsable(file: string): boolean {
+  try {
+    readJson(file)
+    return false
+  } catch {
+    return true
+  }
+}
+
 export function removeHomebrew(kind: HomebrewKind, name: string): void {
   const slug = slugOrThrow(name)
   const file = foldersFor(kind)
     .map(folder => ({ folder, file: homebrewFile(folder, slug) }))
-    .find(({ folder, file }) => fs.existsSync(file) && kindOf(folder, JSON.parse(fs.readFileSync(file, "utf8"))) === kind)
+    .find(({ folder, file }) => fs.existsSync(file) && (unparsable(file) || kindOf(folder, readJson(file)) === kind))
   if (!file) throw new Error(`No homebrew ${kind} named "${name}". srd_list shows homebrew entries marked homebrew: true.`)
   fs.unlinkSync(file.file)
 }
