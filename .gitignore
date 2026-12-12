@@ -15,3 +15,16 @@ data/
 
 # Local planning notes, dry-run write-ups and mockups -- kept out of the repo.
 docs/
+
+# Local research write-ups and code-graph index -- like docs/, kept on disk, out of the repo.
+reports/
+research_notes/
+.codegraph/
+
+# Never commit secrets, coverage output, editor state or atomicWrite leftovers.
+.env
+.env.*
+coverage/
+*.tmp-*
+.vscode/
+.idea/
