@@ -1,8 +1,9 @@
+import "./testDataDir.js"
+import { dataDir } from "./paths.js";
 import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import {
   slugify,
@@ -14,10 +15,7 @@ import {
   listCharacters,
 } from "./characterStore.js";
 
-const charactersDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data/characters",
-);
+const charactersDir = path.join(dataDir, "characters");
 
 // Only the character files this test file itself creates get deleted -- a blanket
 // rmSync(charactersDir) would also wipe real, unrelated saved characters that happen to be

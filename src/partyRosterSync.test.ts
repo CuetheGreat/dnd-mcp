@@ -7,11 +7,12 @@
  * characters are real, disk-backed characterStore records (like encounterCharacterSync.test.ts)
  * since the rest tools actually save to them.
  */
+import "./testDataDir.js"
+import { dataDir } from "./paths.js";
 import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { Character, characterSummary } from "./character.js";
 import { save, loadOrThrow, exists, slugify } from "./characterStore.js";
 import { Campaign } from "./campaign.js";
@@ -28,10 +29,7 @@ function partyRoster(campaign: Campaign) {
   return resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) => characterSummary(character));
 }
 
-const charactersDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data/characters",
-);
+const charactersDir = path.join(dataDir, "characters");
 
 const createdNames: string[] = [];
 

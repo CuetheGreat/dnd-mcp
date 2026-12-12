@@ -1,3 +1,4 @@
+import "./testDataDir.js"
 import { describe, test } from "node:test";
 import { save, deleteCharacter } from "./characterStore.js";
 import assert from "node:assert/strict";

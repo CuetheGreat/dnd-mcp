@@ -20,7 +20,7 @@ node --import tsx --test src/dice.test.ts
 
 **Never run `node --test src` (directory form) or `node --test` with no args.** Node's test runner directory discovery in this environment also picks up `index.ts`, which calls `server.connect(transport)` on a `StdioServerTransport` — that opens stdin and hangs forever with no output, since it's waiting for MCP protocol messages, not test input. Always target test files explicitly (a specific file path or the `src/**/*.test.ts` glob used by `npm test`).
 
-`npm test` runs with `--test-concurrency=1`. Several test files (`characterStore.test.ts`, `encounterCharacterSync.test.ts`) exercise real file I/O against the same `data/characters/` directory `characterStore.ts` writes to; Node's test runner otherwise runs test *files* in parallel by default, which caused real, intermittent cross-file races (one file's cleanup deleting another's in-progress data). If you add another test file that touches `data/characters/`, keep character names unique across files rather than relying on concurrency alone.
+Tests never touch the real `data/`: any test file that can reach a store (characters, campaigns, encounters) starts with `import "./testDataDir.js"`, which points `DND_MCP_DATA_DIR` at a fresh temp folder before `paths.ts` reads it, so a single-file run is safe too. A new test file that saves anything must import it first, and build paths from `dataDir`, never `../data`. (`homebrew.test.ts` sets its own temp folder.) `npm test` still runs with `--test-concurrency=1`.
 
 ## Multi-Agent Workflow
 

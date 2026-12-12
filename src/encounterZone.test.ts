@@ -2,6 +2,7 @@
  * Covers index.ts's encounter_set_zone handler and the sizeCategory logic in start_encounter's
  * combatant-mapping branches (resolvePersistedCharacterSizeCategory in encounterService.ts).
  */
+import "./testDataDir.js"
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Encounter, type Combatant } from "./encounter.js";

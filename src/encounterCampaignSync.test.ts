@@ -3,6 +3,7 @@
  * whose combatant dropped to 0 hp gets a baseline `lastSeen` note. Uses the real
  * markDefeatedNPCs/endEncounterLogText from encounterService.ts, purely in-memory.
  */
+import "./testDataDir.js"
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Campaign } from "./campaign.js";

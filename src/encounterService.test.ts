@@ -1,8 +1,9 @@
+import "./testDataDir.js"
+import { dataDir } from "./paths.js";
 import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
@@ -11,7 +12,7 @@ import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
 
-const charactersDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data/characters");
+const charactersDir = path.join(dataDir, "characters");
 
 // Only delete the files this test creates -- never the whole directory (real saved characters live there).
 const createdNames: string[] = [];

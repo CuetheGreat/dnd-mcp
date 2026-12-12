@@ -7,11 +7,12 @@
  * handlers' response-construction logic directly against the same Character/characterStore/
  * Encounter primitives they call -- same pattern as encounterCharacterSync.test.ts.
  */
+import "./testDataDir.js"
+import { dataDir } from "./paths.js";
 import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { Character, tickConditionsList } from "./character.js";
 import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
@@ -39,10 +40,7 @@ function encounterHealResponse(encounter: Encounter, name: string, amount: numbe
   return { ...updated, combatOver: encounter.isCombatOver(), version: encounter.version };
 }
 
-const charactersDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data/characters",
-);
+const charactersDir = path.join(dataDir, "characters");
 
 const createdNames: string[] = [];
 

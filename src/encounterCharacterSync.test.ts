@@ -5,11 +5,12 @@
  * own state changes independently, with no characterStore write at all. Uses the real handler
  * logic from encounterService.ts.
  */
+import "./testDataDir.js"
+import { dataDir } from "./paths.js";
 import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { Character, tickConditionsList } from "./character.js";
 import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
@@ -20,10 +21,7 @@ import {
   syncEncounterCombatant,
 } from "./encounterService.js";
 
-const charactersDir = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../data/characters",
-);
+const charactersDir = path.join(dataDir, "characters");
 
 // Only the character files this test file itself creates get deleted -- a blanket
 // rmSync(charactersDir) would also wipe real, unrelated saved characters that happen to be

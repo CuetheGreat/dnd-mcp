@@ -3,11 +3,12 @@
  * (start_campaign's per-name collision check, delete_campaign, list_campaigns,
  * switch_campaign), via the real campaignStore functions those handlers call.
  */
-import { describe, test, before, after, afterEach } from "node:test";
+import "./testDataDir.js"
+import { dataDir } from "./paths.js";
+import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import {
   existsNamed,
   deleteNamed,
@@ -18,29 +19,11 @@ import {
   switchCampaign,
 } from "./campaignStore.js";
 
-const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
 const campaignsDir = path.join(dataDir, "campaigns");
-const campaignsDirBackup = `${campaignsDir}.bak`;
 const activePointerFile = path.join(dataDir, "active-campaign.json");
 const legacyCampaignFile = path.join(dataDir, "campaign.json");
-const activePointerFileBackup = `${activePointerFile}.bak`;
-const legacyCampaignFileBackup = `${legacyCampaignFile}.bak`;
 
 const createdNames: string[] = [];
-
-before(() => {
-  // list_campaigns' "empty list" assertion needs a genuinely empty data/campaigns/ -- move any
-  // real saved campaigns (e.g. this repo's own, once migrated) aside for the suite's duration.
-  if (fs.existsSync(campaignsDir)) {
-    fs.renameSync(campaignsDir, campaignsDirBackup);
-  }
-  if (fs.existsSync(activePointerFile)) {
-    fs.renameSync(activePointerFile, activePointerFileBackup);
-  }
-  if (fs.existsSync(legacyCampaignFile)) {
-    fs.renameSync(legacyCampaignFile, legacyCampaignFileBackup);
-  }
-});
 
 afterEach(() => {
   for (const name of createdNames) {
@@ -50,19 +33,6 @@ afterEach(() => {
   }
   createdNames.length = 0;
   fs.rmSync(activePointerFile, { force: true });
-});
-
-after(() => {
-  fs.rmSync(campaignsDir, { recursive: true, force: true });
-  if (fs.existsSync(campaignsDirBackup)) {
-    fs.renameSync(campaignsDirBackup, campaignsDir);
-  }
-  if (fs.existsSync(activePointerFileBackup)) {
-    fs.renameSync(activePointerFileBackup, activePointerFile);
-  }
-  if (fs.existsSync(legacyCampaignFileBackup)) {
-    fs.renameSync(legacyCampaignFileBackup, legacyCampaignFile);
-  }
 });
 
 // Records each name so afterEach can delete it, then calls the real start_campaign logic.

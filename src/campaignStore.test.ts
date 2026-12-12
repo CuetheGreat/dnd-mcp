@@ -1,8 +1,9 @@
-import { describe, test, before, after, afterEach } from "node:test";
+import "./testDataDir.js"
+import { dataDir } from "./paths.js";
+import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
 import { Campaign } from "./campaign.js";
 import {
   slugify,
@@ -19,36 +20,13 @@ import {
   forgetActive,
 } from "./campaignStore.js";
 
-const dataDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../data");
 const campaignsDir = path.join(dataDir, "campaigns");
-const campaignsDirBackup = `${campaignsDir}.bak`;
 const activePointerFile = path.join(dataDir, "active-campaign.json");
 const legacyCampaignFile = path.join(dataDir, "campaign.json");
-const legacyCampaignFileBackup = `${legacyCampaignFile}.bak`;
-const activePointerFileBackup = `${activePointerFile}.bak`;
 
-// Campaigns are isolated by name like characterStore.test.ts isolates by character name within a
-// single test file -- but unlike characters, list()'s "every saved campaign" assertions need a
-// genuinely empty starting directory (there's nothing to filter by for an "empty list" assertion).
-// So the whole data/campaigns/ directory -- plus the active-pointer file and the legacy
-// data/campaign.json, both process-wide singletons -- gets moved aside before the suite runs and
-// restored after, the same way the old single-file campaignStore.test.ts protected a real
-// campaign.json from being clobbered. Without this, this exact repo's own real "The Cursed Forest"
-// campaign (migrated into data/campaigns/ the first time any campaign tool runs for real) would
-// permanently break every list()-asserting test here.
+// testDataDir gives this file its own empty data folder, so list()'s "every saved campaign"
+// assertions start from nothing.
 const createdNames: string[] = [];
-
-before(() => {
-  if (fs.existsSync(campaignsDir)) {
-    fs.renameSync(campaignsDir, campaignsDirBackup);
-  }
-  if (fs.existsSync(activePointerFile)) {
-    fs.renameSync(activePointerFile, activePointerFileBackup);
-  }
-  if (fs.existsSync(legacyCampaignFile)) {
-    fs.renameSync(legacyCampaignFile, legacyCampaignFileBackup);
-  }
-});
 
 afterEach(() => {
   for (const name of createdNames) {
@@ -58,19 +36,6 @@ afterEach(() => {
   fs.rmSync(activePointerFile, { force: true });
   forgetActive();
   fs.rmSync(legacyCampaignFile, { force: true });
-});
-
-after(() => {
-  fs.rmSync(campaignsDir, { recursive: true, force: true });
-  if (fs.existsSync(campaignsDirBackup)) {
-    fs.renameSync(campaignsDirBackup, campaignsDir);
-  }
-  if (fs.existsSync(activePointerFileBackup)) {
-    fs.renameSync(activePointerFileBackup, activePointerFile);
-  }
-  if (fs.existsSync(legacyCampaignFileBackup)) {
-    fs.renameSync(legacyCampaignFileBackup, legacyCampaignFile);
-  }
 });
 
 function makeCampaign(name: string): Campaign {
