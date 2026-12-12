@@ -1883,9 +1883,9 @@ server.registerTool(
   async () => {
     assertEncounterActive(currentEncounter)
 
-    endTurn(currentEncounter)
+    const recharges = endTurn(currentEncounter)
 
-    return reply(turnSummary(currentEncounter), {
+    return reply([turnSummary(currentEncounter), ...recharges].join("\n"), {
             round: currentEncounter.round,
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
@@ -1939,6 +1939,7 @@ server.registerTool(
       caster: z.string().describe("The saved character casting"),
       spell: z.string().describe('Spell name, e.g. "Fireball"'),
       slotLevel: z.number().int().min(1).max(9).optional().describe("Slot level to cast with (upcasting); defaults to the spell's level. Ignored for a cantrip"),
+      damageType: z.string().trim().min(3).optional().describe('For a spell that offers a choice of damage type (Spirit Guardians, Fire Shield, the Prismatic colours), the one this casting deals, e.g. "necrotic"'),
       targets: z.array(z.string()).max(20).optional().describe("Combatants it affects: every creature in an area, or the one it targets. A spell with several darts or rays (Magic Missile, Scorching Ray) lists a target once per dart or ray, including the extra ones an upcast slot adds"),
       asReaction: z.boolean().optional().describe("Cast as the caster's reaction, off its turn (e.g. Shield)"),
       dmOverride: z.string().trim().min(3).optional().describe('Skip the class-list and turn checks for a reason the rules allow (e.g. "Life Domain spell", "readied action"); logged as a DM ruling'),
