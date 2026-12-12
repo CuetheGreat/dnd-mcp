@@ -7,6 +7,7 @@ import {
   findBackground2024,
   findArmor2024,
   findWeapon2024,
+  weaponProfile,
   findEquipment2024,
   findSpell2024,
   findSubclass2024,
@@ -125,6 +126,22 @@ describe("findWeapon2024", () => {
 
   test("throws for an unknown weapon", () => {
     assert.throws(() => findWeapon2024("Nonexistent Weapon"), /not found/);
+  });
+});
+
+describe("weaponProfile magic weapons", () => {
+  test("a 2024 magic weapon rolls its base weapon's dice, with the bonus from its name", () => {
+    const flameTongue = weaponProfile("Flame Tongue Longsword");
+    assert.deepEqual(flameTongue.damage, [{ dice: "1d8", type: "slashing" }]);
+    assert.equal(flameTongue.bonus, 0);
+    assert.equal(weaponProfile("Battleaxe (+1)").bonus, 1);
+  });
+
+  test("a magic name plus baseWeapon finds the 2024 variant; without one it asks for a base", () => {
+    assert.equal(weaponProfile("Flame Tongue", { baseWeapon: "Longsword" }).name, "Flame Tongue Longsword");
+    assert.throws(() => weaponProfile("Flame Tongue"), /no damage dice of its own: give the inventory item a baseWeapon/);
+    assert.deepEqual(weaponProfile("Weapon, +2", { baseWeapon: "Rapier" }), { name: "Weapon, +2 (Rapier)", damage: [{ dice: "1d8", type: "piercing" }], finesse: true, ranged: false, bonus: 2 });
+    assert.equal(weaponProfile("Weapon, +1, +2, or +3", { baseWeapon: "Longsword" }).bonus, 0);
   });
 });
 

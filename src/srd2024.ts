@@ -9,7 +9,8 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import type { Ability } from "./character.js"
-import { byName, findResourceIn, homebrewMark, isWeapon, readCategory, readHomebrew, srdSlugify } from "./srd.js"
+import { readJson } from "./atomicWrite.js"
+import { byName, findResourceIn, homebrewMark, isWeapon, readCategory, readHomebrew, srdFileFor, srdSlugify } from "./srd.js"
 
 const srd2024Dir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -75,41 +76,125 @@ export function findWeapon2024(name: string): unknown {
 }
 
 type DamagePart = { damage_dice: string; damage_type: { name: string } }
+/** An extra part rolled on a hit; no damage_type means the base weapon's type, `vs` limits it to one creature type. */
+type ExtraPart = { damage_dice: string; damage_type?: { name: string }; vs?: string }
 type WeaponEntry = {
   name: string
   damage_dice?: string
   damage_type?: { name: string }
   damage?: DamagePart
-  extra_damage?: DamagePart[]
+  extra_damage?: ExtraPart[]
   properties?: Array<{ name?: string; property?: { name: string } }>
   weapon_range?: string
+  bonus?: number
+  base_weapon?: string
+  /** A 2024 SRD magic weapon's base weapon, in full. */
+  weapon?: WeaponEntry | null
 }
 
 export interface WeaponProfile {
   name: string
-  /** The weapon's own dice first, then extra parts (e.g. "5d10 thunder") that ride along on a hit. */
-  damage: Array<{ dice: string; type: string }>
+  /** damage[0] is the weapon's own dice; the rest are extra parts rolled on a hit. `vs` (lowercase creature type, e.g. "dragon") limits an extra to targets of that type. */
+  damage: Array<{ dice: string; type: string; vs?: string }>
   finesse: boolean
   ranged: boolean
+  /** The catalog's +N to attack and damage rolls (0 when none). */
+  bonus: number
+}
+
+const ownDice = (e: WeaponEntry): DamagePart | undefined =>
+  e.damage ?? (e.damage_dice && e.damage_type ? { damage_dice: e.damage_dice, damage_type: e.damage_type } : undefined)
+const readExact = (dir: string, name: string) => {
+  const file = srdFileFor(dir, name)
+  return file ? readJson<WeaponEntry>(file) : undefined
+}
+const bySlug = <T extends { name: string }>(entries: T[], name: string) => entries.find(e => srdSlugify(e.name) === srdSlugify(name))
+/** "Battleaxe (+1)" and the 2014 "Weapon, +1" carry their bonus only in the name; "Weapon, +1, +2, or +3" names several, so none (the copy's own bonus decides). */
+function nameBonus(name: string): number {
+  const bonuses = name.match(/\+\d+/g) ?? []
+  return bonuses.length === 1 ? Number(bonuses[0].slice(1)) : 0
+}
+
+/** A homebrew or SRD 2024 weapon, by exact name. */
+function exactWeapon(name: string): WeaponEntry | undefined {
+  return bySlug(homebrewWeapons() as WeaponEntry[], name) ?? readExact(path.join(srd2024Dir, "weapons"), name)
+}
+
+/** A 2024 SRD magic item built on a base weapon ("Flame Tongue Longsword", "Battleaxe (+1)"), by exact name. */
+function magicWeapon2024(name: string): WeaponEntry | undefined {
+  const entry = readExact(path.join(srd2024Dir, "magic-items"), name)
+  return entry?.weapon ? entry : undefined
+}
+
+/** The magic half of a magic weapon whose base is chosen separately: homebrew first, then 2014 and 2024 SRD magic items. */
+function magicEntry(name: string): WeaponEntry | undefined {
+  return (
+    bySlug([...readHomebrew<WeaponEntry>("equipment"), ...readHomebrew<WeaponEntry>("magic-items")], name) ??
+    readExact(path.join(srd2024Dir, "../srd/magic-items"), name) ??
+    readExact(path.join(srd2024Dir, "magic-items"), name)
+  )
+}
+
+const extras = (parts: ExtraPart[] | undefined, baseType: string) =>
+  (parts ?? []).map(d => ({ dice: d.damage_dice, type: d.damage_type?.name.toLowerCase() ?? baseType, ...(d.vs && { vs: d.vs.toLowerCase() }) }))
+
+function profile(name: string, weapon: WeaponEntry, bonus: number, extra?: ExtraPart[]): WeaponProfile {
+  const base = ownDice(weapon)!
+  const type = base.damage_type.name.toLowerCase()
+  const properties = (weapon.properties ?? []).map(p => (p.property?.name ?? p.name ?? "").toLowerCase())
+  return {
+    name,
+    damage: [{ dice: base.damage_dice, type }, ...extras(extra, type)],
+    finesse: properties.includes("finesse"),
+    ranged: properties.includes("ammunition") || weapon.weapon_range === "Ranged",
+    bonus,
+  }
+}
+
+/** A weapon whose own entry carries dice: an SRD 2024 or homebrew weapon, or a 2024 SRD magic weapon. */
+function withOwnDice(name: string): WeaponProfile | undefined {
+  const weapon = exactWeapon(name)
+  if (weapon && ownDice(weapon)) return profile(weapon.name, weapon, weapon.bonus ?? 0, weapon.extra_damage)
+  const magic = magicWeapon2024(name)
+  // The 2024 text says only "determined by rarity", so the name is the source of the bonus; extras stay as text.
+  return magic && profile(magic.name, magic.weapon!, nameBonus(magic.name))
+}
+
+/** A base weapon for a magic entry: must have dice of its own, so bases never chain. Shared with homebrew.ts's base_weapon check. */
+export function baseWeaponProfile(name: string): WeaponProfile {
+  const base = withOwnDice(name)
+  if (!base) throw new Error(`Base weapon "${name}" not found, or has no damage dice of its own. Use an exact weapon name, e.g. "Longsword".`)
+  return base
+}
+
+function onBase(magic: WeaponEntry, baseName: string): WeaponProfile {
+  const base = baseWeaponProfile(baseName)
+  return { ...base, name: `${magic.name} (${base.name})`, damage: [base.damage[0], ...extras(magic.extra_damage, base.damage[0].type)], bonus: magic.bonus ?? nameBonus(magic.name) }
 }
 
 /**
- * What a weapon attack rolls: an SRD 2024 weapon (its 2024 shape) or a homebrew weapon, mundane or
- * magic (the 2014 shape, with optional extra_damage). Exact name only,
- * since a fuzzy match would silently roll another weapon's dice.
+ * What a weapon attack rolls, by exact name only (a fuzzy match would silently roll another weapon's dice):
+ * a weapon with its own dice (SRD 2024, or homebrew in the 2014 shape with optional extra_damage), then a
+ * 2024 SRD magic weapon, then a magic entry on `baseWeapon` ("Flame Tongue" + "Longsword"), then a
+ * homebrew weapon's own base_weapon.
  */
-export function weaponProfile(name: string): WeaponProfile {
-  const entry = findWeapon2024(name) as WeaponEntry
-  if (srdSlugify(entry.name) !== srdSlugify(name)) throw new Error(`Weapon "${name}" not found (closest is "${entry.name}"). Use the exact name.`)
-  const base = entry.damage ?? (entry.damage_dice && entry.damage_type ? { damage_dice: entry.damage_dice, damage_type: entry.damage_type } : undefined)
-  if (!base) throw new Error(`${entry.name} has no damage dice to roll.`)
-  const properties = (entry.properties ?? []).map(p => (p.property?.name ?? p.name ?? "").toLowerCase())
-  return {
-    name: entry.name,
-    damage: [base, ...(entry.extra_damage ?? [])].map(d => ({ dice: d.damage_dice, type: d.damage_type.name.toLowerCase() })),
-    finesse: properties.includes("finesse"),
-    ranged: properties.includes("ammunition") || entry.weapon_range === "Ranged",
+export function weaponProfile(name: string, options: { baseWeapon?: string } = {}): WeaponProfile {
+  const own = withOwnDice(name)
+  if (own) return own
+  if (options.baseWeapon) {
+    const variant = magicWeapon2024(`${name} ${options.baseWeapon}`)
+    if (variant) return profile(variant.name, variant.weapon!, nameBonus(variant.name))
+    const magic = magicEntry(name)
+    if (!magic) throw new Error(`Magic weapon "${name}" not found. Use the exact name.`)
+    return onBase(magic, options.baseWeapon)
   }
+  const weapon = exactWeapon(name)
+  if (weapon?.base_weapon) return onBase(weapon, weapon.base_weapon)
+  if (weapon || magicEntry(name)) {
+    throw new Error(`"${name}" has no damage dice of its own: give the inventory item a baseWeapon (e.g. "Longsword").`)
+  }
+  const closest = findWeapon2024(name) as WeaponEntry // throws its own "not found" when nothing is close
+  throw new Error(`Weapon "${name}" not found (closest is "${closest.name}"). Use the exact name.`)
 }
 
 export function findSubclass2024(name: string): unknown {

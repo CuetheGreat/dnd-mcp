@@ -158,10 +158,8 @@ describe("adding homebrew", () => {
     removeHomebrew("weapon", "Waxblade")
   })
 
-  test("a weapon needs damage dice and an armor needs armor_class", () => {
-    const { damage, ...noDamage } = waxblade
-    void damage
-    assert.throws(() => addHomebrew("weapon", noDamage), /weapon: damage: Required/)
+  test("a weapon's damage dice must parse, and an armor needs armor_class", () => {
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, damage: { damage_dice: "d8x", damage_type: { name: "Slashing" } } }), /weapon: damage\.damage_dice: invalid dice notation/)
     assert.throws(() => addHomebrew("armor", { name: "Wax Mail" }), /armor: armor_class: Required/)
   })
 
@@ -337,9 +335,32 @@ describe("weapon attacks", () => {
   afterEach(() => mock.restoreAll())
 
   test("weaponProfile reads SRD 2024 weapons and refuses a near-miss name", () => {
-    assert.deepEqual(srd2024.weaponProfile("Rapier"), { name: "Rapier", damage: [{ dice: "1d8", type: "piercing" }], finesse: true, ranged: false })
+    assert.deepEqual(srd2024.weaponProfile("Rapier"), { name: "Rapier", damage: [{ dice: "1d8", type: "piercing" }], finesse: true, ranged: false, bonus: 0 })
     assert.equal(srd2024.weaponProfile("Longbow").ranged, true)
     assert.throws(() => srd2024.weaponProfile("Rapie"), /closest is "Rapier"/)
+  })
+
+  test("a homebrew weapon on a base_weapon rolls the base's dice with its own bonus and extras", () => {
+    addHomebrew("weapon", { name: "Moon Sickle", rarity: { name: "Uncommon" }, base_weapon: "Sickle", bonus: 1, extra_damage: [{ damage_dice: "1d6", vs: "Fiend" }] })
+    assert.deepEqual(srd2024.weaponProfile("Moon Sickle"), {
+      name: "Moon Sickle (Sickle)",
+      damage: [{ dice: "1d4", type: "slashing" }, { dice: "1d6", type: "slashing", vs: "fiend" }],
+      finesse: false,
+      ranged: false,
+      bonus: 1,
+    })
+  })
+
+  test("an any-sword weapon needs a baseWeapon per copy", () => {
+    addHomebrew("weapon", { name: "Wyrmbane", rarity: { name: "Rare" }, extra_damage: [{ damage_dice: "3d6", vs: "dragon" }] })
+    assert.throws(() => srd2024.weaponProfile("Wyrmbane"), /"Wyrmbane" has no damage dice of its own/)
+    assert.deepEqual(srd2024.weaponProfile("Wyrmbane", { baseWeapon: "Greatsword" }).damage, [{ dice: "2d6", type: "slashing" }, { dice: "3d6", type: "slashing", vs: "dragon" }])
+  })
+
+  test("base_weapon can't come with damage, and must be a weapon with its own dice", () => {
+    const sword = { damage_dice: "1d8", damage_type: { name: "Slashing" } }
+    assert.throws(() => addHomebrew("weapon", { name: "Twinblade", base_weapon: "Longsword", damage: sword }), /base_weapon: give damage or base_weapon, not both/)
+    assert.throws(() => addHomebrew("weapon", { name: "Twinblade", base_weapon: "Longswrd" }), /base_weapon: Base weapon "Longswrd" not found/)
   })
 
   test("a homebrew magic weapon rolls its dice with DEX for finesse, plus its extra thunder damage, in a fight", async () => {

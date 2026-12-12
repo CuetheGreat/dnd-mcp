@@ -11,6 +11,7 @@ import { z } from "zod"
 import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import { parseDamageNotation, parseNotation } from "./dice.js"
 import { homebrewDir, srdFileFor, srdSlugify } from "./srd.js"
+import { baseWeaponProfile } from "./srd2024.js"
 
 export const HOMEBREW_KINDS = ["monster", "weapon", "armor", "item"] as const
 export type HomebrewKind = (typeof HOMEBREW_KINDS)[number]
@@ -117,9 +118,24 @@ const itemBase = {
 export const weaponInput = z
   .object({
     ...itemBase,
-    damage: damage.describe('e.g. { damage_dice: "1d8", damage_type: { name: "Slashing" } }'),
+    damage: damage
+      .optional()
+      .describe('The weapon\'s own dice, e.g. { damage_dice: "1d8", damage_type: { name: "Slashing" } }. Leave out for a magic weapon built on a base weapon (base_weapon), or on one chosen per copy (an "any sword")'),
+    base_weapon: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe('The weapon this magic weapon is built on, whose dice, type and properties it rolls, e.g. "Sickle". Not with damage; leave both out to choose the base per copy'),
+    bonus: z.number().int().min(1).max(3).optional().describe("The +N to attack and damage rolls of a +1/+2/+3 weapon"),
     two_handed_damage: damage.optional(),
-    extra_damage: z.array(damage).optional().describe('Damage added on every hit, e.g. [{ damage_dice: "1d6", damage_type: { name: "Fire" } }]'),
+    extra_damage: z
+      .array(damage.extend({ damage_type: named.optional(), vs: z.string().trim().min(1).optional() }))
+      .optional()
+      .describe(
+        'Damage added on every hit, e.g. [{ damage_dice: "1d6", damage_type: { name: "Fire" } }]. No damage_type means the base weapon\'s type; ' +
+          'vs limits it to one creature type, e.g. { damage_dice: "3d6", vs: "dragon" }',
+      ),
     properties: z.array(named).optional().describe('e.g. [{ name: "Finesse" }, { name: "Light" }]'),
     weapon_category: z.string().optional().describe('"Simple" or "Martial"'),
     weapon_range: z.enum(["Melee", "Ranged"]).optional(),
@@ -164,6 +180,15 @@ const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx:
         ctx.addIssue({ code: "custom", path: ["actions", i, "usage", "min_value"], message: 'a recharge needs min_value (Recharge 5-6 is { type: "recharge on roll", dice: "1d6", min_value: 5 })' })
       }
     })
+  },
+  weapon: (w, ctx) => {
+    if (w.base_weapon === undefined) return
+    if (w.damage) ctx.addIssue({ code: "custom", path: ["base_weapon"], message: "give damage or base_weapon, not both" })
+    try {
+      baseWeaponProfile(w.base_weapon as string)
+    } catch (error) {
+      ctx.addIssue({ code: "custom", path: ["base_weapon"], message: (error as Error).message })
+    }
   },
   armor: (e, ctx) => rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon"),
   item: (e, ctx) => {
