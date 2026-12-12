@@ -110,3 +110,39 @@ describe("castSpell", () => {
     assert.ok(loadOrThrow("Heal Patient").hp >= 15)
   })
 })
+
+describe("castSpell rules", () => {
+  test("the same cantrip twice in one turn is refused", () => {
+    caster("Rule Wiz", "Wizard", 5)
+    const encounter = new Encounter([pc("Rule Wiz"), monster("Rule Rat")])
+    castSpell(encounter, { caster: "Rule Wiz", spell: "Fire Bolt", targets: ["Rule Rat"] })
+    assert.throws(() => castSpell(encounter, { caster: "Rule Wiz", spell: "Fire Bolt", targets: ["Rule Rat"] }), /already used its action/)
+  })
+
+  test("a downed caster can't cast, and spends nothing trying", () => {
+    caster("Down Cleric", "Cleric", 1, { hp: 0, conditions: [{ name: "Unconscious" }] })
+    assert.throws(() => castSpell(null, { caster: "Down Cleric", spell: "Cure Wounds", targets: ["Down Cleric"] }), /can't cast/)
+    assert.equal(loadOrThrow("Down Cleric").getResource(slotResourceName(1))?.current, 2)
+  })
+
+  test("concentration ends on a rest, on incapacitation, and at 0 HP", () => {
+    const cleric = caster("End Cleric", "Cleric", 3)
+    cleric.concentration = "Bless"
+    cleric.shortRest()
+    assert.equal(cleric.concentration, undefined)
+    cleric.concentration = "Bless"
+    cleric.addCondition("Stunned")
+    assert.equal(cleric.concentration, undefined)
+    cleric.removeCondition("Stunned")
+    cleric.concentration = "Bless"
+    cleric.takeDamage(500)
+    assert.match(cleric.concentrationCheck ?? "", /drops to 0 HP and loses concentration on Bless/)
+  })
+
+  test("a Warlock casts with the pact slot's level by default, and only that level", () => {
+    caster("Pact Lock", "Warlock", 5)
+    const { line } = castSpell(null, { caster: "Pact Lock", spell: "Hex" })
+    assert.match(line, /level 3 slot/)
+    assert.throws(() => castSpell(null, { caster: "Pact Lock", spell: "Hex", slotLevel: 1 }), /Pact Magic slots are level 3/)
+  })
+})

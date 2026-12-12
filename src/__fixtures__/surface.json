@@ -18,6 +18,7 @@
     "character_add_trait",
     "character_attack",
     "character_death_save",
+    "character_end_concentration",
     "character_equip_item",
     "character_grant_inspiration",
     "character_heal",

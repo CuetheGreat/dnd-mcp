@@ -919,10 +919,10 @@ export class Character {
   takeDamage(amount: number, options?: { critical?: boolean; damageType?: string }): number {
     if (amount < 0) throw new Error(`Damage can't be negative, got ${amount}.`)
     if (options?.damageType && this.resistanceSource(options.damageType)) amount = Math.floor(amount / 2)
+    const spell = this.concentration
     const hp = this.loseHP(amount, options)
     this.concentrationCheck = undefined
-    if (this.concentration && amount > 0) {
-      const spell = this.concentration
+    if (spell && amount > 0) {
       if (hp === 0) {
         this.concentration = undefined
         this.concentrationCheck = `${this.name} drops to 0 HP and loses concentration on ${spell}`
@@ -1088,6 +1088,8 @@ export class Character {
     options?: { level?: number; roundsRemaining?: number },
   ): void {
     this.conditions = addConditionToList(this.conditions, name, options)
+    // 5e: concentration ends when the caster is Incapacitated (or worse).
+    if (this.isIncapacitated()) this.concentration = undefined
   }
 
   /** Removes an active condition by name -- see `removeConditionFromList` for the Exhaustion-level rule. */
@@ -1366,6 +1368,8 @@ export class Character {
    * doesn't survive one.
    */
   shortRest(): void {
+    // A rest outlasts almost every concentration spell (most run a minute, the longest an hour).
+    this.concentration = undefined
     for (const r of this.resources) {
       if (r.recharge === "shortRest" || r.recharge === "both") {
         r.current = r.max
@@ -1386,6 +1390,7 @@ export class Character {
     // 5e (2014 and 2024): a long rest needs at least 1 hp to start.
     if (this.hp === 0 && !this.isDead()) throw new Error(`${this.name} is at 0 hp and can't benefit from a long rest.`)
     this.heal(this.maxHP)
+    this.concentration = undefined
     this.hitDiceRemaining = this.level ?? 1
     for (const r of this.resources) {
       if (r.recharge === "longRest" || r.recharge === "both") {

@@ -1939,7 +1939,7 @@ server.registerTool(
       caster: z.string().describe("The saved character casting"),
       spell: z.string().describe('Spell name, e.g. "Fireball"'),
       slotLevel: z.number().int().min(1).max(9).optional().describe("Slot level to cast with (upcasting); defaults to the spell's level. Ignored for a cantrip"),
-      targets: z.array(z.string()).max(20).optional().describe("Combatants it affects: every creature in an area, or the one it targets"),
+      targets: z.array(z.string()).max(20).optional().describe("Combatants it affects: every creature in an area, or the one it targets. A spell with several darts or rays (Magic Missile, Scorching Ray) lists a target once per dart or ray, including the extra ones an upcast slot adds"),
       asReaction: z.boolean().optional().describe("Cast as the caster's reaction, off its turn (e.g. Shield)"),
       dmOverride: z.string().trim().min(3).optional().describe('Skip the class-list and turn checks for a reason the rules allow (e.g. "Life Domain spell", "readied action"); logged as a DM ruling'),
     }).strict(),
@@ -1947,6 +1947,22 @@ server.registerTool(
   async input => {
     const { line, ...result } = castSpell(currentEncounter, input)
     return reply(line, result)
+  },
+)
+
+server.registerTool(
+  "character_end_concentration",
+  {
+    title: "End a character's concentration",
+    description: "End the concentration spell a saved character holds: its duration ran out, they chose to drop it, or something the server doesn't track ended it. Damage, incapacitation, rests and casting another concentration spell already end it.",
+    inputSchema: z.object({ name: z.string().describe("Name of the character") }).strict(),
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    const spell = character.concentration
+    character.concentration = undefined
+    saveAndSync(character)
+    return reply(spell ? `${character.name} stops concentrating on ${spell}` : `${character.name} wasn't concentrating on anything`, { name: character.name, ended: spell ?? null })
   },
 )
 

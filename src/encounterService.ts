@@ -29,7 +29,7 @@ import { Encounter, type Combatant, type EncounterSnapshot, type TurnState } fro
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
-import { prepareSpell, slotResourceName, syncSpellSlots } from "./spellcasting.js"
+import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
 import { findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
 import { findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
@@ -859,8 +859,13 @@ export interface CastSpellInput {
  */
 export function castSpell(encounter: Encounter | null, input: CastSpellInput): { line: string; lines: string[]; slotsLeft?: number; concentration?: string } {
   const caster = loadOrThrow(input.caster)
+  if (caster.isDead() || caster.hp === 0 || caster.isIncapacitated()) throw new Error(`${caster.name} can't cast: dead, at 0 HP, or incapacitated.`)
   syncSpellSlots(caster)
-  const spell = prepareSpell(caster, input.spell, input.slotLevel)
+  // Pact Magic casts every spell with the pact slot's level.
+  const { slots, recharge } = spellSlotsFor(caster)
+  const pactLevel = recharge === "both" ? [...slots.keys()][0] : undefined
+  if (pactLevel && input.slotLevel && input.slotLevel !== pactLevel) throw new Error(`${caster.name}'s Pact Magic slots are level ${pactLevel}; they can't cast with a level ${input.slotLevel} slot.`)
+  const spell = prepareSpell(caster, input.spell, input.slotLevel ?? pactLevel)
   if (spell.offList && !input.dmOverride) {
     throw new Error(`${spell.name} isn't on the ${caster.characterClass} spell list. Pass dmOverride with the reason if a feature grants it (e.g. "Life Domain spell").`)
   }
@@ -880,7 +885,8 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
     if (cost !== "reaction" && spell.level > 0 && encounter!.combatantNamed(caster.name).turnState?.slotUsed) {
       throw new Error(`${caster.name} has already spent a spell slot this turn: only one per turn (a cantrip is still fine).`)
     }
-    commitTurn = checkTurnCost(encounter!, caster.name, cost, spell.name)
+    // No actionName: every target resolves in this one call, so a repeat cast is a new action.
+    commitTurn = checkTurnCost(encounter!, caster.name, cost)
   }
   if (spell.level > 0 && !caster.useResource(slotResourceName(spell.slotLevel))) {
     const left = caster.resources.filter(r => r.name.startsWith("Spell slots")).map(r => `${r.name.replace("Spell slots ", "")}: ${r.current}/${r.max}`)
