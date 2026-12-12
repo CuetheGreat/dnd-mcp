@@ -187,6 +187,17 @@ export function save(campaign: Campaign): void {
   setActive(campaign.name)
 }
 
+/** Prefix of a log entry recording a DM ruling that went around a rule (see logRuling). */
+export const RULING_PREFIX = "DM ruling: "
+
+/** Logs a DM ruling that bypassed a rule to the active campaign, so it stays visible; a no-op with no campaign. */
+export function logRuling(text: string): void {
+  if (!exists()) return
+  const campaign = load()
+  campaign.addLogEntry(RULING_PREFIX + text)
+  save(campaign)
+}
+
 export function load(): Campaign {
   const name = getActiveName()
   if (!name || !existsNamed(name)) {

@@ -7,7 +7,7 @@ import path from "path";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { attackOnTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
@@ -731,4 +731,51 @@ test("looted catalog items arrive with their mechanics", () => {
   const c = persisted("Loot Catalog");
   depositLoot({ creature: "Knight", items: [{ name: "Chain Mail (+1)" }], gp: 0 } as Parameters<typeof depositLoot>[0], c, null);
   assert.deepEqual(load(c.name).inventory.map(i => [i.name, i.slot, i.acBonus]), [["Chain Mail (+1)", "armor", 1]]);
+});
+
+describe("turn order and action economy", () => {
+  const fight = () =>
+    new Encounter([
+      combatant({ name: "Owlbear", monsterName: "Owlbear", initiative: 20, ac: 13, hp: 59, maxHp: 59 }),
+      combatant({ name: "Rat", monsterName: "Giant Rat", initiative: 10, ac: 10, hp: 50, maxHp: 50 }),
+    ]);
+
+  test("off its turn a combatant may only use its reaction, once a round", () => {
+    const encounter = fight();
+    assert.throws(() => attackOnTurn(encounter, { attacker: "Rat", target: "Owlbear", action: "Bite" }), /Owlbear's turn/);
+    attackOnTurn(encounter, { attacker: "Rat", target: "Owlbear", action: "Bite", asReaction: true });
+    assert.throws(() => attackOnTurn(encounter, { attacker: "Rat", target: "Owlbear", action: "Bite", asReaction: true }), /reaction/);
+  });
+
+  test("a Multiattack action allows its attacks, then refuses; next turn resets", () => {
+    const encounter = fight();
+    assert.equal(attacksPerAction(encounter.combatantNamed("Owlbear")), 2);
+    attackOnTurn(encounter, { attacker: "Owlbear", target: "Rat", action: "Beak" });
+    attackOnTurn(encounter, { attacker: "Owlbear", target: "Rat", action: "Claws" });
+    assert.throws(() => attackOnTurn(encounter, { attacker: "Owlbear", target: "Rat", action: "Claws" }), /already used its action/);
+    encounter.nextTurn();
+    encounter.nextTurn();
+    attackOnTurn(encounter, { attacker: "Owlbear", target: "Rat", action: "Beak" });
+  });
+
+  test("a refused attack spends nothing; dmOverride skips the check", () => {
+    const encounter = fight();
+    assert.throws(() => attackOnTurn(encounter, { attacker: "Owlbear", target: "Nobody", action: "Beak" }), /not found/);
+    assert.equal(encounter.combatantNamed("Owlbear").turnState, undefined);
+    attackOnTurn(encounter, { attacker: "Rat", target: "Owlbear", action: "Bite", dmOverride: "readied action" });
+    assert.equal(encounter.combatantNamed("Rat").turnState, undefined);
+  });
+
+  test("checkTurnCost covers bonus actions, and a saved Fighter gets Extra Attack at 5", () => {
+    const encounter = fight();
+    checkTurnCost(encounter, "Owlbear", "bonus")();
+    assert.throws(() => checkTurnCost(encounter, "Owlbear", "bonus"), /bonus action/);
+    const fighter = persisted("Turn Fighter");
+    fighter.characterClass = "Fighter";
+    fighter.level = 5;
+    save(fighter);
+    assert.equal(attacksPerAction(combatant({ name: "Turn Fighter", isPersistedCharacter: true })), 2);
+    assert.equal(attacksPerAction(combatant({ name: "Ad hoc" })), 1);
+    assert.equal(attacksPerAction(encounter.combatantNamed("Rat")), 1);
+  });
 });

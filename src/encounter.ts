@@ -54,6 +54,17 @@ export interface Combatant {
   tempHp?: number
   /** Set once the body has been searched (loot_creature), so it can't be looted twice. */
   looted?: boolean
+  /** What this combatant has spent since its turn began; undefined is a fresh turn. Reset when its next turn starts. */
+  turnState?: TurnState
+}
+
+/** One turn's action economy (see encounterService's spendTurnCost). */
+export interface TurnState {
+  actionUsed?: boolean
+  bonusUsed?: boolean
+  reactionUsed?: boolean
+  /** Attacks still owed by an Attack action already taken this turn (Extra Attack, Multiattack). */
+  attacksLeft?: number
 }
 
 /** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */
@@ -164,7 +175,18 @@ export class Encounter {
     const { turnIndex, roundsAdvanced } = this.scanForward(this.turnIndex)
     this.turnIndex = turnIndex
     this.round += roundsAdvanced
-    return this.getCurrentTurn()
+    const current = this.getCurrentTurn()
+    // A new turn: action, bonus action, attacks and (5e) the reaction all come back.
+    delete current.turnState
+    return current
+  }
+
+  /** Records what a combatant has spent this turn. */
+  setTurnState(name: string, turnState: TurnState): Combatant {
+    const combatant = this.combatantNamed(name)
+    combatant.turnState = turnState
+    this.version++
+    return combatant
   }
 
   /**

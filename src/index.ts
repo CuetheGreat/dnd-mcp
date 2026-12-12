@@ -16,6 +16,7 @@ import {
   save as saveCampaign,
   deleteNamed as deleteCampaignNamed,
   isActive as isActiveCampaign,
+  logRuling,
   list as listCampaignsStore,
   startCampaign,
   switchCampaign,
@@ -37,6 +38,9 @@ import { askOracle, oracleCandidates } from "./oracle.js"
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
   applyEncounterDamage,
+  assertOwnTurn,
+  attackOnTurn,
+  checkTurnCost,
   defenseAgainst,
   loadEncounterSnapshot,
   encounterAttack,
@@ -504,6 +508,12 @@ server.registerTool(
     return reply(rollText(result), { ...result, flavor: flavorForRoll(result) })
   },
 )
+
+/** Turn-order escape hatches shared by the attack tools (see encounterService's checkTurnCost). */
+const turnRuleSchema = {
+  asReaction: z.boolean().optional().describe("In a fight: this attack is the attacker's reaction (e.g. an opportunity attack), allowed off its turn, once per round"),
+  dmOverride: z.string().trim().min(3).optional().describe('In a fight: skip the turn-order check for an attack the rules allow some other way (e.g. "legendary action", "readied action"); logged as a DM ruling'),
+}
 
 const advantageSchema = {
   advantage: z.boolean().default(false).describe("Roll twice and keep the higher"),
@@ -1059,6 +1069,7 @@ server.registerTool(
         .describe(
           "Whether this attack is within 5 feet of the target (melee range). Defaults to false since nothing else here tracks range -- pass true explicitly for melee attacks against a Prone/Paralyzed/Unconscious target to get their range-dependent effects.",
         ),
+      ...turnRuleSchema,
     }).strict(),
   },
   async ({
@@ -1076,12 +1087,18 @@ server.registerTool(
     targetConditions,
     targetName,
     withinFiveFeet,
+    asReaction,
+    dmOverride,
   }) => {
     // No save() needed here -- attack() doesn't mutate the attacker's stored state
     // (applying resulting damage to whoever got hit is a separate take_damage call).
     const character = loadOrThrow(name)
     let resolvedTargetConditions: { name: string }[]
     let targetType: string | undefined
+    // In a fight, a combatant's attack counts against its turn, as in encounter_attack.
+    const inFight = currentEncounter?.combatants.some(c => c.name === character.name) ?? false
+    const commitTurn = inFight && !dmOverride ? checkTurnCost(currentEncounter!, character.name, asReaction ? "reaction" : "attack") : undefined
+    if (inFight && dmOverride) logRuling(`${character.name} attacked outside the turn rules: ${dmOverride}`)
     if (targetName) {
       assertEncounterActive(currentEncounter)
       const targetCombatant = currentEncounter.combatantNamed(targetName)
@@ -1093,10 +1110,12 @@ server.registerTool(
     const options = { proficient, advantage, disadvantage, vulnerable, resistant, immune, targetConditions: resolvedTargetConditions, withinFiveFeet }
     if (weapon) {
       const { line, attack, ...rest } = weaponAttack(character, weapon, targetAC, { ...options, ability, targetName, targetType })
+      commitTurn?.()
       return reply(line, { ...attack, ...rest, flavor: flavorForAttack(attack, rest.ability) })
     }
     if (!ability || !damageNotation) throw new Error('Pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").')
     const result = character.attack(ability, damageNotation, targetAC, options)
+    commitTurn?.()
     return reply(attackLine(character.name, result, targetName), { ...result, flavor: flavorForAttack(result, ability) })
   },
 )
@@ -1172,6 +1191,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
+    if (currentEncounter?.combatants.some(c => c.name === character.name)) assertOwnTurn(currentEncounter, character.name, "A death save")
     const outcome = character.rollDeathSave()
     saveAndSync(character)
     return reply(
@@ -1999,7 +2019,7 @@ server.registerTool(
       "or ability and damageNotation for anything else (no weapon-slot item's bonus applies then, e.g. a spell attack). A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
       "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
       "or no damage. Multiattack and area effects: call once per attack or per target. A monster result carries actionText, the action's full text: when the line says the hit has an extra effect (a poison save, prone, a grapple), resolve it from that text with character_ability_check/roll_check and the encounter tools. A target in the melee zone counts as within 5 ft " +
-      "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",
+      "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Turn order is enforced: the attacker must be the combatant whose turn it is, and its Attack action covers its attacks per action (Extra Attack, Multiattack); off its turn it can only use its reaction (asReaction, e.g. an opportunity attack). Returns a roll line to show the player.",
     inputSchema: z.object({
       attacker: z.string().describe("Combatant making the attack"),
       target: z.string().describe("Combatant being attacked"),
@@ -2014,11 +2034,12 @@ server.registerTool(
       resistant: z.boolean().optional().describe("Override only: omit and the target's own resistances (stat block, or a saved character's items/traits) apply per damage type"),
       immune: z.boolean().optional().describe("Override only: omit and the target's own immunities (stat block) apply per damage type. A conditional defense (\"from nonmagical weapons\") is reported in the reply, never applied on its own"),
       withinFiveFeet: z.boolean().optional().describe('Whether the attacker is within 5 ft of the target. Given, it wins over the target\'s zone; omitted, a target in the "melee" zone counts as within 5 ft and any other target doesn\'t'),
+      ...turnRuleSchema,
     }).strict(),
   },
   async input => {
     assertEncounterActive(currentEncounter)
-    const { line, ...outcome } = encounterAttack(currentEncounter, input)
+    const { line, ...outcome } = attackOnTurn(currentEncounter, input)
     return reply(line, outcome)
   },
 )

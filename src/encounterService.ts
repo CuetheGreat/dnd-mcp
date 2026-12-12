@@ -10,7 +10,7 @@ import fs from "fs"
 import path from "path"
 import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import type { Campaign } from "./campaign.js"
-import { campaignEncounterFile, getActiveName } from "./campaignStore.js"
+import { campaignEncounterFile, getActiveName, logRuling } from "./campaignStore.js"
 import {
   abilityModifier,
   exhaustionPenalty,
@@ -25,13 +25,13 @@ import {
 import { addItemFromCatalog } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
-import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
+import { Encounter, type Combatant, type EncounterSnapshot, type TurnState } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
 import { findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
-import { findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
+import { findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
 
 /** One raw combatant as passed to start_encounter, before it's resolved to a persisted character, SRD monster, or ad-hoc entry. */
 export interface CombatantInput {
@@ -731,6 +731,101 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     combatOver: encounter.isCombatOver(),
     version: encounter.version,
   }
+}
+
+/* -- Turn order and action economy -- */
+
+export type TurnCost = "attack" | "action" | "bonus" | "reaction"
+
+/** Total attacks per Attack action granted by these 2024 class features (Fighter's upgrades replace Extra Attack). */
+const EXTRA_ATTACK_FEATURES: Record<string, number> = { "Extra Attack": 2, "Two Extra Attacks": 3, "Three Extra Attacks": 4 }
+const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 }
+
+/**
+ * How many attacks one Attack action allows: a saved character's from its class's Extra Attack
+ * features at its level; a monster's from its Multiattack text ("makes two attacks"); else 1.
+ * shortcut: a Multiattack read as its first number word undercounts "makes one bite and one claw"
+ * (a handful of SRD monsters): resolve those extra attacks with dmOverride.
+ */
+export function attacksPerAction(combatant: Combatant): number {
+  if (combatant.isPersistedCharacter) {
+    const character = loadOrThrow(combatant.name)
+    if (!character.characterClass) return 1
+    let classData: { features: Array<{ name: string; gained_at: Array<{ level: number }> }> }
+    try {
+      classData = findClass2024(character.characterClass) as typeof classData
+    } catch {
+      return 1 // a homebrew or misspelled class: no Extra Attack data
+    }
+    const level = character.level ?? 1
+    return classData.features
+      .filter(f => f.name in EXTRA_ATTACK_FEATURES && f.gained_at.some(g => g.level <= level))
+      .reduce((most, f) => Math.max(most, EXTRA_ATTACK_FEATURES[f.name]), 1)
+  }
+  const multiattack = statBlockFor(combatant)?.actions.find(a => a.name.toLowerCase() === "multiattack")
+  const word = multiattack && /\bmakes? (\w+)/i.exec(multiattack.desc)?.[1]?.toLowerCase()
+  return (word && NUMBER_WORDS[word]) || 1
+}
+
+/**
+ * Checks that `actor` may spend `cost` now and returns the change to make once the action has
+ * actually resolved (so a refused or failed attack spends nothing). On its own turn a combatant has
+ * one action (an Attack action covers attacksPerAction attacks), one bonus action and one reaction;
+ * off its turn, only its reaction. Throws a message naming whose turn it is and what's left.
+ */
+export function checkTurnCost(encounter: Encounter, actor: string, cost: TurnCost): () => void {
+  const combatant = encounter.combatantNamed(actor)
+  const state: TurnState = combatant.turnState ?? {}
+  const current = encounter.getCurrentTurn().name
+  const left = () =>
+    [!state.actionUsed && "action", state.attacksLeft && `${state.attacksLeft} attack${state.attacksLeft > 1 ? "s" : ""}`, !state.bonusUsed && "bonus action", !state.reactionUsed && "reaction"]
+      .filter(Boolean)
+      .join(", ") || "nothing"
+  if (cost !== "reaction" && combatant.name !== current) {
+    throw new Error(`It's ${current}'s turn, not ${combatant.name}'s: off its turn a combatant can only use its reaction (asReaction), or pass dmOverride with the reason (e.g. "legendary action").`)
+  }
+  const refuse = (what: string) => {
+    throw new Error(`${combatant.name} has already used ${what} this ${cost === "reaction" ? "round" : "turn"} (left: ${left()}). Pass dmOverride with the reason if a feature allows more.`)
+  }
+  let next: TurnState
+  if (cost === "attack") {
+    if (state.attacksLeft) next = { ...state, attacksLeft: state.attacksLeft - 1 }
+    else if (!state.actionUsed) next = { ...state, actionUsed: true, attacksLeft: attacksPerAction(combatant) - 1 }
+    else return refuse("its action")
+  } else if (cost === "action") {
+    if (state.actionUsed) return refuse("its action")
+    next = { ...state, actionUsed: true, attacksLeft: 0 }
+  } else if (cost === "bonus") {
+    if (state.bonusUsed) return refuse("its bonus action")
+    next = { ...state, bonusUsed: true }
+  } else {
+    if (state.reactionUsed) return refuse("its reaction")
+    next = { ...state, reactionUsed: true }
+  }
+  return () => {
+    encounter.setTurnState(combatant.name, next)
+  }
+}
+
+/**
+ * encounter_attack: one attack on the attacker's turn (or as its reaction), counted against its
+ * action economy; dmOverride skips the turn check and logs the reason as a DM ruling instead.
+ */
+export function attackOnTurn(
+  encounter: Encounter,
+  input: EncounterAttackInput & { asReaction?: boolean; dmOverride?: string },
+): EncounterAttackOutcome {
+  const commit = input.dmOverride ? undefined : checkTurnCost(encounter, input.attacker, input.asReaction ? "reaction" : "attack")
+  const outcome = encounterAttack(encounter, input)
+  if (commit) commit()
+  else logRuling(`${input.attacker} attacked ${input.target} outside the turn rules: ${input.dmOverride}`)
+  return outcome
+}
+
+/** A downed character rolls death saves at the start of its own turn, not at any time. */
+export function assertOwnTurn(encounter: Encounter, name: string, what: string): void {
+  const current = encounter.getCurrentTurn().name
+  if (encounter.combatantNamed(name).name !== current) throw new Error(`${what} happens on ${name}'s own turn; it's ${current}'s turn.`)
 }
 
 /**
