@@ -21,7 +21,7 @@ import {
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
-import { refreshArmorClass, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
+import { refreshArmorClass, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
   generateInitiativeList,
@@ -976,14 +976,17 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
+      damageType: z.string().trim().min(3).optional().describe('Damage type, e.g. "fire": halved (rounded down) when the character resists it through an equipped item or a trait'),
     }).strict(),
   },
-  async ({ name, amount, critical }) => {
+  async ({ name, amount, critical, damageType }) => {
     const character = loadOrThrow(name)
-    const newHP = character.takeDamage(amount, { critical })
+    const resistedBy = damageType ? character.resistanceSource(damageType) : undefined
+    const newHP = character.takeDamage(amount, { critical, damageType })
     saveAndSync(character)
-    return reply(hpText(character.name, newHP, character.maxHP), {
+    return reply(hpText(character.name, newHP, character.maxHP) + (resistedBy ? ` (${damageType} resisted: ${resistedBy})` : ""), {
       name: character.name,
+      ...(resistedBy ? { resistedBy } : {}),
       hp: newHP,
       maxHP: character.maxHP,
       tempHP: character.tempHP,
@@ -1317,6 +1320,12 @@ server.registerTool(
   },
 )
 
+const abilityScoreSetSchema = z
+  .object(Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(a => [a, z.number().int().min(1).max(30).optional()])))
+  .strict()
+  .optional()
+const resistancesSchema = z.array(z.string().trim().min(3)).optional()
+
 const inventoryItemBonusSchema = {
   slot: z
     .enum(["armor", "shield", "weapon", "accessory"])
@@ -1349,6 +1358,8 @@ const inventoryItemBonusSchema = {
     .describe(
       "Flat bonus to all ability checks while equipped, e.g. a Stone of Good Luck's +1 (which also carries savingThrowBonus: 1). Separate from savingThrowBonus -- pass both for a Luckstone, only the save bonus for a Ring of Protection.",
     ),
+  abilityScores: abilityScoreSetSchema.describe('Scores the item sets while equipped, never lowering one, e.g. Gauntlets of Ogre Power { str: 19 }. Max HP follows a Con change.'),
+  resistances: resistancesSchema.describe('Damage types resisted while equipped, e.g. ["fire"]'),
 }
 
 server.registerTool(
@@ -1365,20 +1376,23 @@ server.registerTool(
       ...inventoryItemBonusSchema,
     }).strict(),
   },
-  async ({ name, itemName, equipped, baseWeapon, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
+  async ({ name, itemName, equipped, baseWeapon, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }) => {
     const character = loadOrThrow(name)
-    const result = character.addItem({
-      name: itemName,
-      baseWeapon,
-      slot,
-      acBonus,
-      attackBonus,
-      damageBonus,
-      savingThrowBonus,
-      abilityCheckBonus,
-      equipped,
-    })
-    refreshArmorClass(character, itemName)
+    const result = withArmorRefresh(character, itemName, () =>
+      character.addItem({
+        name: itemName,
+        baseWeapon,
+        slot,
+        acBonus,
+        attackBonus,
+        damageBonus,
+        savingThrowBonus,
+        abilityCheckBonus,
+        abilityScores,
+        resistances,
+        equipped,
+      }),
+    )
     saveAndSync(character)
     return json({ name, inventory: character.inventory, ...result })
   },
@@ -1397,8 +1411,7 @@ server.registerTool(
   },
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
-    const result = character.equipItem(itemName)
-    refreshArmorClass(character, itemName)
+    const result = withArmorRefresh(character, itemName, () => character.equipItem(itemName))
     saveAndSync(character)
     return json({ name, inventory: character.inventory, ...result })
   },
@@ -1416,8 +1429,7 @@ server.registerTool(
   },
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
-    character.unequipItem(itemName)
-    refreshArmorClass(character, itemName)
+    withArmorRefresh(character, itemName, () => character.unequipItem(itemName))
     saveAndSync(character)
     return json({ name, inventory: character.inventory })
   },
@@ -1436,8 +1448,7 @@ server.registerTool(
   },
   async ({ name, itemName }) => {
     const character = loadOrThrow(name)
-    character.removeItem(itemName)
-    refreshArmorClass(character, itemName)
+    withArmorRefresh(character, itemName, () => character.removeItem(itemName))
     saveAndSync(character)
     return json({ name, inventory: character.inventory })
   },
@@ -1449,6 +1460,8 @@ const traitBonusSchema = {
   damageBonus: z.number().int().optional().describe("Flat damage bonus, e.g. the Dueling fighting style's +2"),
   savingThrowBonus: z.number().int().optional().describe("Flat bonus to all saving throws"),
   abilityCheckBonus: z.number().int().optional().describe("Flat bonus to all ability checks (unconditional traits only)"),
+  abilityScores: abilityScoreSetSchema.describe("Scores the trait sets, never lowering one. Max HP follows a Con change."),
+  resistances: resistancesSchema.describe('Damage types always resisted, e.g. a Tiefling\'s ["fire"]'),
 }
 
 server.registerTool(
@@ -1467,9 +1480,11 @@ server.registerTool(
       ...traitBonusSchema,
     }).strict(),
   },
-  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
+  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }) => {
     const character = loadOrThrow(name)
-    character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus })
+    withArmorRefresh(character, traitName, () =>
+      character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }),
+    )
     saveAndSync(character)
     return json({ name, traits: character.traits })
   },
@@ -1488,7 +1503,7 @@ server.registerTool(
   },
   async ({ name, traitName }) => {
     const character = loadOrThrow(name)
-    character.removeTrait(traitName)
+    withArmorRefresh(character, traitName, () => character.removeTrait(traitName))
     saveAndSync(character)
     return json({ name, traits: character.traits })
   },
@@ -1791,7 +1806,7 @@ server.registerTool(
   {
     title: "Apply damage to a combatant in the current encounter",
     description:
-      "Reduce a combatant's hp in the current encounter (clamped at 0). For a persisted character this goes through character_take_damage's rules (temp hp, death-save failures at 0 hp, massive damage).",
+      "Reduce a combatant's hp in the current encounter (clamped at 0). For a persisted character this goes through character_take_damage's rules (temp hp, death-save failures at 0 hp, massive damage, and damageType halved by the character's item/trait resistances); for a monster, damageType does nothing -- check_damage_type and halve by hand.",
     inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
       amount: z.number().int().min(0).describe("Amount of damage to apply"),
@@ -1799,12 +1814,13 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
+      damageType: z.string().trim().min(3).optional().describe('Damage type, e.g. "fire": halved (rounded down) when the character resists it through an equipped item or a trait'),
     }).strict(),
   },
-  async ({ name, amount, critical }) => {
+  async ({ name, amount, critical, damageType }) => {
     assertEncounterActive(currentEncounter)
 
-    const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical })
+    const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical, damageType })
 
     return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp), {
             ...updatedCombatant,
@@ -1838,7 +1854,7 @@ server.registerTool(
       advantage: z.boolean().default(false).describe("Extra advantage from the situation (conditions are applied automatically)"),
       disadvantage: z.boolean().default(false).describe("Extra disadvantage from the situation"),
       vulnerable: z.boolean().default(false).describe("Target is vulnerable to this damage (check_damage_type tells you)"),
-      resistant: z.boolean().default(false).describe("Target resists this damage"),
+      resistant: z.boolean().default(false).describe("Target resists this damage. A saved-character target's item/trait resistances apply on their own, per damage type"),
       immune: z.boolean().default(false).describe("Target is immune to this damage"),
       withinFiveFeet: z.boolean().optional().describe('Whether the attacker is within 5 ft of the target. Given, it wins over the target\'s zone; omitted, a target in the "melee" zone counts as within 5 ft and any other target doesn\'t'),
     }).strict(),
@@ -1991,7 +2007,7 @@ server.registerTool(
   {
     title: "Check a target's resistance to a damage type",
     description:
-      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual matched SRD text, so check those before trusting a true value if the attack's weapon/damage source might not meet a stated condition. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
+      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any), or for a saved character from its equipped items and traits (resistance only; resistantDetail names the source, and encounter_attack/encounter_apply_damage already apply it). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual matched SRD text, so check those before trusting a true value if the attack's weapon/damage source might not meet a stated condition. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
       damageType: z.string().min(3).describe('Damage type, e.g. "fire"'),
@@ -2789,8 +2805,7 @@ server.registerTool(
       }
     }
 
-    character.removeItem(itemName)
-    refreshArmorClass(character, itemName)
+    withArmorRefresh(character, itemName, () => character.removeItem(itemName))
     character.addGold(resolvedPrice)
     saveAndSync(character)
     return json({

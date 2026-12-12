@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   refreshArmorClass,
+  withArmorRefresh,
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
@@ -91,6 +92,14 @@ describe("buildCharacterFromSRD", () => {
       classEquipmentChoice: "A",
     });
     // dex 14 -> modifier +2, con 13 -> modifier +1
+    assert.equal(built.ac, 13);
+  });
+
+  test("an item that raises Con recomputes a Barbarian's Unarmored Defense, though it isn't armor", () => {
+    const built = new Character(buildCharacterFromSRD({ ...baseOptions, class: "Barbarian", skillProficiencies: ["Athletics", "Perception"], classEquipmentChoice: "A" }));
+    withArmorRefresh(built, "Amulet of Health", () => built.addItem({ name: "Amulet of Health", abilityScores: { con: 19 }, equipped: true }));
+    assert.equal(built.ac, 16); // dex +2, con +4
+    withArmorRefresh(built, "Amulet of Health", () => built.unequipItem("Amulet of Health"));
     assert.equal(built.ac, 13);
   });
 

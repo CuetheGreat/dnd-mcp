@@ -251,7 +251,7 @@ export function applyEncounterDamage(
   encounter: Encounter,
   name: string,
   amount: number,
-  options?: { critical?: boolean },
+  options?: { critical?: boolean; damageType?: string },
 ): Combatant {
   if (!encounter.combatantNamed(name).isPersistedCharacter) {
     return encounter.applyDamage(name, amount)
@@ -367,9 +367,19 @@ export interface EncounterAttackOutcome {
   version: number
 }
 
-/** check_damage_type: which of a combatant's SRD resistance/vulnerability/immunity entries mention `damageType` (substring match; a conditional entry still shows in *Detail). */
+/**
+ * check_damage_type: which of a combatant's SRD resistance/vulnerability/immunity entries mention
+ * `damageType` (substring match; a conditional entry still shows in *Detail). A saved character
+ * answers from its equipped items and traits instead: resistance only, the detail naming the source.
+ */
 export function damageTypeCheck(encounter: Encounter, targetName: string, damageType: string) {
-  const block = statBlockFor(encounter.combatantNamed(targetName))
+  const combatant = encounter.combatantNamed(targetName)
+  if (combatant.isPersistedCharacter) {
+    const source = loadOrThrow(combatant.name).resistanceSource(damageType)
+    const resistantDetail = source ? `${damageType.trim().toLowerCase()} (${source})` : null
+    return { resistant: source !== undefined, resistantDetail, vulnerable: false, vulnerableDetail: null, immune: false, immuneDetail: null }
+  }
+  const block = statBlockFor(combatant)
   const match = (entries: string[] = []) => entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
   const resistantDetail = match(block?.resistances)
   const vulnerableDetail = match(block?.vulnerabilities)
@@ -451,7 +461,13 @@ export function weaponAttack(
   character: Character,
   weaponName: string,
   targetAC: number,
-  options: NonNullable<Parameters<Character["attack"]>[3]> & { ability?: Ability; targetName?: string; targetType?: string },
+  options: NonNullable<Parameters<Character["attack"]>[3]> & {
+    ability?: Ability
+    targetName?: string
+    targetType?: string
+    /** Whether the target resists a damage type (a saved character's items/traits), on top of `resistant`. */
+    resists?: (damageType: string) => boolean
+  },
 ): WeaponAttackResult {
   const key = srdSlugify(weaponName)
   const pick = (match: (i: InventoryItem) => boolean) => {
@@ -470,14 +486,16 @@ export function weaponAttack(
   const { rolled, skipped } = extrasFor(extraParts, options.targetType)
   // An equipped copy outside the weapon slot is already in the every-attack sum, so its own fields aren't added again.
   const ownBonus = (b: number | undefined) => (b === undefined ? weapon.bonus : item!.equipped && item!.slot !== "weapon" ? 0 : b)
+  const resisted = (type: string) => !!options.resistant || (options.resists?.(type) ?? false)
   const attack = character.attack(ability, addDamageModifier(base.dice, mod(ability)), targetAC, {
     ...options,
+    resistant: resisted(base.type),
     weaponAttackBonus: ownBonus(item?.attackBonus),
     weaponDamageBonus: ownBonus(item?.damageBonus),
   })
   const extras = attack.damage
     ? rolled.map(d => {
-        const rolled = rollDamage(d.dice, attack.damage!.critical, options.vulnerable, options.resistant)
+        const rolled = rollDamage(d.dice, attack.damage!.critical, options.vulnerable, resisted(d.type))
         return { ...(options.immune ? makeImmune(rolled) : rolled), type: d.type }
       })
     : []
@@ -500,6 +518,11 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     resistant: input.resistant,
     immune: input.immune,
   }
+  // A saved target's own resistances apply per damage component, here and never again in takeDamage.
+  const targetCharacter = target.isPersistedCharacter ? loadOrThrow(target.name) : undefined
+  const targetResistances = targetCharacter?.resistances() ?? []
+  const resists = (type: string) => !!input.resistant || targetResistances.includes(type.trim().toLowerCase())
+  const damageType = (part: string) => part.split(" ").slice(1).join(" ")
 
   let attack: AttackResult | undefined
   let save: EncounterAttackOutcome["save"]
@@ -517,6 +540,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
       withinFiveFeet,
       targetName: target.name,
       targetType: statBlockFor(target)?.type,
+      resists,
     })
     skippedExtras = result.skippedExtras
     attack = result.attack
@@ -547,6 +571,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         ...flags,
         attackerName: attacker.name,
         attackerConditions: attacker.conditions ?? [],
+        resistant: resists(damageType(first)),
         modifier: action.toHit,
         targetAC: target.ac,
         damageNotation: first.split(" ")[0],
@@ -557,7 +582,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         // Extra components ("+ 2d6 fire") share the hit's crit; the flags apply to every component. An
         // action with its own save (a rider) leaves those components to that save, which actionText describes.
         const extras = (action.dc ? [] : extra).map(d => {
-          const rolled = rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, input.resistant)
+          const rolled = rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, resists(damageType(d)))
           return input.immune ? makeImmune(rolled) : rolled
         })
         damageTotal = input.immune ? 0 : attack.damage.total + extras.reduce((sum, d) => sum + d.total, 0)
@@ -569,8 +594,8 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     } else if (action.dc) {
       const ability = ABILITY_KEYS[action.dc.ability]
       let result: CheckResult
-      if (target.isPersistedCharacter) {
-        const character = loadOrThrow(target.name)
+      if (targetCharacter) {
+        const character = targetCharacter
         result = character.rollAbilityCheck(ability, action.dc.value, {
           isSavingThrow: true,
           proficient: character.savingThrowProficiencies?.includes(ability) ?? false,
@@ -588,14 +613,19 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         if (conditions.autoFail) result.success = false
       }
       save = { ...result, ability, onSave: action.dc.onSave }
-      // Halve for the save first, then resistance/vulnerability (applied through rollDamage's own scaling).
-      const rolled = action.damage.map(d => rollDamage(d.split(" ")[0]))
-      const full = input.immune ? 0 : rolled.reduce((sum, d) => sum + d.total, 0)
-      const afterSave = !result.success ? full : action.dc.onSave === "half" ? Math.floor(full / 2) : 0
-      damageTotal = rollDamage(String(afterSave), false, input.vulnerable, input.resistant).total
+      // Halve for the save first, then resistance/vulnerability (applied through rollDamage's own scaling),
+      // per group: the resisted components, then the rest.
+      const parts = action.damage.map(d => ({ rolled: rollDamage(d.split(" ")[0]), resisted: resists(damageType(d)) }))
+      const rolled = parts.map(p => p.rolled)
+      const afterSave = (full: number) => (!result.success ? full : action.dc!.onSave === "half" ? Math.floor(full / 2) : 0)
+      const scaled = [true, false].map(r =>
+        rollDamage(String(afterSave(parts.filter(p => p.resisted === r).reduce((sum, p) => sum + p.rolled.total, 0))), false, input.vulnerable, r),
+      )
+      damageTotal = input.immune ? 0 : scaled.reduce((sum, d) => sum + d.total, 0)
+      const resistedNote = !input.immune && parts.some(p => p.resisted) ? " (resisted)" : ""
       line =
         checkLine(`${target.name} ${ability} save vs ${attacker.name}'s ${action.name}`, result) +
-        (rolled.length > 0 ? `, takes ${damageTotal}${result.success && action.dc.onSave === "half" ? " (half)" : ""} of ${rolled.map(damageText).join(" + ")}` : "")
+        (rolled.length > 0 ? `, takes ${damageTotal}${result.success && action.dc.onSave === "half" ? " (half)" : ""}${resistedNote} of ${rolled.map(damageText).join(" + ")}` : "")
     } else {
       throw new Error(`${action.name} isn't an attack or a save -- resolve its parts one call at a time: ${action.desc}`)
     }

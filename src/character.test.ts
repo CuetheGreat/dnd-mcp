@@ -2283,3 +2283,67 @@ describe("rollAbilityCheck expertise", () => {
     assert.equal(c.rollAbilityCheck("dex", 10, { expertise: true }).roll.modifier, base + 2 * c.proficiencyBonus);
   });
 });
+
+describe("effective ability scores, Con-driven max HP, resistances", () => {
+  const hero = (overrides: Partial<ConstructorParameters<typeof Character>[0]> = {}) =>
+    new Character({ name: "Eff", abilityScores: { ...baseAbilityScores }, maxHP: 30, ac: 12, level: 3, ...overrides });
+
+  test("an equipped item or a trait sets a score, never lowers one; the base is what's saved", () => {
+    const c = hero();
+    c.addItem({ name: "Gauntlets of Ogre Power", abilityScores: { str: 19 } });
+    assert.equal(c.abilityModifier("str"), 3); // unequipped: base 16
+    c.equipItem("Gauntlets of Ogre Power");
+    assert.equal(c.effectiveAbilityScores().str, 19);
+    assert.equal(c.abilityModifier("str"), 4);
+    c.addTrait({ name: "Weak Charm", abilityScores: { str: 12, int: 15 } });
+    assert.equal(c.effectiveAbilityScores().str, 19);
+    assert.equal(c.effectiveAbilityScores().int, 15);
+    assert.equal(c.toJSON().abilityScores.str, 16);
+  });
+
+  test("max HP follows the effective Con modifier times level, on gain and loss", () => {
+    const c = hero(); // Con 14 (+2), level 3
+    c.addItem({ name: "Amulet of Health", abilityScores: { con: 19 }, equipped: true }); // +4: +6 max HP
+    assert.deepEqual([c.maxHP, c.hp], [36, 36]);
+    c.takeDamage(10);
+    c.unequipItem("Amulet of Health");
+    assert.deepEqual([c.maxHP, c.hp], [30, 26]); // a loss only clamps hp
+    c.equipItem("Amulet of Health");
+    assert.deepEqual([c.maxHP, c.hp], [36, 32]); // a gain raises hp too
+    c.removeItem("Amulet of Health");
+    assert.deepEqual([c.maxHP, c.hp], [30, 30]);
+    c.addTrait({ name: "Boon", abilityScores: { con: 18 } });
+    assert.equal(c.maxHP, 36);
+    c.removeTrait("Boon");
+    assert.equal(c.maxHP, 30);
+  });
+
+  test("a gain at 0 hp leaves hp at 0; slot eviction counts as a loss", () => {
+    const c = hero({ hp: 0 });
+    c.addItem({ name: "Belt Plate", slot: "armor", abilityScores: { con: 18 }, equipped: true });
+    assert.deepEqual([c.maxHP, c.hp], [36, 0]);
+    c.addItem({ name: "Chain Mail", slot: "armor", equipped: true }); // evicts the plate
+    assert.equal(c.maxHP, 30);
+  });
+
+  test("max HP never drops below 1, so the sheet still loads", () => {
+    const c = hero({ maxHP: 3, level: 1, inventory: [{ name: "Big Amulet", equipped: true, abilityScores: { con: 30 } }] });
+    c.unequipItem("Big Amulet");
+    assert.equal(c.maxHP, 1);
+    assert.doesNotThrow(() => Character.fromJSON(c.toJSON()));
+  });
+
+  test("takeDamage halves (rounding down) a type an equipped item or trait resists", () => {
+    const c = hero({ maxHP: 50 });
+    c.addItem({ name: "Ring of Fire Resistance", resistances: ["Fire"] });
+    assert.equal(c.takeDamage(11, { damageType: "fire" }), 39); // not equipped: full
+    c.equipItem("Ring of Fire Resistance");
+    assert.deepEqual(c.resistances(), ["fire"]);
+    assert.equal(c.takeDamage(11, { damageType: " FIRE " }), 34);
+    assert.equal(c.takeDamage(5, { damageType: "cold" }), 29);
+    c.addTrait({ name: "Infernal Legacy", resistances: ["cold"] });
+    assert.equal(c.resistanceSource("cold"), "Infernal Legacy");
+    assert.equal(c.takeDamage(5, { damageType: "cold" }), 27);
+    assert.equal(c.takeDamage(5), 22);
+  });
+});

@@ -36,7 +36,7 @@ function snapshot(character: Character) {
   if (!character.persona?.voice.trim()) throw new Error("Companion needs a nonempty persona voice.")
   // Explicit projection: don't send campaign secrets, logs, or future arbitrary sheet metadata.
   return structuredClone({
-    name: character.name, persona: character.persona, abilityScores: character.abilityScores,
+    name: character.name, persona: character.persona, abilityScores: character.effectiveAbilityScores(),
     hp: character.hp, maxHP: character.maxHP, ac: character.effectiveAC(), level: character.level,
     conditions: character.conditions, inventory: character.inventory, resources: character.resources,
     traits: character.traits, feats: character.feats, race: character.race,

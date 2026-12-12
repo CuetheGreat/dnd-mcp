@@ -269,10 +269,23 @@ export function refreshArmorClass(character: Character, itemName?: string): void
   const body = worn.find(i => i.name.toLowerCase() !== "shield")
   character.ac = computeArmorClass(
     findClass2024(character.characterClass!) as Open5eClass,
-    character.abilityScores,
+    character.effectiveAbilityScores(),
     body ? (findArmor2024(armorNames.get(body.name.toLowerCase())!) as Open5eArmor) : undefined,
     shield ? (findArmor2024("Shield") as Open5eArmor) : undefined,
   )
+}
+
+/**
+ * Runs an inventory or trait change, then refreshArmorClass: for `itemName` as usual, or for the whole
+ * sheet when the change moved an effective Dex, Con or Wis score (an Amulet of Health on a Barbarian),
+ * since those feed armor and Unarmored Defense whatever the item is.
+ */
+export function withArmorRefresh<T>(character: Character, itemName: string, change: () => T): T {
+  const before = character.effectiveAbilityScores()
+  const result = change()
+  const after = character.effectiveAbilityScores()
+  refreshArmorClass(character, (["dex", "con", "wis"] as const).some(a => after[a] !== before[a]) ? undefined : itemName)
+  return result
 }
 
 function coreTraitsTable(classData: Open5eClass): Record<string, string> {
@@ -733,7 +746,7 @@ export function resolveLevelUp(
     roll: options.roll,
   })
   const conModBefore = character.abilityModifier("con")
-  const scoresBefore = { ...character.abilityScores }
+  const scoresBefore = character.effectiveAbilityScores()
   /** Raises max HP (and current HP, unless downed) as part of this level's gain. */
   const gainMaxHP = (amount: number) => {
     if (amount <= 0) return
@@ -823,7 +836,8 @@ export function resolveLevelUp(
   }
 
   // Dex feeds armor and Unarmored Defense; Con and Wis feed Unarmored Defense too.
-  if ((["dex", "con", "wis"] as const).some(a => character.abilityScores[a] !== scoresBefore[a])) refreshArmorClass(character)
+  const scoresAfter = character.effectiveAbilityScores()
+  if ((["dex", "con", "wis"] as const).some(a => scoresAfter[a] !== scoresBefore[a])) refreshArmorClass(character)
 
   return { ...summary, newLevelFeatures, classFeatureProgressions }
 }

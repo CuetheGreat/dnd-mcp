@@ -178,3 +178,11 @@ test("direct-DM fallback requires consent, cannot impersonate an agent, and requ
   session.beginConversation([companion()], options)
   assert.throws(() => session.prepare(companion(), "Door", "Reply", []), /probe/)
 })
+
+test("the packet carries effective ability scores, not the base", () => {
+  const session = new CompanionDispatchSession()
+  ready(session)
+  const c = companion()
+  c.addItem({ name: "Gauntlets of Ogre Power", abilityScores: { str: 19 }, equipped: true })
+  assert.equal(session.prepare(c, "A door", "React", []).character.abilityScores.str, 19)
+})

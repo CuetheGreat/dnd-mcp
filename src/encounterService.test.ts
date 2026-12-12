@@ -7,7 +7,7 @@ import path from "path";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { addDamageModifier, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { addDamageModifier, applyEncounterDamage, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
@@ -598,3 +598,60 @@ describe("resolveCombatant: saved character vs explicit monster", () => {
     assert.equal(c.isPersistedCharacter, false);
   });
 });
+
+describe("a saved character's own resistances", () => {
+  function resistant(name: string, resistances: string[]): Character {
+    const c = new Character({
+      name,
+      abilityScores: { str: 10, dex: 14, con: 10, int: 10, wis: 10, cha: 10 },
+      maxHP: 100,
+      ac: 12,
+      traits: [{ name: "Warded", resistances }],
+    });
+    save(c);
+    createdNames.push(name);
+    return c;
+  }
+  const hero = (c: Character) => combatant({ name: c.name, isPersistedCharacter: true, ac: 12, hp: 100, maxHp: 100 });
+
+  test("a monster's save action is resisted once, per component", () => {
+    const c = resistant("Res Breath", ["fire"]);
+    const encounter = new Encounter([combatant({ name: "Dragon", monsterName: "Adult Red Dragon", ac: 19, hp: 256, maxHp: 256 }), hero(c)]);
+    mock.method(Math, "random", () => 0.99); // save 20 + 2 vs DC 21: half of 108 = 54, resisted 27
+    const outcome = encounterAttack(encounter, { attacker: "Dragon", target: c.name, action: "Fire Breath" });
+    assert.equal(outcome.damageTotal, 27);
+    assert.equal(load(c.name).hp, 73); // not halved a second time
+    assert.match(outcome.line, /takes 27 \(half\) \(resisted\)/);
+  });
+
+  test("a monster's attack and a saved attacker's weapon are resisted by damage type", () => {
+    const c = resistant("Res Slash", ["slashing"]);
+    const attacker = persisted("Res Swinger");
+    const encounter = new Encounter([goblinCombatant(), hero(c), combatant({ name: attacker.name, isPersistedCharacter: true })]);
+    mock.method(Math, "random", () => 0.99);
+    assert.equal(encounterAttack(encounter, { attacker: "Goblin", target: c.name, action: "Scimitar" }).damageTotal, 7); // crit 14, halved
+    assert.equal(encounterAttack(encounter, { attacker: attacker.name, target: c.name, weapon: "Longsword" }).damageTotal, 8); // crit 2d8 = 16, halved
+    assert.equal(load(c.name).hp, 85);
+  });
+
+  test("a type the character doesn't resist is untouched", () => {
+    const c = resistant("Res Cold", ["cold"]);
+    const encounter = new Encounter([goblinCombatant(), hero(c)]);
+    mock.method(Math, "random", () => 0.99);
+    assert.equal(encounterAttack(encounter, { attacker: "Goblin", target: c.name, action: "Scimitar" }).damageTotal, 14);
+  });
+
+  test("encounter_apply_damage's damageType and check_damage_type read the character's resistances", () => {
+    const c = resistant("Res Apply", ["fire"]);
+    const encounter = new Encounter([goblinCombatant(), hero(c)]);
+    assert.equal(applyEncounterDamage(encounter, c.name, 11, { damageType: "fire" }).hp, 95);
+    assert.deepEqual(damageTypeCheck(encounter, c.name, "Fire"), {
+      resistant: true, resistantDetail: "fire (Warded)", vulnerable: false, vulnerableDetail: null, immune: false, immuneDetail: null,
+    });
+    assert.equal(damageTypeCheck(encounter, c.name, "cold").resistant, false);
+  });
+});
+
+function goblinCombatant(): Combatant {
+  return combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 7, maxHp: 7, xp: 50 });
+}

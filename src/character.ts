@@ -229,6 +229,10 @@ export interface InventoryItem {
   equippedAt?: number
   /** The weapon a magic weapon is built on, for "any sword" items (e.g. a Flame Tongue on a "Longsword"); read by weaponAttack. */
   baseWeapon?: string
+  /** "Your Constitution score is 19 while you wear this": sets a score while equipped, never lowers it (see effectiveAbilityScores). */
+  abilityScores?: Partial<AbilityScores>
+  /** Damage types (e.g. "fire") resisted while equipped: takeDamage halves them. */
+  resistances?: string[]
 }
 
 /**
@@ -250,6 +254,10 @@ export interface Trait {
   savingThrowBonus?: number
   /** Flat bonus to all ability checks, e.g. a species/feat trait that grants one unconditionally. */
   abilityCheckBonus?: number
+  /** Sets a score for as long as the trait lasts, never lowers it; see InventoryItem.abilityScores. */
+  abilityScores?: Partial<AbilityScores>
+  /** Damage types always resisted, e.g. a Tiefling's fire. */
+  resistances?: string[]
 }
 
 /**
@@ -659,9 +667,53 @@ export class Character {
     return { roll: result.roll, success: result.success }
   }
 
-  /** The modifier for one of this character's stored ability scores. */
+  /**
+   * The scores every mechanic reads: each is the higher of the base score and any value an equipped
+   * item or a trait sets it to. `abilityScores` stays the base, which level-up/ASI/feats change and
+   * toJSON saves.
+   */
+  effectiveAbilityScores(): AbilityScores {
+    const sources = [...this.inventory.filter(i => i.equipped), ...this.traits]
+    const scores = { ...this.abilityScores }
+    for (const ability of Object.keys(scores) as Ability[]) {
+      for (const source of sources) scores[ability] = Math.max(scores[ability], source.abilityScores?.[ability] ?? 0)
+    }
+    return scores
+  }
+
+  /** The modifier for one of this character's effective ability scores. */
   abilityModifier(ability: Ability): number {
-    return abilityModifier(this.abilityScores[ability])
+    return abilityModifier(this.effectiveAbilityScores()[ability])
+  }
+
+  /**
+   * Runs a change to inventory or traits, then moves max HP with the effective Con modifier: by the
+   * change x level (5e: Con counts for every level). A gain raises hp too, unless at 0 hp; a loss only
+   * clamps hp. Max HP never drops below 1, so the sheet always loads again.
+   */
+  private withConTracking<T>(change: () => T): T {
+    const before = this.abilityModifier("con")
+    const result = change()
+    const delta = (this.abilityModifier("con") - before) * (this.level ?? 1)
+    if (delta !== 0) {
+      this.maxHP = Math.max(1, this.maxHP + delta)
+      this.hp = delta > 0 && this.hp > 0 ? this.hp + delta : Math.min(this.hp, this.maxHP)
+    }
+    return result
+  }
+
+  /** Lowercase damage types resisted by an equipped item or a trait. */
+  resistances(): string[] {
+    const sources = [...this.inventory.filter(i => i.equipped), ...this.traits]
+    return [...new Set(sources.flatMap(s => s.resistances ?? []).map(r => r.trim().toLowerCase()))]
+  }
+
+  /** The equipped item or trait that resists `damageType`, if any. */
+  resistanceSource(damageType: string): string | undefined {
+    const type = damageType.trim().toLowerCase()
+    return [...this.inventory.filter(i => i.equipped), ...this.traits].find(s =>
+      s.resistances?.some(r => r.trim().toLowerCase() === type),
+    )?.name
   }
 
   /**
@@ -847,10 +899,12 @@ export class Character {
    * dead (e.g. from Exhaustion 6) -- keeps the conditions list in sync with
    * isUnconscious()/isDead() rather than letting the two "is this character down"
    * representations disagree. Damage to a character already at 0 hp adds death-save failures
-   * instead (see the comments inside). Returns the resulting hp.
+   * instead (see the comments inside). A `damageType` the character resists (see resistances()) is
+   * halved, rounding down, before anything else. Returns the resulting hp.
    */
-  takeDamage(amount: number, options?: { critical?: boolean }): number {
+  takeDamage(amount: number, options?: { critical?: boolean; damageType?: string }): number {
     if (amount < 0) throw new Error(`Damage can't be negative, got ${amount}.`)
+    if (options?.damageType && this.resistanceSource(options.damageType)) amount = Math.floor(amount / 2)
     const absorbed = Math.min(this.tempHP, amount)
     this.tempHP -= absorbed
     const remaining = amount - absorbed
@@ -1084,7 +1138,7 @@ export class Character {
 
   /** Adds a permanent trait bonus. Always pushes -- unlike addCondition, two traits can legitimately share a name. */
   addTrait(trait: Trait): void {
-    this.traits.push(trait)
+    this.withConTracking(() => this.traits.push(trait))
   }
 
   /** Removes the first trait matching `name` (e.g. a feat retrained away). Throws if no trait with that name exists. */
@@ -1093,7 +1147,7 @@ export class Character {
     if (index === -1) {
       throw new Error(`"${name}" is not among ${this.name}'s traits.`)
     }
-    this.traits.splice(index, 1)
+    this.withConTracking(() => this.traits.splice(index, 1))
   }
 
   /**
@@ -1142,9 +1196,11 @@ export class Character {
     if (!equipped) {
       return { unequipped: [] }
     }
-    const unequipped = this.makeRoomInSlot(entry.slot)
-    this.markEquipped(entry)
-    return { unequipped }
+    return this.withConTracking(() => {
+      const unequipped = this.makeRoomInSlot(entry.slot)
+      this.markEquipped(entry)
+      return { unequipped }
+    })
   }
 
   /**
@@ -1160,9 +1216,11 @@ export class Character {
     if (item.equipped) {
       return { unequipped: [] }
     }
-    const unequipped = this.makeRoomInSlot(item.slot)
-    this.markEquipped(item)
-    return { unequipped }
+    return this.withConTracking(() => {
+      const unequipped = this.makeRoomInSlot(item.slot)
+      this.markEquipped(item)
+      return { unequipped }
+    })
   }
 
   /** Unequips the first inventory entry matching `name`. Throws if no item with that name exists. */
@@ -1171,7 +1229,7 @@ export class Character {
     if (!item) {
       throw new Error(`"${name}" is not in ${this.name}'s inventory.`)
     }
-    item.equipped = false
+    this.withConTracking(() => (item.equipped = false))
   }
 
   /** Removes the first inventory entry matching `name` entirely (dropped, sold, consumed, ...). Throws if no item with that name exists. */
@@ -1180,7 +1238,7 @@ export class Character {
     if (index === -1) {
       throw new Error(`"${name}" is not in ${this.name}'s inventory.`)
     }
-    this.inventory.splice(index, 1)
+    this.withConTracking(() => this.inventory.splice(index, 1))
   }
 
   /** Adds a new named resource pool at full, or updates an existing one's max/recharge (clamping current down if max shrank below it). */
