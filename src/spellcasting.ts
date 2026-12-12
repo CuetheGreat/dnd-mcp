@@ -1,0 +1,183 @@
+/**
+ * Spellcasting from the 2024 SRD: spell slots as long/short-rest resources on the sheet, and a
+ * spell turned into what the encounter tools already resolve (an attack with to-hit and damage, or
+ * a save with a DC). No MCP/transport imports; cast_spell's orchestration lives in encounterService.
+ */
+import type { Ability, Character } from "./character.js"
+import type { MonsterAction } from "./srd.js"
+import { findClass2024, findSpell2024 } from "./srd2024.js"
+
+/** Slots per spell level (index 0 = level 1) for a full caster at each class level; a half caster reads it at ceil(level / 2). */
+const FULL_CASTER_SLOTS: number[][] = [
+  [2],
+  [3],
+  [4, 2],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 3],
+  [4, 3, 3, 1],
+  [4, 3, 3, 2],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 2, 1, 1],
+]
+
+const CASTING_ABILITY: Record<string, Ability> = {
+  bard: "cha",
+  cleric: "wis",
+  druid: "wis",
+  paladin: "cha",
+  ranger: "wis",
+  sorcerer: "cha",
+  warlock: "cha",
+  wizard: "int",
+}
+
+export const slotResourceName = (level: number) => `Spell slots (level ${level})`
+const SLOT_RESOURCE_RE = /^Spell slots \(level (\d)\)$/
+
+interface ClassData {
+  caster_type?: string
+  features: Array<{ name: string; data_for_class_table?: Array<{ level: number; column_value: string }> }>
+}
+
+/** The class's value in a class-table column at this level (the latest row at or below it). */
+function tableValue(classData: ClassData, column: string, level: number): string | undefined {
+  const rows = classData.features.find(f => f.name === column)?.data_for_class_table ?? []
+  return rows.filter(r => r.level <= level).sort((a, b) => b.level - a.level)[0]?.column_value
+}
+
+/** A character's slots by spell level, and when they come back; empty for a non-caster or an unknown class. */
+export function spellSlotsFor(character: Character): { slots: Map<number, number>; recharge: "longRest" | "both" } {
+  const slots = new Map<number, number>()
+  const level = character.level ?? 1
+  let classData: ClassData
+  try {
+    classData = findClass2024(character.characterClass ?? "") as ClassData
+  } catch {
+    return { slots, recharge: "longRest" }
+  }
+  if (classData.caster_type === "PACT") {
+    // Pact Magic: a few slots, all of one level, back on a short or long rest.
+    const count = Number(tableValue(classData, "Spell Slots", level))
+    const slotLevel = Number.parseInt(tableValue(classData, "Slot Level", level) ?? "", 10)
+    if (count > 0 && slotLevel > 0) slots.set(slotLevel, count)
+    return { slots, recharge: "both" }
+  }
+  const casterLevel = classData.caster_type === "FULL" ? level : classData.caster_type === "HALF" ? Math.ceil(level / 2) : 0
+  FULL_CASTER_SLOTS[casterLevel - 1]?.forEach((count, i) => slots.set(i + 1, count))
+  return { slots, recharge: "longRest" }
+}
+
+/**
+ * Brings the sheet's slot resources in line with the class and level: new levels' slots arrive
+ * full, a grown pool gains the difference, and slot levels the character no longer has are removed.
+ */
+export function syncSpellSlots(character: Character): void {
+  const { slots, recharge } = spellSlotsFor(character)
+  character.resources = character.resources.filter(r => {
+    const match = SLOT_RESOURCE_RE.exec(r.name)
+    return !match || slots.has(Number(match[1]))
+  })
+  for (const [level, max] of slots) {
+    const existing = character.getResource(slotResourceName(level))
+    if (existing) {
+      existing.current = Math.max(0, Math.min(max, existing.current + max - existing.max))
+      existing.max = max
+      existing.recharge = recharge
+    } else {
+      character.addResource(slotResourceName(level), max, recharge)
+    }
+  }
+}
+
+interface SpellData {
+  name: string
+  level: number
+  desc: string
+  casting_time: string
+  concentration: boolean
+  attack_roll: boolean
+  saving_throw_ability: string
+  damage_roll: string
+  damage_types: string[]
+  casting_options: Array<{ type: string; damage_roll: string | null }>
+  classes: Array<{ name: string }>
+}
+
+export interface PreparedSpell {
+  name: string
+  level: number
+  /** The slot it's cast with; 0 for a cantrip. */
+  slotLevel: number
+  castingTime: "action" | "bonus" | "reaction" | "long"
+  concentration: boolean
+  /** What encounterAttack resolves per target: toHit for a spell attack, dc for a save, damage dice with their type. */
+  action: MonsterAction
+  /** Healing dice per target, e.g. "2d8+3", for a spell that restores hit points. */
+  healing?: string
+  attackBonus: number
+  saveDC: number
+  /** The spell isn't on the caster's class list (allowed only with dmOverride). */
+  offList: boolean
+}
+
+/**
+ * Reads a spell for this caster at this slot level: dice scaled by slot (or by character level for
+ * a cantrip), spell attack bonus and save DC from the class's casting ability.
+ */
+export function prepareSpell(character: Character, spellName: string, slotLevel?: number): PreparedSpell {
+  const spell = findSpell2024(spellName) as SpellData
+  const className = character.characterClass?.toLowerCase() ?? ""
+  const ability = CASTING_ABILITY[className]
+  if (!ability) throw new Error(`${character.name} (${character.characterClass ?? "no class"}) has no Spellcasting feature to cast ${spell.name} with.`)
+
+  const level = spell.level
+  const slot = level === 0 ? 0 : (slotLevel ?? level)
+  if (level > 0 && (slot < level || slot > 9)) throw new Error(`${spell.name} is a level ${level} spell: cast it with a slot of level ${level} to 9, not ${slot}.`)
+
+  // Scaled dice: a cantrip by character level ("player_level_5"), a leveled spell by slot ("slot_level_4").
+  const scaled = spell.casting_options
+    .map(o => ({ o, at: Number(/^(?:player|slot)_level_(\d+)$/.exec(o.type)?.[1]) }))
+    .filter(({ o, at }) => o.damage_roll && (level === 0 ? o.type.startsWith("player") && at <= (character.level ?? 1) : o.type === `slot_level_${slot}`))
+    .sort((a, b) => b.at - a.at)[0]?.o.damage_roll
+  const dice = (scaled ?? spell.damage_roll ?? "").replace(/\s+/g, "")
+
+  const modifier = character.abilityModifier(ability)
+  const attackBonus = character.proficiencyBonus + modifier
+  const saveDC = 8 + character.proficiencyBonus + modifier
+  const damageType = spell.damage_types[0]
+  const damage = dice && damageType ? [`${dice} ${damageType}`] : []
+  const heals = !damageType && dice && /regains? .*hit points/i.test(spell.desc)
+  const saveAbility = spell.saving_throw_ability?.slice(0, 3).toLowerCase()
+
+  return {
+    name: spell.name,
+    level,
+    slotLevel: slot,
+    castingTime: spell.casting_time === "action" ? "action" : spell.casting_time === "bonus-action" ? "bonus" : spell.casting_time === "reaction" ? "reaction" : "long",
+    concentration: spell.concentration,
+    action: {
+      name: spell.name,
+      desc: spell.desc,
+      // The cache marks a few buff spells (Bless) as attacks: only a damaging spell makes an attack roll.
+      ...(spell.attack_roll && damage.length ? { toHit: attackBonus } : {}),
+      damage,
+      ...(saveAbility ? { dc: { ability: saveAbility, value: saveDC, onSave: /half as much damage/i.test(spell.desc) ? "half" : "none" } } : {}),
+    },
+    // Fixed healing (Regenerate's "4d8 + 15") already carries its bonus; the rest add the casting modifier.
+    ...(heals ? { healing: dice.includes("+") ? dice : `${dice}${modifier >= 0 ? "+" : ""}${modifier}` } : {}),
+    attackBonus,
+    saveDC,
+    offList: !spell.classes.some(c => c.name.toLowerCase() === className),
+  }
+}

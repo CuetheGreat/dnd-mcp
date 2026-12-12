@@ -416,6 +416,8 @@ export interface CharacterOptions {
    * this doesn't block). Defaults to false.
    */
   isPlayerCharacter?: boolean
+  /** The concentration spell this character is holding, if any (cast_spell sets it; damage may end it). */
+  concentration?: string
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
@@ -524,6 +526,12 @@ function roundGold(gp: number): number {
   return Math.round(gp * 100) / 100
 }
 
+/** The flat bonus fields items and traits can carry. */
+export const BONUS_FIELDS = ["acBonus", "attackBonus", "damageBonus", "savingThrowBonus", "abilityCheckBonus"] as const
+/** Trait bonuses: up to +2 (Archery, Dueling), down to -5 for a curse. */
+export const TRAIT_BONUS_MIN = -5
+export const TRAIT_BONUS_MAX = 2
+
 export class Character {
   name: string
   abilityScores: AbilityScores
@@ -558,6 +566,9 @@ export class Character {
   gold: number
   persona?: CharacterPersona
   isPlayerCharacter: boolean
+  concentration?: string
+  /** The last takeDamage call's concentration save, as a readable line; not saved. */
+  concentrationCheck?: string
   /** Monotonic counter stamped onto InventoryItem.equippedAt on every equip transition -- not persisted itself, just re-seeded above any equippedAt already present in loaded inventory. */
   private equipCounter: number
 
@@ -606,6 +617,7 @@ export class Character {
     this.tempHP = params.tempHP ?? 0
     this.tempHPSource = params.tempHPSource
     this.tempHPExpiry = params.tempHPExpiry
+    this.concentration = params.concentration
     this.hitDiceRemaining = params.hitDiceRemaining ?? (params.level ?? 1)
     this.resources = params.resources ?? []
     this.hasInspiration = params.hasInspiration ?? false
@@ -907,6 +919,25 @@ export class Character {
   takeDamage(amount: number, options?: { critical?: boolean; damageType?: string }): number {
     if (amount < 0) throw new Error(`Damage can't be negative, got ${amount}.`)
     if (options?.damageType && this.resistanceSource(options.damageType)) amount = Math.floor(amount / 2)
+    const spell = this.concentration
+    const hp = this.loseHP(amount, options)
+    this.concentrationCheck = undefined
+    if (spell && amount > 0) {
+      if (hp === 0) {
+        this.concentration = undefined
+        this.concentrationCheck = `${this.name} drops to 0 HP and loses concentration on ${spell}`
+      } else {
+        // 5e (2024): a Constitution save, DC 10 or half the damage (max 30), or concentration ends.
+        const dc = Math.min(30, Math.max(10, Math.floor(amount / 2)))
+        const save = this.rollAbilityCheck("con", dc, { isSavingThrow: true, proficient: this.savingThrowProficiencies?.includes("con") ?? false })
+        if (!save.success) this.concentration = undefined
+        this.concentrationCheck = `${this.name} CON save ${save.roll.total} vs DC ${dc}: ${save.success ? "keeps" : "loses"} concentration on ${spell}`
+      }
+    }
+    return hp
+  }
+
+  private loseHP(amount: number, options?: { critical?: boolean }): number {
     const absorbed = Math.min(this.tempHP, amount)
     this.tempHP -= absorbed
     const remaining = amount - absorbed
@@ -1057,6 +1088,8 @@ export class Character {
     options?: { level?: number; roundsRemaining?: number },
   ): void {
     this.conditions = addConditionToList(this.conditions, name, options)
+    // 5e: concentration ends when the caster is Incapacitated (or worse).
+    if (this.isIncapacitated()) this.concentration = undefined
   }
 
   /** Removes an active condition by name -- see `removeConditionFromList` for the Exhaustion-level rule. */
@@ -1140,6 +1173,14 @@ export class Character {
 
   /** Adds a permanent trait bonus. Always pushes -- unlike addCondition, two traits can legitimately share a name. */
   addTrait(trait: Trait): void {
+    for (const field of BONUS_FIELDS) {
+      const value = trait[field]
+      if (value !== undefined && (!Number.isInteger(value) || value < TRAIT_BONUS_MIN || value > TRAIT_BONUS_MAX)) {
+        throw new Error(
+          `Trait "${trait.name}": ${field} must be a whole number from ${TRAIT_BONUS_MIN} to +${TRAIT_BONUS_MAX} (the largest flat always-on bonus a 5e feature grants, e.g. Archery's +2), got ${value}.`,
+        )
+      }
+    }
     this.withConTracking(() => this.traits.push(trait))
   }
 
@@ -1327,6 +1368,8 @@ export class Character {
    * doesn't survive one.
    */
   shortRest(): void {
+    // A rest outlasts almost every concentration spell (most run a minute, the longest an hour).
+    this.concentration = undefined
     for (const r of this.resources) {
       if (r.recharge === "shortRest" || r.recharge === "both") {
         r.current = r.max
@@ -1347,6 +1390,7 @@ export class Character {
     // 5e (2014 and 2024): a long rest needs at least 1 hp to start.
     if (this.hp === 0 && !this.isDead()) throw new Error(`${this.name} is at 0 hp and can't benefit from a long rest.`)
     this.heal(this.maxHP)
+    this.concentration = undefined
     this.hitDiceRemaining = this.level ?? 1
     for (const r of this.resources) {
       if (r.recharge === "longRest" || r.recharge === "both") {
@@ -1461,6 +1505,7 @@ export class Character {
       gold: this.gold,
       persona: this.persona,
       isPlayerCharacter: this.isPlayerCharacter,
+      concentration: this.concentration,
     }
   }
 }

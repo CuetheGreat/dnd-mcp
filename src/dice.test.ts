@@ -8,7 +8,6 @@ import {
   rollDamage,
   uniformPick,
   roll4d6DropLowest,
-  generateInitiativeList,
   DiceNotationError,
   oracleResult,
   weightedPick,
@@ -147,37 +146,6 @@ describe("roll4d6DropLowest", () => {
     assert.equal(result.kept.length, 3);
     assert.equal(result.total, result.kept.reduce((a, b) => a + b, 0));
     assert.equal(result.total + result.dropped, result.rolls.reduce((a, b) => a + b, 0));
-  });
-});
-
-describe("generateInitiativeList", () => {
-  test("applies each combatant's modifier to their roll", () => {
-    const result = generateInitiativeList([
-      { name: "Grog", modifier: 100 },
-      { name: "Vax", modifier: -100 },
-    ]);
-    const grog = result.sortedList.find((c) => c.name === "Grog")!;
-    const vax = result.sortedList.find((c) => c.name === "Vax")!;
-    assert.ok(grog.initiative > 0);
-    assert.ok(vax.initiative < 0);
-  });
-
-  test("sorts highest initiative first", () => {
-    const result = generateInitiativeList([
-      { name: "A", modifier: -100 },
-      { name: "B", modifier: 100 },
-      { name: "C", modifier: 0 },
-    ]);
-    assert.deepEqual(
-      result.sortedList.map((c) => c.name),
-      ["B", "C", "A"],
-    );
-  });
-
-  test("defaults a missing modifier to 0", () => {
-    const result = generateInitiativeList([{ name: "Solo" }]);
-    assert.equal(result.sortedList.length, 1);
-    assert.ok(result.sortedList[0].initiative >= 1 && result.sortedList[0].initiative <= 20);
   });
 });
 

@@ -12,6 +12,9 @@ import {
   listEquipment,
   equipmentCostInGold,
   resaleValueInGold,
+  itemValueInGold,
+  salePrice,
+  validateShopStock,
   monsterStatBlock,
 } from "./srd.js";
 
@@ -143,6 +146,34 @@ describe("resaleValueInGold", () => {
     for (const name of ["Longsword +1", "Plate Armor +2", "Shield +1", "Rope"]) {
       assert.throws(() => resaleValueInGold(name), /not found/, name);
     }
+  });
+});
+
+describe("item pricing", () => {
+  test("values mundane gear by cost and magic items by rarity", () => {
+    assert.equal(itemValueInGold("Longsword"), 15);
+    assert.equal(itemValueInGold("Ring of Protection"), 5000);
+    assert.equal(itemValueInGold("Not A Real Thing"), undefined);
+  });
+
+  test("a sale pays half the value, a lower price is allowed, a higher one is refused", () => {
+    assert.equal(salePrice("Longsword"), 7.5);
+    assert.equal(salePrice("Longsword", 5), 5);
+    assert.throws(() => salePrice("Longsword", 8), /at most 7.5 gp/);
+    assert.equal(salePrice("Ring of Protection"), 2500);
+  });
+
+  test("an unpriced item needs a price, capped", () => {
+    assert.throws(() => salePrice("Not A Real Thing"), /pass "price"/);
+    assert.equal(salePrice("Not A Real Thing", 500), 500);
+    assert.throws(() => salePrice("Not A Real Thing", 501), /capped at 500/);
+  });
+
+  test("shop prices are never free and stay near the catalog value", () => {
+    assert.doesNotThrow(() => validateShopStock([{ itemName: "Longsword", price: 7.5 }, { itemName: "Longsword", price: 45 }, { itemName: "Odd Trinket", price: 0.01 }]));
+    assert.throws(() => validateShopStock([{ itemName: "Odd Trinket", price: 0 }]), /above 0/);
+    assert.throws(() => validateShopStock([{ itemName: "Longsword", price: 7 }]), /from 7.5 to 45/);
+    assert.throws(() => validateShopStock([{ itemName: "Longsword", price: 46 }]), /from 7.5 to 45/);
   });
 });
 

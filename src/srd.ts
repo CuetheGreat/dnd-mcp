@@ -186,6 +186,61 @@ export function resaleValueInGold(itemName: string): number {
   return equipmentCostInGold(entry) / 2
 }
 
+/** Top of each rarity's value band in the 2014 DMG's Selling Treasure table; artifacts and "varies" have no price. */
+const RARITY_VALUE_GP: Record<string, number> = { common: 100, uncommon: 500, rare: 5000, "very rare": 50000, legendary: 200000 }
+
+/**
+ * An item's market value in gp: its SRD equipment cost, else its magic-item rarity's top value
+ * (homebrew included); undefined when neither is known. Exact names only, as resaleValueInGold.
+ * shortcut: 2024-only items (srd2024 costs live in free text) are unpriced; parse them if selling those matters.
+ */
+export function itemValueInGold(itemName: string): number | undefined {
+  try {
+    return resaleValueInGold(itemName) * 2
+  } catch {
+    // not mundane SRD gear: try the magic items
+  }
+  try {
+    const item = findMagicItem(itemName) as { name: string; rarity?: { name: string } }
+    if (srdSlugify(item.name) !== srdSlugify(itemName)) return undefined
+    return RARITY_VALUE_GP[item.rarity?.name.toLowerCase() ?? ""]
+  } catch {
+    return undefined
+  }
+}
+
+/** Ceiling on a hand-set sale price for an item with no catalog value. */
+export const UNPRICED_SALE_LIMIT_GP = 500
+
+/**
+ * What a character gets for selling an item: half its market value (5e convention). A requested
+ * price may be lower (a bad deal) but never higher; with no known value it's required and capped.
+ */
+export function salePrice(itemName: string, requested?: number): number {
+  const value = itemValueInGold(itemName)
+  if (value === undefined) {
+    if (requested === undefined) throw new Error(`No catalog price for "${itemName}" -- pass "price" (at most ${UNPRICED_SALE_LIMIT_GP} gp).`)
+    if (requested > UNPRICED_SALE_LIMIT_GP) throw new Error(`"${itemName}" has no catalog price, so a sale is capped at ${UNPRICED_SALE_LIMIT_GP} gp; got ${requested}.`)
+    return requested
+  }
+  const fair = value / 2
+  if (requested !== undefined && requested > fair) {
+    throw new Error(`"${itemName}" sells for at most ${fair} gp (half its ${value} gp value); got ${requested}.`)
+  }
+  return requested ?? fair
+}
+
+/** Vendor prices: never free, and within half to triple the catalog value when there is one. */
+export function validateShopStock(stock: Array<{ itemName: string; price: number }>): void {
+  for (const { itemName, price } of stock) {
+    if (!(price > 0)) throw new Error(`"${itemName}" needs a price above 0 gp, got ${price}.`)
+    const value = itemValueInGold(itemName)
+    if (value !== undefined && (price < value / 2 || price > value * 3)) {
+      throw new Error(`"${itemName}" is worth ${value} gp, so a shop price must be from ${value / 2} to ${value * 3} gp; got ${price}.`)
+    }
+  }
+}
+
 /** 15 entries -- small enough to enumerate, unlike monsters/equipment/magic-items. */
 export function listConditions(): string[] {
   return readCategory<{ name: string }>(srdDir, "conditions").map(d => d.name).sort()

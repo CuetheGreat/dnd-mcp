@@ -10,7 +10,7 @@ import fs from "fs"
 import path from "path"
 import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import type { Campaign } from "./campaign.js"
-import { campaignEncounterFile, getActiveName } from "./campaignStore.js"
+import { campaignEncounterFile, getActiveName, logRuling } from "./campaignStore.js"
 import {
   abilityModifier,
   exhaustionPenalty,
@@ -24,14 +24,15 @@ import {
 } from "./character.js"
 import { addItemFromCatalog } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
-import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
-import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
+import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, rollNotation, type CheckResult, type DamageRollResult } from "./dice.js"
+import { Encounter, type Combatant, type EncounterSnapshot, type TurnState } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
+import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
 import { findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
-import { findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
+import { findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
 
 /** One raw combatant as passed to start_encounter, before it's resolved to a persisted character, SRD monster, or ad-hoc entry. */
 export interface CombatantInput {
@@ -80,8 +81,27 @@ function isSavedName(name: string): boolean {
   }
 }
 
+/** XP of a CR 30 creature: no defeated combatant is worth more. */
+export const MAX_COMBATANT_XP = 155_000
+
+/** Caller-supplied stats for an ad-hoc combatant stay inside what any SRD creature could have. */
+function assertAdHocStats(c: CombatantInput): void {
+  const check = (field: string, value: number | undefined, min: number, max: number) => {
+    if (value !== undefined && (!Number.isInteger(value) || value < min || value > max)) {
+      throw new Error(`Ad-hoc combatant "${c.name}": ${field} must be a whole number from ${min} to ${max}, got ${value}.`)
+    }
+  }
+  check("maxHp", c.maxHp, 1, 1000)
+  check("hp", c.hp, 0, c.maxHp ?? 1000)
+  check("ac", c.ac, 1, 30)
+  check("modifier", c.modifier, -5, 15)
+}
+
 /** Resolves one raw input to a Combatant: a persisted character's real stats win, then an SRD monster's, else the caller-supplied ad-hoc values. */
 export function resolveCombatant(c: CombatantInput): Combatant {
+  if (c.xp !== undefined && (!Number.isInteger(c.xp) || c.xp < 0 || c.xp > MAX_COMBATANT_XP)) {
+    throw new Error(`Combatant "${c.name}": xp must be a whole number from 0 to ${MAX_COMBATANT_XP}, got ${c.xp}.`)
+  }
   if (isSavedName(c.name)) {
     if (c.monster) throw new Error(`"${c.name}" is a saved character, so it can't also be a "${c.monster}" monster: give the monster combatant a different name (e.g. "${c.name} 1").`)
     const char = loadOrThrow(c.name)
@@ -125,6 +145,7 @@ export function resolveCombatant(c: CombatantInput): Combatant {
   if (c.hp === undefined || c.maxHp === undefined || c.ac === undefined) {
     throw new Error(`Ad-hoc combatant "${c.name}" must have hp, maxHp, and ac defined (or a monster name).`)
   }
+  assertAdHocStats(c)
   return {
     name: c.name,
     hp: c.hp,
@@ -246,22 +267,32 @@ export function syncEncounterCombatant(encounter: Encounter | null, character: C
 
 /**
  * encounter_apply_damage. For a persisted character, Character.takeDamage() is the source of truth
- * (it absorbs tempHP first): the character is saved, then the combatant is synced to it.
+ * (it absorbs tempHP first): the character is saved, then the combatant is synced to it. A monster's
+ * unconditional stat-block defenses against `damageType` scale the amount (see defenseAgainst).
  */
 export function applyEncounterDamage(
   encounter: Encounter,
   name: string,
   amount: number,
   options?: { critical?: boolean; damageType?: string },
-): Combatant {
-  if (!encounter.combatantNamed(name).isPersistedCharacter) {
-    return encounter.applyDamage(name, amount)
+): Combatant & { concentrationCheck?: string } {
+  const target = encounter.combatantNamed(name)
+  if (!target.isPersistedCharacter) {
+    const own = options?.damageType ? defenseAgainst(target, options.damageType) : NO_DEFENSE
+    const scaled = own.immune ? 0 : rollDamage(String(amount), false, own.vulnerable, own.resistant).total
+    return encounter.applyDamage(name, scaled)
   }
   const character = loadOrThrow(name)
   character.takeDamage(amount, options)
   save(character)
   syncEncounterCombatant(encounter, character)
-  return encounter.combatantNamed(name)
+  const combatant = encounter.combatantNamed(name)
+  return character.concentrationCheck ? { ...combatant, concentrationCheck: character.concentrationCheck } : combatant
+}
+
+/** The concentration save a hit forced, as a suffix for a reply line. */
+export function concentrationText(target: { concentrationCheck?: string }): string {
+  return target.concentrationCheck ? ` (${target.concentrationCheck})` : ""
 }
 
 /**
@@ -345,6 +376,8 @@ export interface EncounterAttackInput {
   weapon?: string
   /** Monster attacker: the SRD action to use (fuzzy-matched against its stat block). */
   action?: string
+  /** A spell already read for its caster (spellcasting.ts's prepareSpell): resolved like a monster action. */
+  spellAction?: MonsterAction
   advantage?: boolean
   disadvantage?: boolean
   vulnerable?: boolean
@@ -362,6 +395,8 @@ export interface EncounterAttackOutcome {
   actionText?: string
   /** A weapon's creature-type extras left unrolled because the target's type is unknown; see WeaponAttackResult. */
   skippedExtras?: string[]
+  /** Stat-block defenses that mention the damage type but hinge on something untracked (e.g. "from nonmagical weapons"): not applied. */
+  conditionalDefenses?: string[]
   damageTotal: number
   target: Combatant
   combatOver: boolean
@@ -398,6 +433,49 @@ export function damageTypeCheck(encounter: Encounter, targetName: string, damage
 /** A target combatant's creature type ("dragon", "humanoid (any race)") from its stat block; undefined for saved characters and ad-hoc combatants. */
 export function targetCreatureType(encounter: Encounter, targetName: string): string | undefined {
   return statBlockFor(encounter.combatantNamed(targetName))?.type
+}
+
+export interface Defense {
+  resistant: boolean
+  vulnerable: boolean
+  immune: boolean
+  /** A stat-block entry naming the type that hinges on something untracked, e.g. "... from nonmagical weapons". */
+  conditional?: string
+}
+
+const NO_DEFENSE: Defense = { resistant: false, vulnerable: false, immune: false }
+
+/**
+ * How a combatant's own defenses meet one damage type. A saved character resists through its items
+ * and traits (`savedResistances`); a monster through its stat block, but only an entry that is
+ * exactly that type -- a conditional one ("bludgeoning, piercing, and slashing from nonmagical
+ * weapons") is reported, not applied, since nothing here tracks a weapon's magic or silvering.
+ */
+export function defenseAgainst(target: Combatant, damageType: string, savedResistances: string[] = []): Defense {
+  const type = damageType.trim().toLowerCase()
+  if (!type) return NO_DEFENSE
+  if (target.isPersistedCharacter) return { ...NO_DEFENSE, resistant: savedResistances.includes(type) }
+  const block = statBlockFor(target)
+  if (!block) return NO_DEFENSE
+  const exact = (entries: string[]) => entries.some(e => e.trim().toLowerCase() === type)
+  const conditional = [...block.immunities, ...block.resistances, ...block.vulnerabilities].find(
+    e => e.trim().toLowerCase() !== type && e.toLowerCase().includes(type),
+  )
+  return {
+    resistant: exact(block.resistances),
+    vulnerable: exact(block.vulnerabilities),
+    immune: exact(block.immunities),
+    ...(conditional ? { conditional } : {}),
+  }
+}
+
+/** An explicit flag (the DM's override) wins over the derived defense; an omitted one leaves it. */
+function withOverrides(own: Defense, flags: { resistant?: boolean; vulnerable?: boolean; immune?: boolean }) {
+  return {
+    resistant: flags.resistant ?? own.resistant,
+    vulnerable: flags.vulnerable ?? own.vulnerable,
+    immune: flags.immune ?? own.immune,
+  }
 }
 
 function statBlockFor(combatant: Combatant): MonsterStatBlock | undefined {
@@ -466,8 +544,8 @@ export function weaponAttack(
     ability?: Ability
     targetName?: string
     targetType?: string
-    /** Whether the target resists a damage type (a saved character's items/traits), on top of `resistant`. */
-    resists?: (damageType: string) => boolean
+    /** The target's own defenses against one damage type (see defenseAgainst); the resistant/vulnerable/immune options override them. */
+    defense?: (damageType: string) => Defense
   },
 ): WeaponAttackResult {
   const key = srdSlugify(weaponName)
@@ -487,20 +565,21 @@ export function weaponAttack(
   const { rolled, skipped } = extrasFor(extraParts, options.targetType)
   // An equipped copy outside the weapon slot is already in the every-attack sum, so its own fields aren't added again.
   const ownBonus = (b: number | undefined) => (b === undefined ? weapon.bonus : item!.equipped && item!.slot !== "weapon" ? 0 : b)
-  const resisted = (type: string) => !!options.resistant || (options.resists?.(type) ?? false)
+  const defended = (type: string) => withOverrides(options.defense?.(type) ?? NO_DEFENSE, options)
   const attack = character.attack(ability, addDamageModifier(base.dice, mod(ability)), targetAC, {
     ...options,
-    resistant: resisted(base.type),
+    ...defended(base.type),
     weaponAttackBonus: ownBonus(item?.attackBonus),
     weaponDamageBonus: ownBonus(item?.damageBonus),
   })
   const extras = attack.damage
     ? rolled.map(d => {
-        const rolled = rollDamage(d.dice, attack.damage!.critical, options.vulnerable, resisted(d.type))
-        return { ...(options.immune ? makeImmune(rolled) : rolled), type: d.type }
+        const { vulnerable, resistant, immune } = defended(d.type)
+        const rolled = rollDamage(d.dice, attack.damage!.critical, vulnerable, resistant)
+        return { ...(immune ? makeImmune(rolled) : rolled), type: d.type }
       })
     : []
-  const damageTotal = options.immune ? 0 : (attack.damage?.total ?? 0) + extras.reduce((sum, d) => sum + d.total, 0)
+  const damageTotal = (attack.damage?.total ?? 0) + extras.reduce((sum, d) => sum + d.total, 0)
   const line = attackLine(`${character.name} (${weapon.name})`, attack, options.targetName) + extras.map(d => ` + ${damageText(d)} ${d.type}`).join("")
   return { attack, ability, weapon: weapon.name, extras, ...(skipped.length ? { skippedExtras: skipped } : {}), damageTotal, line }
 }
@@ -519,10 +598,17 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     resistant: input.resistant,
     immune: input.immune,
   }
-  // A saved target's own resistances apply per damage component, here and never again in takeDamage.
+  // The target's own defenses apply per damage component, here and never again in takeDamage;
+  // an explicit resistant/vulnerable/immune flag overrides them for every component.
   const targetCharacter = target.isPersistedCharacter ? loadOrThrow(target.name) : undefined
   const targetResistances = targetCharacter?.resistances() ?? []
-  const resists = (type: string) => !!input.resistant || targetResistances.includes(type.trim().toLowerCase())
+  const conditionalDefenses = new Set<string>()
+  const defense = (type: string): Defense => {
+    const own = defenseAgainst(target, type, targetResistances)
+    if (own.conditional) conditionalDefenses.add(own.conditional)
+    return own
+  }
+  const defended = (type: string) => withOverrides(defense(type), input)
   const damageType = (part: string) => part.split(" ").slice(1).join(" ")
 
   let attack: AttackResult | undefined
@@ -541,13 +627,13 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
       withinFiveFeet,
       targetName: target.name,
       targetType: statBlockFor(target)?.type,
-      resists,
+      defense,
     })
     skippedExtras = result.skippedExtras
     attack = result.attack
     damageTotal = result.damageTotal
     line = result.line
-  } else if (attacker.isPersistedCharacter) {
+  } else if (attacker.isPersistedCharacter && !input.spellAction) {
     if (!input.ability || !input.damageNotation) {
       throw new Error(`${attacker.name} is a saved character: pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").`)
     }
@@ -560,19 +646,19 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     damageTotal = attack.damage?.total ?? 0
     line = attackLine(attacker.name, attack, target.name)
   } else {
-    const block = statBlockFor(attacker)
-    if (!block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll_damage and apply with encounter_apply_damage.`)
-    if (!input.action) throw new Error(`Pass action, one of: ${block.actions.map(a => a.name).join(", ")}.`)
-    const action = monsterAction(block, input.action)
+    const block = input.spellAction ? undefined : statBlockFor(attacker)
+    if (!input.spellAction && !block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll and apply with encounter_apply_damage.`)
+    if (!input.spellAction && !input.action) throw new Error(`Pass action, one of: ${block!.actions.map(a => a.name).join(", ")}.`)
+    const action = input.spellAction ?? monsterAction(block!, input.action!)
     monsterActionText = action.desc
     if (action.toHit !== undefined) {
       const [first, ...extra] = action.damage
       if (!first) throw new Error(`${action.name} has no damage dice: ${action.desc}`)
       attack = resolveAttack({
         ...flags,
+        ...defended(damageType(first)),
         attackerName: attacker.name,
         attackerConditions: attacker.conditions ?? [],
-        resistant: resists(damageType(first)),
         modifier: action.toHit,
         targetAC: target.ac,
         damageNotation: first.split(" ")[0],
@@ -583,10 +669,11 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         // Extra components ("+ 2d6 fire") share the hit's crit; the flags apply to every component. An
         // action with its own save (a rider) leaves those components to that save, which actionText describes.
         const extras = (action.dc ? [] : extra).map(d => {
-          const rolled = rollDamage(d.split(" ")[0], attack!.damage!.critical, input.vulnerable, resists(damageType(d)))
-          return input.immune ? makeImmune(rolled) : rolled
+          const { vulnerable, resistant, immune } = defended(damageType(d))
+          const rolled = rollDamage(d.split(" ")[0], attack!.damage!.critical, vulnerable, resistant)
+          return immune ? makeImmune(rolled) : rolled
         })
-        damageTotal = input.immune ? 0 : attack.damage.total + extras.reduce((sum, d) => sum + d.total, 0)
+        damageTotal = attack.damage.total + extras.reduce((sum, d) => sum + d.total, 0)
         line = attackLine(attacker.name, attack, target.name) + extras.map(d => ` + ${damageText(d)}`).join("")
         if (action.dc || /saving throw|prone|grappled|restrained/i.test(action.desc)) line += " (the hit has an extra effect: see actionText)"
       } else {
@@ -614,16 +701,23 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
         if (conditions.autoFail) result.success = false
       }
       save = { ...result, ability, onSave: action.dc.onSave }
-      // Halve for the save first, then resistance/vulnerability (applied through rollDamage's own scaling),
-      // per group: the resisted components, then the rest.
-      const parts = action.damage.map(d => ({ rolled: rollDamage(d.split(" ")[0]), resisted: resists(damageType(d)) }))
+      // Halve for the save first, then resistance/vulnerability/immunity (applied through rollDamage's
+      // own scaling), per group of components that share the same defenses.
+      const parts = action.damage.map(d => ({ rolled: rollDamage(d.split(" ")[0]), defended: defended(damageType(d)) }))
       const rolled = parts.map(p => p.rolled)
       const afterSave = (full: number) => (!result.success ? full : action.dc!.onSave === "half" ? Math.floor(full / 2) : 0)
-      const scaled = [true, false].map(r =>
-        rollDamage(String(afterSave(parts.filter(p => p.resisted === r).reduce((sum, p) => sum + p.rolled.total, 0))), false, input.vulnerable, r),
-      )
-      damageTotal = input.immune ? 0 : scaled.reduce((sum, d) => sum + d.total, 0)
-      const resistedNote = !input.immune && parts.some(p => p.resisted) ? " (resisted)" : ""
+      const groups = new Map<string, { defended: Defense; total: number }>()
+      for (const p of parts) {
+        const key = `${p.defended.resistant}${p.defended.vulnerable}${p.defended.immune}`
+        const group = groups.get(key) ?? { defended: p.defended, total: 0 }
+        group.total += p.rolled.total
+        groups.set(key, group)
+      }
+      damageTotal = [...groups.values()].reduce((sum, g) => {
+        const scaled = rollDamage(String(afterSave(g.total)), false, g.defended.vulnerable, g.defended.resistant)
+        return sum + (g.defended.immune ? 0 : scaled.total)
+      }, 0)
+      const resistedNote = parts.some(p => p.defended.immune) ? " (immune)" : parts.some(p => p.defended.resistant) ? " (resisted)" : ""
       line =
         checkLine(`${target.name} ${ability} save vs ${attacker.name}'s ${action.name}`, result) +
         (rolled.length > 0 ? `, takes ${damageTotal}${result.success && action.dc.onSave === "half" ? " (half)" : ""}${resistedNote} of ${rolled.map(damageText).join(" + ")}` : "")
@@ -632,9 +726,11 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     }
   }
 
-  const updated = damageTotal > 0 ? applyEncounterDamage(encounter, target.name, damageTotal, { critical: attack?.damage?.critical }) : target
+  const updated: Combatant & { concentrationCheck?: string } = damageTotal > 0 ? applyEncounterDamage(encounter, target.name, damageTotal, { critical: attack?.damage?.critical }) : target
+  const conditional = [...conditionalDefenses]
   return {
-    line: `${line} → ${hpText(updated.name, updated.hp, updated.maxHp)}`,
+    line: `${line} → ${hpText(updated.name, updated.hp, updated.maxHp)}` + concentrationText(updated) + conditional.map(c => ` (not applied, DM's call: ${target.name} has "${c}")`).join(""),
+    ...(conditional.length ? { conditionalDefenses: conditional } : {}),
     ...(attack ? { attack } : {}),
     ...(save ? { save } : {}),
     ...(attacker.isPersistedCharacter ? {} : { actionText: monsterActionText }),
@@ -644,6 +740,211 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     combatOver: encounter.isCombatOver(),
     version: encounter.version,
   }
+}
+
+/* -- Turn order and action economy -- */
+
+export type TurnCost = "attack" | "action" | "bonus" | "reaction"
+
+/** Total attacks per Attack action granted by these 2024 class features (Fighter's upgrades replace Extra Attack). */
+const EXTRA_ATTACK_FEATURES: Record<string, number> = { "Extra Attack": 2, "Two Extra Attacks": 3, "Three Extra Attacks": 4 }
+const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 }
+
+/**
+ * How many attacks one Attack action allows: a saved character's from its class's Extra Attack
+ * features at its level; a monster's from its Multiattack text ("makes two attacks"); else 1.
+ * shortcut: a Multiattack read as its first number word undercounts "makes one bite and one claw"
+ * (a handful of SRD monsters): resolve those extra attacks with dmOverride.
+ */
+export function attacksPerAction(combatant: Combatant): number {
+  if (combatant.isPersistedCharacter) {
+    const character = loadOrThrow(combatant.name)
+    if (!character.characterClass) return 1
+    let classData: { features: Array<{ name: string; gained_at: Array<{ level: number }> }> }
+    try {
+      classData = findClass2024(character.characterClass) as typeof classData
+    } catch {
+      return 1 // a homebrew or misspelled class: no Extra Attack data
+    }
+    const level = character.level ?? 1
+    return classData.features
+      .filter(f => f.name in EXTRA_ATTACK_FEATURES && f.gained_at.some(g => g.level <= level))
+      .reduce((most, f) => Math.max(most, EXTRA_ATTACK_FEATURES[f.name]), 1)
+  }
+  const multiattack = statBlockFor(combatant)?.actions.find(a => a.name.toLowerCase() === "multiattack")
+  const word = multiattack && /\bmakes? (\w+)/i.exec(multiattack.desc)?.[1]?.toLowerCase()
+  return (word && NUMBER_WORDS[word]) || 1
+}
+
+/**
+ * Checks that `actor` may spend `cost` now and returns the change to make once the action has
+ * actually resolved (so a refused or failed attack spends nothing). On its own turn a combatant has
+ * one action (an Attack action covers attacksPerAction attacks), one bonus action and one reaction;
+ * off its turn, only its reaction. Throws a message naming whose turn it is and what's left.
+ */
+export function checkTurnCost(encounter: Encounter, actor: string, cost: TurnCost, actionName?: string): () => void {
+  const combatant = encounter.combatantNamed(actor)
+  const state: TurnState = combatant.turnState ?? {}
+  const current = encounter.getCurrentTurn().name
+  const left = () =>
+    [!state.actionUsed && "action", state.attacksLeft && `${state.attacksLeft} attack${state.attacksLeft > 1 ? "s" : ""}`, !state.bonusUsed && "bonus action", !state.reactionUsed && "reaction"]
+      .filter(Boolean)
+      .join(", ") || "nothing"
+  if (cost !== "reaction" && combatant.name !== current) {
+    throw new Error(`It's ${current}'s turn, not ${combatant.name}'s: off its turn a combatant can only use its reaction (asReaction), or pass dmOverride with the reason (e.g. "legendary action").`)
+  }
+  const refuse = (what: string) => {
+    throw new Error(`${combatant.name} has already used ${what} this ${cost === "reaction" ? "round" : "turn"} (left: ${left()}). Pass dmOverride with the reason if a feature allows more.`)
+  }
+  let next: TurnState
+  if (cost === "attack") {
+    if (state.attacksLeft) next = { ...state, attacksLeft: state.attacksLeft - 1 }
+    else if (!state.actionUsed) next = { ...state, actionUsed: true, attacksLeft: attacksPerAction(combatant) - 1 }
+    else return refuse("its action")
+  } else if (cost === "action") {
+    // One action can hit several targets, one call each (a breath weapon's save per target).
+    if (actionName && state.actionName === actionName) return () => {}
+    if (state.actionUsed) return refuse("its action")
+    next = { ...state, actionUsed: true, attacksLeft: 0, actionName }
+  } else if (cost === "bonus") {
+    if (state.bonusUsed) return refuse("its bonus action")
+    next = { ...state, bonusUsed: true }
+  } else {
+    if (state.reactionUsed) return refuse("its reaction")
+    next = { ...state, reactionUsed: true }
+  }
+  return () => {
+    encounter.setTurnState(combatant.name, next)
+  }
+}
+
+/**
+ * encounter_attack: one attack on the attacker's turn (or as its reaction), counted against its
+ * action economy; dmOverride skips the turn check and logs the reason as a DM ruling instead.
+ */
+export function attackOnTurn(
+  encounter: Encounter,
+  input: EncounterAttackInput & { asReaction?: boolean; dmOverride?: string },
+): EncounterAttackOutcome {
+  const commit = input.dmOverride ? undefined : checkTurnCost(encounter, input.attacker, ...turnCostOf(encounter, input))
+  const outcome = encounterAttack(encounter, input)
+  if (commit) commit()
+  else logRuling(`${input.attacker} attacked ${input.target} outside the turn rules: ${input.dmOverride}`)
+  return outcome
+}
+
+/** A monster's save action (a breath weapon) is one action across all its targets; anything else is one attack. */
+function turnCostOf(encounter: Encounter, input: EncounterAttackInput & { asReaction?: boolean }): [TurnCost, string?] {
+  if (input.asReaction) return ["reaction"]
+  const attacker = encounter.combatantNamed(input.attacker)
+  const block = !attacker.isPersistedCharacter && input.action ? statBlockFor(attacker) : undefined
+  const action = block && block.actions.some(a => a.name.toLowerCase() === input.action!.trim().toLowerCase()) ? monsterAction(block, input.action!) : undefined
+  return action && action.toHit === undefined && action.dc ? ["action", action.name] : ["attack"]
+}
+
+export interface CastSpellInput {
+  caster: string
+  spell: string
+  slotLevel?: number
+  targets?: string[]
+  asReaction?: boolean
+  dmOverride?: string
+}
+
+/**
+ * cast_spell: checks the spell is on the caster's list, spends the turn cost its casting time names
+ * and a slot of the chosen level, starts concentration (ending any other), then resolves each target
+ * in the fight -- a spell attack or save through encounterAttack, auto-hit damage or healing directly.
+ * Everything is checked before anything is spent; dmOverride waives the list and turn checks and logs why.
+ */
+export function castSpell(encounter: Encounter | null, input: CastSpellInput): { line: string; lines: string[]; slotsLeft?: number; concentration?: string } {
+  const caster = loadOrThrow(input.caster)
+  if (caster.isDead() || caster.hp === 0 || caster.isIncapacitated()) throw new Error(`${caster.name} can't cast: dead, at 0 HP, or incapacitated.`)
+  syncSpellSlots(caster)
+  // Pact Magic casts every spell with the pact slot's level.
+  const { slots, recharge } = spellSlotsFor(caster)
+  const pactLevel = recharge === "both" ? [...slots.keys()][0] : undefined
+  if (pactLevel && input.slotLevel && input.slotLevel !== pactLevel) throw new Error(`${caster.name}'s Pact Magic slots are level ${pactLevel}; they can't cast with a level ${input.slotLevel} slot.`)
+  const spell = prepareSpell(caster, input.spell, input.slotLevel ?? pactLevel)
+  if (spell.offList && !input.dmOverride) {
+    throw new Error(`${spell.name} isn't on the ${caster.characterClass} spell list. Pass dmOverride with the reason if a feature grants it (e.g. "Life Domain spell").`)
+  }
+  const targets = input.targets ?? []
+  const inFight = encounter?.combatants.some(c => c.name === caster.name) ?? false
+  const resolvesAgainstTargets = spell.action.toHit !== undefined || spell.action.dc !== undefined || spell.action.damage.length > 0
+  if (targets.length > 0 && resolvesAgainstTargets && !inFight) {
+    throw new Error(`${spell.name} resolves against combatants: cast it in an encounter that includes ${caster.name}, or roll its dice with roll and apply them yourself.`)
+  }
+  for (const t of targets) inFight ? encounter!.combatantNamed(t) : loadOrThrow(t)
+
+  // Turn cost: checked now, spent only once the cast is known to go through.
+  let commitTurn: (() => void) | undefined
+  if (inFight && !input.dmOverride) {
+    if (spell.castingTime === "long") throw new Error(`${spell.name} takes longer than an action to cast; it can't be cast in combat.`)
+    const cost = input.asReaction ? "reaction" : spell.castingTime
+    if (cost !== "reaction" && spell.level > 0 && encounter!.combatantNamed(caster.name).turnState?.slotUsed) {
+      throw new Error(`${caster.name} has already spent a spell slot this turn: only one per turn (a cantrip is still fine).`)
+    }
+    // No actionName: every target resolves in this one call, so a repeat cast is a new action.
+    commitTurn = checkTurnCost(encounter!, caster.name, cost)
+  }
+  if (spell.level > 0 && !caster.useResource(slotResourceName(spell.slotLevel))) {
+    const left = caster.resources.filter(r => r.name.startsWith("Spell slots")).map(r => `${r.name.replace("Spell slots ", "")}: ${r.current}/${r.max}`)
+    throw new Error(`${caster.name} has no level ${spell.slotLevel} spell slots left (${left.join(", ") || "no spell slots"}).`)
+  }
+
+  const lines: string[] = []
+  const slotText = spell.level > 0 ? ` with a level ${spell.slotLevel} slot` : ""
+  lines.push(`${caster.name} casts ${spell.name}${slotText}`)
+  if (spell.concentration) {
+    if (caster.concentration && caster.concentration !== spell.name) lines.push(`${caster.name} stops concentrating on ${caster.concentration}`)
+    caster.concentration = spell.name
+  }
+  save(caster)
+  if (commitTurn) {
+    commitTurn()
+    if (spell.level > 0 && !input.asReaction && spell.castingTime !== "reaction") {
+      const combatant = encounter!.combatantNamed(caster.name)
+      encounter!.setTurnState(caster.name, { ...combatant.turnState, slotUsed: true })
+    }
+  } else if (input.dmOverride) {
+    logRuling(`${caster.name} cast ${spell.name} outside the rules: ${input.dmOverride}`)
+  }
+
+  for (const target of targets) {
+    if (spell.healing) {
+      const healed = rollNotation(spell.healing)
+      const after = inFight ? healInEncounter(encounter!, target, healed.total) : healSaved(target, healed.total)
+      lines.push(`${target} regains ${healed.total} (${spell.healing}) → ${hpText(after.name, after.hp, after.maxHp)}`)
+    } else if (spell.action.toHit !== undefined || spell.action.dc) {
+      lines.push(encounterAttack(encounter!, { attacker: caster.name, target, spellAction: spell.action }).line)
+    } else if (spell.action.damage.length) {
+      const [dice, ...type] = spell.action.damage[0].split(" ")
+      const rolled = rollDamage(dice)
+      const after = applyEncounterDamage(encounter!, target, rolled.total, { damageType: type.join(" ") })
+      lines.push(`${target} takes ${damageText(rolled)} ${type.join(" ")} → ${hpText(after.name, after.hp, after.maxHp)}${concentrationText(after)}`)
+    }
+  }
+  if (targets.length === 0 && (spell.action.damage.length || spell.healing)) {
+    lines.push(`(no targets: ${spell.healing ? `heals ${spell.healing}` : spell.action.damage.join(" + ")}${spell.action.dc ? `, DC ${spell.saveDC} ${spell.action.dc.ability} save` : ""}${spell.action.toHit !== undefined ? `, +${spell.attackBonus} to hit` : ""})`)
+  }
+  const slotsLeft = spell.level > 0 ? loadOrThrow(caster.name).getResource(slotResourceName(spell.slotLevel))?.current : undefined
+  if (slotsLeft !== undefined) lines.push(`${slotsLeft} level ${spell.slotLevel} slot${slotsLeft === 1 ? "" : "s"} left`)
+  return { line: lines.join("; "), lines, slotsLeft, concentration: spell.concentration ? spell.name : undefined }
+}
+
+/** Heals a saved character outside a fight. */
+function healSaved(name: string, amount: number): { name: string; hp: number; maxHp: number } {
+  const character = loadOrThrow(name)
+  character.heal(amount)
+  save(character)
+  return { name: character.name, hp: character.hp, maxHp: character.maxHP }
+}
+
+/** A downed character rolls death saves at the start of its own turn, not at any time. */
+export function assertOwnTurn(encounter: Encounter, name: string, what: string): void {
+  const current = encounter.getCurrentTurn().name
+  if (encounter.combatantNamed(name).name !== current) throw new Error(`${what} happens on ${name}'s own turn; it's ${current}'s turn.`)
 }
 
 /**
@@ -739,6 +1040,10 @@ async function runWithSavedEncounter<T>(
  * not a target value, so two quick clicks count twice.
  */
 export function adjustHpInEncounter(encounter: Encounter, name: string, delta: number): Combatant {
+  const { maxHp } = encounter.combatantNamed(name)
+  if (!Number.isInteger(delta) || Math.abs(delta) > maxHp) {
+    throw new Error(`An HP adjustment for ${name} must be a whole number of at most ${maxHp} either way, got ${delta}.`)
+  }
   if (delta < 0) return applyEncounterDamage(encounter, name, -delta)
   if (delta > 0) return healInEncounter(encounter, name, delta)
   return encounter.combatantNamed(name)

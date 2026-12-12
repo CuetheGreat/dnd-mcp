@@ -2,12 +2,12 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { CompanionDispatchSession } from "./companionDispatch.js"
 import { conversationOptionsSchema, sceneBlockSchema } from "./conversation.js"
-import { campaignBrief, type Campaign, type Quest } from "./campaign.js"
+import { type Campaign, type Quest } from "./campaign.js"
 import { randomCampaignSeed, randomCampaignSeeds, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
@@ -16,15 +16,16 @@ import {
   save as saveCampaign,
   deleteNamed as deleteCampaignNamed,
   isActive as isActiveCampaign,
+  logRuling,
   list as listCampaignsStore,
   startCampaign,
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
+import { syncSpellSlots } from "./spellcasting.js"
 import { addItemFromCatalog, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
-  generateInitiativeList,
   roll4d6DropLowest,
   rollCheck,
   rollD20,
@@ -37,6 +38,13 @@ import { askOracle, oracleCandidates } from "./oracle.js"
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
   applyEncounterDamage,
+  castSpell,
+  concentrationText,
+  assertOwnTurn,
+  attackOnTurn,
+  checkTurnCost,
+  defenseAgainst,
+  loadEncounterSnapshot,
   encounterAttack,
   withSavedEncounter,
   adjustHpInEncounter,
@@ -58,8 +66,10 @@ import {
   weaponAttack,
   targetCreatureType,
 } from "./encounterService.js"
+import { campaignView, characterView, encounterView, partyView } from "./views.js"
 import {
   expandCombatantsWithParty,
+  assertCanRest,
   partyLongRest,
   partyShortRest,
   resolvePartyCharacters,
@@ -79,7 +89,8 @@ import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type Creatu
 import {
   findCondition,
   findMonsterExact,
-  resaleValueInGold,
+  salePrice,
+  validateShopStock,
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
@@ -148,7 +159,7 @@ const server = new McpServer(
       "DICE: every random or mechanical outcome comes from a tool, never from you. Tools that roll return a one-line result first " +
         "(\"d20 14 + 5 = 19 vs AC 15 → hit, 7 damage\"): show that line to the player, then narrate it.",
       "",
-      "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), next_turn to " +
+      "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), cast_spell for a character's spell (slots, concentration, saves), next_turn to " +
         "advance, get_encounter for state; a downed hero's turn is character_death_save; end_encounter awards XP. award_xp pays XP for wins that " +
         "weren't fights (a bypassed fight, a milestone, a hard social win). Characters -- character_* " +
         "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
@@ -222,6 +233,146 @@ server.registerResource(
     contents: [{ uri: uri.href, mimeType: MCP_APP_MIME, text: fs.readFileSync(path.join(repoRoot, "ui/encounter.html"), "utf8") }],
   }),
 )
+
+/* -- Read-only state and reference resources (dnd://): the same views the read tools return -- */
+
+const JSON_MIME = "application/json"
+const jsonContents = (uri: URL, data: unknown) => ({ contents: [{ uri: uri.href, mimeType: JSON_MIME, text: JSON.stringify(data, null, 2) }] })
+/**
+ * A path variable as text: decoded ("Ring%20of%20Protection"), and cut at any query string, since
+ * this SDK's templates only match a {?query} when every parameter is present -- so templates here
+ * are path-only and options come from the URI's own query (see queryInt).
+ */
+const templateVar = (value: string | string[] | undefined) => decodeURIComponent(String(Array.isArray(value) ? value[0] : value ?? "").split("?")[0])
+const queryInt = (uri: URL, key: string) => {
+  const value = uri.searchParams.get(key)
+  return value === null ? undefined : Number.parseInt(value, 10)
+}
+const oneOf = <T extends string>(value: string, allowed: readonly T[], what: string): T => {
+  if (!(allowed as readonly string[]).includes(value)) throw new Error(`Unknown ${what} "${value}". One of: ${allowed.join(", ")}.`)
+  return value as T
+}
+const RULESETS = ["2014", "2024"] as const
+const characterNames = () => listCharacters().characters.map(c => c.name)
+
+server.registerResource("campaign", "dnd://campaign/current", {
+  title: "Current campaign (brief)",
+  description: "What a session needs: stakes, summary, last recap, active quests, NPCs, locations, party status, recent log. Secrets are in dnd://campaign/current/secrets.",
+  mimeType: JSON_MIME,
+}, async uri => jsonContents(uri, campaignView(loadCampaign(), { withSecrets: false })))
+
+server.registerResource("campaign-secrets", "dnd://campaign/current/secrets", {
+  title: "Current campaign: unrevealed secrets (DM only)",
+  description: "Truths the party hasn't found yet. DM-only: don't attach this where the player can read it.",
+  mimeType: JSON_MIME,
+}, async uri => jsonContents(uri, { unrevealedSecrets: loadCampaign().secrets.filter(s => !s.revealed).map(s => s.text) }))
+
+server.registerResource("campaign-full", "dnd://campaign/current/full", {
+  title: "Current campaign (full record)",
+  description: "Every quest, NPC and location in full, with the last 20 log entries. Secrets left out.",
+  mimeType: JSON_MIME,
+}, async uri => jsonContents(uri, campaignView(loadCampaign(), { detail: "full", withSecrets: false })))
+
+server.registerResource("campaign-log", new ResourceTemplate("dnd://campaign/current/log/{count}", {
+  list: undefined,
+  complete: { count: () => ["20", "50", "all"] },
+}), {
+  title: "Current campaign log",
+  description: "The most recent log entries: a number, or \"all\".",
+  mimeType: JSON_MIME,
+}, async (uri, { count }) => {
+  const log = loadCampaign().log
+  const wanted = templateVar(count)
+  const n = wanted === "all" ? log.length : Number.parseInt(wanted, 10)
+  if (!Number.isInteger(n) || n < 0) throw new Error(`Log count must be a number or "all", got "${wanted}".`)
+  return jsonContents(uri, { entries: n === 0 ? [] : log.slice(-n), total: log.length })
+})
+
+server.registerResource("campaigns", "dnd://campaigns", {
+  title: "Saved campaigns",
+  description: "Every saved campaign's name and summary, marking the active one.",
+  mimeType: JSON_MIME,
+}, async uri => {
+  const { campaigns, skipped } = listCampaignsStore()
+  return jsonContents(uri, { campaigns, ...(skipped.length > 0 ? { skipped } : {}) })
+})
+
+server.registerResource("party", "dnd://party", {
+  title: "The party",
+  description: "Live status of every character in the active campaign's party.",
+  mimeType: JSON_MIME,
+}, async uri => {
+  const { roster, skipped } = partyView(loadCampaign())
+  return jsonContents(uri, { party: roster, ...(skipped.length > 0 ? { skipped } : {}) })
+})
+
+server.registerResource("characters", "dnd://characters", {
+  title: "Saved characters",
+  description: "A roster summary of every saved character.",
+  mimeType: JSON_MIME,
+}, async uri => {
+  const { characters, skipped } = listCharacters()
+  return jsonContents(uri, { characters: characters.map(characterSummary), ...(skipped.length > 0 ? { skipped } : {}) })
+})
+
+server.registerResource("character", new ResourceTemplate("dnd://character/{name}", {
+  list: async () => ({ resources: characterNames().map(name => ({ uri: `dnd://character/${encodeURIComponent(name)}`, name })) }),
+  complete: { name: value => characterNames().filter(n => n.toLowerCase().startsWith(value.toLowerCase())) },
+}), {
+  title: "Character sheet",
+  description: "One saved character's full sheet with computed status (effective AC, speed, conditions).",
+  mimeType: JSON_MIME,
+}, async (uri, { name }) => jsonContents(uri, characterView(loadOrThrow(templateVar(name)))))
+
+server.registerResource("encounter", "dnd://encounter/current", {
+  title: "Current encounter",
+  description: "Turn order, every combatant's HP, conditions and zone, whose turn it is and who's next.",
+  mimeType: JSON_MIME,
+}, async uri => {
+  // The snapshot on disk: every tool call saves the encounter it changed, so this is the live fight.
+  const encounter = loadEncounterSnapshot()
+  if (!encounter) throw new Error("No encounter is active.")
+  return jsonContents(uri, encounterView(encounter))
+})
+
+server.registerResource("srd-list", new ResourceTemplate("dnd://srd/{ruleset}/{category}", {
+  list: undefined,
+  complete: { ruleset: () => [...RULESETS], category: value => SRD_CATEGORIES.filter(c => c.startsWith(value)) },
+}), {
+  title: "SRD category listing",
+  description: "Names in one SRD category, homebrew included. Paged: ?offset=N&limit=N (limit up to 500, default 100).",
+  mimeType: JSON_MIME,
+}, async (uri, { ruleset, category }) =>
+  jsonContents(uri, srdList(oneOf(templateVar(category), SRD_CATEGORIES, "SRD category"), oneOf(templateVar(ruleset), RULESETS, "ruleset"), Math.min(queryInt(uri, "limit") ?? 100, 500), queryInt(uri, "offset") ?? 0)))
+
+server.registerResource("srd-entry", new ResourceTemplate("dnd://srd/{ruleset}/{category}/{name}", {
+  list: undefined,
+  complete: { ruleset: () => [...RULESETS], category: value => SRD_CATEGORIES.filter(c => c.startsWith(value)) },
+}), {
+  title: "SRD entry",
+  description: "One SRD entry by name; a monster is a compact stat block unless ?detail=full.",
+  mimeType: JSON_MIME,
+}, async (uri, { ruleset, category, name }) =>
+  jsonContents(uri, srdLookup(oneOf(templateVar(category), SRD_CATEGORIES, "SRD category"), templateVar(name), oneOf(templateVar(ruleset), RULESETS, "ruleset"), uri.searchParams.get("detail") === "full" ? "full" : "brief")))
+
+server.registerResource("lore-list", new ResourceTemplate("dnd://lore/{kind}", {
+  list: undefined,
+  complete: { kind: value => LORE_KINDS.filter(k => k.startsWith(value)) },
+}), {
+  title: "Lore library listing",
+  description: "Names and one-line summaries in one part of the lore library. Paged: ?offset=N&limit=N (limit up to 100, default 20).",
+  mimeType: JSON_MIME,
+}, async (uri, { kind }) =>
+  jsonContents(uri, loreList(oneOf(templateVar(kind), LORE_KINDS, "lore kind"), Math.min(queryInt(uri, "limit") ?? 20, 100), queryInt(uri, "offset") ?? 0)))
+
+server.registerResource("lore-entry", new ResourceTemplate("dnd://lore/{kind}/{name}", {
+  list: undefined,
+  complete: { kind: value => LORE_KINDS.filter(k => k.startsWith(value)) },
+}), {
+  title: "Lore library entry",
+  description: "One lore entry in full (a campaign seed without its DM secrets).",
+  mimeType: JSON_MIME,
+}, async (uri, { kind, name }) => jsonContents(uri, loreFind(oneOf(templateVar(kind), LORE_KINDS, "lore kind"), templateVar(name))))
 
 /** The SDK's default 60 s request timeout is too short for a player filling in a form. */
 const ELICIT_TIMEOUT_MS = 10 * 60_000
@@ -349,83 +500,57 @@ server.registerTool(
   {
     title: "Roll dice",
     description:
-      'Roll dice using standard notation, e.g. "2d6+3", "1d20", "4d8-1".',
+      'Roll dice using standard notation, e.g. "2d6+3", "1d20", "4d8-1". For damage, critical doubles the dice and vulnerable/resistant double or halve the total.',
     inputSchema: z.object({
       notation: z.string().describe('Dice notation, e.g. "2d6+3"'),
+      critical: z.boolean().default(false).describe("Damage from a critical hit: roll the dice twice"),
+      vulnerable: z.boolean().default(false).describe("Damage against a vulnerable target: double it"),
+      resistant: z.boolean().default(false).describe("Damage against a resistant target: halve it"),
     }).strict(),
   },
-  async ({ notation }) => {
+  async ({ notation, critical, vulnerable, resistant }) => {
+    if (critical || vulnerable || resistant) {
+      const damage = rollDamage(notation, critical, vulnerable, resistant)
+      return reply(`Damage: ${damageText(damage)}`, { ...damage, flavor: flavorForDamage(damage) })
+    }
     const result = rollNotation(notation)
     return reply(rollText(result), { ...result, flavor: flavorForRoll(result) })
   },
 )
+
+/** Turn-order escape hatches shared by the attack tools (see encounterService's checkTurnCost). */
+const turnRuleSchema = {
+  asReaction: z.boolean().optional().describe("In a fight: this attack is the attacker's reaction (e.g. an opportunity attack), allowed off its turn, once per round"),
+  dmOverride: z.string().trim().min(3).optional().describe('In a fight: skip the turn-order check for an attack the rules allow some other way (e.g. "legendary action", "readied action"); logged as a DM ruling'),
+}
 
 const advantageSchema = {
   advantage: z.boolean().default(false).describe("Roll twice and keep the higher"),
   disadvantage: z.boolean().default(false).describe("Roll twice and keep the lower"),
 }
 const rollModifierSchema = {
-  modifier: z.number().int().default(0).describe("Flat modifier to add to the roll"),
+  modifier: z.number().int().min(-10).max(20).default(0).describe("Flat modifier to add to the roll"),
   ...advantageSchema,
 }
 
 server.registerTool(
-  "roll_d20",
-  {
-    title: "Roll a d20",
-    description:
-      "Roll a d20 for an attack or ability check, with optional advantage/disadvantage.",
-    inputSchema: z.object({
-      ...rollModifierSchema,
-    }).strict(),
-  },
-  async ({ modifier, advantage, disadvantage }) => {
-    const result = rollD20({ modifier, advantage, disadvantage })
-    return reply(d20Text(result), { ...result, flavor: flavorForD20(result) })
-  },
-)
-
-server.registerTool(
   "roll_check",
   {
-    title: "Roll a check against a DC",
+    title: "Roll a d20 check",
     description:
-      "Roll a d20-based ability check, saving throw, or attack and compare it against a target DC/AC.",
+      "Roll a d20 (with modifier and advantage/disadvantage) for an ability check, saving throw, or attack, and compare it against a DC/AC when one is given.",
     inputSchema: z.object({
-      dc: z.number().int().describe("Target Difficulty Class or Armor Class"),
+      dc: z.number().int().min(1).max(40).optional().describe("Target Difficulty Class or Armor Class; omit for a bare d20 roll"),
       ...rollModifierSchema,
     }).strict(),
   },
   async ({ dc, modifier, advantage, disadvantage }) => {
+    if (dc === undefined) {
+      const roll = rollD20({ modifier, advantage, disadvantage })
+      return reply(d20Text(roll), { ...roll, flavor: flavorForD20(roll) })
+    }
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
     return reply(checkLine("Check", result), { ...result, flavor: flavorForGenericCheck(result) })
-  },
-)
-
-server.registerTool(
-  "roll_damage",
-  {
-    title: "Roll attack damage",
-    description: "Roll damage for an attack, using standard dice notation",
-    inputSchema: z.object({
-      notation: z.string().describe('Dice notation, e.g. "2d6+3"'),
-      critical: z
-        .boolean()
-        .default(false)
-        .describe("Critical hit: roll the damage dice twice"),
-      vulnerable: z
-        .boolean()
-        .default(false)
-        .describe("Target is vulnerable: double the damage"),
-      resistant: z
-        .boolean()
-        .default(false)
-        .describe("Target is resistant: halve the damage"),
-    }).strict(),
-  },
-  async ({ notation, critical, vulnerable, resistant }) => {
-    const result = rollDamage(notation, critical, vulnerable, resistant)
-    return reply(`Damage: ${damageText(result)}`, { ...result, flavor: flavorForDamage(result) })
   },
 )
 
@@ -469,49 +594,15 @@ server.registerTool(
   },
 )
 
-server.registerTool(
-  "initiative_list",
-  {
-    title: "Generate an initiative list",
-    description:
-      "Generate an initiative list for a group of combatants, rolling a d20 for each and sorting by initiative order.",
-    inputSchema: z.object({
-      combatants: z
-        .array(
-          z.object({
-            name: z.string().describe("Name of the combatant"),
-            modifier: z
-              .number()
-              .int()
-              .default(0)
-              .describe("Flat modifier to add to the initiative roll"),
-          }),
-        )
-        .describe("List of combatants with their initiative modifiers"),
-    }).strict(),
-  },
-  async ({ combatants }) => {
-    const resolved = combatants.map(({ name, modifier }) => {
-      if (exists(name)) {
-        const character = loadOrThrow(name)
-        return { name, modifier: initiativeModifier(character) }
-      }
-      return { name, modifier }
-    })
-    const result = generateInitiativeList(resolved)
-    return json(result)
-  },
-)
-
 /* -- Character Management Tooling -- */
 
 const abilityScoresSchema = z.object({
-  str: z.number().int().describe("Strength score"),
-  dex: z.number().int().describe("Dexterity score"),
-  con: z.number().int().describe("Constitution score"),
-  int: z.number().int().describe("Intelligence score"),
-  wis: z.number().int().describe("Wisdom score"),
-  cha: z.number().int().describe("Charisma score"),
+  str: z.number().int().min(1).max(30).describe("Strength score"),
+  dex: z.number().int().min(1).max(30).describe("Dexterity score"),
+  con: z.number().int().min(1).max(30).describe("Constitution score"),
+  int: z.number().int().min(1).max(30).describe("Intelligence score"),
+  wis: z.number().int().min(1).max(30).describe("Wisdom score"),
+  cha: z.number().int().min(1).max(30).describe("Charisma score"),
 })
 
 server.registerTool(
@@ -524,8 +615,8 @@ server.registerTool(
       name: z.string().describe("Name of the character"),
       abilityScores: abilityScoresSchema
         .describe("Ability scores for the character"),
-      maxHP: z.number().int().describe("Maximum hit points"),
-      ac: z.number().int().min(1).describe("Armor Class"),
+      maxHP: z.number().int().min(1).max(999).describe("Maximum hit points"),
+      ac: z.number().int().min(1).max(30).describe("Armor Class"),
       isPlayerCharacter: z
         .boolean()
         .default(false)
@@ -639,6 +730,7 @@ server.registerTool(
       backgroundEquipmentChoice,
     })
     const character = new Character({ ...built, isPlayerCharacter })
+    syncSpellSlots(character)
     saveAndSync(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
     return json({ ...character.toJSON(), classFeatureProgressions })
@@ -735,16 +827,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name }) => {
-    const character = loadOrThrow(name)
-    return json({
-            ...character.toJSON(),
-            isDead: character.isDead(),
-            isUnconscious: character.isUnconscious(),
-            isIncapacitated: character.isIncapacitated(),
-            exhaustionLevel: character.exhaustionLevel(),
-            effectiveSpeed: character.effectiveSpeed(),
-            effectiveAC: character.effectiveAC(),
-          })
+    return json(characterView(loadOrThrow(name)))
   },
 )
 
@@ -794,7 +877,7 @@ server.registerTool(
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema,
-      dc: z.number().int().describe("Target Difficulty Class"),
+      dc: z.number().int().min(1).max(40).describe("Target Difficulty Class"),
       skill: z
         .string()
         .optional()
@@ -885,7 +968,7 @@ server.registerTool(
       ability: abilitySchema.optional().describe("Ability for the attack; required without weapon, overrides the weapon's pick with it"),
       damageNotation: z.string().optional().describe('Damage dice notation, e.g. "1d8+3"; required without weapon'),
       weapon: z.string().optional().describe('Weapon name, e.g. "Rapier" or a homebrew weapon -- replaces damageNotation'),
-      targetAC: z.number().int().describe("Target's Armor Class"),
+      targetAC: z.number().int().min(1).max(40).describe("Target's Armor Class"),
       proficient: z
         .boolean()
         .optional()
@@ -921,6 +1004,7 @@ server.registerTool(
         .describe(
           "Whether this attack is within 5 feet of the target (melee range). Defaults to false since nothing else here tracks range -- pass true explicitly for melee attacks against a Prone/Paralyzed/Unconscious target to get their range-dependent effects.",
         ),
+      ...turnRuleSchema,
     }).strict(),
   },
   async ({
@@ -938,12 +1022,18 @@ server.registerTool(
     targetConditions,
     targetName,
     withinFiveFeet,
+    asReaction,
+    dmOverride,
   }) => {
     // No save() needed here -- attack() doesn't mutate the attacker's stored state
     // (applying resulting damage to whoever got hit is a separate take_damage call).
     const character = loadOrThrow(name)
     let resolvedTargetConditions: { name: string }[]
     let targetType: string | undefined
+    // In a fight, a combatant's attack counts against its turn, as in encounter_attack.
+    const inFight = currentEncounter?.combatants.some(c => c.name === character.name) ?? false
+    const commitTurn = inFight && !dmOverride ? checkTurnCost(currentEncounter!, character.name, asReaction ? "reaction" : "attack") : undefined
+    if (inFight && dmOverride) logRuling(`${character.name} attacked outside the turn rules: ${dmOverride}`)
     if (targetName) {
       assertEncounterActive(currentEncounter)
       const targetCombatant = currentEncounter.combatantNamed(targetName)
@@ -955,10 +1045,12 @@ server.registerTool(
     const options = { proficient, advantage, disadvantage, vulnerable, resistant, immune, targetConditions: resolvedTargetConditions, withinFiveFeet }
     if (weapon) {
       const { line, attack, ...rest } = weaponAttack(character, weapon, targetAC, { ...options, ability, targetName, targetType })
+      commitTurn?.()
       return reply(line, { ...attack, ...rest, flavor: flavorForAttack(attack, rest.ability) })
     }
     if (!ability || !damageNotation) throw new Error('Pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").')
     const result = character.attack(ability, damageNotation, targetAC, options)
+    commitTurn?.()
     return reply(attackLine(character.name, result, targetName), { ...result, flavor: flavorForAttack(result, ability) })
   },
 )
@@ -984,7 +1076,7 @@ server.registerTool(
     const resistedBy = damageType ? character.resistanceSource(damageType) : undefined
     const newHP = character.takeDamage(amount, { critical, damageType })
     saveAndSync(character)
-    return reply(hpText(character.name, newHP, character.maxHP) + (resistedBy ? ` (${damageType} resisted: ${resistedBy})` : ""), {
+    return reply(hpText(character.name, newHP, character.maxHP) + (resistedBy ? ` (${damageType} resisted: ${resistedBy})` : "") + concentrationText(character), {
       name: character.name,
       ...(resistedBy ? { resistedBy } : {}),
       hp: newHP,
@@ -1034,6 +1126,7 @@ server.registerTool(
   },
   async ({ name }) => {
     const character = loadOrThrow(name)
+    if (currentEncounter?.combatants.some(c => c.name === character.name)) assertOwnTurn(currentEncounter, character.name, "A death save")
     const outcome = character.rollDeathSave()
     saveAndSync(character)
     return reply(
@@ -1079,8 +1172,9 @@ server.registerTool(
         .number()
         .int()
         .min(1)
+        .max(100)
         .optional()
-        .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
+        .describe("Optional duration in rounds (1-100). Omit for an indefinite condition (removed explicitly)."),
     }).strict(),
   },
   async ({ name, condition, level, roundsRemaining }) => {
@@ -1119,24 +1213,6 @@ server.registerTool(
   },
 )
 
-server.registerTool(
-  "character_tick_conditions",
-  {
-    title: "Advance a character's timed conditions by one round",
-    description:
-      "Load a saved character, decrement every condition's remaining duration by one round (removing any that expire), and save. Exhaustion's level is untouched -- it only changes via character_add_condition/character_remove_condition.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const character = loadOrThrow(name)
-    character.tickConditions()
-    saveAndSync(character)
-    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
-  },
-)
-
 const tempHPExpirySchema = z
   .union([
     z.object({ rounds: z.number().int().describe("Rounds until this grant expires") }),
@@ -1148,7 +1224,7 @@ const tempHPExpirySchema = z
   ])
   .optional()
   .describe(
-    'Optional expiry for this grant -- either { "rounds": N } (decremented by character_tick_conditions) or { "rest": "shortRest" | "longRest" } (cleared by the matching rest tool). Omit for an indefinite grant, cleared only when spent or overwritten by a higher grant.',
+    'Optional expiry for this grant -- either { "rounds": N } (decremented by next_turn) or { "rest": "shortRest" | "longRest" } (cleared by the matching rest tool). Omit for an indefinite grant, cleared only when spent or overwritten by a higher grant.',
   )
 
 server.registerTool(
@@ -1159,7 +1235,7 @@ server.registerTool(
       "Load a saved character, grant temporary hit points, and save. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Absorbed by character_take_damage/character_attack damage before real hp.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().int().min(0).describe("Amount of temporary hit points to grant"),
+      amount: z.number().int().min(0).max(100).describe("Amount of temporary hit points to grant"),
       source: z
         .string()
         .optional()
@@ -1183,7 +1259,7 @@ server.registerTool(
       "Load a saved character, spend count hit dice (rolling the class's hit die + Constitution modifier per die, floored at 0 each), heal the total, decrement remaining hit dice, and save.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      count: z.number().int().describe("Number of hit dice to spend"),
+      count: z.number().int().min(1).max(20).describe("Number of hit dice to spend"),
       hitDieSize: z
         .number()
         .int()
@@ -1198,6 +1274,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, count, hitDieSize, roll }) => {
+    assertCanRest(currentEncounter)
     const character = loadOrThrow(name)
     const result = character.spendHitDice(count, resolveHitDieSize(character, hitDieSize), { roll })
     saveAndSync(character)
@@ -1210,12 +1287,13 @@ server.registerTool(
   {
     title: "Take a short rest",
     description:
-      "Load a saved character, restore every resource pool whose recharge is \"shortRest\" or \"both\" to max, and save. Doesn't restore hp or hit dice -- spend hit dice separately via character_spend_hit_dice.",
+      "Load a saved character, restore every resource pool whose recharge is \"shortRest\" or \"both\" to max, and save. Refused during an encounter. Doesn't restore hp or hit dice -- spend hit dice separately via character_spend_hit_dice.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
     }).strict(),
   },
   async ({ name }) => {
+    assertCanRest(currentEncounter)
     const character = loadOrThrow(name)
     character.shortRest()
     saveAndSync(character)
@@ -1228,12 +1306,13 @@ server.registerTool(
   {
     title: "Take a long rest",
     description:
-      "Load a saved character, restore hp to max, restore all spent hit dice (2024 rule), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save. A character at 0 hp can't long rest (5e needs at least 1 hp): heal them first.",
+      "Load a saved character, restore hp to max, restore all spent hit dice (2024 rule), restore every \"longRest\"/\"both\" resource pool to max, reduce Exhaustion by 1 level, and save. A character at 0 hp can't long rest (5e needs at least 1 hp): heal them first. Refused during an encounter.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
     }).strict(),
   },
   async ({ name }) => {
+    assertCanRest(currentEncounter)
     const character = loadOrThrow(name)
     character.longRest()
     saveAndSync(character)
@@ -1286,7 +1365,7 @@ server.registerTool(
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       resourceName: z.string().describe('Resource name, e.g. "Rage"'),
-      max: z.number().int().min(1).describe("Maximum uses"),
+      max: z.number().int().min(1).max(20).describe("Maximum uses"),
       recharge: rechargeSchema,
     }).strict(),
   },
@@ -1307,7 +1386,7 @@ server.registerTool(
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       resourceName: z.string().describe('Resource name, e.g. "Rage"'),
-      amount: z.number().int().default(1).describe("Amount to spend"),
+      amount: z.number().int().min(1).max(20).default(1).describe("Amount to spend"),
     }).strict(),
   },
   async ({ name, resourceName, amount }) => {
@@ -1336,24 +1415,32 @@ const inventoryItemBonusSchema = {
   acBonus: z
     .number()
     .int()
+    .min(0)
+    .max(3)
     .optional()
     .describe(
-      'Flat AC bonus while equipped, e.g. a Ring of Protection\'s +1 or a +1 Chain Mail\'s magical bonus -- NOT the armor\'s full AC rating (Character.ac already represents base AC; for slot: "armor" this must be the bonus on top of it, capped at 5 -- larger values throw).',
+      'Flat AC bonus while equipped, e.g. a Ring of Protection\'s +1 or a +1 Chain Mail\'s magical bonus -- NOT the armor\'s full AC rating (Character.ac already represents base AC; for slot: "armor" this must be the bonus on top of it. Hand-typed bonuses run 0 to +3 (catalog items bring their own)).',
     ),
-  attackBonus: z.number().int().optional().describe('Flat attack roll bonus while equipped, e.g. a +1 weapon. On a slot: "weapon" item it applies only to attacks made with that weapon by name, and replaces the catalog\'s +N'),
+  attackBonus: z.number().int().min(-3).max(3).optional().describe('Flat attack roll bonus while equipped, e.g. a +1 weapon. On a slot: "weapon" item it applies only to attacks made with that weapon by name, and replaces the catalog\'s +N'),
   damageBonus: z
     .number()
     .int()
+    .min(-3)
+    .max(3)
     .optional()
     .describe("Flat damage bonus while equipped, e.g. a +1 weapon (not doubled on a critical hit, per 5e rules)"),
   savingThrowBonus: z
     .number()
     .int()
+    .min(-3)
+    .max(3)
     .optional()
     .describe("Flat bonus to all saving throws while equipped, e.g. a Ring of Protection's +1"),
   abilityCheckBonus: z
     .number()
     .int()
+    .min(-3)
+    .max(3)
     .optional()
     .describe(
       "Flat bonus to all ability checks while equipped, e.g. a Stone of Good Luck's +1 (which also carries savingThrowBonus: 1). Separate from savingThrowBonus -- pass both for a Luckstone, only the save bonus for a Ring of Protection.",
@@ -1396,6 +1483,7 @@ server.registerTool(
       }),
     )
     saveAndSync(character)
+    logRuling(`${character.name} was given ${itemName} (character_add_item)`)
     return json({ name, inventory: character.inventory, ...result })
   },
 )
@@ -1457,11 +1545,11 @@ server.registerTool(
 )
 
 const traitBonusSchema = {
-  acBonus: z.number().int().optional().describe("Flat AC bonus, e.g. the Defense fighting style's +1"),
-  attackBonus: z.number().int().optional().describe("Flat attack roll bonus"),
-  damageBonus: z.number().int().optional().describe("Flat damage bonus, e.g. the Dueling fighting style's +2"),
-  savingThrowBonus: z.number().int().optional().describe("Flat bonus to all saving throws"),
-  abilityCheckBonus: z.number().int().optional().describe("Flat bonus to all ability checks (unconditional traits only)"),
+  acBonus: z.number().int().min(-5).max(2).optional().describe("Flat AC bonus, e.g. the Defense fighting style's +1"),
+  attackBonus: z.number().int().min(-5).max(2).optional().describe("Flat attack roll bonus"),
+  damageBonus: z.number().int().min(-5).max(2).optional().describe("Flat damage bonus, e.g. the Dueling fighting style's +2"),
+  savingThrowBonus: z.number().int().min(-5).max(2).optional().describe("Flat bonus to all saving throws"),
+  abilityCheckBonus: z.number().int().min(-5).max(2).optional().describe("Flat bonus to all ability checks (unconditional traits only)"),
   abilityScores: abilityScoreSetSchema.describe("Scores the trait sets, never lowering one. Max HP follows a Con change."),
   resistances: resistancesSchema.describe('Damage types always resisted, e.g. a Tiefling\'s ["fire"]'),
 }
@@ -1488,6 +1576,7 @@ server.registerTool(
       character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }),
     )
     saveAndSync(character)
+    logRuling(`${character.name} was granted the trait ${traitName} (character_add_trait)`)
     return json({ name, traits: character.traits })
   },
 )
@@ -1688,6 +1777,8 @@ server.registerTool(
             modifier: z
               .number()
               .int()
+              .min(-5)
+              .max(15)
               .default(0)
               .describe(
                 "Flat modifier for the initiative roll. Ignored if this name matches a persisted character -- their dex modifier is used instead.",
@@ -1695,6 +1786,8 @@ server.registerTool(
             hp: z
               .number()
               .int()
+              .min(0)
+              .max(1000)
               .optional()
               .describe(
                 "Current hp. Ignored for a persisted character or a monster (resolved automatically); required for a fully ad-hoc combatant.",
@@ -1702,6 +1795,8 @@ server.registerTool(
             maxHp: z
               .number()
               .int()
+              .min(1)
+              .max(1000)
               .optional()
               .describe(
                 "Max hp. Ignored for a persisted character or a monster; required for a fully ad-hoc combatant.",
@@ -1709,6 +1804,8 @@ server.registerTool(
             ac: z
               .number()
               .int()
+              .min(1)
+              .max(30)
               .optional()
               .describe(
                 "Armor Class. Ignored for a persisted character or a monster; required for a fully ad-hoc combatant.",
@@ -1716,6 +1813,8 @@ server.registerTool(
             xp: z
               .number()
               .int()
+              .min(0)
+              .max(155000)
               .default(0)
               .describe(
                 "XP awarded if this combatant is defeated (0 for player characters). Ignored for a monster -- its SRD xp is used instead.",
@@ -1768,13 +1867,7 @@ server.registerTool(
   },
   async () => {
     assertEncounterActive(currentEncounter)
-
-    return reply(turnSummary(currentEncounter), {
-            ...currentEncounter,
-            currentTurn: currentEncounter.getCurrentTurn(),
-            upcoming: currentEncounter.upcomingTurns(),
-            combatOver: currentEncounter.isCombatOver(),
-          })
+    return reply(turnSummary(currentEncounter), encounterView(currentEncounter))
   },
 )
 
@@ -1808,7 +1901,7 @@ server.registerTool(
   {
     title: "Apply damage to a combatant in the current encounter",
     description:
-      "Reduce a combatant's hp in the current encounter (clamped at 0). For a persisted character this goes through character_take_damage's rules (temp hp, death-save failures at 0 hp, massive damage, and damageType halved by the character's item/trait resistances); for a monster, damageType does nothing -- check_damage_type and halve by hand.",
+      "Reduce a combatant's hp in the current encounter (clamped at 0). For a persisted character this goes through character_take_damage's rules (temp hp, death-save failures at 0 hp, massive damage, and damageType halved by the character's item/trait resistances); for a monster, damageType applies its stat block's resistance, vulnerability or immunity to that type. A conditional entry (e.g. \"from nonmagical weapons\") is reported, not applied: decide it and pass the adjusted amount without damageType.",
     inputSchema: z.object({
       name: z.string().describe("Name of the combatant"),
       amount: z.number().int().min(0).describe("Amount of damage to apply"),
@@ -1816,19 +1909,60 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
-      damageType: z.string().trim().min(3).optional().describe('Damage type, e.g. "fire": halved (rounded down) when the character resists it through an equipped item or a trait'),
+      damageType: z.string().trim().min(3).optional().describe('Damage type, e.g. "fire": scaled by the target\'s own defenses against it (a saved character\'s item/trait resistances; a monster\'s exact-type stat-block resistance, vulnerability or immunity). Pass the raw amount: don\'t halve it yourself'),
     }).strict(),
   },
   async ({ name, amount, critical, damageType }) => {
     assertEncounterActive(currentEncounter)
-
+    const conditional = damageType ? defenseAgainst(currentEncounter.combatantNamed(name), damageType).conditional : undefined
     const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical, damageType })
-
-    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp), {
+    const note = conditional ? ` (not applied, DM's call: ${updatedCombatant.name} has "${conditional}")` : ""
+    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp) + note + concentrationText(updatedCombatant), {
+            ...(conditional ? { conditionalDefense: conditional } : {}),
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
           })
+  },
+)
+
+server.registerTool(
+  "cast_spell",
+  {
+    title: "Cast a spell",
+    description:
+      "A saved character casts a 2024 SRD spell: checks it's on their class list, spends a spell slot (slots are resources on the sheet, back on a long rest -- a Warlock's on a short rest too) and, in a fight, the action, bonus action or reaction its casting time needs (one slot per turn). " +
+      "A concentration spell replaces any other the caster holds; damage to a concentrating character rolls its Constitution save automatically. " +
+      "Each target is resolved in the current encounter: a spell attack against its AC, a saving throw against the caster's DC (half damage where the spell says so), auto-hit damage, or healing; defenses apply as in encounter_attack. " +
+      "The spell's other effects (conditions, areas, durations) are yours to apply from its text (srd_lookup). Without targets it just spends the slot and reports the numbers.",
+    inputSchema: z.object({
+      caster: z.string().describe("The saved character casting"),
+      spell: z.string().describe('Spell name, e.g. "Fireball"'),
+      slotLevel: z.number().int().min(1).max(9).optional().describe("Slot level to cast with (upcasting); defaults to the spell's level. Ignored for a cantrip"),
+      targets: z.array(z.string()).max(20).optional().describe("Combatants it affects: every creature in an area, or the one it targets. A spell with several darts or rays (Magic Missile, Scorching Ray) lists a target once per dart or ray, including the extra ones an upcast slot adds"),
+      asReaction: z.boolean().optional().describe("Cast as the caster's reaction, off its turn (e.g. Shield)"),
+      dmOverride: z.string().trim().min(3).optional().describe('Skip the class-list and turn checks for a reason the rules allow (e.g. "Life Domain spell", "readied action"); logged as a DM ruling'),
+    }).strict(),
+  },
+  async input => {
+    const { line, ...result } = castSpell(currentEncounter, input)
+    return reply(line, result)
+  },
+)
+
+server.registerTool(
+  "character_end_concentration",
+  {
+    title: "End a character's concentration",
+    description: "End the concentration spell a saved character holds: its duration ran out, they chose to drop it, or something the server doesn't track ended it. Damage, incapacitation, rests and casting another concentration spell already end it.",
+    inputSchema: z.object({ name: z.string().describe("Name of the character") }).strict(),
+  },
+  async ({ name }) => {
+    const character = loadOrThrow(name)
+    const spell = character.concentration
+    character.concentration = undefined
+    saveAndSync(character)
+    return reply(spell ? `${character.name} stops concentrating on ${spell}` : `${character.name} wasn't concentrating on anything`, { name: character.name, ended: spell ?? null })
   },
 )
 
@@ -1844,7 +1978,7 @@ server.registerTool(
       "or ability and damageNotation for anything else (no weapon-slot item's bonus applies then, e.g. a spell attack). A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
       "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
       "or no damage. Multiattack and area effects: call once per attack or per target. A monster result carries actionText, the action's full text: when the line says the hit has an extra effect (a poison save, prone, a grapple), resolve it from that text with character_ability_check/roll_check and the encounter tools. A target in the melee zone counts as within 5 ft " +
-      "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",
+      "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Turn order is enforced: the attacker must be the combatant whose turn it is, and its Attack action covers its attacks per action (Extra Attack, Multiattack); off its turn it can only use its reaction (asReaction, e.g. an opportunity attack). Returns a roll line to show the player.",
     inputSchema: z.object({
       attacker: z.string().describe("Combatant making the attack"),
       target: z.string().describe("Combatant being attacked"),
@@ -1855,15 +1989,16 @@ server.registerTool(
       action: z.string().optional().describe('Monster attacker: SRD action name, e.g. "Scimitar", "Fire Breath"'),
       advantage: z.boolean().default(false).describe("Extra advantage from the situation (conditions are applied automatically)"),
       disadvantage: z.boolean().default(false).describe("Extra disadvantage from the situation"),
-      vulnerable: z.boolean().default(false).describe("Target is vulnerable to this damage (check_damage_type tells you)"),
-      resistant: z.boolean().default(false).describe("Target resists this damage. A saved-character target's item/trait resistances apply on their own, per damage type"),
-      immune: z.boolean().default(false).describe("Target is immune to this damage"),
+      vulnerable: z.boolean().optional().describe("Override only: omit and the target's own vulnerabilities (stat block) apply per damage type"),
+      resistant: z.boolean().optional().describe("Override only: omit and the target's own resistances (stat block, or a saved character's items/traits) apply per damage type"),
+      immune: z.boolean().optional().describe("Override only: omit and the target's own immunities (stat block) apply per damage type. A conditional defense (\"from nonmagical weapons\") is reported in the reply, never applied on its own"),
       withinFiveFeet: z.boolean().optional().describe('Whether the attacker is within 5 ft of the target. Given, it wins over the target\'s zone; omitted, a target in the "melee" zone counts as within 5 ft and any other target doesn\'t'),
+      ...turnRuleSchema,
     }).strict(),
   },
   async input => {
     assertEncounterActive(currentEncounter)
-    const { line, ...outcome } = encounterAttack(currentEncounter, input)
+    const { line, ...outcome } = attackOnTurn(currentEncounter, input)
     return reply(line, outcome)
   },
 )
@@ -1944,8 +2079,9 @@ server.registerTool(
         .number()
         .int()
         .min(1)
+        .max(100)
         .optional()
-        .describe("Optional duration in rounds. Omit for an indefinite condition (removed explicitly)."),
+        .describe("Optional duration in rounds (1-100). Omit for an indefinite condition (removed explicitly)."),
     }).strict(),
   },
   async ({ combatantName, condition, level, roundsRemaining }) => {
@@ -2009,7 +2145,7 @@ server.registerTool(
   {
     title: "Check a target's resistance to a damage type",
     description:
-      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any), or for a saved character from its equipped items and traits (resistance only; resistantDetail names the source, and encounter_attack/encounter_apply_damage already apply it). The booleans are a best-effort substring match against the monster's damage_resistances/vulnerabilities/immunities text and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual matched SRD text, so check those before trusting a true value if the attack's weapon/damage source might not meet a stated condition. Pass the result into character_attack's vulnerable/resistant/immune flags -- this only reports, it doesn't apply anything itself.",
+      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any), or for a saved character from its equipped items and traits (resistance only; resistantDetail names the source). encounter_attack and encounter_apply_damage (with damageType) already apply both kinds themselves -- a monster's exact-type entries, never a conditional one -- so don't adjust their damage again. The booleans here are a best-effort substring match and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual SRD text. Use this outside those tools, e.g. to set character_attack's vulnerable/resistant/immune flags; it only reports.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
       damageType: z.string().min(3).describe('Damage type, e.g. "fire"'),
@@ -2387,21 +2523,7 @@ server.registerTool(
       fullLog: z.boolean().default(false).describe("full only: return every log entry, ignoring limit"),
     }).strict(),
   },
-  async ({ detail, limit, fullLog }) => {
-    const campaign = loadCampaign()
-    const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
-    const roster = resolved.map(({ character }) => characterSummary(character))
-    const partySkipped = skipped.length > 0 ? { partySkipped: skipped } : {}
-    if (detail === "brief") return json({ ...campaignBrief(campaign, roster), ...partySkipped })
-    const fullJSON = campaign.toJSON()
-    return json({
-      ...fullJSON,
-      log: fullLog ? fullJSON.log : fullJSON.log?.slice(-limit),
-      logTotalCount: campaign.log.length,
-      partyRoster: roster,
-      ...partySkipped,
-    })
-  },
+  async ({ detail, limit, fullLog }) => json(campaignView(loadCampaign(), { detail, limit, fullLog })),
 )
 
 server.registerTool(
@@ -2626,7 +2748,7 @@ server.registerTool(
 const shopStockSchema = z.array(
   z.object({
     itemName: z.string().describe("Name of the item for sale"),
-    price: z.number().finite().min(0).describe("Price in gp"),
+    price: z.number().finite().positive().describe("Price in gp: above 0, and from half to triple the catalog value when the catalog knows the item"),
   }),
 )
 
@@ -2653,6 +2775,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
+    if (shop) validateShopStock(shop)
     withCampaign(campaign => campaign.addNPC({ name, description, disposition, motive, lastSeen, statBlock, shop }))
     return json({ name, description, disposition, motive, lastSeen, statBlock, shop })
   },
@@ -2716,6 +2839,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
+    if (shop) validateShopStock(shop)
     return json(withCampaign(campaign => campaign.updateNPC(name, { description, disposition, motive, lastSeen, statBlock, shop })))
   },
 )
@@ -2757,6 +2881,8 @@ server.registerTool(
     if (!listing) {
       throw new Error(`"${npcName}" doesn't sell "${itemName}".`)
     }
+    // Shop stock saved before prices were checked may list an item for free.
+    validateShopStock([listing])
     const character = loadOrThrow(characterName)
     if (!character.spendGold(listing.price)) {
       throw new Error(
@@ -2780,7 +2906,7 @@ server.registerTool(
   {
     title: "Sell an item for gold",
     description:
-      "Load a saved character, remove a named item from their inventory, and grant them gold in exchange. Pass `price` explicitly, or omit it to derive one automatically as half the item's market value from the 2014 srd/equipment cache (5e convention) -- that fallback only covers items in that cache, so magic items and anything not found there still require an explicit `price`. Throws if the character doesn't have that item.",
+      "Load a saved character, remove a named item from their inventory, and grant them gold in exchange: half the item's market value (5e convention), from its SRD equipment cost or, for a magic item (homebrew too), its rarity. A `price` may be lower (a bad deal), never higher. An item with no catalog value needs `price`, capped at 500 gp. Throws if the character doesn't have that item.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe("Name of the item to sell"),
@@ -2790,21 +2916,14 @@ server.registerTool(
         .min(0)
         .optional()
         .describe(
-          "Gold gained for the item, typically about half its market value. Omit to derive it from the SRD equipment cache -- required for items not in that cache (e.g. magic items).",
+          "Gold gained, at most half the item's catalog value. Omit to get exactly that; required (at most 500) for an item with no catalog value.",
         ),
     }).strict(),
   },
   async ({ name, itemName, price }) => {
     const character = loadOrThrow(name)
 
-    let resolvedPrice = price
-    if (resolvedPrice === undefined) {
-      try {
-        resolvedPrice = resaleValueInGold(itemName)
-      } catch (error) {
-        throw new Error(`No price given and no SRD price for it: ${(error as Error).message}. Pass "price" explicitly.`)
-      }
-    }
+    const resolvedPrice = salePrice(itemName, price)
 
     withArmorRefresh(character, itemName, () => character.removeItem(itemName))
     character.addGold(resolvedPrice)

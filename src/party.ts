@@ -6,10 +6,9 @@
  */
 
 import type { Campaign } from "./campaign.js"
-import type { Character, Resource } from "./character.js"
+import { xpThresholdForLevel, type Character, type Resource } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import { XP_THRESHOLDS_BY_LEVEL, type Encounter } from "./encounter.js"
-import { syncEncounterCombatant } from "./encounterService.js"
 
 /**
  * Resolves partyMembers to their saved characters by slug identity, deduping entries that resolve
@@ -43,13 +42,20 @@ export function resolvePartyCharacters(
   return { resolved, skipped }
 }
 
+/** A rest takes an hour or more, so never while a fight is running. */
+export function assertCanRest(encounter: Encounter | null): void {
+  if (encounter) {
+    throw new Error("Can't rest during an encounter: end_encounter first (or discard_encounter if it was started by mistake).")
+  }
+}
+
 export function partyShortRest(campaign: Campaign, encounter: Encounter | null = null) {
+  assertCanRest(encounter)
   const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
   const rested: { name: string; resources: Resource[] }[] = []
   for (const { name, character } of resolved) {
     character.shortRest()
     save(character)
-    syncEncounterCombatant(encounter, character)
     rested.push({ name, resources: character.resources })
   }
   return { rested, skipped }
@@ -57,6 +63,7 @@ export function partyShortRest(campaign: Campaign, encounter: Encounter | null =
 
 /** party_long_rest. A dead or 0-hp party member is skipped (a long rest needs at least 1 hp) and listed in `skipped`. */
 export function partyLongRest(campaign: Campaign, encounter: Encounter | null = null) {
+  assertCanRest(encounter)
   const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
   const results: { name: string; hp: number; hitDiceRemaining: number; exhaustionLevel: number }[] = []
   for (const { name, character } of resolved) {
@@ -70,7 +77,6 @@ export function partyLongRest(campaign: Campaign, encounter: Encounter | null = 
     }
     character.longRest()
     save(character)
-    syncEncounterCombatant(encounter, character)
     results.push({
       name,
       hp: character.hp,
@@ -153,6 +159,19 @@ export function awardXP(
     if (characters.length === 0) throw new Error("The campaign's party is empty or all dead -- pass names.")
   }
 
+  if (amount !== undefined) {
+    for (const character of characters) {
+      const level = character.level ?? 1
+      // A milestone may always carry them to the next level, even when that's more than two deadly fights.
+      const toNextLevel = level < 20 ? xpThresholdForLevel(level + 1) - character.xp : 0
+      const cap = Math.max(2 * XP_THRESHOLDS_BY_LEVEL[level].deadly, toNextLevel)
+      if (amount > cap) {
+        throw new Error(
+          `${amount} XP is more than ${character.name} can earn in one award at level ${level} (at most ${cap}: twice a deadly fight's worth, or enough to reach the next level). Award it in parts with a reason for each, or use difficulty.`,
+        )
+      }
+    }
+  }
   const awards = characters.map(character => {
     const level = character.level ?? 1
     const xpGained = amount ?? XP_THRESHOLDS_BY_LEVEL[level][difficulty!]

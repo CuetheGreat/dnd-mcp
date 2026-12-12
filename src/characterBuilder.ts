@@ -6,9 +6,11 @@
  * character.ts notes for why the derived fields here are descriptive, not mechanic-driving.
  */
 
+import { syncSpellSlots } from "./spellcasting.js"
 import { equipmentCostInGold } from "./srd.js"
 import {
   abilityModifier,
+  BONUS_FIELDS,
   type Ability,
   type AbilityScores,
   type Character,
@@ -299,10 +301,26 @@ const CATALOG_FIELDS = ["slot", "acBonus", "attackBonus", "damageBonus", "saving
  * become a long-rest resource named after the item, unless one exists. Returns the fields taken from
  * the catalog ("charges" included when a resource was made).
  */
+/** Bonuses typed by hand (not from the catalog) top out at a +3 item's, the SRD's largest flat item bonus. */
+export const CUSTOM_ITEM_BONUS_LIMIT = 3
+
+function assertCustomItemBonuses(item: Parameters<Character["addItem"]>[0]): void {
+  for (const field of BONUS_FIELDS) {
+    const value = item[field]
+    const min = field === "acBonus" ? 0 : -CUSTOM_ITEM_BONUS_LIMIT
+    if (value !== undefined && (!Number.isInteger(value) || value < min || value > CUSTOM_ITEM_BONUS_LIMIT)) {
+      throw new Error(
+        `"${item.name}": ${field} must be a whole number from ${min} to +${CUSTOM_ITEM_BONUS_LIMIT} (a +3 item is the SRD's largest), got ${value}. Catalog items bring their own bonuses -- omit it to use the catalog's.`,
+      )
+    }
+  }
+}
+
 export function addItemFromCatalog(
   character: Character,
   item: Parameters<Character["addItem"]>[0],
 ): { unequipped: string[]; fromCatalog: string[] } {
+  assertCustomItemBonuses(item)
   const mechanics = itemMechanics(item.name) ?? {}
   const filled: Record<string, unknown> = { ...item }
   const fromCatalog: string[] = []
@@ -867,6 +885,7 @@ export function resolveLevelUp(
   if (seededResource) {
     character.addResource(seededResource.name, seededResource.max, seededResource.recharge)
   }
+  syncSpellSlots(character)
 
   // Dex feeds armor and Unarmored Defense; Con and Wis feed Unarmored Defense too.
   const scoresAfter = character.effectiveAbilityScores()
