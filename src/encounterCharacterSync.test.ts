@@ -89,15 +89,6 @@ function characterDeathSave(encounter: Encounter | null, name: string) {
   return { character, result };
 }
 
-// Mirrors index.ts's character_long_rest handler.
-function characterLongRest(encounter: Encounter | null, name: string) {
-  const character = loadOrThrow(name);
-  character.longRest();
-  save(character);
-  syncEncounterCombatant(encounter, character);
-  return character;
-}
-
 // Mirrors index.ts's character_add_condition handler.
 function characterAddCondition(
   encounter: Encounter | null,
@@ -317,17 +308,6 @@ describe("condition-mutating tools syncing to an active encounter", () => {
       }
     }
     assert.fail("expected at least one natural 20 in 500 death saves");
-  });
-
-  test("character_long_rest reduces Exhaustion on the snapshot immediately -- the same longRest() call party_long_rest loops per member", () => {
-    const character = makePersistedCharacter("Nott");
-    character.addCondition("Exhaustion", { level: 2 });
-    save(character);
-    const encounter = new Encounter([asCombatant(character, { conditions: character.conditions })]);
-
-    characterLongRest(encounter, "Nott");
-
-    assert.deepEqual(encounter.combatants[0].conditions, [{ name: "Exhaustion", level: 1 }]);
   });
 
   test("character_tick_conditions expiring a timed condition updates the snapshot immediately", () => {

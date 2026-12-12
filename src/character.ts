@@ -524,6 +524,12 @@ function roundGold(gp: number): number {
   return Math.round(gp * 100) / 100
 }
 
+/** The flat bonus fields items and traits can carry. */
+export const BONUS_FIELDS = ["acBonus", "attackBonus", "damageBonus", "savingThrowBonus", "abilityCheckBonus"] as const
+/** Trait bonuses: up to +2 (Archery, Dueling), down to -5 for a curse. */
+export const TRAIT_BONUS_MIN = -5
+export const TRAIT_BONUS_MAX = 2
+
 export class Character {
   name: string
   abilityScores: AbilityScores
@@ -1140,6 +1146,14 @@ export class Character {
 
   /** Adds a permanent trait bonus. Always pushes -- unlike addCondition, two traits can legitimately share a name. */
   addTrait(trait: Trait): void {
+    for (const field of BONUS_FIELDS) {
+      const value = trait[field]
+      if (value !== undefined && (!Number.isInteger(value) || value < TRAIT_BONUS_MIN || value > TRAIT_BONUS_MAX)) {
+        throw new Error(
+          `Trait "${trait.name}": ${field} must be a whole number from ${TRAIT_BONUS_MIN} to +${TRAIT_BONUS_MAX} (the largest flat always-on bonus a 5e feature grants, e.g. Archery's +2), got ${value}.`,
+        )
+      }
+    }
     this.withConTracking(() => this.traits.push(trait))
   }
 

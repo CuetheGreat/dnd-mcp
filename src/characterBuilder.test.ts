@@ -968,6 +968,16 @@ describe("catalog items and worn magic armor", () => {
     new Character({ name: "Catalog Fighter", abilityScores: { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10 }, maxHP: 12, ac: 12, level: 1, characterClass: "Fighter" });
   const add = (c: Character, item: Parameters<Character["addItem"]>[0]) => withArmorRefresh(c, item.name, () => addItemFromCatalog(c, item));
 
+  test("hand-typed bonuses stop at a +3 item's; catalog bonuses aren't checked", () => {
+    const c = fighter();
+    assert.throws(() => add(c, { name: "Sword of Cheating", slot: "weapon", attackBonus: 4 }), /attackBonus must be a whole number from -3 to \+3/);
+    assert.throws(() => add(c, { name: "Big Amulet", slot: "accessory", acBonus: 4 }), /acBonus must be a whole number from 0/);
+    assert.throws(() => add(c, { name: "Cursed Amulet", slot: "accessory", acBonus: -1 }), /from 0/);
+    add(c, { name: "Odd Charm", slot: "accessory", savingThrowBonus: 3, abilityCheckBonus: -3 });
+    add(c, { name: "Ring of Protection" });
+    assert.equal(c.inventory.length, 2);
+  });
+
   test("2024 magic armor brings its slot and +N; base AC comes from the armor, the +N stays a bonus", () => {
     const c = fighter();
     const result = add(c, { name: "Chain Mail (+1)", equipped: true });

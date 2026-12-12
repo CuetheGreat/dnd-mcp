@@ -7,7 +7,7 @@ import path from "path";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { addDamageModifier, applyEncounterDamage, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
@@ -47,6 +47,16 @@ describe("startEncounter", () => {
       () => startEncounter(active, [{ name: "B", modifier: 0, hp: 5, maxHp: 5, ac: 10 }]),
       /already active/,
     );
+  });
+
+  test("refuses ad-hoc stats no SRD creature could have", () => {
+    const base = { name: "Blob", modifier: 0, hp: 5, maxHp: 5, ac: 10 };
+    assert.throws(() => startEncounter(null, [{ ...base, maxHp: 1001, hp: 1001 }]), /maxHp must be a whole number from 1 to 1000/);
+    assert.throws(() => startEncounter(null, [{ ...base, hp: 6 }]), /hp must be a whole number from 0 to 5/);
+    assert.throws(() => startEncounter(null, [{ ...base, ac: 31 }]), /ac must be/);
+    assert.throws(() => startEncounter(null, [{ ...base, modifier: 16 }]), /modifier must be/);
+    assert.throws(() => startEncounter(null, [{ ...base, xp: 155_001 }]), /xp must be a whole number from 0 to 155000/);
+    assert.doesNotThrow(() => startEncounter(null, [{ ...base, hp: 1000, maxHp: 1000, ac: 30, modifier: 15, xp: 155_000 }]));
   });
 
   test("resolves ad-hoc, SRD monster, and persisted combatants", () => {
@@ -260,6 +270,60 @@ describe("encounterAttack", () => {
   });
 });
 
+describe("monster defenses come from the stat block", () => {
+  const monster = (name: string, monsterName: string, hp: number) => combatant({ name, monsterName, ac: 10, hp, maxHp: hp });
+  const dragon = () => monster("Dragon", "Adult Red Dragon", 256);
+
+  test("a fire-immune target takes nothing from fire, with no flag passed", () => {
+    const encounter = new Encounter([dragon(), monster("Twin", "Adult Red Dragon", 256)]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Dragon", target: "Twin", action: "Fire Breath" });
+    assert.equal(outcome.damageTotal, 0);
+    assert.equal(outcome.target.hp, 256);
+    assert.match(outcome.line, /\(immune\)/);
+  });
+
+  test("a vulnerable target takes double, per damage type", () => {
+    const encounter = new Encounter([monster("Ogre", "Ogre", 59), monster("Skeleton", "Skeleton", 13)]);
+    mock.method(Math, "random", () => 0.99); // nat 20: Greatclub 4d8+4 = 36 bludgeoning, doubled
+    const outcome = encounterAttack(encounter, { attacker: "Ogre", target: "Skeleton", action: "Greatclub" });
+    assert.equal(outcome.attack?.damage?.scaling, "vulnerable");
+    assert.equal(outcome.damageTotal, 72);
+  });
+
+  test("a conditional defense is reported, not applied", () => {
+    const encounter = new Encounter([monster("Ogre", "Ogre", 59), monster("Spawn", "Vampire Spawn", 82)]);
+    mock.method(Math, "random", () => 0.99);
+    const outcome = encounterAttack(encounter, { attacker: "Ogre", target: "Spawn", action: "Greatclub" });
+    assert.equal(outcome.damageTotal, 36);
+    assert.deepEqual(outcome.conditionalDefenses, ["bludgeoning, piercing, and slashing from nonmagical weapons"]);
+    assert.match(outcome.line, /not applied, DM's call: Spawn has "bludgeoning, piercing, and slashing from nonmagical weapons"/);
+  });
+
+  test("an explicit flag overrides the stat block", () => {
+    const encounter = new Encounter([dragon(), monster("Twin", "Adult Red Dragon", 256)]);
+    mock.method(Math, "random", () => 0.99); // the save succeeds: 108 halves to 54
+    const outcome = encounterAttack(encounter, { attacker: "Dragon", target: "Twin", action: "Fire Breath", immune: false });
+    assert.equal(outcome.damageTotal, 54);
+  });
+
+  test("encounter damage with a damageType applies a monster's defenses", () => {
+    const encounter = new Encounter([dragon(), monster("Skeleton", "Skeleton", 13)]);
+    assert.equal(applyEncounterDamage(encounter, "Dragon", 30, { damageType: "fire" }).hp, 256);
+    assert.equal(applyEncounterDamage(encounter, "Skeleton", 5, { damageType: "bludgeoning" }).hp, 3);
+    assert.equal(applyEncounterDamage(encounter, "Skeleton", 2, { damageType: "piercing" }).hp, 1);
+    assert.equal(applyEncounterDamage(encounter, "Dragon", 10).hp, 246);
+  });
+
+  test("defenseAgainst reads exact entries only", () => {
+    const spawn = monster("Spawn", "Vampire Spawn", 82);
+    assert.deepEqual(defenseAgainst(spawn, "Necrotic"), { resistant: true, vulnerable: false, immune: false });
+    assert.equal(defenseAgainst(spawn, "slashing").resistant, false);
+    assert.match(defenseAgainst(spawn, "slashing").conditional ?? "", /nonmagical/);
+    assert.deepEqual(defenseAgainst(combatant({ name: "Hero", isPersistedCharacter: true }), "fire", ["fire"]), { resistant: true, vulnerable: false, immune: false });
+  });
+});
+
 describe("lootCombatant", () => {
   const downedGoblin = () => combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 });
 
@@ -389,6 +453,13 @@ describe("encounter view edits", () => {
     assert.equal(load(hero.name).hp, 8);
     assert.equal(adjustHpInEncounter(encounter, hero.name, 1).hp, 9);
     assert.equal(load(hero.name).hp, 9);
+  });
+
+  test("the view's HP buttons can't move more than the combatant's max HP at once", () => {
+    const encounter = new Encounter([combatant({ name: "Rat", hp: 4, maxHp: 4 })]);
+    assert.throws(() => adjustHpInEncounter(encounter, "Rat", -5), /at most 4 either way/);
+    assert.throws(() => adjustHpInEncounter(encounter, "Rat", 1.5), /whole number/);
+    assert.equal(adjustHpInEncounter(encounter, "Rat", -4).hp, 0);
   });
 
   test("toggling a condition adds then removes it, on the sheet for a saved character", () => {

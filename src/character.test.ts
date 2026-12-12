@@ -1076,6 +1076,15 @@ describe("Character", () => {
         assert.equal(c.equipmentDamageBonus(), 2);
       });
 
+      test("addTrait refuses a bonus no 5e feature grants, and allows the limits", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.throws(() => c.addTrait({ name: "Godlike", source: "feat", attackBonus: 3 }), /attackBonus must be a whole number from -5 to \+2/);
+        assert.throws(() => c.addTrait({ name: "Doom", source: "feat", savingThrowBonus: -6 }), /from -5/);
+        c.addTrait({ name: "Archery", source: "class", attackBonus: 2 });
+        c.addTrait({ name: "Curse", source: "feat", acBonus: -5 });
+        assert.equal(c.traits.length, 2);
+      });
+
       test("addTrait always pushes -- two traits can share a name", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         c.addTrait({ name: "Ability Score Improvement" });

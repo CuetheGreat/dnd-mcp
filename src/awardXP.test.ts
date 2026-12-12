@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { Character } from "./character.js";
 import { Campaign } from "./campaign.js";
 import { awardXP } from "./party.js";
+import { XP_THRESHOLDS_BY_LEVEL } from "./encounter.js";
 
 const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
 
@@ -45,6 +46,17 @@ describe("awardXP", () => {
     assert.equal(result.awards.length, 1);
     assert.equal(result.awards[0].readyToLevel, true);
     assert.equal(result.logEntry, undefined);
+  });
+
+  test("a flat award is capped at twice a deadly fight, or enough to reach the next level", () => {
+    const { thief, vet, load, persist } = setup();
+    assert.throws(() => awardXP(null, { names: ["Thief"], amount: 301, reason: "x" }, load, persist), /at most 300/);
+    assert.equal(thief.xp, 0);
+    vet.xp = 13_000; // 1,000 short of level 6, so twice a deadly fight (2,200 at level 5) is the larger cap
+    const vetCap = 2 * XP_THRESHOLDS_BY_LEVEL[5].deadly;
+    assert.throws(() => awardXP(null, { names: ["Vet"], amount: vetCap + 1, reason: "x" }, load, persist), /at most 2200/);
+    awardXP(null, { names: ["Thief"], amount: 300, reason: "milestone" }, load, persist);
+    assert.equal(thief.xp, 300);
   });
 
   test("a missing character saves nobody", () => {

@@ -330,16 +330,16 @@ describe("includeParty and the dead", () => {
   });
 });
 
-describe("party_short_rest in a fight", () => {
-  test("syncs the rested character onto their combatant", async () => {
+describe("resting in a fight", () => {
+  test("party rests are refused while an encounter is running", async () => {
     const { Encounter } = await import("./encounter.js");
     makePersistedCharacter("PSR Sync Hero", { tempHP: 5, tempHPExpiry: { type: "rest", recharge: "shortRest" } });
     const encounter = new Encounter([
       { name: "PSR Sync Hero", hp: 10, maxHp: 10, ac: 10, initiative: 10, isPersistedCharacter: true, xp: 0, tempHp: 5 },
       { name: "Rat", hp: 1, maxHp: 1, ac: 10, initiative: 5, isPersistedCharacter: false, xp: 0 },
     ]);
-    partyShortRest(makeCampaign(["PSR Sync Hero"]), encounter);
-    assert.equal(loadOrThrow("PSR Sync Hero").tempHP, 0);
-    assert.equal(encounter.combatantNamed("PSR Sync Hero").tempHp, undefined);
+    assert.throws(() => partyShortRest(makeCampaign(["PSR Sync Hero"]), encounter), /Can't rest during an encounter/);
+    assert.throws(() => partyLongRest(makeCampaign(["PSR Sync Hero"]), encounter), /Can't rest during an encounter/);
+    assert.equal(loadOrThrow("PSR Sync Hero").tempHP, 5);
   });
 });
