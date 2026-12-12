@@ -311,7 +311,7 @@ export function healInEncounter(encounter: Encounter, name: string, amount: numb
 }
 
 /** next_turn: ticks the timed conditions of the combatant whose turn is ending (saving a persisted character), then advances. */
-export function endTurn(encounter: Encounter): void {
+export function endTurn(encounter: Encounter): string[] {
   const ending = encounter.getCurrentTurn()
   if (ending.isPersistedCharacter) {
     const character = loadOrThrow(ending.name)
@@ -322,7 +322,7 @@ export function endTurn(encounter: Encounter): void {
   } else if (ending.conditions) {
     encounter.setConditions(ending.name, tickConditionsList(ending.conditions))
   }
-  encounter.nextTurn()
+  return rollRecharges(encounter, encounter.nextTurn())
 }
 
 /** end_encounter: sets a baseline lastSeen on every campaign NPC that fell in the fight (matched by combatant name). Returns their names. */
@@ -826,19 +826,46 @@ export function attackOnTurn(
   encounter: Encounter,
   input: EncounterAttackInput & { asReaction?: boolean; dmOverride?: string },
 ): EncounterAttackOutcome {
+  const attacker = encounter.combatantNamed(input.attacker)
+  const action = namedMonsterAction(attacker, input.action)
+  const recharge = action?.usage && /^recharge (\d)/.exec(action.usage)
+  // A breath weapon used this turn may still hit its other targets; otherwise it must recharge first.
+  if (recharge && attacker.recharging?.includes(action.name) && attacker.turnState?.actionName !== action.name && !input.dmOverride) {
+    throw new Error(`${attacker.name}'s ${action.name} hasn't recharged (${action.usage}): it rolls to recharge at the start of each of its turns.`)
+  }
   const commit = input.dmOverride ? undefined : checkTurnCost(encounter, input.attacker, ...turnCostOf(encounter, input))
   const outcome = encounterAttack(encounter, input)
   if (commit) commit()
   else logRuling(`${input.attacker} attacked ${input.target} outside the turn rules: ${input.dmOverride}`)
+  if (recharge && !attacker.recharging?.includes(action.name)) encounter.setRecharging(attacker.name, [...(attacker.recharging ?? []), action.name])
   return outcome
+}
+
+/** A monster's stat-block action by its exact name, if the attacker has one. */
+function namedMonsterAction(attacker: Combatant, name: string | undefined): MonsterAction | undefined {
+  const block = !attacker.isPersistedCharacter && name ? statBlockFor(attacker) : undefined
+  return block && block.actions.some(a => a.name.toLowerCase() === name!.trim().toLowerCase()) ? monsterAction(block, name!) : undefined
+}
+
+/** Start of a monster's turn: each used recharge action comes back on a d6 at or above its number. Returns what was rolled. */
+export function rollRecharges(encounter: Encounter, combatant: Combatant): string[] {
+  if (!combatant.recharging) return []
+  const actions = statBlockFor(combatant)?.actions ?? []
+  const waiting: string[] = []
+  const lines = combatant.recharging.map(name => {
+    const min = Number(/^recharge (\d)/.exec(actions.find(a => a.name === name)?.usage ?? "")?.[1] ?? 7)
+    const d6 = rollNotation("1d6").total
+    if (d6 < min) waiting.push(name)
+    return `${combatant.name}'s ${name} recharge: d6 ${d6} → ${d6 >= min ? "recharged" : "not yet"}`
+  })
+  encounter.setRecharging(combatant.name, waiting)
+  return lines
 }
 
 /** A monster's save action (a breath weapon) is one action across all its targets; anything else is one attack. */
 function turnCostOf(encounter: Encounter, input: EncounterAttackInput & { asReaction?: boolean }): [TurnCost, string?] {
   if (input.asReaction) return ["reaction"]
-  const attacker = encounter.combatantNamed(input.attacker)
-  const block = !attacker.isPersistedCharacter && input.action ? statBlockFor(attacker) : undefined
-  const action = block && block.actions.some(a => a.name.toLowerCase() === input.action!.trim().toLowerCase()) ? monsterAction(block, input.action!) : undefined
+  const action = namedMonsterAction(encounter.combatantNamed(input.attacker), input.action)
   return action && action.toHit === undefined && action.dc ? ["action", action.name] : ["attack"]
 }
 
@@ -846,6 +873,8 @@ export interface CastSpellInput {
   caster: string
   spell: string
   slotLevel?: number
+  /** The damage type picked for a spell that offers a choice (Spirit Guardians). */
+  damageType?: string
   targets?: string[]
   asReaction?: boolean
   dmOverride?: string
@@ -865,7 +894,7 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
   const { slots, recharge } = spellSlotsFor(caster)
   const pactLevel = recharge === "both" ? [...slots.keys()][0] : undefined
   if (pactLevel && input.slotLevel && input.slotLevel !== pactLevel) throw new Error(`${caster.name}'s Pact Magic slots are level ${pactLevel}; they can't cast with a level ${input.slotLevel} slot.`)
-  const spell = prepareSpell(caster, input.spell, input.slotLevel ?? pactLevel)
+  const spell = prepareSpell(caster, input.spell, input.slotLevel ?? pactLevel, input.damageType)
   if (spell.offList && !input.dmOverride) {
     throw new Error(`${spell.name} isn't on the ${caster.characterClass} spell list. Pass dmOverride with the reason if a feature grants it (e.g. "Life Domain spell").`)
   }

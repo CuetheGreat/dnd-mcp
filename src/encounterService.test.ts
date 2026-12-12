@@ -7,7 +7,7 @@ import path from "path";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { attackOnTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
@@ -773,6 +773,32 @@ describe("turn order and action economy", () => {
     ]);
     for (const target of ["A", "B", "C", "D"]) attackOnTurn(encounter, { attacker: "Dragon", target, action: "Fire Breath" });
     assert.throws(() => attackOnTurn(encounter, { attacker: "Dragon", target: "A", action: "Claw" }), /already used its action/);
+  });
+
+  test("a used breath weapon waits for its recharge roll at the start of the monster's turn", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Wyrm", monsterName: "Adult Red Dragon", initiative: 30, hp: 256, maxHp: 256 }),
+      combatant({ name: "Mouse", monsterName: "Giant Rat", initiative: 1, hp: 500, maxHp: 500 }),
+    ]);
+    attackOnTurn(encounter, { attacker: "Wyrm", target: "Mouse", action: "Fire Breath" });
+    assert.deepEqual(encounter.combatantNamed("Wyrm").recharging, ["Fire Breath"]);
+    endTurn(encounter);
+    const low = mock.method(Math, "random", () => 0); // d6 = 1: not recharged
+    try {
+      assert.match(endTurn(encounter).join(), /recharge: d6 1 → not yet/);
+    } finally {
+      low.mock.restore();
+    }
+    assert.throws(() => attackOnTurn(encounter, { attacker: "Wyrm", target: "Mouse", action: "Fire Breath" }), /hasn't recharged/);
+    endTurn(encounter);
+    const high = mock.method(Math, "random", () => 0.99); // d6 = 6: recharged
+    try {
+      endTurn(encounter);
+    } finally {
+      high.mock.restore();
+    }
+    assert.equal(encounter.combatantNamed("Wyrm").recharging, undefined);
+    attackOnTurn(encounter, { attacker: "Wyrm", target: "Mouse", action: "Fire Breath" });
   });
 
   test("checkTurnCost covers bonus actions, and a saved Fighter gets Extra Attack at 5", () => {

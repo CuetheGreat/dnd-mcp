@@ -100,6 +100,20 @@ export function syncSpellSlots(character: Character): void {
   }
 }
 
+/**
+ * Damage the cache's single damage_roll gets wrong: spells dealing two amounts at once (the second
+ * scales with the first unless fixed), Ice Knife's hit (its cold burst is a separate save the DM
+ * resolves), and the Prismatic spells' 12d6 (the cache has the colour roll's 1d8).
+ */
+const SPELL_DAMAGE_FIXES: Record<string, { dice?: string; type?: string; second?: (dice: string) => string }> = {
+  "Flame Strike": { second: dice => `${dice} radiant` },
+  "Meteor Swarm": { second: dice => `${dice} bludgeoning` },
+  "Ice Storm": { second: () => "4d6 cold" },
+  "Ice Knife": { type: "piercing" },
+  "Prismatic Spray": { dice: "12d6" },
+  "Prismatic Wall": { dice: "12d6" },
+}
+
 interface SpellData {
   name: string
   level: number
@@ -135,7 +149,7 @@ export interface PreparedSpell {
  * Reads a spell for this caster at this slot level: dice scaled by slot (or by character level for
  * a cantrip), spell attack bonus and save DC from the class's casting ability.
  */
-export function prepareSpell(character: Character, spellName: string, slotLevel?: number): PreparedSpell {
+export function prepareSpell(character: Character, spellName: string, slotLevel?: number, damageType?: string): PreparedSpell {
   const spell = findSpell2024(spellName) as SpellData
   const className = character.characterClass?.toLowerCase() ?? ""
   const ability = CASTING_ABILITY[className]
@@ -150,14 +164,20 @@ export function prepareSpell(character: Character, spellName: string, slotLevel?
     .map(o => ({ o, at: Number(/^(?:player|slot)_level_(\d+)$/.exec(o.type)?.[1]) }))
     .filter(({ o, at }) => o.damage_roll && (level === 0 ? o.type.startsWith("player") && at <= (character.level ?? 1) : o.type === `slot_level_${slot}`))
     .sort((a, b) => b.at - a.at)[0]?.o.damage_roll
-  const dice = (scaled ?? spell.damage_roll ?? "").replace(/\s+/g, "")
+  const fix = SPELL_DAMAGE_FIXES[spell.name] ?? {}
+  const dice = (fix.dice ?? scaled ?? spell.damage_roll ?? "").replace(/\s+/g, "")
 
   const modifier = character.abilityModifier(ability)
   const attackBonus = character.proficiencyBonus + modifier
   const saveDC = 8 + character.proficiencyBonus + modifier
-  const damageType = spell.damage_types[0]
-  const damage = dice && damageType ? [`${dice} ${damageType}`] : []
-  const heals = !damageType && dice && /regains? .*hit points/i.test(spell.desc)
+  // A spell offering a choice of types (Spirit Guardians' radiant or necrotic) needs the caster's pick.
+  const types = spell.damage_types.map(t => t.toLowerCase())
+  const picked = damageType?.trim().toLowerCase()
+  if (picked && !types.includes(picked)) throw new Error(`${spell.name} deals ${types.join(" or ") || "no"} damage, not ${picked}.`)
+  if (!picked && !fix.type && !fix.second && types.length > 1) throw new Error(`${spell.name} deals ${types.join(" or ")} damage: pass damageType with the one this casting uses.`)
+  const mainType = fix.type ?? picked ?? types[0]
+  const damage = dice && mainType ? [`${dice} ${mainType}`, ...(fix.second ? [fix.second(dice)] : [])] : []
+  const heals = !mainType && dice && /regains? .*hit points/i.test(spell.desc)
   const saveAbility = spell.saving_throw_ability?.slice(0, 3).toLowerCase()
 
   return {

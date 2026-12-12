@@ -56,6 +56,8 @@ export interface Combatant {
   looted?: boolean
   /** What this combatant has spent since its turn began; undefined is a fresh turn. Reset when its next turn starts. */
   turnState?: TurnState
+  /** Recharge actions (a breath weapon) used and not yet recharged; each rolls to come back at the start of this combatant's turn. */
+  recharging?: string[]
 }
 
 /** One turn's action economy (see encounterService's spendTurnCost). */
@@ -183,6 +185,14 @@ export class Encounter {
     // A new turn: action, bonus action, attacks and (5e) the reaction all come back.
     delete current.turnState
     return current
+  }
+
+  /** Records which recharge actions a combatant is waiting on. */
+  setRecharging(name: string, recharging: string[]): Combatant {
+    const combatant = this.combatantNamed(name)
+    combatant.recharging = recharging.length ? recharging : undefined
+    this.version++
+    return combatant
   }
 
   /** Records what a combatant has spent this turn. */

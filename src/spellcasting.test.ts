@@ -146,3 +146,29 @@ describe("castSpell rules", () => {
     assert.throws(() => castSpell(null, { caster: "Pact Lock", spell: "Hex", slotLevel: 1 }), /Pact Magic slots are level 3/)
   })
 })
+
+describe("split and chosen damage types", () => {
+  test("two-part spells deal both parts, scaled together where the spell says", () => {
+    const cleric = caster("Split Cleric", "Cleric", 11)
+    assert.deepEqual(prepareSpell(cleric, "Flame Strike").action.damage, ["5d6 fire", "5d6 radiant"])
+    assert.deepEqual(prepareSpell(cleric, "Flame Strike", 6).action.damage, ["6d6 fire", "6d6 radiant"])
+    const wizard = caster("Split Wiz", "Wizard", 17)
+    assert.deepEqual(prepareSpell(wizard, "Ice Storm", 5).action.damage, ["3d10 bludgeoning", "4d6 cold"])
+    assert.deepEqual(prepareSpell(wizard, "Ice Knife").action.damage, ["1d10 piercing"])
+    assert.deepEqual(prepareSpell(wizard, "Prismatic Spray", undefined, "acid").action.damage, ["12d6 acid"])
+  })
+
+  test("a choice of type must be picked, and only from the spell's own", () => {
+    const cleric = caster("Pick Cleric", "Cleric", 5)
+    assert.throws(() => prepareSpell(cleric, "Spirit Guardians"), /radiant or necrotic damage: pass damageType/)
+    assert.deepEqual(prepareSpell(cleric, "Spirit Guardians", undefined, "Necrotic").action.damage, ["3d8 necrotic"])
+    assert.throws(() => prepareSpell(cleric, "Spirit Guardians", undefined, "fire"), /not fire/)
+  })
+
+  test("a cast Flame Strike rolls both parts against each target", () => {
+    caster("Strike Cleric", "Cleric", 9)
+    const encounter = new Encounter([pc("Strike Cleric"), monster("Strike Rat")])
+    const { line } = castSpell(encounter, { caster: "Strike Cleric", spell: "Flame Strike", targets: ["Strike Rat"] })
+    assert.match(line, /5d6.*\+.*5d6/)
+  })
+})
