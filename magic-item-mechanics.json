@@ -575,5 +575,188 @@
   "charges": {
    "max": 4
   }
+ },
+ "Armor, +1": {
+  "acBonus": 1,
+  "slot": "armor"
+ },
+ "Armor, +2": {
+  "acBonus": 2,
+  "slot": "armor"
+ },
+ "Armor, +3": {
+  "acBonus": 3,
+  "slot": "armor"
+ },
+ "Belt of Cloud Giant Strength": {
+  "abilityScores": {
+   "str": 27
+  },
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Belt of Fire Giant Strength": {
+  "abilityScores": {
+   "str": 25
+  },
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Belt of Frost Giant Strength": {
+  "abilityScores": {
+   "str": 23
+  },
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Belt of Hill Giant Strength": {
+  "abilityScores": {
+   "str": 21
+  },
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Belt of Stone Giant Strength": {
+  "abilityScores": {
+   "str": 23
+  },
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Belt of Storm Giant Strength": {
+  "abilityScores": {
+   "str": 29
+  },
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Demon Armor": {
+  "acBonus": 1,
+  "slot": "armor",
+  "requires_attunement": true
+ },
+ "Elven Chain": {
+  "acBonus": 1,
+  "slot": "armor"
+ },
+ "Frost Brand": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon",
+  "requires_attunement": true
+ },
+ "Glamoured Studded Leather Armor": {
+  "acBonus": 1,
+  "slot": "armor"
+ },
+ "Hammer of Thunderbolts": {
+  "charges": {
+   "max": 5
+  }
+ },
+ "Ioun Stone of Protection": {
+  "acBonus": 1,
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Luck Blade": {
+  "savingThrowBonus": 1,
+  "slot": "weapon",
+  "requires_attunement": true
+ },
+ "Ring of Acid Resistance": {
+  "resistances": [
+   "acid"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Air Elemental Command": {
+  "charges": {
+   "max": 5
+  },
+  "requires_attunement": true
+ },
+ "Ring of Cold Resistance": {
+  "resistances": [
+   "cold"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Earth Elemental Command": {
+  "charges": {
+   "max": 5
+  },
+  "requires_attunement": true
+ },
+ "Ring of Fire Elemental Command": {
+  "charges": {
+   "max": 5
+  },
+  "requires_attunement": true
+ },
+ "Ring of Fire Resistance": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Force Resistance": {
+  "resistances": [
+   "force"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Lightning Resistance": {
+  "resistances": [
+   "lightning"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Necrotic Resistance": {
+  "resistances": [
+   "necrotic"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Poison Resistance": {
+  "resistances": [
+   "poison"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Psychic Resistance": {
+  "resistances": [
+   "psychic"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Radiant Resistance": {
+  "resistances": [
+   "radiant"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Thunder Resistance": {
+  "resistances": [
+   "thunder"
+  ],
+  "slot": "accessory",
+  "requires_attunement": true
+ },
+ "Ring of Water Elemental Command": {
+  "charges": {
+   "max": 5
+  },
+  "requires_attunement": true
  }
 }

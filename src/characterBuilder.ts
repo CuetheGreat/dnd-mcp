@@ -260,7 +260,8 @@ function startingInventory(items: string[], armorName: string | undefined, shiel
 export function refreshArmorClass(character: Character, itemName?: string, baseArmor?: string): void {
   const classKnown = listResourceNames("classes").some(n => n.toLowerCase() === character.characterClass?.toLowerCase())
   if ((itemName && !wornArmor(itemName, baseArmor)) || !classKnown) return
-  const worn = character.inventory.filter(i => i.equipped).map(i => ({ item: i, armor: wornArmor(i.name, i.baseArmor) }))
+  // Accessories and weapons are never armor; skipping them saves a homebrew scan per item.
+  const worn = character.inventory.filter(i => i.equipped && i.slot !== "accessory" && i.slot !== "weapon").map(i => ({ item: i, armor: wornArmor(i.name, i.baseArmor) }))
   if (worn.some(w => !w.armor && (w.item.slot === "armor" || w.item.slot === "shield"))) return
   const shield = worn.find(w => w.armor?.shield)?.armor
   const body = worn.find(w => w.armor && !w.armor.shield)?.armor

@@ -1516,7 +1516,7 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, no mechanical bonuses attached -- use character_add_item/character_equip_item afterward if it should carry bonuses). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
     inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
@@ -1531,9 +1531,9 @@ server.registerTool(
       return json(result)
     }
     const character = loadOrThrow(characterName)
-    character.addItem({ name: result.name, ruleset: result.ruleset })
+    const { fromCatalog } = addItemFromCatalog(character, { name: result.name, ruleset: result.ruleset })
     saveAndSync(character)
-    return json({ ...result, characterName, inventory: character.inventory })
+    return json({ ...result, characterName, inventory: character.inventory, fromCatalog })
   },
 )
 
@@ -2205,7 +2205,7 @@ server.registerTool(
 const HOMEBREW_TOOLS: Array<{ kind: HomebrewKind; schema: z.AnyZodObject; title: string; unlocks: string }> = [
   { kind: "monster", schema: monsterInput, title: "Add a homebrew monster", unlocks: "start_encounter, encounter_attack (its attacks and save actions), loot_creature, roll_encounter, suggest_encounter_difficulty, srd_lookup and srd_list all use it" },
   { kind: "weapon", schema: weaponInput, title: "Add a homebrew weapon", unlocks: "character_attack and encounter_attack with weapon roll its damage and extra_damage, and it shows up in lookups, shops and loot; with a rarity it's a magic weapon" },
-  { kind: "armor", schema: armorInput, title: "Add a homebrew armor", unlocks: "srd_lookup armor finds it; equipping it sets AC from its armor_class, its base_armor's AC, or (with neither) the baseArmor picked per copy in character_add_item; with a rarity it's magic armor, and a magic +N goes in mechanics.acBonus" },
+  { kind: "armor", schema: armorInput, title: "Add a homebrew armor", unlocks: "srd_lookup armor finds it when it has armor_class (on a base_armor or picked per copy, it is found like SRD magic armor: srd_lookup magic_item, or equipment without a rarity); equipping it sets AC from its armor_class, its base_armor's AC, or (with neither) the baseArmor picked per copy in character_add_item; with a rarity it's magic armor, and a magic +N goes in mechanics.acBonus" },
   { kind: "item", schema: itemInput, title: "Add a homebrew item", unlocks: "with a rarity it's a magic item (generate_loot, srd_lookup magic_item); without one it's mundane gear (shops, sell_item, srd_lookup equipment). Weapons and armor have their own tools" },
 ]
 
