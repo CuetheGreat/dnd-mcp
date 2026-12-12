@@ -7,7 +7,7 @@ import path from "path";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { addDamageModifier, applyEncounterDamage, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { addDamageModifier, applyEncounterDamage, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
@@ -655,3 +655,9 @@ describe("a saved character's own resistances", () => {
 function goblinCombatant(): Combatant {
   return combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 7, maxHp: 7, xp: 50 });
 }
+
+test("looted catalog items arrive with their mechanics", () => {
+  const c = persisted("Loot Catalog");
+  depositLoot({ creature: "Knight", items: [{ name: "Chain Mail (+1)" }], gp: 0 } as Parameters<typeof depositLoot>[0], c, null);
+  assert.deepEqual(load(c.name).inventory.map(i => [i.name, i.slot, i.acBonus]), [["Chain Mail (+1)", "armor", 1]]);
+});

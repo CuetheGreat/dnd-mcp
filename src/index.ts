@@ -21,7 +21,7 @@ import {
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
-import { refreshArmorClass, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
+import { addItemFromCatalog, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
   generateInitiativeList,
@@ -1367,21 +1367,23 @@ server.registerTool(
   {
     title: "Add an item to a character's inventory",
     description:
-      "Load a saved character, add a named item to their inventory (optionally with mechanical bonuses while equipped), and save. Use srd_lookup (magic_item or equipment) first to decide what bonuses (if any) an item should carry -- this tool doesn't parse item text automatically.",
+      "Load a saved character, add a named item to their inventory, and save. A catalog item (SRD magic item, magic-item-mechanics.json, or homebrew with mechanics; exact name) brings its own slot, bonuses, ability scores, resistances and charges (a long-rest resource named after the item), so don't type known bonuses by hand: anything you pass wins, and fromCatalog lists what the catalog filled in. A weapon's +N stays with the weapon (read at attack time). For an item the catalog doesn't know, or one whose bonus varies per copy (e.g. 2014 \"Armor, +1, +2, or +3\"), pass the bonuses yourself; srd_lookup shows the item's text.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe('Name of the item, e.g. "Ring of Protection"'),
       equipped: z.boolean().default(false).describe("Whether the item starts equipped"),
       baseWeapon: z.string().optional().describe('The weapon a magic weapon is built on, for "any sword" items, e.g. "Longsword"'),
+      baseArmor: z.string().optional().describe('The armor an "any armor" magic item is built on, e.g. "Plate Armor" for Armor of Resistance: its AC is what wearing it computes from'),
       ...inventoryItemBonusSchema,
     }).strict(),
   },
-  async ({ name, itemName, equipped, baseWeapon, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }) => {
+  async ({ name, itemName, equipped, baseWeapon, baseArmor, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }) => {
     const character = loadOrThrow(name)
     const result = withArmorRefresh(character, itemName, () =>
-      character.addItem({
+      addItemFromCatalog(character, {
         name: itemName,
         baseWeapon,
+        baseArmor,
         slot,
         acBonus,
         attackBonus,
@@ -2203,7 +2205,7 @@ server.registerTool(
 const HOMEBREW_TOOLS: Array<{ kind: HomebrewKind; schema: z.AnyZodObject; title: string; unlocks: string }> = [
   { kind: "monster", schema: monsterInput, title: "Add a homebrew monster", unlocks: "start_encounter, encounter_attack (its attacks and save actions), loot_creature, roll_encounter, suggest_encounter_difficulty, srd_lookup and srd_list all use it" },
   { kind: "weapon", schema: weaponInput, title: "Add a homebrew weapon", unlocks: "character_attack and encounter_attack with weapon roll its damage and extra_damage, and it shows up in lookups, shops and loot; with a rarity it's a magic weapon" },
-  { kind: "armor", schema: armorInput, title: "Add a homebrew armor", unlocks: "srd_lookup armor finds it and equipping it sets AC from armor_class; with a rarity it's magic armor" },
+  { kind: "armor", schema: armorInput, title: "Add a homebrew armor", unlocks: "srd_lookup armor finds it; equipping it sets AC from its armor_class, its base_armor's AC, or (with neither) the baseArmor picked per copy in character_add_item; with a rarity it's magic armor, and a magic +N goes in mechanics.acBonus" },
   { kind: "item", schema: itemInput, title: "Add a homebrew item", unlocks: "with a rarity it's a magic item (generate_loot, srd_lookup magic_item); without one it's mundane gear (shops, sell_item, srd_lookup equipment). Weapons and armor have their own tools" },
 ]
 
@@ -2761,8 +2763,7 @@ server.registerTool(
         `${characterName} can't afford "${itemName}" (${listing.price}gp, has ${character.gold}gp).`,
       )
     }
-    character.addItem({ name: itemName })
-    refreshArmorClass(character, itemName)
+    withArmorRefresh(character, itemName, () => addItemFromCatalog(character, { name: itemName }))
     saveAndSync(character)
     return json({
             characterName,

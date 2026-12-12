@@ -21,7 +21,8 @@ import {
   ABILITY_KEYS,
   abilityKeyFromName,
   findArmor2024,
-  listArmorNames2024,
+  itemMechanics,
+  wornArmor,
   findBackground2024,
   findClass2024,
   findFeat2024,
@@ -251,27 +252,23 @@ function startingInventory(items: string[], armorName: string | undefined, shiel
 
 /**
  * Recomputes base `ac` after `itemName` was equipped, unequipped, added or removed (or, with no
- * item, after an ability score changed) -- only when the item is SRD armor (exact name), the
- * character has an SRD class, and nothing worn in an armor/shield slot is non-SRD (e.g. "+1 Chain
- * Mail"), since otherwise `ac` was set by hand and is left alone. `ac` stays base AC; item/trait
- * bonuses add on top.
+ * item, after an ability score changed) -- only when the item is armor wornArmor knows (`baseArmor`
+ * is that copy's pick for an "any armor" item), the character has an SRD class, and every worn
+ * armor/shield item resolves through wornArmor, since otherwise `ac` was set by hand and is left
+ * alone. `ac` stays base AC: a magic +N is the item's acBonus, added on top like trait bonuses.
  */
-export function refreshArmorClass(character: Character, itemName?: string): void {
-  const armorNames = new Map(listArmorNames2024().map(n => [n.toLowerCase(), n]))
+export function refreshArmorClass(character: Character, itemName?: string, baseArmor?: string): void {
   const classKnown = listResourceNames("classes").some(n => n.toLowerCase() === character.characterClass?.toLowerCase())
-  if ((itemName && !armorNames.has(itemName.toLowerCase())) || !classKnown) return
-  const wornNonSRD = character.inventory.some(
-    i => i.equipped && (i.slot === "armor" || i.slot === "shield") && !armorNames.has(i.name.toLowerCase()),
-  )
-  if (wornNonSRD) return
-  const worn = character.inventory.filter(i => i.equipped && armorNames.has(i.name.toLowerCase()))
-  const shield = worn.find(i => i.name.toLowerCase() === "shield")
-  const body = worn.find(i => i.name.toLowerCase() !== "shield")
+  if ((itemName && !wornArmor(itemName, baseArmor)) || !classKnown) return
+  const worn = character.inventory.filter(i => i.equipped).map(i => ({ item: i, armor: wornArmor(i.name, i.baseArmor) }))
+  if (worn.some(w => !w.armor && (w.item.slot === "armor" || w.item.slot === "shield"))) return
+  const shield = worn.find(w => w.armor?.shield)?.armor
+  const body = worn.find(w => w.armor && !w.armor.shield)?.armor
   character.ac = computeArmorClass(
     findClass2024(character.characterClass!) as Open5eClass,
     character.effectiveAbilityScores(),
-    body ? (findArmor2024(armorNames.get(body.name.toLowerCase())!) as Open5eArmor) : undefined,
-    shield ? (findArmor2024("Shield") as Open5eArmor) : undefined,
+    body as Open5eArmor | undefined, // computeArmorClass reads only ac_display
+    shield as Open5eArmor | undefined,
   )
 }
 
@@ -281,11 +278,46 @@ export function refreshArmorClass(character: Character, itemName?: string): void
  * since those feed armor and Unarmored Defense whatever the item is.
  */
 export function withArmorRefresh<T>(character: Character, itemName: string, change: () => T): T {
+  const baseArmor = () => character.inventory.find(i => i.name === itemName)?.baseArmor
+  const baseBefore = baseArmor() // read first: a removed copy's pick is gone afterwards
   const before = character.effectiveAbilityScores()
   const result = change()
   const after = character.effectiveAbilityScores()
-  refreshArmorClass(character, (["dex", "con", "wis"] as const).some(a => after[a] !== before[a]) ? undefined : itemName)
+  const moved = (["dex", "con", "wis"] as const).some(a => after[a] !== before[a])
+  refreshArmorClass(character, moved ? undefined : itemName, baseBefore ?? baseArmor())
   return result
+}
+
+const CATALOG_FIELDS = ["slot", "acBonus", "attackBonus", "damageBonus", "savingThrowBonus", "abilityCheckBonus", "abilityScores", "resistances"] as const
+
+/**
+ * Adds an item with the catalog's mechanics (itemMechanics, by exact name) filling every field the
+ * caller left undefined, so a known magic item's bonuses never need typing by hand. A weapon-slot item
+ * gets no attack/damage bonus copied: weaponAttack reads the catalog's +N at attack time, and a
+ * copy's own value would read as a hand-set override. Charges
+ * become a long-rest resource named after the item, unless one exists. Returns the fields taken from
+ * the catalog ("charges" included when a resource was made).
+ */
+export function addItemFromCatalog(
+  character: Character,
+  item: Parameters<Character["addItem"]>[0],
+): { unequipped: string[]; fromCatalog: string[] } {
+  const mechanics = itemMechanics(item.name) ?? {}
+  const filled: Record<string, unknown> = { ...item }
+  const fromCatalog: string[] = []
+  const isWeapon = (item.slot ?? mechanics.slot) === "weapon"
+  for (const field of CATALOG_FIELDS) {
+    if (filled[field] !== undefined || mechanics[field] === undefined) continue
+    if (isWeapon && (field === "attackBonus" || field === "damageBonus")) continue
+    filled[field] = structuredClone(mechanics[field])
+    fromCatalog.push(field)
+  }
+  const result = character.addItem(filled as Parameters<Character["addItem"]>[0])
+  if (mechanics.charges && !character.resources.some(r => r.name === item.name)) {
+    character.addResource(item.name, mechanics.charges.max, "longRest")
+    fromCatalog.push("charges")
+  }
+  return { ...result, fromCatalog }
 }
 
 function coreTraitsTable(classData: Open5eClass): Record<string, string> {

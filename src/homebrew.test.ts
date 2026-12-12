@@ -18,6 +18,8 @@ const { lootCreature } = await import("./loot.js")
 const { rollEncounter } = await import("./randomTables.js")
 const { Campaign } = await import("./campaign.js")
 const campaignStore = await import("./campaignStore.js")
+const { Character } = await import("./character.js")
+const { addItemFromCatalog, withArmorRefresh } = await import("./characterBuilder.js")
 
 /** The Candle Golem from a Pinterest homebrew page (credit Noblecrumpet), transcribed. */
 function candleGolem(overrides: Record<string, unknown> = {}) {
@@ -512,5 +514,37 @@ describe("homebrew mechanics", () => {
     assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Wax Dagger", mechanics: { attackBonus: 9 } }), /mechanics\.attackBonus/)
     assert.throws(() => addHomebrew("item", { name: "Wax Charm", mechanics: { acbonus: 1 } }), /mechanics: Unrecognized key/)
     assert.equal(srd2024.itemMechanics("Wax Charm"), undefined)
+  })
+})
+
+describe("adding a homebrew catalog item to a character", () => {
+  const hero = () =>
+    new Character({ name: "Wax Hero", abilityScores: { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10 }, maxHP: 20, ac: 12, level: 2, characterClass: "Fighter" })
+
+  test("mechanics fill the copy, charges become one long-rest resource, the caller's values win", () => {
+    addHomebrew("item", { name: "Wax Amulet", rarity: { name: "Rare" }, mechanics: { slot: "accessory", savingThrowBonus: 1, abilityScores: { con: 19 }, charges: { max: 3 }, requires_attunement: true } })
+    const c = hero()
+    const first = addItemFromCatalog(c, { name: "Wax Amulet", equipped: true })
+    assert.deepEqual(first.fromCatalog, ["slot", "savingThrowBonus", "abilityScores", "charges"])
+    assert.equal(c.maxHP, 24) // Con mod +2 -> +4: +2 x level 2
+    assert.deepEqual(c.resources.map(r => [r.name, r.max, r.recharge]), [["Wax Amulet", 3, "longRest"]])
+    const second = addItemFromCatalog(c, { name: "Wax Amulet", savingThrowBonus: 2 })
+    assert.deepEqual(second.fromCatalog, ["slot", "abilityScores"])
+    assert.equal(c.inventory[1].savingThrowBonus, 2)
+    assert.equal(c.resources.length, 1)
+  })
+
+  test("a weapon gets no attack/damage bonus copied (read at attack time), but its other mechanics", () => {
+    addHomebrew("weapon", { ...waxblade, name: "Wax Saber", mechanics: { slot: "weapon", attackBonus: 1, resistances: ["fire"] } })
+    const c = hero()
+    assert.deepEqual(addItemFromCatalog(c, { name: "Wax Saber" }).fromCatalog, ["slot", "resistances"])
+    assert.equal(c.inventory[0].attackBonus, undefined)
+  })
+
+  test("homebrew armor on a base_armor wears that armor's AC, plus its acBonus", () => {
+    addHomebrew("armor", { name: "Gilded Mail", rarity: { name: "Rare" }, base_armor: "Chain Mail", mechanics: { slot: "armor", acBonus: 1, resistances: ["fire"] } })
+    const c = hero()
+    withArmorRefresh(c, "Gilded Mail", () => addItemFromCatalog(c, { name: "Gilded Mail", equipped: true }))
+    assert.deepEqual([c.ac, c.effectiveAC(), c.resistances()], [16, 17, ["fire"]])
   })
 })

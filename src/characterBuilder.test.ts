@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   refreshArmorClass,
   withArmorRefresh,
+  addItemFromCatalog,
   buildCharacterFromSRD,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
@@ -959,5 +960,37 @@ describe("resolveHitDieSize", () => {
     assert.equal(resolveHitDieSize(c, 8), 8);
     assert.throws(() => resolveHitDieSize(c, 1000), /6, 8, 10 or 12/);
     assert.throws(() => resolveHitDieSize(c), /pass hitDieSize/);
+  });
+});
+
+describe("catalog items and worn magic armor", () => {
+  const fighter = () =>
+    new Character({ name: "Catalog Fighter", abilityScores: { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10 }, maxHP: 12, ac: 12, level: 1, characterClass: "Fighter" });
+  const add = (c: Character, item: Parameters<Character["addItem"]>[0]) => withArmorRefresh(c, item.name, () => addItemFromCatalog(c, item));
+
+  test("2024 magic armor brings its slot and +N; base AC comes from the armor, the +N stays a bonus", () => {
+    const c = fighter();
+    const result = add(c, { name: "Chain Mail (+1)", equipped: true });
+    assert.deepEqual(result.fromCatalog, ["slot", "acBonus"]);
+    assert.equal(c.ac, 16);
+    assert.equal(c.effectiveAC(), 17);
+    add(c, { name: "Shield (+1)", equipped: true });
+    assert.deepEqual([c.ac, c.effectiveAC()], [18, 20]);
+  });
+
+  test("a value the caller passes wins over the catalog's", () => {
+    const c = fighter();
+    assert.deepEqual(add(c, { name: "Chain Mail (+1)", acBonus: 2 }).fromCatalog, ["slot"]);
+    assert.equal(c.inventory[0].acBonus, 2);
+  });
+
+  test("an \"any armor\" item computes AC from its copy's baseArmor; without one, AC stays hand-set", () => {
+    const c = fighter();
+    add(c, { name: "Armor of Gleaming", baseArmor: "Plate Armor", slot: "armor", equipped: true });
+    assert.equal(c.ac, 18);
+    withArmorRefresh(c, "Armor of Gleaming", () => c.removeItem("Armor of Gleaming"));
+    assert.equal(c.ac, 12); // the removed copy's base was read before removal: back to unarmored 10 + Dex
+    add(c, { name: "Armor of Gleaming", slot: "armor", equipped: true });
+    assert.equal(c.ac, 12);
   });
 });

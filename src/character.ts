@@ -229,6 +229,8 @@ export interface InventoryItem {
   equippedAt?: number
   /** The weapon a magic weapon is built on, for "any sword" items (e.g. a Flame Tongue on a "Longsword"); read by weaponAttack. */
   baseWeapon?: string
+  /** The armor an "any armor" magic item is built on (e.g. "Plate Armor" for Armor of Resistance); refreshArmorClass reads it through wornArmor. */
+  baseArmor?: string
   /** "Your Constitution score is 19 while you wear this": sets a score while equipped, never lowers it (see effectiveAbilityScores). */
   abilityScores?: Partial<AbilityScores>
   /** Damage types (e.g. "fire") resisted while equipped: takeDamage halves them. */

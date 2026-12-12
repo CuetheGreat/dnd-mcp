@@ -22,6 +22,7 @@ import {
   type Character,
   type InventoryItem,
 } from "./character.js"
+import { addItemFromCatalog } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
 import { Encounter, type Combatant, type EncounterSnapshot } from "./encounter.js"
@@ -776,7 +777,7 @@ export function lootCombatant(encounter: Encounter, name: string, lootedBy?: str
 
 /** Puts looted items and coins on a saved character's sheet (and the fight, if they're in it). */
 export function depositLoot(loot: CreatureLoot, character: Character, encounter: Encounter | null): void {
-  for (const item of loot.items) character.addItem({ name: item.name, ruleset: item.ruleset })
+  for (const item of loot.items) addItemFromCatalog(character, { name: item.name, ruleset: item.ruleset })
   if (loot.gp > 0) character.addGold(loot.gp)
   save(character)
   syncEncounterCombatant(encounter, character)
