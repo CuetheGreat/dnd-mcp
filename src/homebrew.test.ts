@@ -158,9 +158,8 @@ describe("adding homebrew", () => {
     removeHomebrew("weapon", "Waxblade")
   })
 
-  test("a weapon's damage dice must parse, and an armor needs armor_class", () => {
+  test("a weapon's damage dice must parse", () => {
     assert.throws(() => addHomebrew("weapon", { ...waxblade, damage: { damage_dice: "d8x", damage_type: { name: "Slashing" } } }), /weapon: damage\.damage_dice: invalid dice notation/)
-    assert.throws(() => addHomebrew("armor", { name: "Wax Mail" }), /armor: armor_class: Required/)
   })
 
   test("a weapon keeps its 2024 Weapon Mastery, and its lookup shows it", () => {
@@ -321,6 +320,34 @@ describe("homebrew armor", () => {
     assert.equal((srd2024.findArmor2024("Wax Scale") as { ac_display: string }).ac_display, "14 + Dex modifier (max 2)")
     assert.throws(() => addHomebrew("armor", { name: "Wax Mail", armor_class: { base: 16 } }), /dex_bonus/)
   })
+
+  test("base_armor: worn AC comes from the base; the entry isn't listed as armor itself", () => {
+    addHomebrew("armor", { name: "Gilded Mail", rarity: { name: "Rare" }, base_armor: "Chain Mail", mechanics: { acBonus: 1, resistances: ["fire"] } })
+    assert.deepEqual(srd2024.wornArmor("Gilded Mail"), { name: "Chain Mail", ac_display: "16", shield: false })
+    assert.deepEqual(srd2024.itemMechanics("Gilded Mail"), { acBonus: 1, resistances: ["fire"] })
+    assert.ok(!srd2024.listArmorNames2024().includes("Gilded Mail"))
+    // A homebrew armor_class armor is a valid base too, but bases never chain, and a shield isn't one.
+    addHomebrew("armor", { name: "Wax Scale", armor_class: { base: 14, dex_bonus: true, max_bonus: 2 } })
+    addHomebrew("armor", { name: "Wax Scale Plus", base_armor: "Wax Scale" })
+    assert.equal(srd2024.wornArmor("Wax Scale Plus")?.ac_display, "14 + Dex modifier (max 2)")
+    assert.throws(() => addHomebrew("armor", { name: "Gilded Gilded", base_armor: "Gilded Mail" }), /base_armor: Base armor "Gilded Mail" not found/)
+    assert.throws(() => addHomebrew("armor", { name: "Shield Mail", base_armor: "Shield" }), /base_armor:/)
+    assert.throws(() => addHomebrew("armor", { name: "Both Mail", base_armor: "Chain Mail", armor_class: { base: 16, dex_bonus: false } }), /not both/)
+  })
+
+  test("neither armor_class nor base_armor: the base is picked per copy, and the entry still sorts as armor", () => {
+    addHomebrew("armor", { name: "Wax Mail", rarity: { name: "Uncommon" } })
+    assert.equal(srd2024.wornArmor("Wax Mail"), undefined)
+    assert.equal(srd2024.wornArmor("Wax Mail", "Splint Armor")?.ac_display, "17")
+    assert.throws(() => addHomebrew("item", { name: "Wax Mail" }, true), /already a homebrew armor/)
+    assert.throws(() => addHomebrew("item", { name: "Wax Ring", base_armor: "Chain Mail" }), /base_armor: use homebrew_add_armor/)
+    removeHomebrew("armor", "Wax Mail") // kindOf still reads it as armor
+  })
+
+  test("a homebrew shield is worn as a shield", () => {
+    addHomebrew("armor", { name: "Wax Buckler", armor_category: "Shield", armor_class: { base: 2, dex_bonus: false } })
+    assert.deepEqual(srd2024.wornArmor("Wax Buckler"), { name: "Wax Buckler", ac_display: "2", shield: true })
+  })
 })
 
 describe("weapon attacks", () => {
@@ -474,5 +501,16 @@ describe("per-kind homebrew tools", () => {
   test("weapon_range must be Melee or Ranged; monster armor must be named", () => {
     assert.throws(() => addHomebrew("weapon", { ...waxblade, weapon_range: "ranged" }), /weapon_range:/)
     assert.throws(() => addHomebrew("monster", candleGolem({ armor_class: [{ value: 16, armor: ["Chain Mail"] }] })), /armor_class\.0\.armor\.0:/)
+  })
+})
+
+describe("homebrew mechanics", () => {
+  test("weapons and items carry checked mechanics, served as is by itemMechanics", () => {
+    addHomebrew("item", { name: "Wax Amulet", rarity: { name: "Rare" }, mechanics: { slot: "accessory", savingThrowBonus: 1, abilityScores: { con: 19 }, charges: { max: 3 }, requires_attunement: true } })
+    assert.deepEqual(srd2024.itemMechanics("Wax Amulet"), { slot: "accessory", savingThrowBonus: 1, abilityScores: { con: 19 }, charges: { max: 3 }, requires_attunement: true })
+    assert.throws(() => addHomebrew("item", { name: "Wax Charm", mechanics: { resistances: ["Fire"] } }), /mechanics\.resistances\.0/)
+    assert.throws(() => addHomebrew("weapon", { ...waxblade, name: "Wax Dagger", mechanics: { attackBonus: 9 } }), /mechanics\.attackBonus/)
+    assert.throws(() => addHomebrew("item", { name: "Wax Charm", mechanics: { acbonus: 1 } }), /mechanics: Unrecognized key/)
+    assert.equal(srd2024.itemMechanics("Wax Charm"), undefined)
   })
 })

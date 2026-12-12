@@ -8,6 +8,7 @@
 
 import path from "path"
 import { fileURLToPath } from "url"
+import { z } from "zod"
 import type { Ability } from "./character.js"
 import { readJson } from "./atomicWrite.js"
 import { byName, findResourceIn, homebrewMark, isWeapon, readCategory, readHomebrew, srdFileFor, srdSlugify } from "./srd.js"
@@ -46,8 +47,8 @@ type HomebrewArmor = { name: string; armor_category?: string; armor_class?: { ba
 
 /**
  * Homebrew equipment and magic items with a root-level armor_class, in the 2024 armor shape
- * (ac_display) so AC is computed from them like SRD armor. Shields are left out: AC only
- * recognizes the SRD "Shield" by name, so a homebrew shield's AC stays hand-set.
+ * (ac_display) so AC is computed from them like SRD armor. Shields are left out of this armor
+ * list; wornArmor serves them.
  */
 function homebrewArmor(): Array<HomebrewArmor & { ac_display: string; homebrew: true }> {
   return [...readHomebrew<HomebrewArmor>("equipment"), ...readHomebrew<HomebrewArmor>("magic-items")]
@@ -66,6 +67,120 @@ export function findArmor2024(name: string): unknown {
 /** SRD armor names plus homebrew armor (see homebrewArmor). */
 export function listArmorNames2024(): string[] {
   return [...listResourceNames("armor"), ...homebrewArmor().map(a => a.name)].sort()
+}
+
+export const DAMAGE_TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"] as const
+
+export interface ItemMechanics {
+  slot?: "armor" | "shield" | "weapon" | "accessory"
+  acBonus?: number
+  attackBonus?: number
+  damageBonus?: number
+  savingThrowBonus?: number
+  abilityCheckBonus?: number
+  /** "Your Strength score is 19 while you wear these": sets the score, never lowers it. */
+  abilityScores?: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>>
+  /** Lowercase damage types, e.g. ["fire"]. */
+  resistances?: string[]
+  /** Charges; always recharge fully on a long rest (user's decision, even when the text says "1d6+1 at dawn"). */
+  charges?: { max: number }
+  requires_attunement?: boolean
+}
+
+const itemBonus = z.number().int().min(-5).max(5).optional()
+const abilityScore = z.number().int().min(1).max(30).optional()
+/** Checks homebrew `mechanics` and magic-item-mechanics.json. Strict, so a misspelled key is refused rather than silently ignored. */
+export const itemMechanicsSchema: z.ZodType<ItemMechanics> = z
+  .object({
+    slot: z.enum(["armor", "shield", "weapon", "accessory"]).optional(),
+    acBonus: itemBonus,
+    attackBonus: itemBonus,
+    damageBonus: itemBonus,
+    savingThrowBonus: itemBonus,
+    abilityCheckBonus: itemBonus,
+    abilityScores: z.object({ str: abilityScore, dex: abilityScore, con: abilityScore, int: abilityScore, wis: abilityScore, cha: abilityScore }).strict().optional(),
+    resistances: z.array(z.enum(DAMAGE_TYPES)).optional(),
+    charges: z.object({ max: z.number().int().min(1).max(100) }).strict().optional(),
+    requires_attunement: z.boolean().optional(),
+  })
+  .strict()
+  .describe("What the item does mechanically while worn/carried, e.g. { slot: \"accessory\", savingThrowBonus: 1, requires_attunement: true }")
+
+type MechanicsEntry = { name: string; mechanics?: ItemMechanics; base_armor?: string; armor_class?: unknown; armor_category?: string; equipment_category?: { name: string } }
+const homebrewItems = () => [...readHomebrew<MechanicsEntry>("equipment"), ...readHomebrew<MechanicsEntry>("magic-items")]
+/** A 2024 SRD magic item; `armor` is set for magic armor ("Leather Armor (+1)", "Shield (+2)"). */
+type MagicItem2024 = { name: string; requires_attunement?: boolean; armor?: { name: string; ac_display: string } | null }
+const magicItem2024 = (name: string) => readExact<MagicItem2024>(path.join(srd2024Dir, "magic-items"), name)
+
+let mechanicsTable: Map<string, ItemMechanics> | undefined
+/** magic-item-mechanics.json (repo root), by slug; read once. */
+function tableMechanics(name: string): ItemMechanics | undefined {
+  mechanicsTable ??= new Map(
+    Object.entries(readJson<Record<string, ItemMechanics>>(path.join(srd2024Dir, "../magic-item-mechanics.json"))).map(([k, v]) => [srdSlugify(k), v]),
+  )
+  return mechanicsTable.get(srdSlugify(name))
+}
+
+/** Built-in values with the table's laid over them field by field; undefined when neither knows anything. */
+export function mergeMechanics(builtIn: ItemMechanics | undefined, table: ItemMechanics | undefined): ItemMechanics | undefined {
+  return builtIn || table ? { ...builtIn, ...table } : undefined
+}
+
+/**
+ * What an item does mechanically, by exact name (never fuzzy): a homebrew entry's own `mechanics` as is;
+ * otherwise a 2024 SRD magic item's requires_attunement and, for magic armor, its slot and the +N in its
+ * name, with magic-item-mechanics.json overriding field by field.
+ */
+export function itemMechanics(name: string): ItemMechanics | undefined {
+  const homebrew = bySlug(homebrewItems(), name)
+  if (homebrew?.mechanics) return homebrew.mechanics
+  const magic = magicItem2024(name)
+  const builtIn: ItemMechanics | undefined = magic && {
+    ...(typeof magic.requires_attunement === "boolean" && { requires_attunement: magic.requires_attunement }),
+    ...(magic.armor && { slot: magic.armor.name === "Shield" ? "shield" : "armor" }),
+    ...(magic.armor && nameBonus(magic.name) && { acBonus: nameBonus(magic.name) }),
+  }
+  return mergeMechanics(builtIn, tableMechanics(name))
+}
+
+export type WornArmor = { name: string; ac_display: string; shield: boolean }
+const isShieldName = (name: string) => name === "Shield"
+
+/** Armor with an AC of its own, by exact name: homebrew with armor_class, SRD 2024 armor, or 2024 SRD magic armor (its base's AC; the +N is itemMechanics' acBonus). */
+function ownArmor(name: string): WornArmor | undefined {
+  const homebrew = bySlug(homebrewArmor(), name)
+  if (homebrew) return { name: homebrew.name, ac_display: homebrew.ac_display, shield: false }
+  const shield = bySlug(homebrewItems(), name)
+  if (shield?.armor_class && shield.armor_category?.toLowerCase() === "shield") {
+    return { name: shield.name, ac_display: String((shield.armor_class as { base: number }).base), shield: true }
+  }
+  const armor = readExact<{ name: string; ac_display: string }>(path.join(srd2024Dir, "armor"), name) ?? magicItem2024(name)?.armor ?? undefined
+  return armor && { name: armor.name, ac_display: armor.ac_display, shield: isShieldName(armor.name) }
+}
+
+/** A base armor for an "any armor" magic item: must have an AC of its own (so bases never chain) and not be a shield. Shared with homebrew.ts's base_armor check. */
+export function baseArmor(name: string): WornArmor {
+  const base = ownArmor(name)
+  if (!base || base.shield) throw new Error(`Base armor "${name}" not found, or has no AC of its own. Use an exact body armor name, e.g. "Plate Armor".`)
+  return base
+}
+
+/**
+ * What AC is computed from for a worn armor/shield, by exact name; undefined when unknown (AC then stays
+ * hand-set). `name` is the armor the AC comes from ("Leather Armor" for "Leather Armor (+1)"), and
+ * ac_display never includes a magic +N (that is itemMechanics' acBonus). baseArmor is the inventory
+ * copy's own pick for an "any medium or heavy armor" item (homebrew armor or an SRD magic item).
+ */
+export function wornArmor(name: string, baseArmorName?: string): WornArmor | undefined {
+  const own = ownArmor(name)
+  if (own) return own
+  const homebrew = bySlug(homebrewItems(), name)
+  if (homebrew?.base_armor) return ownArmor(homebrew.base_armor)
+  // Only an armor item takes a per-copy base ("Ring of Protection" + "Plate Armor" is no armor).
+  const entry = magicEntry(name) as { equipment_category?: { name: string }; category?: { name: string } } | undefined
+  if (!baseArmorName || (entry?.equipment_category ?? entry?.category)?.name !== "Armor") return undefined
+  const picked = ownArmor(baseArmorName)
+  return picked && !picked.shield ? picked : undefined
 }
 
 /** Homebrew weapons, mundane or magic (a weapon with a rarity is saved in magic-items). */
@@ -104,9 +219,9 @@ export interface WeaponProfile {
 
 const ownDice = (e: WeaponEntry): DamagePart | undefined =>
   e.damage ?? (e.damage_dice && e.damage_type ? { damage_dice: e.damage_dice, damage_type: e.damage_type } : undefined)
-const readExact = (dir: string, name: string) => {
+const readExact = <T = WeaponEntry>(dir: string, name: string) => {
   const file = srdFileFor(dir, name)
-  return file ? readJson<WeaponEntry>(file) : undefined
+  return file ? readJson<T>(file) : undefined
 }
 const bySlug = <T extends { name: string }>(entries: T[], name: string) => entries.find(e => srdSlugify(e.name) === srdSlugify(name))
 /** "Battleaxe (+1)" and the 2014 "Weapon, +1" carry their bonus only in the name; "Weapon, +1, +2, or +3" names several, so none (the copy's own bonus decides). */

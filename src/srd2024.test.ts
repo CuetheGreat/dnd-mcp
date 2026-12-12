@@ -1,3 +1,4 @@
+import "./testDataDir.js";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -34,7 +35,8 @@ import {
   listMagicItems2024,
 } from "./srd2024.js";
 import { parseNotation } from "./dice.js";
-import { readHomebrew } from "./srd.js";
+import { readHomebrew, srdFileFor } from "./srd.js";
+import { itemMechanics, itemMechanicsSchema, mergeMechanics, wornArmor } from "./srd2024.js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -619,5 +621,71 @@ describe("splitEquipmentItems", () => {
 
   test("returns a single-item list unchanged", () => {
     assert.deepEqual(splitEquipmentItems("155 GP"), ["155 GP"]);
+  });
+});
+
+describe("wornArmor", () => {
+  test("SRD armor and the Shield carry their own AC", () => {
+    assert.deepEqual(wornArmor("Plate Armor"), { name: "Plate Armor", ac_display: "18", shield: false });
+    assert.deepEqual(wornArmor("Shield"), { name: "Shield", ac_display: "2", shield: true });
+  });
+
+  test("2024 magic armor uses its armor object, the +N left to itemMechanics", () => {
+    assert.deepEqual(wornArmor("Leather Armor (+1)"), { name: "Leather Armor", ac_display: "11 + Dex modifier", shield: false });
+    assert.deepEqual(wornArmor("Mithral Armor (Half Plate)"), { name: "Half Plate Armor", ac_display: "15 + Dex modifier (max 2)", shield: false });
+    // The 2024 data files Shield (+1) under "heavy"; the armor's name is what makes it a shield.
+    assert.equal(wornArmor("Shield (+2)")?.shield, true);
+  });
+
+  test("an any-armor magic item takes the copy's base; exact names only", () => {
+    assert.equal(wornArmor("Mithral Armor", "Chain Mail")?.ac_display, "16");
+    assert.equal(wornArmor("Armor, +1", "Plate Armor")?.name, "Plate Armor");
+    assert.equal(wornArmor("Mithral Armor"), undefined);
+    assert.equal(wornArmor("Mithral Armor", "Shield"), undefined);
+    assert.equal(wornArmor("Plate"), undefined);
+    assert.equal(wornArmor("Rope", "Plate Armor"), undefined);
+    assert.equal(wornArmor("Ring of Protection", "Plate Armor"), undefined);
+    assert.equal(wornArmor("Armor of Gleaming", "Chain Shirt")?.ac_display, "13 + Dex modifier (max 2)");
+  });
+});
+
+describe("itemMechanics", () => {
+  test("built in for 2024 magic armor: slot and the name's +N", () => {
+    assert.deepEqual(itemMechanics("Plate Armor (+3)"), { requires_attunement: false, slot: "armor", acBonus: 3 });
+    assert.deepEqual(itemMechanics("Shield (+1)"), { requires_attunement: false, slot: "shield", acBonus: 1 });
+    assert.equal(itemMechanics("Mithral Armor (Half Plate)")?.acBonus, undefined);
+    assert.equal(itemMechanics("Demon Chain Mail")?.requires_attunement, true);
+  });
+
+  test("unknown or mundane names give undefined", () => {
+    assert.equal(itemMechanics("Nonexistent Trinket"), undefined);
+    assert.equal(itemMechanics("Plate Armor"), undefined);
+  });
+
+  test("the table overrides built-in values field by field", () => {
+    assert.deepEqual(mergeMechanics({ slot: "armor", acBonus: 1, requires_attunement: false }, { requires_attunement: true, resistances: ["fire"] }), {
+      slot: "armor",
+      acBonus: 1,
+      requires_attunement: true,
+      resistances: ["fire"],
+    });
+    assert.equal(mergeMechanics(undefined, undefined), undefined);
+  });
+
+  test("the schema bounds every field and refuses unknown keys", () => {
+    assert.ok(itemMechanicsSchema.safeParse({ slot: "accessory", savingThrowBonus: 1, abilityScores: { str: 19 }, resistances: ["fire"], charges: { max: 7 } }).success);
+    for (const bad of [{ acBonus: 6 }, { acBonus: 1.5 }, { abilityScores: { str: 31 } }, { abilityScores: { luck: 3 } }, { resistances: ["Fire"] }, { resistances: ["holy"] }, { charges: { max: 0 } }, { acbonus: 1 }, { slot: "ring" }]) {
+      assert.equal(itemMechanicsSchema.safeParse(bad).success, false, JSON.stringify(bad));
+    }
+  });
+
+  test("magic-item-mechanics.json: every key is an SRD magic item and every value passes the schema", () => {
+    const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const table = JSON.parse(fs.readFileSync(path.join(root, "magic-item-mechanics.json"), "utf8")) as Record<string, unknown>;
+    for (const [name, mechanics] of Object.entries(table)) {
+      assert.ok(srdFileFor(path.join(root, "srd2024/magic-items"), name) ?? srdFileFor(path.join(root, "srd/magic-items"), name), `${name} is not an SRD magic item`);
+      const parsed = itemMechanicsSchema.safeParse(mechanics);
+      assert.ok(parsed.success, `${name}: ${parsed.success ? "" : parsed.error.message}`);
+    }
   });
 });

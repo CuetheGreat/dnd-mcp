@@ -11,7 +11,7 @@ import { z } from "zod"
 import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import { parseDamageNotation, parseNotation } from "./dice.js"
 import { homebrewDir, srdFileFor, srdSlugify } from "./srd.js"
-import { baseWeaponProfile } from "./srd2024.js"
+import { baseArmor, baseWeaponProfile, itemMechanicsSchema } from "./srd2024.js"
 
 export const HOMEBREW_KINDS = ["monster", "weapon", "armor", "item"] as const
 export type HomebrewKind = (typeof HOMEBREW_KINDS)[number]
@@ -113,6 +113,7 @@ const itemBase = {
   rarity: rarity.optional().describe("Only for a magic item; with it the entry is saved as a magic item"),
   cost: cost.optional(),
   weight: z.number().min(0).optional(),
+  mechanics: itemMechanicsSchema.optional(),
 }
 
 export const weaponInput = z
@@ -147,7 +148,13 @@ export const weaponInput = z
 export const armorInput = z
   .object({
     ...itemBase,
-    armor_class: armorClass,
+    armor_class: armorClass.optional(),
+    base_armor: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe('The armor this magic armor is built on, whose AC it uses, e.g. "Chain Mail". Not with armor_class; leave both out to choose the base per copy (an "any medium or heavy armor")'),
     armor_category: z.string().optional().describe('"Light", "Medium" or "Heavy"'),
     str_minimum: z.number().int().min(0).max(30).optional(),
     stealth_disadvantage: z.boolean().optional(),
@@ -190,10 +197,19 @@ const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx:
       ctx.addIssue({ code: "custom", path: ["base_weapon"], message: (error as Error).message })
     }
   },
-  armor: (e, ctx) => rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon"),
+  armor: (e, ctx) => {
+    rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon")
+    if (e.base_armor === undefined) return
+    if (e.armor_class) ctx.addIssue({ code: "custom", path: ["base_armor"], message: "give armor_class or base_armor, not both" })
+    try {
+      baseArmor(e.base_armor as string)
+    } catch (error) {
+      ctx.addIssue({ code: "custom", path: ["base_armor"], message: (error as Error).message })
+    }
+  },
   item: (e, ctx) => {
     rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon")
-    rejectKeys(e, ctx, ["armor_class"], "homebrew_add_armor")
+    rejectKeys(e, ctx, ["armor_class", "base_armor"], "homebrew_add_armor")
     const category = (e.equipment_category as { name: string } | undefined)?.name.toLowerCase()
     if (category === "weapon" || category === "armor") {
       ctx.addIssue({ code: "custom", path: ["equipment_category"], message: `use homebrew_add_${category} for a ${category}` })
