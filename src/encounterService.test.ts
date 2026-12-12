@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 import { Character } from "./character.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { addDamageModifier, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { addDamageModifier, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
@@ -436,6 +436,76 @@ describe("audit fixes", () => {
     mock.method(Math, "random", () => 0.99);
     const result = weaponAttack(hero, "Blowgun", 10, {});
     assert.equal(result.attack.damage?.total, 3);
+  });
+
+  describe("weaponAttack bonuses", () => {
+    // In memory only: weaponAttack never loads or saves the character.
+    const fighter = () => new Character({ name: "WA Fighter", abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 12 });
+    const modifierOf = (c: Character, weapon: string) => weaponAttack(c, weapon, 10, {}).attack.roll.modifier; // proficiency +2, no ability mod
+
+    test("an equipped +1 longsword doesn't boost a dagger", () => {
+      const c = fighter();
+      c.addItem({ name: "Longsword", slot: "weapon", attackBonus: 1, damageBonus: 1, equipped: true });
+      assert.equal(modifierOf(c, "Dagger"), 2);
+      assert.equal(modifierOf(c, "Longsword"), 3);
+    });
+
+    test("two equipped weapons each use their own bonus", () => {
+      const c = fighter();
+      c.addItem({ name: "Longsword", slot: "weapon", attackBonus: 1, equipped: true });
+      c.addItem({ name: "Dagger", slot: "weapon", attackBonus: 2, equipped: true });
+      assert.equal(modifierOf(c, "Longsword"), 3);
+      assert.equal(modifierOf(c, "Dagger"), 4);
+    });
+
+    test("the item's own bonus wins over the catalog's: a +1 weapon counts once", () => {
+      const c = fighter();
+      c.addItem({ name: "Battleaxe (+1)", slot: "weapon", attackBonus: 1, damageBonus: 1, equipped: true });
+      assert.equal(modifierOf(c, "battleaxe +1"), 3);
+      const unslotted = fighter();
+      unslotted.addItem({ name: "Longsword", attackBonus: 1, equipped: true }); // no slot: already in the every-attack sum
+      assert.equal(modifierOf(unslotted, "Longsword"), 3);
+    });
+
+    test("a \"+1 Longsword\" weapon-slot item gives an attack with \"Longsword\" its +1 once", () => {
+      const c = fighter();
+      c.addItem({ name: "+1 Longsword", slot: "weapon", attackBonus: 1, damageBonus: 1, equipped: true });
+      assert.equal(modifierOf(c, "Longsword"), 3);
+    });
+
+    test("with no inventory item the catalog's +1 applies", () => {
+      mock.method(Math, "random", () => 0.5);
+      const result = weaponAttack(fighter(), "Battleaxe (+1)", 10, {});
+      assert.equal(result.attack.roll.modifier, 3);
+      assert.equal(result.attack.damage?.flatBonus, 1);
+    });
+
+    test("an inventory Flame Tongue on a Longsword rolls 1d8 slashing", () => {
+      const c = fighter();
+      c.addItem({ name: "Flame Tongue", slot: "weapon", baseWeapon: "Longsword", equipped: true });
+      mock.method(Math, "random", () => 0.5);
+      const result = weaponAttack(c, "Flame Tongue", 10, {});
+      assert.equal(result.attack.damage?.notation, "1d8"); // Longsword dice, no ability modifier
+      assert.match(result.weapon, /Longsword/);
+    });
+  });
+
+  test("targetCreatureType reads a monster target's type from its stat block", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Wyrm", monsterName: "Young Red Dragon" }),
+      combatant({ name: "Gob", monsterName: "Goblin" }),
+      combatant({ name: "Ally" }),
+    ]);
+    assert.match(targetCreatureType(encounter, "Wyrm")!, /dragon/i);
+    assert.doesNotMatch(targetCreatureType(encounter, "Gob")!, /dragon/i);
+    assert.equal(targetCreatureType(encounter, "Ally"), undefined);
+  });
+
+  test("a vs extra rolls only against that creature type, and is listed when the type is unknown", () => {
+    const parts = [{ dice: "1d6", type: "fire" }, { dice: "3d6", type: "slashing", vs: "dragon" }];
+    assert.deepEqual(extrasFor(parts, "Dragon").rolled, parts);
+    assert.deepEqual(extrasFor(parts, "humanoid (goblinoid)"), { rolled: [parts[0]], skipped: [] });
+    assert.deepEqual(extrasFor(parts, undefined), { rolled: [parts[0]], skipped: ["3d6 vs dragon"] });
   });
 
   test("a saved villain on the enemy team doesn't zero the fight's XP or take a share", () => {

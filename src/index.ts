@@ -56,6 +56,7 @@ import {
   startEncounter,
   syncEncounterCombatant,
   weaponAttack,
+  targetCreatureType,
 } from "./encounterService.js"
 import {
   expandCombatantsWithParty,
@@ -878,7 +879,7 @@ server.registerTool(
   {
     title: "Make an attack for a character",
     description:
-      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including any equipped items' attackBonus/damageBonus. Pass weapon (exact SRD or homebrew weapon name) to roll its dice, its extra damage and STR/DEX/finesse automatically, or ability and damageNotation. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
+      "Load a saved character and roll an attack (with damage on a hit) using their stored modifier, including equipped items' attackBonus/damageBonus. Pass weapon (exact SRD or homebrew weapon name) to roll its dice, its extra damage, its own +N and STR/DEX/finesse automatically, or ability and damageNotation (no weapon-slot item's bonus applies then, e.g. a spell attack). Extra damage against one creature type (e.g. 3d6 vs dragon) rolls only when targetName is a monster of that type; otherwise it comes back in skippedExtras for you to apply by hand. Doesn't apply the damage. Inside an encounter, prefer encounter_attack, which reads the target's AC and applies the damage in one call.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       ability: abilitySchema.optional().describe("Ability for the attack; required without weapon, overrides the weapon's pick with it"),
@@ -942,16 +943,18 @@ server.registerTool(
     // (applying resulting damage to whoever got hit is a separate take_damage call).
     const character = loadOrThrow(name)
     let resolvedTargetConditions: { name: string }[]
+    let targetType: string | undefined
     if (targetName) {
       assertEncounterActive(currentEncounter)
       const targetCombatant = currentEncounter.combatantNamed(targetName)
       resolvedTargetConditions = targetCombatant.conditions ?? []
+      targetType = targetCreatureType(currentEncounter, targetName)
     } else {
       resolvedTargetConditions = targetConditions.map(c => findCondition(c) as { name: string })
     }
     const options = { proficient, advantage, disadvantage, vulnerable, resistant, immune, targetConditions: resolvedTargetConditions, withinFiveFeet }
     if (weapon) {
-      const { line, attack, ...rest } = weaponAttack(character, weapon, targetAC, { ...options, ability, targetName })
+      const { line, attack, ...rest } = weaponAttack(character, weapon, targetAC, { ...options, ability, targetName, targetType })
       return reply(line, { ...attack, ...rest, flavor: flavorForAttack(attack, rest.ability) })
     }
     if (!ability || !damageNotation) throw new Error('Pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").')
@@ -1328,7 +1331,7 @@ const inventoryItemBonusSchema = {
     .describe(
       'Flat AC bonus while equipped, e.g. a Ring of Protection\'s +1 or a +1 Chain Mail\'s magical bonus -- NOT the armor\'s full AC rating (Character.ac already represents base AC; for slot: "armor" this must be the bonus on top of it, capped at 5 -- larger values throw).',
     ),
-  attackBonus: z.number().int().optional().describe("Flat attack roll bonus while equipped, e.g. a +1 weapon"),
+  attackBonus: z.number().int().optional().describe('Flat attack roll bonus while equipped, e.g. a +1 weapon. On a slot: "weapon" item it applies only to attacks made with that weapon by name, and replaces the catalog\'s +N'),
   damageBonus: z
     .number()
     .int()
@@ -1358,13 +1361,15 @@ server.registerTool(
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe('Name of the item, e.g. "Ring of Protection"'),
       equipped: z.boolean().default(false).describe("Whether the item starts equipped"),
+      baseWeapon: z.string().optional().describe('The weapon a magic weapon is built on, for "any sword" items, e.g. "Longsword"'),
       ...inventoryItemBonusSchema,
     }).strict(),
   },
-  async ({ name, itemName, equipped, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
+  async ({ name, itemName, equipped, baseWeapon, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus }) => {
     const character = loadOrThrow(name)
     const result = character.addItem({
       name: itemName,
+      baseWeapon,
       slot,
       acBonus,
       attackBonus,
@@ -1817,8 +1822,8 @@ server.registerTool(
     description:
       "Resolve one attack inside the current encounter in a single call: rolls to hit against the target's real AC (with advantage/disadvantage " +
       "from both sides' conditions), rolls damage, and applies it to the target (syncing a saved character's sheet). A saved-character attacker " +
-      "passes weapon (exact SRD or homebrew weapon name: its dice, its extra damage like 5d10 thunder, and STR/DEX/finesse are applied; ability overrides the pick), " +
-      "or ability and damageNotation for anything else. A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
+      "passes weapon (exact SRD or homebrew weapon name: its dice, its own +N, its extra damage like 5d10 thunder or 3d6 vs dragon, and STR/DEX/finesse are applied; ability overrides the pick), " +
+      "or ability and damageNotation for anything else (no weapon-slot item's bonus applies then, e.g. a spell attack). A monster attacker passes action, an action name from its SRD stat block: attack actions use the " +
       "block's to-hit and damage; save actions (e.g. a breath weapon) have the target roll the save against the action's DC, taking full, half " +
       "or no damage. Multiattack and area effects: call once per attack or per target. A monster result carries actionText, the action's full text: when the line says the hit has an extra effect (a poison save, prone, a grapple), resolve it from that text with character_ability_check/roll_check and the encounter tools. A target in the melee zone counts as within 5 ft " +
       "(Prone advantage, auto-crits on Paralyzed/Unconscious); without zones, pass withinFiveFeet. Returns a roll line to show the player.",

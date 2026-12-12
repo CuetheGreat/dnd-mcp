@@ -1097,22 +1097,27 @@ describe("Character", () => {
     });
 
     describe("attack()/rollAbilityCheck() integration", () => {
-      test("an equipped weapon's attackBonus/damageBonus flow into attack()", () => {
+      test("an equipped weapon's attackBonus/damageBonus stay out of other attacks; weaponAttackBonus/weaponDamageBonus carry it", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         c.addItem({ name: "+1 Longsword", slot: "weapon", attackBonus: 1, damageBonus: 1, equipped: true });
         const withoutBonus = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        const base = withoutBonus.attack("str", "1d8", 1).roll.modifier; // AC 1 -- any hit except the nat-1-always-misses override
 
-        const bonusResult = c.attack("str", "1d8", 1); // AC 1 -- any hit except the nat-1-always-misses override
-        const baseResult = withoutBonus.attack("str", "1d8", 1);
-
-        assert.equal(bonusResult.roll.modifier, baseResult.roll.modifier + 1);
+        assert.equal(c.attack("str", "1d4", 1).roll.modifier, base); // a dagger, a spell attack: no +1
+        assert.equal(c.attack("str", "1d8", 1, { weaponAttackBonus: 1 }).roll.modifier, base + 1);
       });
 
-      test("an equipped weapon's damageBonus isn't doubled on a critical hit", () => {
+      test("a non-weapon item's attackBonus still applies to every attack", () => {
         const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
-        c.addItem({ name: "+1 Longsword", slot: "weapon", damageBonus: 1, equipped: true });
+        c.addItem({ name: "Ring of Aim", slot: "accessory", attackBonus: 1, equipped: true });
+        const without = new Character({ name: "T2", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+        assert.equal(c.attack("str", "1d4", 1).roll.modifier, without.attack("str", "1d4", 1).roll.modifier + 1);
+      });
+
+      test("weaponDamageBonus isn't doubled on a critical hit", () => {
+        const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
         for (let i = 0; i < 300; i++) {
-          const result = c.attack("str", "1d8", 999); // unreachable except via the nat-20-always-hits override
+          const result = c.attack("str", "1d8", 999, { weaponDamageBonus: 1 }); // unreachable except via the nat-20-always-hits override
           if (result.roll.isCriticalHit && result.damage) {
             assert.equal(result.damage.flatBonus, 1);
             return;
@@ -1848,6 +1853,13 @@ describe("Character", () => {
       assert.ok(restored instanceof Character);
       assert.deepEqual(restored.toJSON(), c.toJSON());
       assert.equal(restored.hp, 7);
+    });
+
+    test("an inventory item's baseWeapon survives the round trip", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addItem({ name: "Flame Tongue", slot: "weapon", baseWeapon: "Longsword" });
+      const restored = Character.fromJSON(JSON.parse(JSON.stringify(c)));
+      assert.equal(restored.inventory[0].baseWeapon, "Longsword");
     });
 
     test("death save progress survives the round trip", () => {

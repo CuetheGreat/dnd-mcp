@@ -227,6 +227,8 @@ export interface InventoryItem {
    * in age from each other (but are never mistaken for newer than a freshly-equipped item).
    */
   equippedAt?: number
+  /** The weapon a magic weapon is built on, for "any sword" items (e.g. a Flame Tongue on a "Longsword"); read by weaponAttack. */
+  baseWeapon?: string
 }
 
 /**
@@ -788,6 +790,9 @@ export class Character {
       immune?: boolean
       targetConditions?: Condition[]
       withinFiveFeet?: boolean
+      /** The attacking weapon's own +N (weapon-slot items never add to other attacks); damage is flat, not doubled on a crit. */
+      weaponAttackBonus?: number
+      weaponDamageBonus?: number
     },
   ): AttackResult {
     const {
@@ -800,16 +805,18 @@ export class Character {
       immune,
       targetConditions,
       withinFiveFeet = false,
+      weaponAttackBonus = 0,
+      weaponDamageBonus = 0,
     } = options ?? {}
 
     return resolveAttack({
       attackerName: this.name,
       attackerConditions: this.conditions,
       modifier:
-        this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0) + this.equipmentAttackBonus(),
+        this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0) + this.equipmentAttackBonus() + weaponAttackBonus,
       targetAC,
       damageNotation,
-      damageBonus: this.equipmentDamageBonus(),
+      damageBonus: this.equipmentDamageBonus() + weaponDamageBonus,
       advantage,
       disadvantage,
       vulnerable,
@@ -1036,9 +1043,10 @@ export class Character {
 
   private equippedBonusSum(
     field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus" | "abilityCheckBonus",
+    exceptWeapons = false,
   ): number {
     return this.inventory
-      .filter(i => i.equipped)
+      .filter(i => i.equipped && !(exceptWeapons && i.slot === "weapon"))
       .reduce((sum, i) => sum + (i[field] ?? 0), 0)
   }
 
@@ -1054,14 +1062,14 @@ export class Character {
     return this.ac + this.equippedBonusSum("acBonus") + this.traitBonusSum("acBonus")
   }
 
-  /** Sum of attackBonus across every currently-equipped inventory item (e.g. a +1 weapon) and every trait. */
+  /** Sum of attackBonus across every currently-equipped non-weapon item and every trait: bonuses for every attack. A weapon's own bonus counts only when attacking with it (weaponAttack). */
   equipmentAttackBonus(): number {
-    return this.equippedBonusSum("attackBonus") + this.traitBonusSum("attackBonus")
+    return this.equippedBonusSum("attackBonus", true) + this.traitBonusSum("attackBonus")
   }
 
-  /** Sum of damageBonus across every currently-equipped inventory item and every trait. */
+  /** Sum of damageBonus across every currently-equipped non-weapon item and every trait; see equipmentAttackBonus. */
   equipmentDamageBonus(): number {
-    return this.equippedBonusSum("damageBonus") + this.traitBonusSum("damageBonus")
+    return this.equippedBonusSum("damageBonus", true) + this.traitBonusSum("damageBonus")
   }
 
   /** Sum of savingThrowBonus across every currently-equipped inventory item (e.g. a Ring of Protection) and every trait. */

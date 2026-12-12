@@ -20,6 +20,7 @@ import {
   type Ability,
   type AttackResult,
   type Character,
+  type InventoryItem,
 } from "./character.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, type CheckResult, type DamageRollResult } from "./dice.js"
@@ -29,7 +30,7 @@ import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
 import { findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
-import { findSpecies2024, parseSizeCategory, weaponProfile } from "./srd2024.js"
+import { findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
 
 /** One raw combatant as passed to start_encounter, before it's resolved to a persisted character, SRD monster, or ad-hoc entry. */
 export interface CombatantInput {
@@ -358,6 +359,8 @@ export interface EncounterAttackOutcome {
   save?: CheckResult & { ability: string; onSave: string }
   /** A monster action's full text: effects beyond its damage dice (a poison save, knocking prone, a grapple) are in here for the DM to resolve. */
   actionText?: string
+  /** A weapon's creature-type extras left unrolled because the target's type is unknown; see WeaponAttackResult. */
+  skippedExtras?: string[]
   damageTotal: number
   target: Combatant
   combatOver: boolean
@@ -379,6 +382,11 @@ export function damageTypeCheck(encounter: Encounter, targetName: string, damage
     immune: immuneDetail !== null,
     immuneDetail,
   }
+}
+
+/** A target combatant's creature type ("dragon", "humanoid (any race)") from its stat block; undefined for saved characters and ad-hoc combatants. */
+export function targetCreatureType(encounter: Encounter, targetName: string): string | undefined {
+  return statBlockFor(encounter.combatantNamed(targetName))?.type
 }
 
 function statBlockFor(combatant: Combatant): MonsterStatBlock | undefined {
@@ -408,8 +416,19 @@ export interface WeaponAttackResult {
   weapon: string
   /** The weapon's extra parts rolled on a hit, each with its damage type (none on a miss). */
   extras: Array<DamageRollResult & { type: string }>
+  /** Extras limited to a creature type ("3d6 vs dragon") left unrolled because the target's type is unknown: the DM applies them by hand. */
+  skippedExtras?: string[]
   damageTotal: number
   line: string
+}
+
+/** A weapon's extra parts that roll against a target of `targetType`; a `vs` part needs that type, and is skipped (listed) when the type is unknown. */
+export function extrasFor(parts: WeaponProfile["damage"], targetType: string | undefined) {
+  const type = targetType?.toLowerCase()
+  return {
+    rolled: parts.filter(d => !d.vs || (type?.includes(d.vs) ?? false)),
+    skipped: type === undefined ? parts.filter(d => d.vs).map(d => `${d.dice} vs ${d.vs}`) : [],
+  }
 }
 
 /** Folds a modifier into damage notation's own ("1d8+1" + 3 -> "1d8+4"); a fixed amount ("1", a Blowgun) stays a number, floored at 0. */
@@ -422,29 +441,49 @@ export function addDamageModifier(dice: string, m: number): string {
 /**
  * A saved character's attack with a named weapon. The ability is STR, DEX for ammunition weapons,
  * and the better of the two for finesse, unless `ability` is given. The first damage part takes that
- * modifier and item bonuses; extra parts ("+ 5d10 thunder") share the crit and the resistance flags,
- * like a monster action's extra components.
+ * modifier and the bonuses; extra parts ("+ 5d10 thunder") share the crit and the resistance flags,
+ * like a monster action's extra components. The weapon's own +N is its inventory copy's
+ * attackBonus/damageBonus when set, else the catalog's, so a +1 weapon never counts twice; the copy's
+ * baseWeapon picks the dice for an "any sword" item. Extras limited to a creature type roll only
+ * when `targetType` includes it.
  */
 export function weaponAttack(
   character: Character,
   weaponName: string,
   targetAC: number,
-  options: NonNullable<Parameters<Character["attack"]>[3]> & { ability?: Ability; targetName?: string },
+  options: NonNullable<Parameters<Character["attack"]>[3]> & { ability?: Ability; targetName?: string; targetType?: string },
 ): WeaponAttackResult {
-  const weapon = weaponProfile(weaponName)
+  const key = srdSlugify(weaponName)
+  const pick = (match: (i: InventoryItem) => boolean) => {
+    const copies = character.inventory.filter(match)
+    return copies.find(i => i.equipped) ?? copies[0]
+  }
+  // Fallbacks: an "any sword" item built on this weapon, then a weapon-slot item named "+1 Longsword"/"Longsword +1"/"Longsword (+1)".
+  const item =
+    pick(i => srdSlugify(i.name) === key) ??
+    pick(i => i.baseWeapon !== undefined && srdSlugify(i.baseWeapon) === key) ??
+    pick(i => i.slot === "weapon" && srdSlugify(i.name.replace(/^\s*\+\d+\s*|\s*\(?\+\d+\)?\s*$/g, "")) === key)
+  const weapon = weaponProfile(weaponName, { baseWeapon: item?.baseWeapon })
   const mod = (a: Ability) => character.abilityModifier(a)
   const ability = options.ability ?? (weapon.finesse ? (mod("dex") > mod("str") ? "dex" : "str") : weapon.ranged ? "dex" : "str")
   const [base, ...extraParts] = weapon.damage
-  const attack = character.attack(ability, addDamageModifier(base.dice, mod(ability)), targetAC, options)
+  const { rolled, skipped } = extrasFor(extraParts, options.targetType)
+  // An equipped copy outside the weapon slot is already in the every-attack sum, so its own fields aren't added again.
+  const ownBonus = (b: number | undefined) => (b === undefined ? weapon.bonus : item!.equipped && item!.slot !== "weapon" ? 0 : b)
+  const attack = character.attack(ability, addDamageModifier(base.dice, mod(ability)), targetAC, {
+    ...options,
+    weaponAttackBonus: ownBonus(item?.attackBonus),
+    weaponDamageBonus: ownBonus(item?.damageBonus),
+  })
   const extras = attack.damage
-    ? extraParts.map(d => {
+    ? rolled.map(d => {
         const rolled = rollDamage(d.dice, attack.damage!.critical, options.vulnerable, options.resistant)
         return { ...(options.immune ? makeImmune(rolled) : rolled), type: d.type }
       })
     : []
   const damageTotal = options.immune ? 0 : (attack.damage?.total ?? 0) + extras.reduce((sum, d) => sum + d.total, 0)
   const line = attackLine(`${character.name} (${weapon.name})`, attack, options.targetName) + extras.map(d => ` + ${damageText(d)} ${d.type}`).join("")
-  return { attack, ability, weapon: weapon.name, extras, damageTotal, line }
+  return { attack, ability, weapon: weapon.name, extras, ...(skipped.length ? { skippedExtras: skipped } : {}), damageTotal, line }
 }
 
 export function encounterAttack(encounter: Encounter, input: EncounterAttackInput): EncounterAttackOutcome {
@@ -467,6 +506,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
   let damageTotal = 0
   let line: string
   let monsterActionText: string | undefined
+  let skippedExtras: string[] | undefined
 
   if (attacker.isPersistedCharacter && input.weapon) {
     const result = weaponAttack(loadOrThrow(attacker.name), input.weapon, target.ac, {
@@ -476,7 +516,9 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
       targetConditions: target.conditions,
       withinFiveFeet,
       targetName: target.name,
+      targetType: statBlockFor(target)?.type,
     })
+    skippedExtras = result.skippedExtras
     attack = result.attack
     damageTotal = result.damageTotal
     line = result.line
@@ -565,6 +607,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     ...(attack ? { attack } : {}),
     ...(save ? { save } : {}),
     ...(attacker.isPersistedCharacter ? {} : { actionText: monsterActionText }),
+    ...(skippedExtras ? { skippedExtras } : {}),
     damageTotal,
     target: updated,
     combatOver: encounter.isCombatOver(),
