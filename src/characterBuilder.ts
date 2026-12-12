@@ -6,6 +6,7 @@
  * character.ts notes for why the derived fields here are descriptive, not mechanic-driving.
  */
 
+import { syncSpellSlots } from "./spellcasting.js"
 import { equipmentCostInGold } from "./srd.js"
 import {
   abilityModifier,
@@ -884,6 +885,7 @@ export function resolveLevelUp(
   if (seededResource) {
     character.addResource(seededResource.name, seededResource.max, seededResource.recharge)
   }
+  syncSpellSlots(character)
 
   // Dex feeds armor and Unarmored Defense; Con and Wis feed Unarmored Defense too.
   const scoresAfter = character.effectiveAbilityScores()

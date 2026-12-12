@@ -9,6 +9,7 @@
     "add_secret",
     "award_xp",
     "buy_item",
+    "cast_spell",
     "character_ability_check",
     "character_add_condition",
     "character_add_item",

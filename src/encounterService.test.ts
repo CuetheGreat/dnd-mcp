@@ -766,6 +766,15 @@ describe("turn order and action economy", () => {
     assert.equal(encounter.combatantNamed("Rat").turnState, undefined);
   });
 
+  test("a breath weapon is one action across every target, and uses up the Attack action", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Dragon", monsterName: "Adult Red Dragon", initiative: 30, hp: 256, maxHp: 256 }),
+      ...["A", "B", "C", "D"].map(name => combatant({ name, monsterName: "Giant Rat", hp: 200, maxHp: 200 })),
+    ]);
+    for (const target of ["A", "B", "C", "D"]) attackOnTurn(encounter, { attacker: "Dragon", target, action: "Fire Breath" });
+    assert.throws(() => attackOnTurn(encounter, { attacker: "Dragon", target: "A", action: "Claw" }), /already used its action/);
+  });
+
   test("checkTurnCost covers bonus actions, and a saved Fighter gets Extra Attack at 5", () => {
     const encounter = fight();
     checkTurnCost(encounter, "Owlbear", "bonus")();

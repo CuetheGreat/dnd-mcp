@@ -65,6 +65,10 @@ export interface TurnState {
   reactionUsed?: boolean
   /** Attacks still owed by an Attack action already taken this turn (Extra Attack, Multiattack). */
   attacksLeft?: number
+  /** The one action taken this turn when it covers several targets (a breath weapon, a spell): repeat calls for it are free. */
+  actionName?: string
+  /** A spell slot was spent on this turn: 2024 allows one per turn (reactions off-turn aside). */
+  slotUsed?: boolean
 }
 
 /** One entry in `Encounter.upcomingTurns()`'s lookahead queue. */

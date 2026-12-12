@@ -22,6 +22,7 @@ import {
   switchCampaign,
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
+import { syncSpellSlots } from "./spellcasting.js"
 import { addItemFromCatalog, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
@@ -37,6 +38,8 @@ import { askOracle, oracleCandidates } from "./oracle.js"
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
   applyEncounterDamage,
+  castSpell,
+  concentrationText,
   assertOwnTurn,
   attackOnTurn,
   checkTurnCost,
@@ -156,7 +159,7 @@ const server = new McpServer(
       "DICE: every random or mechanical outcome comes from a tool, never from you. Tools that roll return a one-line result first " +
         "(\"d20 14 + 5 = 19 vs AC 15 → hit, 7 damage\"): show that line to the player, then narrate it.",
       "",
-      "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), next_turn to " +
+      "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), cast_spell for a character's spell (slots, concentration, saves), next_turn to " +
         "advance, get_encounter for state; a downed hero's turn is character_death_save; end_encounter awards XP. award_xp pays XP for wins that " +
         "weren't fights (a bypassed fight, a milestone, a hard social win). Characters -- character_* " +
         "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
@@ -727,6 +730,7 @@ server.registerTool(
       backgroundEquipmentChoice,
     })
     const character = new Character({ ...built, isPlayerCharacter })
+    syncSpellSlots(character)
     saveAndSync(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
     return json({ ...character.toJSON(), classFeatureProgressions })
@@ -1072,7 +1076,7 @@ server.registerTool(
     const resistedBy = damageType ? character.resistanceSource(damageType) : undefined
     const newHP = character.takeDamage(amount, { critical, damageType })
     saveAndSync(character)
-    return reply(hpText(character.name, newHP, character.maxHP) + (resistedBy ? ` (${damageType} resisted: ${resistedBy})` : ""), {
+    return reply(hpText(character.name, newHP, character.maxHP) + (resistedBy ? ` (${damageType} resisted: ${resistedBy})` : "") + concentrationText(character), {
       name: character.name,
       ...(resistedBy ? { resistedBy } : {}),
       hp: newHP,
@@ -1913,12 +1917,36 @@ server.registerTool(
     const conditional = damageType ? defenseAgainst(currentEncounter.combatantNamed(name), damageType).conditional : undefined
     const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical, damageType })
     const note = conditional ? ` (not applied, DM's call: ${updatedCombatant.name} has "${conditional}")` : ""
-    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp) + note, {
+    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp) + note + concentrationText(updatedCombatant), {
             ...(conditional ? { conditionalDefense: conditional } : {}),
             ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
           })
+  },
+)
+
+server.registerTool(
+  "cast_spell",
+  {
+    title: "Cast a spell",
+    description:
+      "A saved character casts a 2024 SRD spell: checks it's on their class list, spends a spell slot (slots are resources on the sheet, back on a long rest -- a Warlock's on a short rest too) and, in a fight, the action, bonus action or reaction its casting time needs (one slot per turn). " +
+      "A concentration spell replaces any other the caster holds; damage to a concentrating character rolls its Constitution save automatically. " +
+      "Each target is resolved in the current encounter: a spell attack against its AC, a saving throw against the caster's DC (half damage where the spell says so), auto-hit damage, or healing; defenses apply as in encounter_attack. " +
+      "The spell's other effects (conditions, areas, durations) are yours to apply from its text (srd_lookup). Without targets it just spends the slot and reports the numbers.",
+    inputSchema: z.object({
+      caster: z.string().describe("The saved character casting"),
+      spell: z.string().describe('Spell name, e.g. "Fireball"'),
+      slotLevel: z.number().int().min(1).max(9).optional().describe("Slot level to cast with (upcasting); defaults to the spell's level. Ignored for a cantrip"),
+      targets: z.array(z.string()).max(20).optional().describe("Combatants it affects: every creature in an area, or the one it targets"),
+      asReaction: z.boolean().optional().describe("Cast as the caster's reaction, off its turn (e.g. Shield)"),
+      dmOverride: z.string().trim().min(3).optional().describe('Skip the class-list and turn checks for a reason the rules allow (e.g. "Life Domain spell", "readied action"); logged as a DM ruling'),
+    }).strict(),
+  },
+  async input => {
+    const { line, ...result } = castSpell(currentEncounter, input)
+    return reply(line, result)
   },
 )
 

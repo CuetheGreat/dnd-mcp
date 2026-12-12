@@ -416,6 +416,8 @@ export interface CharacterOptions {
    * this doesn't block). Defaults to false.
    */
   isPlayerCharacter?: boolean
+  /** The concentration spell this character is holding, if any (cast_spell sets it; damage may end it). */
+  concentration?: string
 }
 
 /** roll, not a CheckResult -- attack() applies its own hit logic on top of the raw d20 roll (see attack()'s comment). */
@@ -564,6 +566,9 @@ export class Character {
   gold: number
   persona?: CharacterPersona
   isPlayerCharacter: boolean
+  concentration?: string
+  /** The last takeDamage call's concentration save, as a readable line; not saved. */
+  concentrationCheck?: string
   /** Monotonic counter stamped onto InventoryItem.equippedAt on every equip transition -- not persisted itself, just re-seeded above any equippedAt already present in loaded inventory. */
   private equipCounter: number
 
@@ -612,6 +617,7 @@ export class Character {
     this.tempHP = params.tempHP ?? 0
     this.tempHPSource = params.tempHPSource
     this.tempHPExpiry = params.tempHPExpiry
+    this.concentration = params.concentration
     this.hitDiceRemaining = params.hitDiceRemaining ?? (params.level ?? 1)
     this.resources = params.resources ?? []
     this.hasInspiration = params.hasInspiration ?? false
@@ -913,6 +919,25 @@ export class Character {
   takeDamage(amount: number, options?: { critical?: boolean; damageType?: string }): number {
     if (amount < 0) throw new Error(`Damage can't be negative, got ${amount}.`)
     if (options?.damageType && this.resistanceSource(options.damageType)) amount = Math.floor(amount / 2)
+    const hp = this.loseHP(amount, options)
+    this.concentrationCheck = undefined
+    if (this.concentration && amount > 0) {
+      const spell = this.concentration
+      if (hp === 0) {
+        this.concentration = undefined
+        this.concentrationCheck = `${this.name} drops to 0 HP and loses concentration on ${spell}`
+      } else {
+        // 5e (2024): a Constitution save, DC 10 or half the damage (max 30), or concentration ends.
+        const dc = Math.min(30, Math.max(10, Math.floor(amount / 2)))
+        const save = this.rollAbilityCheck("con", dc, { isSavingThrow: true, proficient: this.savingThrowProficiencies?.includes("con") ?? false })
+        if (!save.success) this.concentration = undefined
+        this.concentrationCheck = `${this.name} CON save ${save.roll.total} vs DC ${dc}: ${save.success ? "keeps" : "loses"} concentration on ${spell}`
+      }
+    }
+    return hp
+  }
+
+  private loseHP(amount: number, options?: { critical?: boolean }): number {
     const absorbed = Math.min(this.tempHP, amount)
     this.tempHP -= absorbed
     const remaining = amount - absorbed
@@ -1475,6 +1500,7 @@ export class Character {
       gold: this.gold,
       persona: this.persona,
       isPlayerCharacter: this.isPlayerCharacter,
+      concentration: this.concentration,
     }
   }
 }
