@@ -1,10 +1,6 @@
 import fs from "fs"
 import path from "path"
 
-/**
- * Writes data to a temp file in the same directory, then renames it over the real path --
- * rename() is atomic on POSIX, so a reader never sees a missing or partially-written file.
- */
 /** Parses JSON from disk, rethrowing a clear, file-naming error instead of a raw SyntaxError -- a corrupt file should be diagnosable, not brick every tool that reads it with an opaque parse error. */
 export function readJson<T>(filePath: string): T {
   const raw = fs.readFileSync(filePath, "utf-8")
@@ -16,6 +12,10 @@ export function readJson<T>(filePath: string): T {
   }
 }
 
+/**
+ * Writes data to a temp file in the same directory, then renames it over the real path --
+ * rename() is atomic on POSIX, so a reader never sees a missing or partially-written file.
+ */
 export function atomicWriteFileSync(filePath: string, data: string): void {
   const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`
   try {
