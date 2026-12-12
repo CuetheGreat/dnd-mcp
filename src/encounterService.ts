@@ -638,7 +638,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     line = attackLine(attacker.name, attack, target.name)
   } else {
     const block = statBlockFor(attacker)
-    if (!block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll_damage and apply with encounter_apply_damage.`)
+    if (!block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll and apply with encounter_apply_damage.`)
     if (!input.action) throw new Error(`Pass action, one of: ${block.actions.map(a => a.name).join(", ")}.`)
     const action = monsterAction(block, input.action)
     monsterActionText = action.desc

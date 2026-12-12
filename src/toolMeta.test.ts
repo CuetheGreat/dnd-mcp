@@ -4,7 +4,7 @@ import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js";
 
 describe("toolAnnotations", () => {
   test("lookups, lists and rolls are read-only and idempotent", () => {
-    for (const name of ["get_campaign", "list_characters", "srd_lookup", "lore_find", "roll_d20", "character_ability_check"]) {
+    for (const name of ["get_campaign", "list_characters", "srd_lookup", "lore_find", "roll", "character_ability_check"]) {
       const a = toolAnnotations(name);
       assert.equal(a.readOnlyHint, true, name);
       assert.equal(a.destructiveHint, false, name);

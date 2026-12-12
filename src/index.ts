@@ -25,7 +25,6 @@ import { Character, characterSummary, hasSkill, validateExpertise } from "./char
 import { addItemFromCatalog, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
-  generateInitiativeList,
   roll4d6DropLowest,
   rollCheck,
   rollD20,
@@ -498,12 +497,19 @@ server.registerTool(
   {
     title: "Roll dice",
     description:
-      'Roll dice using standard notation, e.g. "2d6+3", "1d20", "4d8-1".',
+      'Roll dice using standard notation, e.g. "2d6+3", "1d20", "4d8-1". For damage, critical doubles the dice and vulnerable/resistant double or halve the total.',
     inputSchema: z.object({
       notation: z.string().describe('Dice notation, e.g. "2d6+3"'),
+      critical: z.boolean().default(false).describe("Damage from a critical hit: roll the dice twice"),
+      vulnerable: z.boolean().default(false).describe("Damage against a vulnerable target: double it"),
+      resistant: z.boolean().default(false).describe("Damage against a resistant target: halve it"),
     }).strict(),
   },
-  async ({ notation }) => {
+  async ({ notation, critical, vulnerable, resistant }) => {
+    if (critical || vulnerable || resistant) {
+      const damage = rollDamage(notation, critical, vulnerable, resistant)
+      return reply(`Damage: ${damageText(damage)}`, { ...damage, flavor: flavorForDamage(damage) })
+    }
     const result = rollNotation(notation)
     return reply(rollText(result), { ...result, flavor: flavorForRoll(result) })
   },
@@ -525,62 +531,23 @@ const rollModifierSchema = {
 }
 
 server.registerTool(
-  "roll_d20",
-  {
-    title: "Roll a d20",
-    description:
-      "Roll a d20 for an attack or ability check, with optional advantage/disadvantage.",
-    inputSchema: z.object({
-      ...rollModifierSchema,
-    }).strict(),
-  },
-  async ({ modifier, advantage, disadvantage }) => {
-    const result = rollD20({ modifier, advantage, disadvantage })
-    return reply(d20Text(result), { ...result, flavor: flavorForD20(result) })
-  },
-)
-
-server.registerTool(
   "roll_check",
   {
-    title: "Roll a check against a DC",
+    title: "Roll a d20 check",
     description:
-      "Roll a d20-based ability check, saving throw, or attack and compare it against a target DC/AC.",
+      "Roll a d20 (with modifier and advantage/disadvantage) for an ability check, saving throw, or attack, and compare it against a DC/AC when one is given.",
     inputSchema: z.object({
-      dc: z.number().int().min(1).max(40).describe("Target Difficulty Class or Armor Class"),
+      dc: z.number().int().min(1).max(40).optional().describe("Target Difficulty Class or Armor Class; omit for a bare d20 roll"),
       ...rollModifierSchema,
     }).strict(),
   },
   async ({ dc, modifier, advantage, disadvantage }) => {
+    if (dc === undefined) {
+      const roll = rollD20({ modifier, advantage, disadvantage })
+      return reply(d20Text(roll), { ...roll, flavor: flavorForD20(roll) })
+    }
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
     return reply(checkLine("Check", result), { ...result, flavor: flavorForGenericCheck(result) })
-  },
-)
-
-server.registerTool(
-  "roll_damage",
-  {
-    title: "Roll attack damage",
-    description: "Roll damage for an attack, using standard dice notation",
-    inputSchema: z.object({
-      notation: z.string().describe('Dice notation, e.g. "2d6+3"'),
-      critical: z
-        .boolean()
-        .default(false)
-        .describe("Critical hit: roll the damage dice twice"),
-      vulnerable: z
-        .boolean()
-        .default(false)
-        .describe("Target is vulnerable: double the damage"),
-      resistant: z
-        .boolean()
-        .default(false)
-        .describe("Target is resistant: halve the damage"),
-    }).strict(),
-  },
-  async ({ notation, critical, vulnerable, resistant }) => {
-    const result = rollDamage(notation, critical, vulnerable, resistant)
-    return reply(`Damage: ${damageText(result)}`, { ...result, flavor: flavorForDamage(result) })
   },
 )
 
@@ -620,42 +587,6 @@ server.registerTool(
   },
   async () => {
     const result = roll4d6DropLowest()
-    return json(result)
-  },
-)
-
-server.registerTool(
-  "initiative_list",
-  {
-    title: "Generate an initiative list",
-    description:
-      "Generate an initiative list for a group of combatants, rolling a d20 for each and sorting by initiative order.",
-    inputSchema: z.object({
-      combatants: z
-        .array(
-          z.object({
-            name: z.string().describe("Name of the combatant"),
-            modifier: z
-              .number()
-              .int()
-              .min(-5)
-              .max(15)
-              .default(0)
-              .describe("Flat modifier to add to the initiative roll"),
-          }),
-        )
-        .describe("List of combatants with their initiative modifiers"),
-    }).strict(),
-  },
-  async ({ combatants }) => {
-    const resolved = combatants.map(({ name, modifier }) => {
-      if (exists(name)) {
-        const character = loadOrThrow(name)
-        return { name, modifier: initiativeModifier(character) }
-      }
-      return { name, modifier }
-    })
-    const result = generateInitiativeList(resolved)
     return json(result)
   },
 )
@@ -1278,24 +1209,6 @@ server.registerTool(
   },
 )
 
-server.registerTool(
-  "character_tick_conditions",
-  {
-    title: "Advance a character's timed conditions by one round",
-    description:
-      "Load a saved character, decrement every condition's remaining duration by one round (removing any that expire), and save. Exhaustion's level is untouched -- it only changes via character_add_condition/character_remove_condition.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const character = loadOrThrow(name)
-    character.tickConditions()
-    saveAndSync(character)
-    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
-  },
-)
-
 const tempHPExpirySchema = z
   .union([
     z.object({ rounds: z.number().int().describe("Rounds until this grant expires") }),
@@ -1307,7 +1220,7 @@ const tempHPExpirySchema = z
   ])
   .optional()
   .describe(
-    'Optional expiry for this grant -- either { "rounds": N } (decremented by character_tick_conditions) or { "rest": "shortRest" | "longRest" } (cleared by the matching rest tool). Omit for an indefinite grant, cleared only when spent or overwritten by a higher grant.',
+    'Optional expiry for this grant -- either { "rounds": N } (decremented by next_turn) or { "rest": "shortRest" | "longRest" } (cleared by the matching rest tool). Omit for an indefinite grant, cleared only when spent or overwritten by a higher grant.',
   )
 
 server.registerTool(
@@ -1566,6 +1479,7 @@ server.registerTool(
       }),
     )
     saveAndSync(character)
+    logRuling(`${character.name} was given ${itemName} (character_add_item)`)
     return json({ name, inventory: character.inventory, ...result })
   },
 )
@@ -1658,6 +1572,7 @@ server.registerTool(
       character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }),
     )
     saveAndSync(character)
+    logRuling(`${character.name} was granted the trait ${traitName} (character_add_trait)`)
     return json({ name, traits: character.traits })
   },
 )

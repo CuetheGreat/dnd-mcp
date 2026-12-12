@@ -583,7 +583,7 @@ export function flavorForRoll(result: RollResult): string {
   return uniformPick(GENERIC_ROLL_FLAVOR[tier])
 }
 
-/** Flavor for a bare `rollD20` result (the `roll_d20` tool) -- no DC, banded on the die face itself. */
+/** Flavor for a bare `rollD20` result (roll_check without a DC) -- no DC, banded on the die face itself. */
 export function flavorForD20(result: D20RollResult): string {
   // The critical tiers' lines name a natural 20/1, so only those faces may land in them.
   const banded = tierFromQuality(result.chosen, 1, 20)
@@ -596,7 +596,7 @@ export function flavorForD20(result: D20RollResult): string {
   return uniformPick(D20_ROLL_FLAVOR[tier])
 }
 
-/** Flavor for a `rollDamage` result (the `roll_damage` tool) -- no target number, banded by quality. */
+/** Flavor for a `rollDamage` result (the `roll` tool with damage flags) -- no target number, banded by quality. */
 export function flavorForDamage(result: DamageRollResult): string {
   const { count, sides } = parseDamageNotation(result.notation)
   const diceCount = result.critical ? count * 2 : count

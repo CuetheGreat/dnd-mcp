@@ -194,21 +194,6 @@ export function roll4d6DropLowest(): AbilityScoreRollResult {
   return { rolls, dropped, kept, total }
 }
 
-export interface InitiativeListRollResult {
-  sortedList: { name: string; initiative: number }[]
-}
-
-export function generateInitiativeList(
-  characters: { name: string; modifier?: number }[],
-): InitiativeListRollResult {
-  const rolls = characters.map(p => {
-    const roll = rollD20({ modifier: p.modifier ?? 0 })
-    return { name: p.name, initiative: roll.total }
-  })
-  const sorted = rolls.sort((a, b) => b.initiative - a.initiative)
-  return { sortedList: sorted }
-}
-
 /** Picks one entry uniformly at random. Throws on an empty list rather than returning undefined. */
 export function uniformPick<T>(entries: T[], rng: Rng = Math.random): T {
   if (entries.length === 0) {

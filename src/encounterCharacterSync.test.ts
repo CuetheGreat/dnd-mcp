@@ -117,15 +117,6 @@ function characterRemoveCondition(
   return character;
 }
 
-// Mirrors index.ts's character_tick_conditions handler.
-function characterTickConditions(encounter: Encounter | null, name: string) {
-  const character = loadOrThrow(name);
-  character.tickConditions();
-  save(character);
-  syncEncounterCombatant(encounter, character);
-  return character;
-}
-
 describe("encounter damage/heal syncing to a persisted character", () => {
   test("damage during an encounter updates the character's real, saved hp", () => {
     const character = makePersistedCharacter("Nott");
@@ -308,17 +299,6 @@ describe("condition-mutating tools syncing to an active encounter", () => {
       }
     }
     assert.fail("expected at least one natural 20 in 500 death saves");
-  });
-
-  test("character_tick_conditions expiring a timed condition updates the snapshot immediately", () => {
-    const character = makePersistedCharacter("Nott");
-    character.addCondition("Poisoned", { roundsRemaining: 1 });
-    save(character);
-    const encounter = new Encounter([asCombatant(character, { conditions: character.conditions })]);
-
-    characterTickConditions(encounter, "Nott");
-
-    assert.deepEqual(encounter.combatants[0].conditions, []);
   });
 
   test("is a silent no-op on the encounter when the character isn't a combatant in it", () => {

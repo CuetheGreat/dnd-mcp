@@ -344,6 +344,9 @@ export class Campaign {
  * limits, the summary and last recap, active quests, NPC/location names (with disposition and
  * motive), unrevealed secrets, the party's live status, and the last few log entries.
  */
+/** Prefix of a log entry recording a DM ruling: something granted or allowed outside the rules (campaignStore's logRuling). */
+export const RULING_PREFIX = "DM ruling: "
+
 export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLogCount = 5) {
   return {
     name: campaign.name,
@@ -363,7 +366,8 @@ export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLog
     locations: campaign.locations.map(l => l.name),
     unrevealedSecrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text),
     partyRoster,
-    recentLog: campaign.log.slice(-recentLogCount),
+    // Rulings are an audit trail, not story: keep them out of the session brief.
+    recentLog: campaign.log.filter(e => !e.text.startsWith(RULING_PREFIX)).slice(-recentLogCount),
     logTotalCount: campaign.log.length,
   }
 }

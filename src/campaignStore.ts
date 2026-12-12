@@ -23,7 +23,7 @@ import path from "path"
 import { isDeepStrictEqual } from "util"
 import { slugifyName } from "./slug.js"
 import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
-import { Campaign, type CampaignOptions } from "./campaign.js"
+import { Campaign, RULING_PREFIX, type CampaignOptions } from "./campaign.js"
 import { findSeed, getBBEGToneMismatchNote, loadCampaignSeed, rollBBEGForSeed } from "./campaignSeed.js"
 
 import { dataDir } from "./paths.js"
@@ -186,9 +186,6 @@ export function save(campaign: Campaign): void {
   atomicWriteFileSync(campaignFilePath(campaign.name), JSON.stringify(campaign, null, 2))
   setActive(campaign.name)
 }
-
-/** Prefix of a log entry recording a DM ruling that went around a rule (see logRuling). */
-export const RULING_PREFIX = "DM ruling: "
 
 /** Logs a DM ruling that bypassed a rule to the active campaign, so it stays visible; a no-op with no campaign. */
 export function logRuling(text: string): void {

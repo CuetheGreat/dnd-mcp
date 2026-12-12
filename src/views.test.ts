@@ -45,3 +45,14 @@ describe("views", () => {
     assert.equal(view.combatOver, true)
   })
 })
+
+describe("DM rulings", () => {
+  test("stay in the log but out of the session brief", async () => {
+    const { RULING_PREFIX } = await import("./campaign.js")
+    const campaign = new Campaign({ name: "Views Rulings" })
+    campaign.addLogEntry("the bridge fell")
+    campaign.addLogEntry(RULING_PREFIX + "Mira was given a Ring of Protection")
+    assert.deepEqual(campaignView(campaign).recentLog.map((e: { text: string }) => e.text), ["the bridge fell"])
+    assert.equal(campaign.log.length, 2)
+  })
+})
