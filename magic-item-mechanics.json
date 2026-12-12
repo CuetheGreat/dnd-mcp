@@ -1,1 +1,579 @@
-{}
+{
+ "Amulet of Health": {
+  "abilityScores": {
+   "con": 19
+  },
+  "slot": "accessory"
+ },
+ "Armor of Invulnerability": {
+  "resistances": [
+   "bludgeoning",
+   "piercing",
+   "slashing"
+  ],
+  "slot": "armor"
+ },
+ "Axe of the Dwarvish Lords": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon"
+ },
+ "Belt of Dwarvenkind": {
+  "resistances": [
+   "poison"
+  ],
+  "slot": "accessory"
+ },
+ "Belt of Giant Strength (Cloud)": {
+  "abilityScores": {
+   "str": 27
+  },
+  "slot": "accessory"
+ },
+ "Belt of Giant Strength (Fire)": {
+  "abilityScores": {
+   "str": 25
+  },
+  "slot": "accessory"
+ },
+ "Belt of Giant Strength (Frost or Stone)": {
+  "abilityScores": {
+   "str": 23
+  },
+  "slot": "accessory"
+ },
+ "Belt of Giant Strength (Hill)": {
+  "abilityScores": {
+   "str": 21
+  },
+  "slot": "accessory"
+ },
+ "Belt of Giant Strength (Storm)": {
+  "abilityScores": {
+   "str": 29
+  },
+  "slot": "accessory"
+ },
+ "Book of Exalted Deeds": {
+  "resistances": [
+   "psychic"
+  ],
+  "slot": "accessory"
+ },
+ "Boots of the Winterlands": {
+  "resistances": [
+   "cold"
+  ],
+  "slot": "accessory"
+ },
+ "Brooch of Shielding": {
+  "resistances": [
+   "force"
+  ],
+  "slot": "accessory"
+ },
+ "Cloak of Arachnida": {
+  "resistances": [
+   "poison"
+  ],
+  "slot": "accessory"
+ },
+ "Cloak of Invisibility": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Cloak of Protection": {
+  "acBonus": 1,
+  "savingThrowBonus": 1,
+  "slot": "accessory"
+ },
+ "Cube of Force": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Cubic Gate": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Demon Breastplate": {
+  "acBonus": 1
+ },
+ "Demon Chain Mail": {
+  "acBonus": 1
+ },
+ "Demon Chain Shirt": {
+  "acBonus": 1
+ },
+ "Demon Half Plate Armor": {
+  "acBonus": 1
+ },
+ "Demon Hide Armor": {
+  "acBonus": 1
+ },
+ "Demon Leather Armor": {
+  "acBonus": 1
+ },
+ "Demon Padded Armor": {
+  "acBonus": 1
+ },
+ "Demon Plate Armor": {
+  "acBonus": 1
+ },
+ "Demon Ring Mail": {
+  "acBonus": 1
+ },
+ "Demon Scale Mail": {
+  "acBonus": 1
+ },
+ "Demon Splint Armor": {
+  "acBonus": 1
+ },
+ "Demon Studded Leather Armor": {
+  "acBonus": 1
+ },
+ "Demonomicon of Iggwilv": {
+  "charges": {
+   "max": 8
+  }
+ },
+ "Dragon Orb": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Dragon Scale Mail": {
+  "acBonus": 1,
+  "slot": "armor"
+ },
+ "Dwarven Half Plate": {
+  "acBonus": 2
+ },
+ "Dwarven Plate": {
+  "acBonus": 2
+ },
+ "Efreeti Chain": {
+  "acBonus": 3,
+  "slot": "armor"
+ },
+ "Elven Chain Mail": {
+  "acBonus": 1
+ },
+ "Elven Chain Shirt": {
+  "acBonus": 1
+ },
+ "Eye and Hand of Vecna": {
+  "abilityScores": {
+   "str": 20
+  },
+  "slot": "accessory"
+ },
+ "Eyes of Charming": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Frost Brand (Glaive)": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon"
+ },
+ "Frost Brand (Greatsword)": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon"
+ },
+ "Frost Brand (Longsword)": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon"
+ },
+ "Frost Brand (Rapier)": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon"
+ },
+ "Frost Brand (Scimitar)": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon"
+ },
+ "Frost Brand (Shortsword)": {
+  "resistances": [
+   "fire"
+  ],
+  "slot": "weapon"
+ },
+ "Gauntlets of Ogre Power": {
+  "abilityScores": {
+   "str": 19
+  },
+  "slot": "accessory"
+ },
+ "Gem of Brightness": {
+  "charges": {
+   "max": 50
+  }
+ },
+ "Gem of Seeing": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Glamoured Studded Leather": {
+  "acBonus": 1,
+  "slot": "armor"
+ },
+ "Hag Eye": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Hammer of Thunderbolts (Maul)": {
+  "charges": {
+   "max": 5
+  }
+ },
+ "Hammer of Thunderbolts (Warhammer)": {
+  "charges": {
+   "max": 5
+  }
+ },
+ "Hat of Vermin": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Headband of Intellect": {
+  "abilityScores": {
+   "int": 19
+  },
+  "slot": "accessory"
+ },
+ "Helm of Teleportation": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Heward's Handy Spice Pouch": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Horn of Silent Alarm": {
+  "charges": {
+   "max": 4
+  }
+ },
+ "Instrument of Scribing": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Luck Blade (Glaive)": {
+  "savingThrowBonus": 1,
+  "slot": "weapon"
+ },
+ "Luck Blade (Greatsword)": {
+  "savingThrowBonus": 1,
+  "slot": "weapon"
+ },
+ "Luck Blade (Longsword)": {
+  "savingThrowBonus": 1,
+  "slot": "weapon"
+ },
+ "Luck Blade (Rapier)": {
+  "savingThrowBonus": 1,
+  "slot": "weapon"
+ },
+ "Luck Blade (Scimitar)": {
+  "savingThrowBonus": 1,
+  "slot": "weapon"
+ },
+ "Luck Blade (Shortsword)": {
+  "savingThrowBonus": 1,
+  "slot": "weapon"
+ },
+ "Luck Blade (Sickle)": {
+  "savingThrowBonus": 1,
+  "slot": "weapon"
+ },
+ "Mace of Terror": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Medallion of Thoughts": {
+  "charges": {
+   "max": 5
+  }
+ },
+ "Orb of Dragonkind": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Pipes of Haunting": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Pipes of the Sewers": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Ring of Animal Influence": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Ring of Elemental Command": {
+  "charges": {
+   "max": 5
+  }
+ },
+ "Ring of Evasion": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Ring of Protection": {
+  "acBonus": 1,
+  "savingThrowBonus": 1,
+  "slot": "accessory"
+ },
+ "Ring of Shooting Stars": {
+  "charges": {
+   "max": 6
+  }
+ },
+ "Ring of the Ram": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Robe of Scintillating Colors": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Robe of Stars": {
+  "savingThrowBonus": 1,
+  "slot": "accessory"
+ },
+ "Rod of Resurrection": {
+  "charges": {
+   "max": 5
+  }
+ },
+ "Scarab of Protection": {
+  "acBonus": 1,
+  "charges": {
+   "max": 12
+  },
+  "slot": "accessory"
+ },
+ "Shield of the Cavalier": {
+  "acBonus": 2,
+  "slot": "shield"
+ },
+ "Spirit Board": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Staff of Birdcalls": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Staff of Charming": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Staff of Fire": {
+  "resistances": [
+   "fire"
+  ],
+  "charges": {
+   "max": 10
+  },
+  "slot": "accessory"
+ },
+ "Staff of Flowers": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Staff of Frost": {
+  "resistances": [
+   "cold"
+  ],
+  "charges": {
+   "max": 10
+  },
+  "slot": "accessory"
+ },
+ "Staff of Healing": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Staff of Power": {
+  "charges": {
+   "max": 20
+  },
+  "acBonus": 2,
+  "savingThrowBonus": 2,
+  "slot": "accessory"
+ },
+ "Staff of Striking": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Staff of Swarming Insects": {
+  "charges": {
+   "max": 10
+  }
+ },
+ "Staff of the Magi": {
+  "charges": {
+   "max": 50
+  }
+ },
+ "Staff of the Woodlands": {
+  "charges": {
+   "max": 6
+  }
+ },
+ "Staff of Withering": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Stone of Good Luck (Luckstone)": {
+  "savingThrowBonus": 1,
+  "abilityCheckBonus": 1,
+  "slot": "accessory"
+ },
+ "Sword of Kas": {
+  "resistances": [
+   "necrotic"
+  ],
+  "slot": "weapon"
+ },
+ "Talisman of Pure Good": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Talisman of Ultimate Evil": {
+  "charges": {
+   "max": 6
+  }
+ },
+ "Thunderous Greatclub": {
+  "abilityScores": {
+   "str": 20
+  },
+  "slot": "weapon"
+ },
+ "Trident of Fish Command": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Wand of Binding": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Conducting": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Wand of Enemy Detection": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Fear": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Fireballs": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Lightning Bolts": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Magic Detection": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Wand of Magic Missiles": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Orcus": {
+  "acBonus": 3,
+  "charges": {
+   "max": 7
+  },
+  "slot": "accessory"
+ },
+ "Wand of Paralysis": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Polymorph": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Pyrotechnics": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wand of Secrets": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Wand of Wonder": {
+  "charges": {
+   "max": 7
+  }
+ },
+ "Wave": {
+  "charges": {
+   "max": 3
+  }
+ },
+ "Winged Boots": {
+  "charges": {
+   "max": 4
+  }
+ }
+}
