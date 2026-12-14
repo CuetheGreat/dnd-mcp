@@ -4,41 +4,43 @@ A local MCP (Model Context Protocol) server that lets Claude run a D&D 5e campai
 
 ## Setup
 
-Requires Node.js 20+.
+Requires [Node.js](https://nodejs.org) 20+ and Claude Code or Claude Desktop.
 
 ```bash
-git clone <this repo> && cd dnd_mcp
+git clone https://github.com/CuetheGreat/dnd-mcp.git
+cd dnd-mcp
 npm install
 ```
 
 ### Claude Code
 
-The repo ships a `.mcp.json`, so opening Claude Code in this folder offers to enable the `dnd_mcp` server. It runs straight from source (`npx tsx src/index.ts`), so there's no build step.
+The repo ships a `.mcp.json`, so running `claude` in this folder offers to enable the `dnd_mcp` server. It runs straight from source (`npx tsx src/index.ts`), so there's no build step.
 
 The Dungeon Master persona ("Ael") comes with it as a project skill: type `/dm` to start a session.
 
+To use it from any folder instead, install it as a plugin (server plus `/dm` skill) from your clone:
+
+```
+/plugin marketplace add /absolute/path/to/dnd-mcp
+/plugin install dnd-mcp@dnd-mcp
+```
+
+Run `npm install` in the clone first: the plugin runs from the clone, using its `node_modules`. It keeps games in Claude Code's own data folder for the plugin, not the repo's `data/`.
+
 ### Companion dispatch
+
+Party companions can be voiced by a separate, tool-free agent instead of the DM. In Claude Code, start play with `npm run build && npm run play` (extra args pass through to `claude`). This launches `claude` with a named `companion` subagent that has no tools, plus DM instructions to dispatch to it, so the probe can pass. A plain `claude` session has no such agent and falls back to direct DM roleplay.
+
+The tools behind it:
 
 - `conversation_begin` — choose up to two relevant speakers, respecting direct address, player actions, rules questions and initiative.
 - `conversation_record_line` — record named dialogue only in the player's confirmed direct-DM fallback mode.
 - `conversation_render` — compose short DM narration, accepted named dialogue and roll results, then pause for the player.
-
 - `companion_dispatch_probe` — begin a fresh host capability check with a synthetic companion; no saves are changed.
 - `companion_dispatch_prepare` — prepare a current party companion's persona and known scene after the probe passes; rejects human characters.
 - `companion_dispatch_complete` — validate an agent's intent, or report a failure requiring an explicit fallback.
 
 The host must actually launch an isolated agent with tools disabled; MCP cannot check that one ran. `npm run test:companion-host` is the opt-in smoke test that proves it for Claude Code. Load [the DM persona](dm-persona.md) in your host.
-
-In Claude Code, start play with `npm run build && npm run play` (extra args pass through to `claude`). This launches `claude` with a named `companion` subagent that has no tools, plus DM instructions to dispatch to it, so the probe can pass. A plain `claude` session has no such agent and falls back to direct DM roleplay.
-
-To use it from any folder instead, install it as a plugin (server plus `/dm` skill) from your clone:
-
-```
-/plugin marketplace add /absolute/path/to/dnd_mcp
-/plugin install dnd-mcp@dnd-mcp
-```
-
-Run `npm install` in the clone first: the plugin runs from the clone, using its `node_modules`. It keeps games in Claude Code's own data folder for the plugin, not the repo's `data/`.
 
 ### Claude Desktop (bundle)
 
@@ -57,8 +59,8 @@ Or add this to `claude_desktop_config.json` (Settings → Developer → Edit Con
   "mcpServers": {
     "dnd_mcp": {
       "command": "npx",
-      "args": ["tsx", "/absolute/path/to/dnd_mcp/src/index.ts"],
-      "cwd": "/absolute/path/to/dnd_mcp"
+      "args": ["tsx", "/absolute/path/to/dnd-mcp/src/index.ts"],
+      "cwd": "/absolute/path/to/dnd-mcp"
     }
   }
 }
@@ -68,7 +70,7 @@ Restart Claude Desktop afterwards.
 
 ### After changing the code
 
-A running server keeps the code it started with. After pulling changes or editing `src/`, reconnect the server (`/mcp` in Claude Code, or restart Claude Desktop) before playing.
+A running server keeps the code it started with. After pulling changes (`git pull && npm install`) or editing `src/`, reconnect the server (`/mcp` in Claude Code, or restart Claude Desktop) before playing.
 
 ## Your first session
 
@@ -92,6 +94,9 @@ Characters, campaigns and homebrew are JSON files under `data/` (gitignored) whe
 - **Oracle:** yes/no questions about the world answered by the dice (six answers, from "yes, and" to "no, and"), so the DM doesn't just tell you what you want to hear. Now and then a random event pulls in a real NPC, quest, place or secret from your campaign; `set_campaign_chaos` (1-9) controls how often.
 - **Reference:** SRD monsters, conditions, equipment, magic items (2014), plus 2024 classes, subclasses, species, backgrounds, feats, weapons, gear, spells.
 - **Homebrew:** show the DM a homebrew monster, weapon or item (a screenshot or pasted page) and, once you approve its transcription, the matching `homebrew_add_monster`/`_weapon`/`_armor`/`_item` tool saves it under your data folder, never in the repo. From then on it fights, drops as loot, turns up in random encounters and lookups like SRD content, under both rulesets. `homebrew_add_subclass`, `homebrew_add_species` and `homebrew_add_background` do the same for a subclass, species or background (2024 rules): `level_up_character` takes the subclass and lists its features at their levels, and `create_character_from_srd` takes the species and background. `remove_homebrew` deletes one.
+- **Wandering encounters:** `encounter_check` at each travel watch or rest rolls against a per-campaign clock (tempo `steady`, `gentle` or `swingy` via `set_campaign_tempo`) whose odds rise with each quiet check and drop after a fight. A fight comes with a reaction roll and a distance, and hard ones show signs first; a quiet check can still turn up a hazard, a discovery, a stranger or a story thread.
+- **Threats that outlive the villain:** story threads move a campaign's active threats along their escalation stages. When the last one falls, a successor steps in: a surviving lieutenant, a new villain or calamity of the campaign's tone, or a consequence of the victory.
+- **Random tables:** `roll_npc` for a stranger (name, occupation, want, manner, quirk) and `roll_encounter` for a fight at a rolled difficulty, so the DM doesn't invent them.
 - **Lore library:** hand-authored NPCs, locations, quest hooks and villains (`lore/`) for the DM to draw on.
 
 ## Development
@@ -108,4 +113,14 @@ See `CLAUDE.md` for the architecture.
 
 ## Credits
 
+This work includes material from the System Reference Document 5.1 ("SRD 5.1") by Wizards of the Coast LLC, available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
+The SRD data in `srd/` and `srd2024/` was retrieved through the [D&D 5e SRD API](https://www.dnd5eapi.co) and [Open5e](https://open5e.com). This project is unofficial and is not affiliated with or endorsed by Wizards of the Coast. Dungeons & Dragons is a trademark of Wizards of the Coast LLC.
+
 The oracle's spark words (`lore/oracle-words.json`) and its "no, and" price table (adapted, in `src/oracle.ts`) are based on Ironsworn, created by Shawn Tomkin, and licensed for our use under the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The SRD and Ironsworn content keep their own CC BY 4.0 licenses, as credited above.
