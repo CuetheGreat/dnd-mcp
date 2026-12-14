@@ -59,9 +59,11 @@ export interface LoreBBEG {
   tone?: CampaignTone
 }
 
+const categories = new Map<string, unknown[]>()
+/** Parsed once per process (the files are committed, never written at runtime); callers get their own copy to mutate. */
 function readCategory<T>(fileName: string): T[] {
-  const filePath = path.join(loreDir, fileName)
-  return readJson<T[]>(filePath)
+  if (!categories.has(fileName)) categories.set(fileName, readJson<unknown[]>(path.join(loreDir, fileName)))
+  return structuredClone(categories.get(fileName)) as T[]
 }
 
 function findByName<T extends { name: string }>(

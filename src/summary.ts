@@ -7,6 +7,8 @@
 
 import type { AttackResult, Condition } from "./character.js"
 import type { CheckResult, D20RollResult, DamageRollResult, RollResult } from "./dice.js"
+import type { EncounterCheck } from "./encounterClock.js"
+import type { ThreadResult } from "./threats.js"
 import type { OracleAnswerResult } from "./oracle.js"
 
 const signed = (n: number) => (n < 0 ? `- ${-n}` : `+ ${n}`)
@@ -109,4 +111,23 @@ export function oracleLine(question: string, result: OracleAnswerResult): string
     parts.push(`Event (chaos ${result.chaos}): ${what} | spark: ${event.spark.verb} / ${event.spark.noun}`)
   }
   return parts.join(" ")
+}
+
+const EMPTY_CHECK: Record<string, string> = {
+  quiet: "quiet",
+  signs: "signs of something nearby",
+  hazard: "a hazard",
+  discovery: "a discovery",
+  stranger: "a stranger crosses your path",
+}
+
+/** "Encounter check (steady, 8/20): d20 17 → encounter, hard, signs first; reaction 2d6 6 uncertain, 90 ft". Names no monster, threat or secret: the DM reveals them. */
+export function encounterCheckLine(check: EncounterCheck & { thread?: ThreadResult }): string {
+  const head = `Encounter check (${check.tempo}, ${check.chance}/20): ${check.chained ? "follow-up" : `d20 ${check.d20}`} →`
+  const e = check.encounter
+  if (e) return `${head} encounter, ${e.difficulty}${e.signsFirst ? ", signs first" : ""}; reaction 2d6 ${e.reaction.roll} ${e.reaction.attitude}, ${e.distanceFeet} ft`
+  const lull = check.chance === 0 ? " (lull)" : ""
+  const t = check.thread
+  const what = !t ? EMPTY_CHECK[check.outcome] : t.kind === "escalation" ? `a threat grows (${t.stage}/${t.stages})` : t.kind === "climax" ? "a threat comes to a head" : "a new threat stirs"
+  return `${head} no fight${lull}; d8 ${check.d8}: ${what}`
 }

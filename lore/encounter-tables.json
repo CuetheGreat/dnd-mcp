@@ -1,0 +1,30 @@
+{
+  "hazards": [
+    "The path ahead has collapsed or flooded; going around costs time, going through costs a risky check.",
+    "Sudden foul weather: driving rain, hail or blinding fog rolls in and stays for hours.",
+    "A rotten bridge, a loose ledge or thin ice gives way under the lead traveler.",
+    "Biting insects, bad water or spoiled food: someone risks falling sick.",
+    "A rockfall, a falling tree or a sinkhole, without warning.",
+    "Something essential breaks or goes missing: a strap, a waterskin, a lantern, a map.",
+    "The party gets turned around; the landmark they were following isn't where it should be.",
+    "A stampede of panicked animals tears through, fleeing something the party can't see yet.",
+    "An old trap, snare or pit dug by someone long gone.",
+    "Smoke on the wind: a wildfire, a burning farm or a pyre, close and spreading.",
+    "Exhaustion bites: the terrain is brutal and everyone feels it.",
+    "Noise carries: the party is overheard by someone they would rather avoid."
+  ],
+  "discoveries": [
+    "A fresh body, carefully searched by someone else, still clutching one overlooked thing.",
+    "A ruined shrine to a forgotten power, with an offering bowl that isn't empty.",
+    "An abandoned camp, cookfire still warm, packs left behind in a hurry.",
+    "Old stonework half swallowed by earth: a door, a stair, or a carved face going down.",
+    "A wrecked wagon or boat, cargo scattered; some of it is valuable and some of it is moving.",
+    "A message left for someone else: a cairn, a carved sign, a letter pinned with a knife.",
+    "The lair of something that isn't home right now. Bones, nesting and the glint of collected things.",
+    "A battlefield days old, crows still busy, the winners' tracks leading away.",
+    "A lone survivor of something, hiding, hurt and terrified of whoever comes next.",
+    "A strange natural wonder: a hot spring, a singing stone, a tree that bleeds sap like blood.",
+    "A map, a key or a token from somewhere the party has heard of but never been.",
+    "A grave that has been opened from the inside."
+  ]
+}

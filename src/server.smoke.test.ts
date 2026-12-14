@@ -69,6 +69,8 @@ describe("server smoke", () => {
     assert.match(await call("character_ability_check", { name: "Mira", ability: "str", skill: "Athletics", dc: 10 }), /Mira Athletics check/)
 
     await call("start_encounter", { combatants: [{ name: "Goblin 1", monster: "Goblin", team: "enemies" }], includeParty: true })
+    // A staged fight resets the wandering-encounter clock and starts its lull, like a rolled one.
+    assert.deepEqual(JSON.parse(await call("get_campaign")).encounterClock, { tempo: "steady", nextFightChance: "0/20", quietChecks: 0, lull: 1 })
     // One round in initiative order, as the DM would run it: whoever is up acts, then next_turn.
     for (let turn = 0; turn < 2; turn++) {
       const { currentTurn, combatants } = await read("dnd://encounter/current")

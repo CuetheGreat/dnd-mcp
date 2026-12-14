@@ -47,6 +47,8 @@ export type RollableDifficulty = Exclude<EncounterDifficulty, "trivial">
 // Mostly medium and hard, sometimes easy, rarely deadly.
 const DIFFICULTY_WEIGHTS: Record<RollableDifficulty, number> = { easy: 2, medium: 4, hard: 3, deadly: 1 }
 const MAX_COUNT = 8
+/** "Deadly" has no upper bound in the DMG math; a capped roll keeps the group within this multiple of the threshold. */
+const DEADLY_CAP = 1.5
 
 export interface RolledEncounter extends EncounterDifficultyResult {
   monster: string
@@ -61,16 +63,48 @@ export interface RolledEncounter extends EncounterDifficultyResult {
  */
 export function rollEncounter(
   partyLevels: number[],
-  options: { difficulty?: RollableDifficulty; type?: string } = {},
+  options: {
+    difficulty?: RollableDifficulty
+    type?: string
+    /** Difficulty weights when the dice pick it; defaults to the planned-fight mix. */
+    weights?: Record<RollableDifficulty, number>
+    /** Keep a deadly group under DEADLY_CAP x the party's deadly threshold. */
+    capDeadly?: boolean
+    /** Monster types to skip when another type also fits (recently seen ones). */
+    avoidTypes?: string[]
+  } = {},
   rng: Rng = Math.random,
 ): RolledEncounter {
-  const difficulty = options.difficulty ?? weightedPick(Object.keys(DIFFICULTY_WEIGHTS) as RollableDifficulty[], d => DIFFICULTY_WEIGHTS[d], rng)
+  const weights = options.weights ?? DIFFICULTY_WEIGHTS
+  const difficulties = Object.keys(weights) as RollableDifficulty[]
   const type = options.type?.trim().toLowerCase()
   const pool = listMonsterXP().filter(m => m.xp > 0 && (!type || m.type.toLowerCase() === type))
-  const fits = new Map<number, typeof pool>()
-  for (let count = 1; count <= MAX_COUNT; count++) {
-    const matching = pool.filter(m => suggestEncounterDifficulty(partyLevels, Array(count).fill(m.xp)).difficulty === difficulty)
-    if (matching.length > 0) fits.set(count, matching)
+  const avoid = new Set((options.avoidTypes ?? []).map(t => t.toLowerCase()))
+  const fitsFor = (monsters: typeof pool, difficulty: RollableDifficulty) => {
+    const fits = new Map<number, typeof pool>()
+    for (let count = 1; count <= MAX_COUNT; count++) {
+      const matching = monsters.filter(m => {
+        const result = suggestEncounterDifficulty(partyLevels, Array(count).fill(m.xp))
+        return result.difficulty === difficulty && !(options.capDeadly && difficulty === "deadly" && result.adjustedXP > DEADLY_CAP * result.partyThresholds.deadly)
+      })
+      if (matching.length > 0) fits.set(count, matching)
+    }
+    return fits
+  }
+  const fitsAt = (difficulty: RollableDifficulty) => {
+    const fresh = fitsFor(pool.filter(m => !avoid.has(m.type.toLowerCase())), difficulty)
+    return fresh.size > 0 || avoid.size === 0 ? fresh : fitsFor(pool, difficulty)
+  }
+  let difficulty = options.difficulty ?? weightedPick(difficulties, d => weights[d], rng)
+  let fits = fitsAt(difficulty)
+  // A rolled difficulty nothing fits (a solo level-1 PC has no medium beast group) is rolled again among
+  // those that do, instead of throwing: a throw after the encounter check's d20 would make its retry a reroll.
+  if (fits.size === 0 && !options.difficulty) {
+    const possible = difficulties.filter(d => d !== difficulty && weights[d] > 0 && fitsAt(d).size > 0)
+    if (possible.length > 0) {
+      difficulty = weightedPick(possible, d => weights[d], rng)
+      fits = fitsAt(difficulty)
+    }
   }
   if (fits.size === 0) {
     throw new Error(`No ${type ? `${type} ` : ""}monster group of 1-${MAX_COUNT} makes a ${difficulty} fight for party levels [${partyLevels.join(", ")}].`)
