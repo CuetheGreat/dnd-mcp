@@ -3,8 +3,8 @@
  * spell turned into what the encounter tools already resolve (an attack with to-hit and damage, or
  * a save with a DC). No MCP/transport imports; cast_spell's orchestration lives in encounterService.
  */
-import type { Ability, Character } from "./character.js"
-import type { MonsterAction } from "./srd.js"
+import { type Ability, type Character, type Resource, type SheetSpell } from "./character.js"
+import { exactName, srdSlugify, type MonsterAction } from "./srd.js"
 import { findClass2024, findSpell2024 } from "./srd2024.js"
 
 /** Slots per spell level (index 0 = level 1) for a full caster at each class level; a half caster reads it at ceil(level / 2). */
@@ -141,8 +141,23 @@ export interface PreparedSpell {
   healing?: string
   attackBonus: number
   saveDC: number
-  /** The spell isn't on the caster's class list (allowed only with dmOverride). */
+  /** The spell isn't on the caster's class list or sheet (allowed only with dmOverride). */
   offList: boolean
+  /** The sheet's entry for this spell, if it has one. */
+  sheet?: SheetSpell
+}
+
+/** character_add_spell: records an exact SRD spell on the sheet, with its own ability and free uses if a feature grants them. */
+export function addSheetSpell(
+  character: Character,
+  input: { spell: string; ability?: Ability; source?: SheetSpell["source"]; freeUses?: number; recharge?: Resource["recharge"] },
+): SheetSpell {
+  const { name } = exactName(findSpell2024(input.spell) as SpellData, input.spell, "SRD 2024 spell")
+  if (!input.ability && !CASTING_ABILITY[character.characterClass?.toLowerCase() ?? ""]) {
+    throw new Error(`${character.name} has no class spellcasting ability: give ${name} the ability its feature names (e.g. "cha").`)
+  }
+  character.addSpell({ name, ...(input.ability ? { ability: input.ability } : {}), ...(input.source ? { source: input.source } : {}) }, input.freeUses, input.recharge)
+  return character.spells.find(s => s.name === name)!
 }
 
 /**
@@ -150,10 +165,13 @@ export interface PreparedSpell {
  * a cantrip), spell attack bonus and save DC from the class's casting ability.
  */
 export function prepareSpell(character: Character, spellName: string, slotLevel?: number, damageType?: string): PreparedSpell {
-  const spell = findSpell2024(spellName) as SpellData
+  const spell = exactName(findSpell2024(spellName) as SpellData, spellName, "SRD 2024 spell")
   const className = character.characterClass?.toLowerCase() ?? ""
-  const ability = CASTING_ABILITY[className]
-  if (!ability) throw new Error(`${character.name} (${character.characterClass ?? "no class"}) has no Spellcasting feature to cast ${spell.name} with.`)
+  const sheet = character.spells.find(s => srdSlugify(s.name) === srdSlugify(spell.name))
+  const ability = sheet?.ability ?? CASTING_ABILITY[className]
+  if (!ability) {
+    throw new Error(`${character.name} (${character.characterClass ?? "no class"}) has no Spellcasting feature to cast ${spell.name} with. If a species or feat grants it, add it with character_add_spell and its ability.`)
+  }
 
   const level = spell.level
   const slot = level === 0 ? 0 : (slotLevel ?? level)
@@ -198,6 +216,7 @@ export function prepareSpell(character: Character, spellName: string, slotLevel?
     ...(heals ? { healing: dice.includes("+") ? dice : `${dice}${modifier >= 0 ? "+" : ""}${modifier}` } : {}),
     attackBonus,
     saveDC,
-    offList: !spell.classes.some(c => c.name.toLowerCase() === className),
+    offList: !sheet && !spell.classes.some(c => c.name.toLowerCase() === className),
+    ...(sheet ? { sheet } : {}),
   }
 }

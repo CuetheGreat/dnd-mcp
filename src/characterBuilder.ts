@@ -7,7 +7,7 @@
  */
 
 import { syncSpellSlots } from "./spellcasting.js"
-import { equipmentCostInGold } from "./srd.js"
+import { equipmentCostInGold, exactName } from "./srd.js"
 import {
   abilityModifier,
   BONUS_FIELDS,
@@ -43,6 +43,7 @@ import {
   parseUnarmoredDefenseAbilities,
   splitEquipmentItems,
   repairSplitWords,
+  weaponProfile,
 } from "./srd2024.js"
 
 export interface BuildCharacterOptions {
@@ -65,6 +66,8 @@ export interface BuildCharacterOptions {
   skillProficiencies: string[]
   /** Tool proficiency picks -- informational only, not validated (no small closed set to check against). */
   toolProficiencies?: string[]
+  /** The tool picked for a background that says "Choose one kind of ..." (e.g. "Dice Set" for a Gaming Set); required by such a background. */
+  backgroundToolChoice?: string
   /** Skills with Expertise (proficiency bonus twice) -- each must be among the resulting skill proficiencies. */
   expertise?: string[]
   /** Letter (e.g. "A") chosen from the class's Starting Equipment options. */
@@ -191,7 +194,8 @@ function resolveBackgroundFeat(background: Open5eBackground): string | undefined
   }
   const candidateName = benefit.desc.replace(/\s*\(.*\)\s*$/, "").trim()
   try {
-    return (findFeat2024(candidateName) as Open5eFeat).name
+    // Exact only: a non-SRD feat from a homebrew background must stay itself, not become a similar SRD feat.
+    return exactName(findFeat2024(candidateName) as Open5eFeat, candidateName, "Feat").name
   } catch {
     return benefit.desc
   }
@@ -399,7 +403,7 @@ function backgroundFixedSkills(background: Open5eBackground): string[] {
 export function buildCharacterFromSRD(
   options: BuildCharacterOptions,
 ): CharacterOptions {
-  const background = findBackground2024(options.background) as Open5eBackground
+  const background = exactName(findBackground2024(options.background) as Open5eBackground, options.background, "Background")
   validateAbilityScoreIncrease(
     options.abilityScoreIncrease,
     eligibleAbilities(background),
@@ -409,7 +413,7 @@ export function buildCharacterFromSRD(
     options.abilityScoreIncrease,
   )
 
-  const speciesData = findSpecies2024(options.species) as Open5eSpecies
+  const speciesData = exactName(findSpecies2024(options.species) as Open5eSpecies, options.species, "Species")
   const speedTrait = speciesData.traits.find(t => t.name === "Speed")
   if (!speedTrait) {
     throw new Error(`Species "${options.species}" has no Speed trait`)
@@ -444,14 +448,22 @@ export function buildCharacterFromSRD(
   const fixedProficiencyRows = ["Weapon Proficiencies", "Armor Training", "Tool Proficiencies"]
     .filter(label => traits[label])
     .map(label => `${label}: ${traits[label]}`)
-  const backgroundTool = background.benefits.find(b => b.type === "tool_proficiency")
+  const backgroundToolDesc = background.benefits.find(b => b.type === "tool_proficiency")?.desc
+  const toolKind = /^Choose one kind of (.+)$/i.exec(backgroundToolDesc ?? "")?.[1]
+  if (toolKind && !options.backgroundToolChoice?.trim()) {
+    throw new Error(`"${background.name}" has you choose one kind of ${toolKind}: pass backgroundToolChoice (e.g. the exact tool name).`)
+  }
+  if (!toolKind && options.backgroundToolChoice) {
+    throw new Error(`"${background.name}" gives ${backgroundToolDesc ?? "no tool"}, not a choice: leave out backgroundToolChoice.`)
+  }
+  const backgroundTool = toolKind ? options.backgroundToolChoice!.trim() : backgroundToolDesc
   // A tool can come from both class and background (a Criminal Rogue's Thieves' Tools): list it once.
   const classTools = (traits["Tool Proficiencies"] ?? "").toLowerCase()
   const proficiencies = [...new Set([
     ...chosenSkills,
     ...fixedSkills,
     ...fixedProficiencyRows,
-    ...(backgroundTool && !classTools.includes(backgroundTool.desc.toLowerCase()) ? [backgroundTool.desc] : []),
+    ...(backgroundTool && !classTools.includes(backgroundTool.toLowerCase()) ? [backgroundTool] : []),
     ...(options.toolProficiencies ?? []),
   ])]
   if (options.expertise?.length) validateExpertise(proficiencies, options.expertise)
@@ -464,10 +476,11 @@ export function buildCharacterFromSRD(
   if (!backgroundEquipmentBenefit) {
     throw new Error(`Background "${background.name}" has no equipment benefit`)
   }
+  // "Gaming Set (same as above)" in the gear is the tool chosen above.
   const backgroundEquipment = resolveEquipmentChoice(
     options.backgroundEquipmentChoice,
     parseEquipmentChoice(backgroundEquipmentBenefit.desc),
-  )
+  ).replaceAll(`${toolKind} (same as above)`, backgroundTool ?? "")
 
   const seededResource = seedClassResource(classData.name, 1)
 
@@ -502,6 +515,15 @@ export function buildCharacterFromSRD(
     inventory: startingInventory(startingItems, armorData?.name, Boolean(shieldData)),
     gold,
     resources: seededResource ? [{ ...seededResource, current: seededResource.max }] : [],
+  }
+}
+
+/** A sheet's race as SRD or homebrew species data, or undefined for a freeform race (create_character takes any text) that no species file describes. */
+function knownSpecies(race: string): Open5eSpecies | undefined {
+  try {
+    return exactName(findSpecies2024(race) as Open5eSpecies, race, "Species")
+  } catch {
+    return undefined
   }
 }
 
@@ -809,24 +831,28 @@ export function resolveLevelUp(
   if (character.feats.includes("Tough") || character.backgroundFeat === "Tough") gainMaxHP(2)
 
   if (character.race) {
-    const speciesData = findSpecies2024(character.race) as Open5eSpecies
-    const hpTrait = findSpeciesHPTrait(speciesData.traits)
+    const speciesData = knownSpecies(character.race)
+    const hpTrait = speciesData && findSpeciesHPTrait(speciesData.traits)
     const perLevel = hpTrait ? parseHPIncreaseTrait(hpTrait.desc).perLevel : 0
     gainMaxHP(perLevel)
   }
 
   if (options.subclass) {
-    const subclassData = findSubclass2024(options.subclass) as Open5eSubclass
+    const subclassData = exactName(findSubclass2024(options.subclass) as Open5eSubclass, options.subclass, "Subclass")
     if (subclassData.subclass_of.name !== character.characterClass) {
       throw new Error(
         `"${options.subclass}" is a subclass of "${subclassData.subclass_of.name}", not "${character.characterClass}"`,
       )
     }
     const grantLevel = subclassGrantLevel(classData)
-    if (summary.newLevel !== grantLevel) {
+    if (summary.newLevel < grantLevel) {
       throw new Error(
         `"${character.characterClass}" grants its subclass at level ${grantLevel}, not ${summary.newLevel}`,
       )
+    }
+    // Past the grant level only a sheet with no subclass yet may take one (a character who never recorded theirs).
+    if (character.subclass) {
+      throw new Error(`"${character.name}" already has the subclass "${character.subclass}"`)
     }
     character.subclass = subclassData.name
   }
@@ -837,7 +863,7 @@ export function resolveLevelUp(
         `"${character.characterClass}" doesn't grant a feat choice at level ${summary.newLevel}`,
       )
     }
-    const featData = findFeat2024(options.featChoice) as Open5eFeat
+    const featData = exactName(findFeat2024(options.featChoice) as Open5eFeat, options.featChoice, "Feat")
     const resolvedFeatName = featData.name
     if (resolvedFeatName === "Ability Score Improvement") {
       if (!options.abilityScoreIncrease) {
@@ -869,10 +895,10 @@ export function resolveLevelUp(
   const newLevelFeatures = [
     ...featuresAtLevel(classData.features, summary.newLevel),
     ...(character.subclass
-      ? featuresAtLevel(
-          (findSubclass2024(character.subclass) as Open5eSubclass).features,
-          summary.newLevel,
-        )
+      ? (findSubclass2024(character.subclass) as Open5eSubclass).features
+          // A subclass taken late brings every feature up to this level, not only this level's.
+          .filter(f => f.gained_at.some(g => (options.subclass ? g.level <= summary.newLevel : g.level === summary.newLevel)))
+          .map(f => f.name)
       : []),
   ]
   const classFeatureProgressions = classFeatureProgressionsAtLevel(
@@ -892,4 +918,15 @@ export function resolveLevelUp(
   if ((["dex", "con", "wis"] as const).some(a => scoresAfter[a] !== scoresBefore[a])) refreshArmorClass(character)
 
   return { ...summary, newLevelFeatures, classFeatureProgressions }
+}
+
+/** character_set_weapon_masteries: replaces the sheet's mastered weapons, each an exact weapon with a 2024 mastery, stored by base weapon name. */
+export function setWeaponMasteries(character: Character, weapons: string[]): Array<{ weapon: string; mastery: string }> {
+  const picks = weapons.map(name => {
+    const { mastery } = weaponProfile(name)
+    if (!mastery) throw new Error(`${name} has no Weapon Mastery property.`)
+    return { weapon: mastery.weapon, mastery: mastery.name }
+  })
+  character.weaponMasteries = [...new Set(picks.map(p => p.weapon))]
+  return picks
 }

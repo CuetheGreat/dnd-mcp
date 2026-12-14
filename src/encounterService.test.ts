@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { Character } from "./character.js";
+import { setWeaponMasteries } from "./characterBuilder.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
 import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
@@ -812,5 +813,46 @@ describe("turn order and action economy", () => {
     assert.equal(attacksPerAction(combatant({ name: "Turn Fighter", isPersistedCharacter: true })), 2);
     assert.equal(attacksPerAction(combatant({ name: "Ad hoc" })), 1);
     assert.equal(attacksPerAction(encounter.combatantNamed("Rat")), 1);
+  });
+});
+
+describe("traits limited to one kind of weapon attack", () => {
+  test("Archery adds +2 to a longbow, but not to a shortsword or a spell attack", () => {
+    const archer = new Character({ name: "Archery Test", abilityScores: { str: 10, dex: 16, con: 12, int: 10, wis: 12, cha: 8 }, maxHP: 20, ac: 14, level: 3, proficiencyBonus: 2 });
+    archer.addTrait({ name: "Fighting Style: Archery", attackBonus: 2, appliesTo: "ranged weapon" });
+    assert.equal(archer.equipmentAttackBonus("ranged weapon"), 2);
+    assert.equal(archer.equipmentAttackBonus("melee weapon"), 0);
+    assert.equal(archer.equipmentAttackBonus(), 0);
+    assert.equal(weaponAttack(archer, "Longbow", 10, {}).attack.roll.modifier, 3 + 2 + 2);
+    assert.equal(weaponAttack(archer, "Shortsword", 10, {}).attack.roll.modifier, 3 + 2);
+  });
+});
+
+describe("weapon mastery", () => {
+  afterEach(() => mock.restoreAll());
+  const fighter = () => new Character({ name: "Mastery Test", abilityScores: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 }, maxHP: 30, ac: 16, level: 3, proficiencyBonus: 2 });
+
+  test("a mastered weapon names its effect on a hit, with Topple's DC", () => {
+    mock.method(Math, "random", () => 0.5);
+    const c = fighter();
+    setWeaponMasteries(c, ["Battleaxe"]);
+    assert.match(weaponAttack(c, "Battleaxe", 5, {}).mastery ?? "", /^Topple: .*DC 13/);
+    assert.equal(weaponAttack(c, "Longsword", 5, {}).mastery, undefined);
+  });
+
+  test("Graze deals the ability modifier on a miss", () => {
+    mock.method(Math, "random", () => 0.5);
+    const c = fighter();
+    setWeaponMasteries(c, ["Greatsword"]);
+    const result = weaponAttack(c, "Greatsword", 30, {});
+    assert.equal(result.attack.hit, false);
+    assert.equal(result.damageTotal, 3);
+    assert.match(result.line, /Graze: 3 slashing/);
+  });
+
+  test("a magic weapon is stored as its base weapon", () => {
+    const c = fighter();
+    assert.deepEqual(setWeaponMasteries(c, ["Longsword (+1)"]), [{ weapon: "Longsword", mastery: "Sap" }]);
+    assert.deepEqual(c.weaponMasteries, ["Longsword"]);
   });
 });

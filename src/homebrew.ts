@@ -11,15 +11,20 @@ import { z } from "zod"
 import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import { parseDamageNotation, parseNotation } from "./dice.js"
 import { homebrewDir, srdFileFor, srdSlugify } from "./srd.js"
-import { baseArmor, baseWeaponProfile, itemMechanicsSchema } from "./srd2024.js"
+import { listCharacters } from "./characterStore.js"
+import { abilityKeyFromName, baseArmor, baseWeaponProfile, findSpeciesHPTrait, itemMechanicsSchema, listClasses2024, parseEquipmentChoice, parseHPIncreaseTrait, parseSizeCategory, parseSpeedFeet } from "./srd2024.js"
 
-export const HOMEBREW_KINDS = ["monster", "weapon", "armor", "item"] as const
+export const HOMEBREW_KINDS = ["monster", "weapon", "armor", "item", "subclass", "species", "background"] as const
 export type HomebrewKind = (typeof HOMEBREW_KINDS)[number]
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 /** Every SRD folder (either rulebook) a homebrew name must not collide with. Weapons, armor and items share one list, since weapon/armor lookups read homebrew magic items too. */
 const ITEM_FOLDERS = ["srd/equipment", "srd/magic-items", "srd2024/equipment", "srd2024/weapons", "srd2024/armor", "srd2024/magic-items"]
-const srdFolders = (kind: HomebrewKind) => (kind === "monster" ? ["srd/monsters"] : ITEM_FOLDERS)
+/** Kinds saved in the 2024 SRD shape, each in its own homebrew folder named like its srd2024/ folder. */
+const CHARACTER_KINDS: Partial<Record<HomebrewKind, string>> = { subclass: "subclasses", species: "species", background: "backgrounds" }
+/** Subclasses, species and backgrounds: saved in the 2024 layout, and named on a character's sheet. */
+export const isCharacterKind = (kind: HomebrewKind) => Boolean(CHARACTER_KINDS[kind])
+const srdFolders = (kind: HomebrewKind) => (kind === "monster" ? ["srd/monsters"] : CHARACTER_KINDS[kind] ? [`srd2024/${CHARACTER_KINDS[kind]}`] : ITEM_FOLDERS)
 /** Homebrew folders (the names srd/ uses, so srd.ts reads both alike). A weapon, armor or item with a rarity is a magic item. */
 const ITEM_HOMEBREW_FOLDERS = ["equipment", "magic-items"]
 
@@ -168,7 +173,61 @@ export const itemInput = z
   })
   .passthrough()
 
-const INPUT: Record<HomebrewKind, z.AnyZodObject> = { monster: monsterInput, weapon: weaponInput, armor: armorInput, item: itemInput }
+/** A subclass in the 2024 SRD shape (srd_lookup subclass "Thief" with detail "full" shows one), so level_up_character lists its features at their levels. */
+export const subclassInput = z
+  .object({
+    name: z.string().trim().min(1),
+    subclass_of: z.object({ name: z.string().trim().min(1) }).passthrough().describe('The class it belongs to, e.g. { name: "Rogue" }'),
+    desc: z.string().default(""),
+    features: z
+      .array(
+        z
+          .object({
+            name: z.string().trim().min(1),
+            desc: z.string().default(""),
+            feature_type: z.string().default("CLASS_LEVEL_FEATURE"),
+            gained_at: z.array(z.object({ level: z.number().int().min(1).max(20) }).passthrough()).min(1),
+          })
+          .passthrough(),
+      )
+      .min(1)
+      .describe('Each feature with the class level(s) it is gained at, e.g. { name: "Psychic Blades", desc, gained_at: [{ level: 3 }] }'),
+  })
+  .passthrough()
+
+/** A species in the 2024 SRD shape (srd_lookup species "Dwarf" with detail "full" shows one): create_character_from_srd reads its Size and Speed traits, and a "Hit Point maximum increases by N" trait for HP. */
+export const speciesInput = z
+  .object({
+    name: z.string().trim().min(1),
+    desc: z.string().default(""),
+    traits: z
+      .array(z.object({ name: z.string().trim().min(1), desc: z.string() }).passthrough())
+      .min(2)
+      .describe(
+        'Must include { name: "Size", desc: "Medium (about 4-7 feet tall)" } and { name: "Speed", desc: "30 feet" }. Other traits are text, e.g. { name: "Darkvision", desc: "..." }; ' +
+          'one saying "Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level" adds that HP',
+      ),
+  })
+  .passthrough()
+
+const BENEFIT_TYPES = ["ability_score", "skill_proficiency", "tool_proficiency", "feat", "equipment"] as const
+
+/** A 2024 background (srd_lookup background "Farmer" with detail "full" shows one): create_character_from_srd reads every benefit. */
+export const backgroundInput = z
+  .object({
+    name: z.string().trim().min(1),
+    desc: z.string().default(""),
+    benefits: z
+      .array(z.object({ name: z.string().trim().min(1), desc: z.string().trim().min(1), type: z.enum(BENEFIT_TYPES) }).passthrough())
+      .describe(
+        'One of each type, as in the SRD: { type: "ability_score", name: "Ability Scores", desc: "Strength, Constitution, Wisdom" }, ' +
+          '{ type: "skill_proficiency", desc: "Animal Handling and Nature" }, { type: "tool_proficiency", desc: "Carpenter\'s Tools" }, { type: "feat", desc: "Tough" }, ' +
+          '{ type: "equipment", desc: "Choose A or B: (A) Sickle, Shovel, Traveler\'s Clothes, 30 GP; or (B) 50 GP" }',
+      ),
+  })
+  .passthrough()
+
+const INPUT: Record<HomebrewKind, z.AnyZodObject> = { monster: monsterInput, weapon: weaponInput, armor: armorInput, item: itemInput, subclass: subclassInput, species: speciesInput, background: backgroundInput }
 
 /** Passthrough keeps unknown keys, and weapon/armor readers act on these ones, so they must come in through the tool that checks them. */
 function rejectKeys(entry: Record<string, unknown>, ctx: z.RefinementCtx, keys: string[], tool: string): void {
@@ -207,6 +266,55 @@ const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx:
       ctx.addIssue({ code: "custom", path: ["base_armor"], message: (error as Error).message })
     }
   },
+  subclass: (e, ctx) => {
+    const classes = listClasses2024()
+    const parent = (e.subclass_of as { name: string }).name
+    if (!classes.includes(parent)) ctx.addIssue({ code: "custom", path: ["subclass_of", "name"], message: `must be one of ${classes.join(", ")}` })
+  },
+  species: (e, ctx) => {
+    const traits = e.traits as Array<{ name: string; desc: string }>
+    const parsed: Array<[string, (desc: string) => unknown]> = [["Size", parseSizeCategory], ["Speed", parseSpeedFeet]]
+    for (const [name, parse] of parsed) {
+      const i = traits.findIndex(t => t.name === name)
+      if (i < 0) {
+        ctx.addIssue({ code: "custom", path: ["traits"], message: `needs a "${name}" trait` })
+        continue
+      }
+      try {
+        parse(traits[i].desc)
+      } catch (error) {
+        ctx.addIssue({ code: "custom", path: ["traits", i, "desc"], message: (error as Error).message })
+      }
+    }
+    const hp = findSpeciesHPTrait(traits)
+    if (hp) {
+      try {
+        parseHPIncreaseTrait(hp.desc)
+      } catch (error) {
+        ctx.addIssue({ code: "custom", path: ["traits"], message: (error as Error).message })
+      }
+    }
+  },
+  background: (e, ctx) => {
+    const benefits = e.benefits as Array<{ type: string; desc: string }>
+    for (const type of BENEFIT_TYPES) {
+      const found = benefits.filter(b => b.type === type)
+      if (found.length !== 1) ctx.addIssue({ code: "custom", path: ["benefits"], message: `needs exactly one "${type}" benefit, got ${found.length}` })
+    }
+    const check = (type: string, parse: (desc: string) => unknown) => {
+      const i = benefits.findIndex(b => b.type === type)
+      if (i < 0) return
+      try {
+        parse(benefits[i].desc)
+      } catch (error) {
+        ctx.addIssue({ code: "custom", path: ["benefits", i, "desc"], message: (error as Error).message })
+      }
+    }
+    check("ability_score", desc => {
+      if (new Set(desc.split(",").map(abilityKeyFromName)).size !== 3) throw new Error(`needs three different abilities, e.g. "Strength, Constitution, Wisdom"`)
+    })
+    check("equipment", parseEquipmentChoice)
+  },
   item: (e, ctx) => {
     rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon")
     rejectKeys(e, ctx, ["armor_class", "base_armor"], "homebrew_add_armor")
@@ -220,6 +328,8 @@ const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx:
 /** What a saved entry is, read from the fields readers use (so files from before the per-kind tools sort the same way). */
 function kindOf(folder: string, entry: { equipment_category?: { name: string }; armor_class?: unknown }): HomebrewKind {
   if (folder === "monsters") return "monster"
+  const own = (Object.keys(CHARACTER_KINDS) as HomebrewKind[]).find(kind => CHARACTER_KINDS[kind] === folder)
+  if (own) return own
   const category = entry.equipment_category?.name.toLowerCase()
   if (category === "weapon") return "weapon"
   if (category === "armor" || (entry.armor_class && !Array.isArray(entry.armor_class))) return "armor"
@@ -229,6 +339,7 @@ function kindOf(folder: string, entry: { equipment_category?: { name: string }; 
 /** The 2014 equipment_category readers (isWeapon, homebrewArmor, loot) expect, and the folder the entry goes in. */
 function placement(kind: HomebrewKind, entry: Record<string, unknown>): { folder: string; category?: { name: string } } {
   if (kind === "monster") return { folder: "monsters" }
+  if (CHARACTER_KINDS[kind]) return { folder: CHARACTER_KINDS[kind] }
   const folder = entry.rarity ? "magic-items" : "equipment"
   if (kind === "weapon") return { folder, category: { name: "Weapon" } }
   if (kind === "armor") return { folder, category: { name: "Armor" } }
@@ -236,7 +347,7 @@ function placement(kind: HomebrewKind, entry: Record<string, unknown>): { folder
 }
 
 const homebrewFile = (folder: string, slug: string) => path.join(homebrewDir, folder, `${slug}.json`)
-const foldersFor = (kind: HomebrewKind) => (kind === "monster" ? ["monsters"] : ITEM_HOMEBREW_FOLDERS)
+const foldersFor = (kind: HomebrewKind) => (kind === "monster" ? ["monsters"] : CHARACTER_KINDS[kind] ? [CHARACTER_KINDS[kind]] : ITEM_HOMEBREW_FOLDERS)
 /** The saved file of this kind's slug, in whichever folder it went to. */
 function existingFile(kind: HomebrewKind, slug: string): string | undefined {
   return foldersFor(kind).map(folder => homebrewFile(folder, slug)).find(file => fs.existsSync(file))
@@ -269,6 +380,14 @@ export function addHomebrew(kind: HomebrewKind, entry: unknown, replace = false)
     throw new Error(`"${data.name}" is already a homebrew ${previousKind}. Pick a different name, or remove_homebrew the ${previousKind} first.`)
   }
   if (previous && !replace) throw new Error(`Homebrew "${data.name}" already exists. Pass replace: true to overwrite it.`)
+  if (previous && kind === "subclass" && previousKind) {
+    // Later level-ups don't recheck the class, so a sheet would quietly gain another class's features.
+    const parent = (entry: unknown) => (entry as { subclass_of: { name: string } }).subclass_of.name
+    const users = charactersUsing(kind, data.name)
+    if (users.length && parent(readJson(previous)) !== parent(data)) {
+      throw new Error(`"${data.name}" is the subclass of ${users.join(", ")}, so it can't move from ${parent(readJson(previous))} to ${parent(data)}.`)
+    }
+  }
   const { folder, category } = placement(kind, data)
   const saved = { ...data, ...(category && { equipment_category: category }), index: slug, homebrew: true }
   const file = homebrewFile(folder, slug)
@@ -289,11 +408,22 @@ function unparsable(file: string): boolean {
   }
 }
 
+/** Saved characters whose sheet names this subclass or species. */
+function charactersUsing(kind: HomebrewKind, name: string): string[] {
+  const usedBy = (c: { subclass?: string; race?: string; background?: string }) => (kind === "subclass" ? c.subclass : kind === "species" ? c.race : c.background)
+  return listCharacters().characters.filter(c => usedBy(c) !== undefined && srdSlugify(usedBy(c)!) === srdSlugify(name)).map(c => c.name)
+}
+
 export function removeHomebrew(kind: HomebrewKind, name: string): void {
   const slug = slugOrThrow(name)
   const file = foldersFor(kind)
     .map(folder => ({ folder, file: homebrewFile(folder, slug) }))
     .find(({ folder, file }) => fs.existsSync(file) && (unparsable(file) || kindOf(folder, readJson(file)) === kind))
   if (!file) throw new Error(`No homebrew ${kind} named "${name}". srd_list shows homebrew entries marked homebrew: true.`)
+  if (isCharacterKind(kind)) {
+    // Subclass lookups are fuzzy, so a sheet still naming a removed subclass would quietly level up with another one's features; keep species alike.
+    const users = charactersUsing(kind, unparsable(file.file) ? name : readJson<{ name: string }>(file.file).name)
+    if (users.length) throw new Error(`"${name}" is still the ${kind} of ${users.join(", ")}. It can't be removed while a saved character uses it.`)
+  }
   fs.unlinkSync(file.file)
 }

@@ -2356,3 +2356,15 @@ describe("effective ability scores, Con-driven max HP, resistances", () => {
     assert.equal(c.takeDamage(5), 22);
   });
 });
+
+describe("proficiency corrections", () => {
+  test("adding is once per name, case-insensitive; removing drops its Expertise too", () => {
+    const c = new Character({ name: "Prof Test", abilityScores: { str: 10, dex: 14, con: 12, int: 10, wis: 12, cha: 10 }, maxHP: 10, ac: 12, proficiencies: ["Stealth"], expertise: ["Stealth"] });
+    assert.equal(c.addProficiency("Survival"), true);
+    assert.equal(c.addProficiency("survival"), false);
+    c.removeProficiency("stealth");
+    assert.deepEqual(c.proficiencies, ["Survival"]);
+    assert.deepEqual(c.expertise, []);
+    assert.throws(() => c.removeProficiency("Arcana"), /not among Prof Test's proficiencies/);
+  });
+});

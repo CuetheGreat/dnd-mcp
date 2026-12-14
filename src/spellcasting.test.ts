@@ -5,7 +5,7 @@ import { Character } from "./character.js"
 import { loadOrThrow, save } from "./characterStore.js"
 import { Encounter, type Combatant } from "./encounter.js"
 import { applyEncounterDamage, castSpell } from "./encounterService.js"
-import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
+import { addSheetSpell, prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
 
 const caster = (name: string, characterClass: string, level: number, extra: Partial<ConstructorParameters<typeof Character>[0]> = {}) => {
   const character = new Character({
@@ -52,6 +52,8 @@ describe("spell slots", () => {
 describe("prepareSpell", () => {
   test("reads DC, attack bonus and scaled dice for the caster", () => {
     const wizard = caster("Prep Wiz", "Wizard", 5)
+    // A non-SRD spell must not be cast as its closest SRD neighbour (a cantrip as a 2nd-level spell).
+    assert.throws(() => prepareSpell(wizard, "Mind Sliver"), /closest is "Mind Spike"/)
     const fireball = prepareSpell(wizard, "Fireball")
     assert.deepEqual(fireball.action.damage, ["8d6 fire"])
     assert.deepEqual(fireball.action.dc, { ability: "dex", value: 14, onSave: "half" })
@@ -170,5 +172,40 @@ describe("split and chosen damage types", () => {
     const encounter = new Encounter([pc("Strike Cleric"), monster("Strike Rat")])
     const { line } = castSpell(encounter, { caster: "Strike Cleric", spell: "Flame Strike", targets: ["Strike Rat"] })
     assert.match(line, /5d6.*\+.*5d6/)
+  })
+})
+
+describe("spells on the sheet", () => {
+  test("a non-caster casts a species spell with its own ability, free once per long rest", () => {
+    const ned = caster("Sheet Rogue", "Rogue", 3)
+    addSheetSpell(ned, { spell: "Hellish Rebuke", ability: "cha", source: "species", freeUses: 1 })
+    addSheetSpell(ned, { spell: "Fire Bolt", ability: "cha", source: "species" })
+    save(ned)
+    assert.match(castSpell(null, { caster: "Sheet Rogue", spell: "Fire Bolt" }).line, /casts Fire Bolt/)
+    assert.match(castSpell(null, { caster: "Sheet Rogue", spell: "Hellish Rebuke", freeCast: true }).line, /free cast.*0 free casts of Hellish Rebuke left/)
+    assert.throws(() => castSpell(null, { caster: "Sheet Rogue", spell: "Hellish Rebuke", freeCast: true }), /no free casts of Hellish Rebuke left/)
+    const after = loadOrThrow("Sheet Rogue")
+    after.longRest()
+    save(after)
+    assert.match(castSpell(null, { caster: "Sheet Rogue", spell: "Hellish Rebuke", freeCast: true }).line, /free cast/)
+  })
+
+  test("an off-list spell on the sheet needs no override; a free cast spends no slot", () => {
+    const fen = caster("Sheet Lock", "Warlock", 3)
+    addSheetSpell(fen, { spell: "Shield", source: "feat", freeUses: 1 })
+    save(fen)
+    castSpell(null, { caster: "Sheet Lock", spell: "Shield", freeCast: true })
+    assert.equal(loadOrThrow("Sheet Lock").getResource(slotResourceName(2))?.current, 2)
+    assert.throws(() => castSpell(null, { caster: "Sheet Lock", spell: "Cure Wounds" }), /isn't on the Warlock spell list/)
+  })
+
+  test("a non-caster needs an ability; no free casts is refused; unrecorded spells only warn", () => {
+    const rogue = caster("Sheet Plain", "Rogue", 3)
+    assert.throws(() => addSheetSpell(rogue, { spell: "Fire Bolt" }), /no class spellcasting ability/)
+    const cleric = caster("Sheet Cleric", "Cleric", 3)
+    addSheetSpell(cleric, { spell: "Cure Wounds" })
+    save(cleric)
+    assert.throws(() => castSpell(null, { caster: "Sheet Cleric", spell: "Cure Wounds", freeCast: true }), /no free casts/)
+    assert.match(castSpell(null, { caster: "Sheet Cleric", spell: "Bless" }).line, /isn't on Sheet Cleric's recorded spells/)
   })
 })

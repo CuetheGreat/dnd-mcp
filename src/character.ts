@@ -260,7 +260,11 @@ export interface Trait {
   abilityScores?: Partial<AbilityScores>
   /** Damage types always resisted, e.g. a Tiefling's fire. */
   resistances?: string[]
+  /** Limits attackBonus/damageBonus to weapon attacks of one kind (Archery: "ranged weapon"); spell attacks never get it. */
+  appliesTo?: WeaponKind
 }
+
+export type WeaponKind = "melee weapon" | "ranged weapon"
 
 /**
  * Descriptive-only companion voice profile (never mechanically read, like race/background) --
@@ -277,6 +281,22 @@ export interface CharacterPersona {
   /** Their read on / relationship to the human player's character. */
   bondToPlayer?: string
 }
+
+/**
+ * A spell the sheet records: a class spell known or prepared, or one a species, feat or subclass
+ * grants. cast_spell reads `ability` (else the class's) and spends `freeCastResource(name)` on a free cast.
+ */
+export interface SheetSpell {
+  name: string
+  /** Casting ability for this spell; omitted means the class's. */
+  ability?: Ability
+  source?: Trait["source"]
+  /** True when the spell has free casts, paid from the resource freeCastResource(name). */
+  free?: boolean
+}
+
+/** The resource a spell's free casts come from (e.g. Hellish Rebuke once per long rest). */
+export const freeCastResource = (spell: string) => `Free cast: ${spell}`
 
 const SLOT_CAPS: Record<string, number> = { armor: 1, shield: 1, weapon: 2 }
 
@@ -386,6 +406,10 @@ export interface CharacterOptions {
   inventory?: InventoryItem[]
   /** Also mechanically read, alongside inventory -- see Trait's own comment. Defaults to []. */
   traits?: Trait[]
+  /** Spells recorded on the sheet (see SheetSpell). Defaults to []. */
+  spells?: SheetSpell[]
+  /** Weapons (base names, e.g. "Longsword") whose 2024 Weapon Mastery the character can use. Defaults to []. */
+  weaponMasteries?: string[]
   /** Active conditions (e.g. "Prone", "Poisoned", a leveled "Exhaustion") -- mechanically enforced by rollAbilityCheck/attack/takeDamage/heal. Defaults to []. */
   conditions?: Condition[]
   /** Feats gained via level-up (e.g. repeated "Ability Score Improvement" picks, "Alert", a Boon at 19). Defaults to []. */
@@ -555,6 +579,8 @@ export class Character {
   savingThrowProficiencies?: Ability[]
   inventory: InventoryItem[]
   traits: Trait[]
+  spells: SheetSpell[]
+  weaponMasteries: string[]
   conditions: Condition[]
   feats: string[]
   tempHP: number
@@ -612,6 +638,8 @@ export class Character {
     this.savingThrowProficiencies = params.savingThrowProficiencies
     this.inventory = params.inventory ?? []
     this.traits = params.traits ?? []
+    this.spells = params.spells ?? []
+    this.weaponMasteries = params.weaponMasteries ?? []
     this.conditions = params.conditions ?? []
     this.feats = params.feats ?? []
     this.tempHP = params.tempHP ?? 0
@@ -859,6 +887,8 @@ export class Character {
       /** The attacking weapon's own +N (weapon-slot items never add to other attacks); damage is flat, not doubled on a crit. */
       weaponAttackBonus?: number
       weaponDamageBonus?: number
+      /** Set for a weapon attack, so traits limited to one kind (Archery) apply only there. */
+      weaponKind?: WeaponKind
     },
   ): AttackResult {
     const {
@@ -873,16 +903,17 @@ export class Character {
       withinFiveFeet = false,
       weaponAttackBonus = 0,
       weaponDamageBonus = 0,
+      weaponKind,
     } = options ?? {}
 
     return resolveAttack({
       attackerName: this.name,
       attackerConditions: this.conditions,
       modifier:
-        this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0) + this.equipmentAttackBonus() + weaponAttackBonus,
+        this.abilityModifier(ability) + (proficient ? this.proficiencyBonus : 0) + this.equipmentAttackBonus(weaponKind) + weaponAttackBonus,
       targetAC,
       damageNotation,
-      damageBonus: this.equipmentDamageBonus() + weaponDamageBonus,
+      damageBonus: this.equipmentDamageBonus(weaponKind) + weaponDamageBonus,
       advantage,
       disadvantage,
       vulnerable,
@@ -1142,8 +1173,9 @@ export class Character {
   /** Same shape as equippedBonusSum, but over traits -- always active, no equipped filter. */
   private traitBonusSum(
     field: "acBonus" | "attackBonus" | "damageBonus" | "savingThrowBonus" | "abilityCheckBonus",
+    weaponKind?: WeaponKind,
   ): number {
-    return this.traits.reduce((sum, t) => sum + (t[field] ?? 0), 0)
+    return this.traits.filter(t => !t.appliesTo || t.appliesTo === weaponKind).reduce((sum, t) => sum + (t[field] ?? 0), 0)
   }
 
   /** `ac` plus the acBonus of every currently-equipped inventory item and every trait. */
@@ -1152,13 +1184,13 @@ export class Character {
   }
 
   /** Sum of attackBonus across every currently-equipped non-weapon item and every trait: bonuses for every attack. A weapon's own bonus counts only when attacking with it (weaponAttack). */
-  equipmentAttackBonus(): number {
-    return this.equippedBonusSum("attackBonus", true) + this.traitBonusSum("attackBonus")
+  equipmentAttackBonus(weaponKind?: WeaponKind): number {
+    return this.equippedBonusSum("attackBonus", true) + this.traitBonusSum("attackBonus", weaponKind)
   }
 
   /** Sum of damageBonus across every currently-equipped non-weapon item and every trait; see equipmentAttackBonus. */
-  equipmentDamageBonus(): number {
-    return this.equippedBonusSum("damageBonus", true) + this.traitBonusSum("damageBonus")
+  equipmentDamageBonus(weaponKind?: WeaponKind): number {
+    return this.equippedBonusSum("damageBonus", true) + this.traitBonusSum("damageBonus", weaponKind)
   }
 
   /** Sum of savingThrowBonus across every currently-equipped inventory item (e.g. a Ring of Protection) and every trait. */
@@ -1284,6 +1316,20 @@ export class Character {
     this.withConTracking(() => this.inventory.splice(index, 1))
   }
 
+  /** Records a spell, replacing an entry of the same name; with free uses, adds or updates their resource. */
+  addSpell(spell: SheetSpell, freeUses?: number, recharge: Resource["recharge"] = "longRest"): void {
+    this.spells = [...this.spells.filter(s => s.name !== spell.name), { ...spell, ...(freeUses ? { free: true } : {}) }]
+    if (freeUses) this.addResource(freeCastResource(spell.name), freeUses, recharge)
+    else this.resources = this.resources.filter(r => r.name !== freeCastResource(spell.name))
+  }
+
+  /** Removes a recorded spell and its free-cast resource. Throws if it isn't on the sheet. */
+  removeSpell(name: string): void {
+    if (!this.spells.some(s => s.name === name)) throw new Error(`"${name}" is not among ${this.name}'s spells.`)
+    this.spells = this.spells.filter(s => s.name !== name)
+    this.resources = this.resources.filter(r => r.name !== freeCastResource(name))
+  }
+
   /** Adds a new named resource pool at full, or updates an existing one's max/recharge (clamping current down if max shrank below it). */
   addResource(name: string, max: number, recharge: Resource["recharge"]): void {
     if (max < 1) throw new Error(`Resource max must be at least 1, got ${max}.`)
@@ -1318,6 +1364,23 @@ export class Character {
   }
 
   /** Grants gold. Throws on a negative amount -- a negative grant is a caller bug, not gameplay state. */
+  /** Adds a skill, tool, weapon or language proficiency line, once (case-insensitive). Returns false if it was already there. */
+  addProficiency(proficiency: string): boolean {
+    const entry = proficiency.trim()
+    if (!entry) throw new Error("A proficiency needs a name.")
+    if (hasSkill(this.proficiencies, entry)) return false
+    this.proficiencies = [...(this.proficiencies ?? []), entry]
+    return true
+  }
+
+  /** Removes a proficiency line (case-insensitive), and its Expertise if it had one. Throws if it isn't on the sheet. */
+  removeProficiency(proficiency: string): void {
+    if (!hasSkill(this.proficiencies, proficiency)) throw new Error(`"${proficiency}" is not among ${this.name}'s proficiencies.`)
+    const other = (list: string[] | undefined) => (list ?? []).filter(p => p.trim().toLowerCase() !== proficiency.trim().toLowerCase())
+    this.proficiencies = other(this.proficiencies)
+    if (this.expertise) this.expertise = other(this.expertise)
+  }
+
   addGold(amount: number): void {
     if (amount < 0) {
       throw new Error(`addGold amount must be non-negative, got ${amount}.`)
@@ -1494,6 +1557,8 @@ export class Character {
       savingThrowProficiencies: this.savingThrowProficiencies,
       inventory: this.inventory,
       traits: this.traits,
+      spells: this.spells,
+      weaponMasteries: this.weaponMasteries,
       conditions: this.conditions,
       feats: this.feats,
       tempHP: this.tempHP,

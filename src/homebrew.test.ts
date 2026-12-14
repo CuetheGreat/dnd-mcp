@@ -19,7 +19,9 @@ const { rollEncounter } = await import("./randomTables.js")
 const { Campaign } = await import("./campaign.js")
 const campaignStore = await import("./campaignStore.js")
 const { Character } = await import("./character.js")
-const { addItemFromCatalog, withArmorRefresh } = await import("./characterBuilder.js")
+const { addItemFromCatalog, buildCharacterFromSRD, resolveLevelUp, withArmorRefresh } = await import("./characterBuilder.js")
+const { resolvePersistedCharacterSizeCategory } = await import("./encounterService.js")
+const characterStore = await import("./characterStore.js")
 
 /** The Candle Golem from a Pinterest homebrew page (credit Noblecrumpet), transcribed. */
 function candleGolem(overrides: Record<string, unknown> = {}) {
@@ -364,7 +366,7 @@ describe("weapon attacks", () => {
   afterEach(() => mock.restoreAll())
 
   test("weaponProfile reads SRD 2024 weapons and refuses a near-miss name", () => {
-    assert.deepEqual(srd2024.weaponProfile("Rapier"), { name: "Rapier", damage: [{ dice: "1d8", type: "piercing" }], finesse: true, ranged: false, bonus: 0 })
+    assert.deepEqual(srd2024.weaponProfile("Rapier"), { name: "Rapier", damage: [{ dice: "1d8", type: "piercing" }], finesse: true, ranged: false, bonus: 0, mastery: { name: "Vex", weapon: "Rapier" } })
     assert.equal(srd2024.weaponProfile("Longbow").ranged, true)
     assert.throws(() => srd2024.weaponProfile("Rapie"), /closest is "Rapier"/)
   })
@@ -377,6 +379,7 @@ describe("weapon attacks", () => {
       finesse: false,
       ranged: false,
       bonus: 1,
+      mastery: { name: "Nick", weapon: "Sickle" },
     })
   })
 
@@ -546,5 +549,161 @@ describe("adding a homebrew catalog item to a character", () => {
     const c = hero()
     withArmorRefresh(c, "Gilded Mail", () => addItemFromCatalog(c, { name: "Gilded Mail", equipped: true }))
     assert.deepEqual([c.ac, c.effectiveAC(), c.resistances()], [16, 17, ["fire"]])
+  })
+})
+
+describe("homebrew subclasses", () => {
+  const soulknife = {
+    name: "Soulknife",
+    subclass_of: { name: "Rogue" },
+    features: [
+      { name: "Psionic Power", desc: "Psionic Energy dice...", gained_at: [{ level: 3 }] },
+      { name: "Psychic Blades", desc: "1d6 psychic...", gained_at: [{ level: 3 }] },
+      { name: "Soul Blades", desc: "Homing Strikes...", gained_at: [{ level: 9 }] },
+    ],
+  }
+  const rogue = () =>
+    new Character({ name: "Knife", abilityScores: { str: 10, dex: 16, con: 14, int: 10, wis: 10, cha: 10 }, maxHP: 18, ac: 14, level: 2, characterClass: "Rogue" })
+
+  test("saves in the 2024 shape, and lookups and lists serve it", () => {
+    addHomebrew("subclass", soulknife)
+    const found = srd2024.findSubclass2024("Soulknife") as { subclass_of: { name: string }; homebrew: boolean; features: Array<{ feature_type: string }> }
+    assert.equal(found.subclass_of.name, "Rogue")
+    assert.equal(found.homebrew, true)
+    assert.equal(found.features[0].feature_type, "CLASS_LEVEL_FEATURE")
+    assert.ok(srd2024.listSubclasses2024().includes("Soulknife"))
+    assert.ok(srd2024.listSubclasses2024().includes("Thief"))
+  })
+
+  test("level-up takes it at the class's subclass level and lists its features by level", () => {
+    addHomebrew("subclass", soulknife)
+    const c = rogue()
+    const result = resolveLevelUp(c, { roll: false, subclass: "Soulknife" })
+    assert.equal(c.subclass, "Soulknife")
+    assert.ok(result.newLevelFeatures.includes("Psychic Blades"))
+    assert.ok(!result.newLevelFeatures.includes("Soul Blades"))
+  })
+
+  test("a subclass taken after the grant level lists its later features on later level-ups", () => {
+    addHomebrew("subclass", soulknife)
+    const c = rogue()
+    c.level = 7
+    resolveLevelUp(c, { roll: false, subclass: "Soulknife" }) // -> 8
+    assert.ok(resolveLevelUp(c, { roll: false }).newLevelFeatures.includes("Soul Blades")) // -> 9
+  })
+
+  test("an unknown parent class and an SRD subclass name are refused", () => {
+    assert.throws(() => addHomebrew("subclass", { ...soulknife, name: "Odd", subclass_of: { name: "Artificer" } }), /subclass_of\.name: must be one of/)
+    assert.throws(() => addHomebrew("subclass", { ...soulknife, name: "Thief" }), /already an SRD entry/)
+  })
+
+  test("a subclass a saved character has can't be removed", () => {
+    addHomebrew("subclass", soulknife)
+    const c = rogue()
+    c.subclass = "Soulknife"
+    characterStore.save(c)
+    assert.throws(() => removeHomebrew("subclass", "Soulknife"), /still the subclass of Knife/)
+    assert.throws(() => addHomebrew("subclass", { ...soulknife, subclass_of: { name: "Fighter" } }, true), /can't move from Rogue to Fighter/)
+    addHomebrew("subclass", { ...soulknife, desc: "Same class, new text." }, true)
+    characterStore.deleteCharacter("Knife")
+    removeHomebrew("subclass", "Soulknife")
+    assert.ok(!srd2024.listSubclasses2024().includes("Soulknife"))
+  })
+})
+
+describe("homebrew species", () => {
+  const firbolg = {
+    name: "Firbolg",
+    traits: [
+      { name: "Size", desc: "Medium (about 6-8 feet tall)" },
+      { name: "Speed", desc: "30 feet" },
+      { name: "Hidden Step", desc: "Bonus action: invisible until your next turn. PB uses per long rest." },
+      { name: "Powerful Build", desc: "Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level." },
+    ],
+  }
+  const build = () =>
+    buildCharacterFromSRD({
+      name: "Big", species: "Firbolg", class: "Fighter", background: "Acolyte",
+      abilityScores: { str: 10, dex: 14, con: 14, int: 10, wis: 12, cha: 8 }, abilityScoreIncrease: { int: 2, wis: 1 },
+      skillProficiencies: ["Athletics", "Perception"], classEquipmentChoice: "B", backgroundEquipmentChoice: "A",
+    })
+
+  test("creation reads its speed, HP trait and size; lookups and lists serve it", () => {
+    addHomebrew("species", firbolg)
+    const built = build()
+    assert.equal(built.race, "Firbolg")
+    assert.equal(built.speed, 30)
+    assert.equal(built.maxHP, 10 + 2 + 1) // d10 + CON + Powerful Build
+    assert.ok(built.traits?.some(t => t.name === "Hidden Step"))
+    assert.ok(srd2024.listSpecies2024().includes("Firbolg"))
+    assert.equal(resolvePersistedCharacterSizeCategory("Firbolg"), "Medium")
+  })
+
+  test("level-up adds its per-level HP", () => {
+    addHomebrew("species", firbolg)
+    const c = new Character(build())
+    assert.equal(resolveLevelUp(c, { roll: false }).hpGained, 6 + 2 + 1)
+  })
+
+  test("a freeform race no species file describes levels up without species HP instead of failing", () => {
+    const c = new Character({ name: "Free", abilityScores: { str: 10, dex: 14, con: 14, int: 10, wis: 10, cha: 10 }, maxHP: 12, ac: 14, level: 1, characterClass: "Fighter", race: "Half-Elf" })
+    assert.equal(resolveLevelUp(c, { roll: false }).hpGained, 6 + 2)
+  })
+
+  test("a species needs parseable Size and Speed traits, and can't take an SRD name", () => {
+    assert.throws(() => addHomebrew("species", { name: "Odd", traits: [{ name: "Size", desc: "Medium" }, { name: "Speed", desc: "fast" }] }), /traits\.1\.desc: Could not parse speed/)
+    assert.throws(() => addHomebrew("species", { name: "Odd", traits: [{ name: "Speed", desc: "30 feet" }, { name: "Flight", desc: "..." }] }), /needs a "Size" trait/)
+    assert.throws(() => addHomebrew("species", { ...firbolg, name: "Dwarf" }), /already an SRD entry/)
+  })
+
+  test("a species a saved character has can't be removed", () => {
+    addHomebrew("species", firbolg)
+    characterStore.save(new Character(build()))
+    assert.throws(() => removeHomebrew("species", "Firbolg"), /still the species of Big/)
+    characterStore.deleteCharacter("Big")
+    removeHomebrew("species", "Firbolg")
+    assert.ok(!srd2024.listSpecies2024().includes("Firbolg"))
+  })
+})
+
+describe("homebrew backgrounds", () => {
+  const icefisher = {
+    name: "Ice Fisher",
+    benefits: [
+      { type: "ability_score", name: "Ability Scores", desc: "Strength, Constitution, Wisdom" },
+      { type: "skill_proficiency", name: "Skill Proficiencies", desc: "Athletics and Survival" },
+      { type: "tool_proficiency", name: "Tool Proficiency", desc: "Woodcarver's Tools" },
+      { type: "feat", name: "Feat", desc: "Tough" },
+      { type: "equipment", name: "Equipment", desc: "Choose A or B: (A) Fishing Tackle, Traveler's Clothes, 20 GP; or (B) 50 GP" },
+    ],
+  }
+  const build = (background: string) =>
+    buildCharacterFromSRD({
+      name: "Fisher", species: "Human", class: "Fighter", background,
+      abilityScores: { str: 14, dex: 12, con: 14, int: 10, wis: 12, cha: 8 }, abilityScoreIncrease: { str: 2, con: 1 },
+      skillProficiencies: ["Intimidation", "Perception"], classEquipmentChoice: "B", backgroundEquipmentChoice: "A",
+    })
+
+  test("creation reads its abilities, skills, feat and gear; lists serve it", () => {
+    addHomebrew("background", icefisher)
+    const built = build("Ice Fisher")
+    assert.equal(built.background, "Ice Fisher")
+    assert.equal(built.backgroundFeat, "Tough")
+    assert.equal(built.abilityScores.str, 16)
+    assert.ok(built.proficiencies?.includes("Survival"))
+    assert.ok(srd2024.listBackgrounds2024().includes("Ice Fisher"))
+  })
+
+  test("a feat the SRD lacks is kept by name, not swapped for a similar SRD feat", () => {
+    addHomebrew("background", { ...icefisher, benefits: icefisher.benefits.map(b => (b.type === "feat" ? { ...b, desc: "Toughest" } : b)) })
+    assert.equal(build("Ice Fisher").backgroundFeat, "Toughest")
+  })
+
+  test("a background needs one of each benefit, three abilities and an A/B gear choice", () => {
+    const without = (type: string) => icefisher.benefits.filter(b => b.type !== type)
+    assert.throws(() => addHomebrew("background", { ...icefisher, benefits: without("feat") }), /exactly one "feat"/)
+    assert.throws(() => addHomebrew("background", { ...icefisher, benefits: [...without("ability_score"), { type: "ability_score", name: "A", desc: "Strength, Wisdom" }] }), /three different abilities/)
+    assert.throws(() => addHomebrew("background", { ...icefisher, benefits: [...without("equipment"), { type: "equipment", name: "E", desc: "a fishing rod" }] }), /Could not parse equipment/)
+    assert.throws(() => addHomebrew("background", { ...icefisher, name: "Farmer" }), /already an SRD entry/)
   })
 })
