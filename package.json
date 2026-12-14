@@ -2,6 +2,7 @@
   "name": "dnd-mcp",
   "version": "0.2.0",
   "description": "MCP server exposing D&D dice-rolling and mechanics tools",
+  "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
