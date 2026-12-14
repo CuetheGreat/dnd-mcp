@@ -21,6 +21,7 @@ import {
   type AttackResult,
   type Character,
   type InventoryItem,
+  freeCastResource,
 } from "./character.js"
 import { addItemFromCatalog } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
@@ -30,9 +31,9 @@ import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { lootCreature, type CreatureLoot } from "./loot.js"
 import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
-import { findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
-import { findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
+import { MASTERY_EFFECTS, findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
 
 /** One raw combatant as passed to start_encounter, before it's resolved to a persisted character, SRD monster, or ad-hoc entry. */
 export interface CombatantInput {
@@ -55,7 +56,7 @@ export interface CombatantInput {
 export function resolvePersistedCharacterSizeCategory(race: string | undefined): string | undefined {
   if (!race) return undefined
   try {
-    const species = findSpecies2024(race) as { traits: Array<{ name: string; desc: string }> }
+    const species = exactName(findSpecies2024(race) as { name: string; traits: Array<{ name: string; desc: string }> }, race, "Species")
     const sizeTrait = species.traits.find(t => t.name === "Size")
     return sizeTrait ? parseSizeCategory(sizeTrait.desc) : undefined
   } catch {
@@ -397,6 +398,8 @@ export interface EncounterAttackOutcome {
   skippedExtras?: string[]
   /** Stat-block defenses that mention the damage type but hinge on something untracked (e.g. "from nonmagical weapons"): not applied. */
   conditionalDefenses?: string[]
+  /** The attacker's mastered weapon property and what to apply; see WeaponAttackResult. */
+  mastery?: string
   damageTotal: number
   target: Combatant
   combatOver: boolean
@@ -509,6 +512,8 @@ export interface WeaponAttackResult {
   skippedExtras?: string[]
   damageTotal: number
   line: string
+  /** The weapon's mastery, when the character has mastered it: what to apply (Graze is already in damageTotal). */
+  mastery?: string
 }
 
 /** A weapon's extra parts that roll against a target of `targetType`; a `vs` part needs that type, and is skipped (listed) when the type is unknown. */
@@ -571,6 +576,8 @@ export function weaponAttack(
     ...defended(base.type),
     weaponAttackBonus: ownBonus(item?.attackBonus),
     weaponDamageBonus: ownBonus(item?.damageBonus),
+    // shortcut: a thrown melee weapon (a javelin) counts as melee here; pass the ranged bonus by hand if it matters.
+    weaponKind: weapon.ranged ? "ranged weapon" : "melee weapon",
   })
   const extras = attack.damage
     ? rolled.map(d => {
@@ -579,9 +586,21 @@ export function weaponAttack(
         return { ...(immune ? makeImmune(rolled) : rolled), type: d.type }
       })
     : []
-  const damageTotal = (attack.damage?.total ?? 0) + extras.reduce((sum, d) => sum + d.total, 0)
-  const line = attackLine(`${character.name} (${weapon.name})`, attack, options.targetName) + extras.map(d => ` + ${damageText(d)} ${d.type}`).join("")
-  return { attack, ability, weapon: weapon.name, extras, ...(skipped.length ? { skippedExtras: skipped } : {}), damageTotal, line }
+  let damageTotal = (attack.damage?.total ?? 0) + extras.reduce((sum, d) => sum + d.total, 0)
+  let line = attackLine(`${character.name} (${weapon.name})`, attack, options.targetName) + extras.map(d => ` + ${damageText(d)} ${d.type}`).join("")
+  const mastered = weapon.mastery && character.weaponMasteries.some(w => srdSlugify(w) === srdSlugify(weapon.mastery!.weapon)) ? weapon.mastery.name : undefined
+  let mastery: string | undefined
+  if (mastered === "Graze" && !attack.hit && mod(ability) > 0) {
+    const { vulnerable, resistant, immune } = defended(base.type)
+    damageTotal = immune ? 0 : resistant ? Math.floor(mod(ability) / 2) : vulnerable ? mod(ability) * 2 : mod(ability)
+    mastery = `Graze: ${damageTotal} ${base.type} on the miss`
+    line += `; ${mastery}`
+  } else if (mastered && mastered !== "Graze" && (attack.hit || mastered === "Nick")) {
+    const dc = 8 + mod(ability) + character.proficiencyBonus
+    mastery = `${mastered}: ${(MASTERY_EFFECTS[mastered] ?? "apply its effect").replace("{dc}", String(dc))}`
+    line += `; mastery ${mastered}`
+  }
+  return { attack, ability, weapon: weapon.name, extras, ...(skipped.length ? { skippedExtras: skipped } : {}), damageTotal, line, ...(mastery ? { mastery } : {}) }
 }
 
 export function encounterAttack(encounter: Encounter, input: EncounterAttackInput): EncounterAttackOutcome {
@@ -613,6 +632,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
 
   let attack: AttackResult | undefined
   let save: EncounterAttackOutcome["save"]
+  let mastery: string | undefined
   let damageTotal = 0
   let line: string
   let monsterActionText: string | undefined
@@ -630,6 +650,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
       defense,
     })
     skippedExtras = result.skippedExtras
+    mastery = result.mastery
     attack = result.attack
     damageTotal = result.damageTotal
     line = result.line
@@ -735,6 +756,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     ...(save ? { save } : {}),
     ...(attacker.isPersistedCharacter ? {} : { actionText: monsterActionText }),
     ...(skippedExtras ? { skippedExtras } : {}),
+    ...(mastery ? { mastery } : {}),
     damageTotal,
     target: updated,
     combatOver: encounter.isCombatOver(),
@@ -878,6 +900,8 @@ export interface CastSpellInput {
   targets?: string[]
   asReaction?: boolean
   dmOverride?: string
+  /** Spend the spell's free-cast resource (a species or feat grant) instead of a slot; cast at the spell's own level. */
+  freeCast?: boolean
 }
 
 /**
@@ -894,7 +918,10 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
   const { slots, recharge } = spellSlotsFor(caster)
   const pactLevel = recharge === "both" ? [...slots.keys()][0] : undefined
   if (pactLevel && input.slotLevel && input.slotLevel !== pactLevel) throw new Error(`${caster.name}'s Pact Magic slots are level ${pactLevel}; they can't cast with a level ${input.slotLevel} slot.`)
-  const spell = prepareSpell(caster, input.spell, input.slotLevel ?? pactLevel, input.damageType)
+  if (input.freeCast && input.slotLevel) throw new Error("A free cast uses the spell's own level: leave out slotLevel.")
+  const spell = prepareSpell(caster, input.spell, input.freeCast ? undefined : (input.slotLevel ?? pactLevel), input.damageType)
+  const free = input.freeCast && spell.level > 0
+  if (free && !spell.sheet?.free) throw new Error(`${caster.name} has no free casts of ${spell.name}: add them with character_add_spell freeUses.`)
   if (spell.offList && !input.dmOverride) {
     throw new Error(`${spell.name} isn't on the ${caster.characterClass} spell list. Pass dmOverride with the reason if a feature grants it (e.g. "Life Domain spell").`)
   }
@@ -911,20 +938,25 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
   if (inFight && !input.dmOverride) {
     if (spell.castingTime === "long") throw new Error(`${spell.name} takes longer than an action to cast; it can't be cast in combat.`)
     const cost = input.asReaction ? "reaction" : spell.castingTime
-    if (cost !== "reaction" && spell.level > 0 && encounter!.combatantNamed(caster.name).turnState?.slotUsed) {
+    if (cost !== "reaction" && spell.level > 0 && !free && encounter!.combatantNamed(caster.name).turnState?.slotUsed) {
       throw new Error(`${caster.name} has already spent a spell slot this turn: only one per turn (a cantrip is still fine).`)
     }
     // No actionName: every target resolves in this one call, so a repeat cast is a new action.
     commitTurn = checkTurnCost(encounter!, caster.name, cost)
   }
-  if (spell.level > 0 && !caster.useResource(slotResourceName(spell.slotLevel))) {
+  if (free && !caster.useResource(freeCastResource(spell.name))) {
+    throw new Error(`${caster.name} has no free casts of ${spell.name} left; cast it with a slot or wait for the rest that restores it.`)
+  }
+  if (spell.level > 0 && !free && !caster.useResource(slotResourceName(spell.slotLevel))) {
     const left = caster.resources.filter(r => r.name.startsWith("Spell slots")).map(r => `${r.name.replace("Spell slots ", "")}: ${r.current}/${r.max}`)
     throw new Error(`${caster.name} has no level ${spell.slotLevel} spell slots left (${left.join(", ") || "no spell slots"}).`)
   }
 
   const lines: string[] = []
-  const slotText = spell.level > 0 ? ` with a level ${spell.slotLevel} slot` : ""
+  const slotText = free ? " (free cast)" : spell.level > 0 ? ` with a level ${spell.slotLevel} slot` : ""
   lines.push(`${caster.name} casts ${spell.name}${slotText}`)
+  // Warn, never block: a sheet that records some spells but not this one is likely missing a pick.
+  if (caster.spells.length && !spell.sheet && spell.level > 0) lines.push(`(${spell.name} isn't on ${caster.name}'s recorded spells)`)
   if (spell.concentration) {
     if (caster.concentration && caster.concentration !== spell.name) lines.push(`${caster.name} stops concentrating on ${caster.concentration}`)
     caster.concentration = spell.name
@@ -932,7 +964,7 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
   save(caster)
   if (commitTurn) {
     commitTurn()
-    if (spell.level > 0 && !input.asReaction && spell.castingTime !== "reaction") {
+    if (spell.level > 0 && !free && !input.asReaction && spell.castingTime !== "reaction") {
       const combatant = encounter!.combatantNamed(caster.name)
       encounter!.setTurnState(caster.name, { ...combatant.turnState, slotUsed: true })
     }
@@ -957,8 +989,10 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
   if (targets.length === 0 && (spell.action.damage.length || spell.healing)) {
     lines.push(`(no targets: ${spell.healing ? `heals ${spell.healing}` : spell.action.damage.join(" + ")}${spell.action.dc ? `, DC ${spell.saveDC} ${spell.action.dc.ability} save` : ""}${spell.action.toHit !== undefined ? `, +${spell.attackBonus} to hit` : ""})`)
   }
-  const slotsLeft = spell.level > 0 ? loadOrThrow(caster.name).getResource(slotResourceName(spell.slotLevel))?.current : undefined
+  const slotsLeft = spell.level > 0 && !free ? loadOrThrow(caster.name).getResource(slotResourceName(spell.slotLevel))?.current : undefined
   if (slotsLeft !== undefined) lines.push(`${slotsLeft} level ${spell.slotLevel} slot${slotsLeft === 1 ? "" : "s"} left`)
+  const freeLeft = free ? loadOrThrow(caster.name).getResource(freeCastResource(spell.name))?.current : undefined
+  if (freeLeft !== undefined) lines.push(`${freeLeft} free cast${freeLeft === 1 ? "" : "s"} of ${spell.name} left`)
   return { line: lines.join("; "), lines, slotsLeft, concentration: spell.concentration ? spell.name : undefined }
 }
 

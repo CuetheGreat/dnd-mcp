@@ -26,6 +26,19 @@ const baseOptions: BuildCharacterOptions = {
 };
 
 describe("buildCharacterFromSRD", () => {
+  test("a background's chosen tool becomes the proficiency and replaces the (same as above) gear", () => {
+    const built = buildCharacterFromSRD({ ...baseOptions, background: "Guard", abilityScoreIncrease: { str: 2, wis: 1 }, backgroundEquipmentChoice: "A", backgroundToolChoice: "Dice Set" });
+    assert.ok(built.proficiencies?.includes("Dice Set"));
+    assert.ok(!built.proficiencies?.some(p => /choose one kind/i.test(p)));
+    assert.ok(built.inventory?.some(i => i.name === "Dice Set"));
+    assert.ok(!built.inventory?.some(i => /same as above/i.test(i.name)));
+  });
+
+  test("a tool-choice background needs backgroundToolChoice, and a fixed-tool one refuses it", () => {
+    assert.throws(() => buildCharacterFromSRD({ ...baseOptions, background: "Guard", abilityScoreIncrease: { str: 2, wis: 1 } }), /choose one kind of Gaming Set: pass backgroundToolChoice/);
+    assert.throws(() => buildCharacterFromSRD({ ...baseOptions, backgroundToolChoice: "Dice Set" }), /not a choice/);
+  });
+
   test("applies the background's ability score increase", () => {
     const built = buildCharacterFromSRD(baseOptions);
     assert.deepEqual(built.abilityScores, {
@@ -549,6 +562,24 @@ describe("resolveLevelUp", () => {
       () => resolveLevelUp(c, { roll: false, subclass: "College of Lore" }),
       /is a subclass of "Bard", not "Fighter"/,
     );
+  });
+
+  test("a near-miss subclass or feat name is refused, not swapped for the closest one", () => {
+    assert.throws(() => resolveLevelUp(newFighterCharacter(2), { roll: false, subclass: "Champio" }), /closest is "Champion"/);
+  });
+
+  test("a sheet with no subclass past the grant level can take one, with every feature up to the new level", () => {
+    const c = newFighterCharacter(9);
+    const result = resolveLevelUp(c, { roll: false, subclass: "Champion" }); // -> level 10
+    assert.equal(c.subclass, "Champion");
+    assert.ok(result.newLevelFeatures.includes("Improved Critical")); // level 3
+    assert.ok(result.newLevelFeatures.includes("Additional Fighting Style")); // level 7
+  });
+
+  test("a sheet that already has a subclass can't take another", () => {
+    const c = newFighterCharacter(2);
+    resolveLevelUp(c, { roll: false, subclass: "Champion" });
+    assert.throws(() => resolveLevelUp(c, { roll: false, subclass: "Champion" }), /already has the subclass "Champion"/);
   });
 
   test("a previously chosen subclass's features keep appearing on later level-ups", () => {

@@ -129,13 +129,15 @@ export function findMonster(name: string): unknown {
   return findResource("monsters", name)
 }
 
+/** Throws unless a typo-tolerant lookup landed on the name asked for: a tool that acts on the entry must not act on a near miss ("Mind Sliver" is not "Mind Spike"). */
+export function exactName<T extends { name: string }>(found: T, name: string, label: string): T {
+  if (srdSlugify(found.name) !== srdSlugify(name)) throw new Error(`${label} "${name}" not found (closest is "${found.name}"). Use the exact name.`)
+  return found
+}
+
 /** findMonster without its close-guess fallback ("dragon" -> Pseudodragon): a fight, loot or XP needs the exact creature. */
 export function findMonsterExact(name: string): unknown {
-  const monster = findMonster(name) as { name: string }
-  if (srdSlugify(monster.name) !== srdSlugify(name)) {
-    throw new Error(`SRD monster "${name}" not found (closest is "${monster.name}"). Use the exact name.`)
-  }
-  return monster
+  return exactName(findMonster(name) as { name: string }, name, "SRD monster")
 }
 
 export function findEquipment(name: string): unknown {

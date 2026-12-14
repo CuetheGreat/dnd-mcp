@@ -32,7 +32,7 @@ export function findClass2024(name: string): unknown {
 }
 
 export function findSpecies2024(name: string): unknown {
-  return findResource("species", "species", name)
+  return findResource("species", "species", name, { category: "species" })
 }
 
 export function findFeat2024(name: string): unknown {
@@ -40,7 +40,7 @@ export function findFeat2024(name: string): unknown {
 }
 
 export function findBackground2024(name: string): unknown {
-  return findResource("backgrounds", "background", name)
+  return findResource("backgrounds", "background", name, { category: "backgrounds" })
 }
 
 type HomebrewArmor = { name: string; armor_category?: string; armor_class?: { base: number; dex_bonus: boolean; max_bonus?: number } }
@@ -199,7 +199,9 @@ type WeaponEntry = {
   damage_type?: { name: string }
   damage?: DamagePart
   extra_damage?: ExtraPart[]
-  properties?: Array<{ name?: string; property?: { name: string } }>
+  properties?: Array<{ name?: string; property?: { name: string; type?: string | null } }>
+  /** A homebrew weapon's 2024 Weapon Mastery. */
+  mastery?: { name: string }
   weapon_range?: string
   bonus?: number
   base_weapon?: string
@@ -215,6 +217,8 @@ export interface WeaponProfile {
   ranged: boolean
   /** The catalog's +N to attack and damage rolls (0 when none). */
   bonus: number
+  /** The 2024 Weapon Mastery property, and the base weapon a character must have mastered to use it. */
+  mastery?: { name: string; weapon: string }
 }
 
 const ownDice = (e: WeaponEntry): DamagePart | undefined =>
@@ -263,10 +267,25 @@ function profile(name: string, weapon: WeaponEntry, bonus: number, extra?: Extra
     finesse: properties.includes("finesse"),
     ranged: properties.includes("ammunition") || weapon.weapon_range === "Ranged",
     bonus,
+    ...(masteryOf(weapon) ? { mastery: { name: masteryOf(weapon)!, weapon: weapon.name } } : {}),
   }
 }
 
 /** A weapon whose own entry carries dice: an SRD 2024 or homebrew weapon, or a 2024 SRD magic weapon. */
+const masteryOf = (weapon: WeaponEntry) => weapon.mastery?.name ?? weapon.properties?.find(p => p.property?.type === "Mastery")?.property?.name
+
+/** What each 2024 Weapon Mastery does, for the attack reply (Graze is applied by weaponAttack itself). */
+export const MASTERY_EFFECTS: Record<string, string> = {
+  Cleave: "on a melee hit, once per turn you may make one more attack with it against a second creature within 5 ft of the first and within your reach (no ability modifier to its damage unless negative)",
+  Graze: "on a miss, the target still takes damage equal to the attack's ability modifier",
+  Nick: "the Light property's extra attack can be made as part of the Attack action instead of a Bonus Action, once per turn",
+  Push: "on a hit, you may push a Large or smaller target up to 10 ft straight away from you",
+  Sap: "on a hit, the target has disadvantage on its next attack roll before your next turn starts",
+  Slow: "on a hit that deals damage, the target's speed drops by 10 ft until your next turn starts (doesn't stack)",
+  Topple: "on a hit, the target makes a CON save (DC {dc}) or falls Prone",
+  Vex: "on a hit that deals damage, you have advantage on your next attack roll against it before the end of your next turn",
+}
+
 function withOwnDice(name: string): WeaponProfile | undefined {
   const weapon = exactWeapon(name)
   if (weapon && ownDice(weapon)) return profile(weapon.name, weapon, weapon.bonus ?? 0, weapon.extra_damage)
@@ -312,8 +331,9 @@ export function weaponProfile(name: string, options: { baseWeapon?: string } = {
   throw new Error(`Weapon "${name}" not found (closest is "${closest.name}"). Use the exact name.`)
 }
 
+
 export function findSubclass2024(name: string): unknown {
-  return findResource("subclasses", "subclass", name)
+  return findResource("subclasses", "subclass", name, { category: "subclasses" })
 }
 
 /** General adventuring gear (tools, potions, wondrous items, etc.) -- no list helper: 440 entries, too many to usefully enumerate (same call the 2014 srd/equipment and srd/monsters caches already made). */
@@ -356,16 +376,18 @@ export function listClasses2024(): string[] {
   return listResourceNames("classes")
 }
 
+/** Names only, so homebrew species are listed but unmarked here; their lookup carries the mark. */
 export function listSpecies2024(): string[] {
-  return listResourceNames("species")
+  return [...listResourceNames("species"), ...readHomebrew<{ name: string }>("species").map(s => s.name)].sort()
 }
 
 export function listFeats2024(): string[] {
   return listResourceNames("feats")
 }
 
+/** Names only, so homebrew backgrounds are listed but unmarked here; their lookup carries the mark. */
 export function listBackgrounds2024(): string[] {
-  return listResourceNames("backgrounds")
+  return [...listResourceNames("backgrounds"), ...readHomebrew<{ name: string }>("backgrounds").map(b => b.name)].sort()
 }
 
 /** Names only, so homebrew weapons are listed but unmarked here; their lookup carries the mark. */
@@ -373,8 +395,9 @@ export function listWeapons2024(): string[] {
   return [...listResourceNames("weapons"), ...homebrewWeapons().map(w => w.name)].sort()
 }
 
+/** Names only, so homebrew subclasses are listed but unmarked here; their lookup carries the mark. */
 export function listSubclasses2024(): string[] {
-  return listResourceNames("subclasses")
+  return [...listResourceNames("subclasses"), ...readHomebrew<{ name: string }>("subclasses").map(s => s.name)].sort()
 }
 
 const ABILITY_NAME_TO_KEY: Record<string, Ability> = {

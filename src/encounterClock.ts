@@ -1,0 +1,221 @@
+/**
+ * The wandering-encounter clock behind encounter_check: whether a random fight fires on this check, by
+ * tempo preset, and what an empty check turns up instead (signs, a hazard, a discovery, a stranger, or a
+ * story thread for threats.ts). Its memory (danger counter, post-fight lull, foreshadowed group, recent
+ * picks) is kept on the campaign so a skipped log line can't reset it. Pure: no campaign or storage.
+ * Parameters come from reports/Random encounter design decisions.md (a simulation, not playtested).
+ */
+
+import path from "path"
+import { fileURLToPath } from "url"
+import { readJson } from "./atomicWrite.js"
+import { uniformPick, type Rng } from "./dice.js"
+import { suggestEncounterDifficulty } from "./encounter.js"
+import { rollEncounter, rollNPC, type RollableDifficulty, type RolledEncounter, type RolledNPC } from "./randomTables.js"
+
+export const TEMPOS = ["steady", "gentle", "swingy"] as const
+export type Tempo = (typeof TEMPOS)[number]
+const DEFAULT_TEMPO: Tempo = "steady"
+
+interface TempoPreset {
+  /** Fight chance out of 20 on the first check after the lull. */
+  base: number
+  /** Added to the chance (out of 20) for each quiet check since the last fight. */
+  step: number
+  /** Checks after a fight on which no fight can fire. */
+  lull: number
+  /** Chance a fight brings a second one on the next check. */
+  chain: number
+  /** A fight is forced once this many quiet checks would pass. */
+  droughtCap?: number
+  weights: Record<RollableDifficulty, number>
+}
+
+// Wanderers land on an already-full day: lighter than roll_encounter's planned-fight mix (2/4/3/1).
+const WANDERING: Record<RollableDifficulty, number> = { easy: 8, medium: 8, hard: 3, deadly: 1 }
+
+/** Same danger, different rhythm: steady and swingy average ~4.2 checks between fights, gentle ~6.1. */
+const TEMPO_PRESETS: Record<Tempo, TempoPreset> = {
+  steady: { base: 2, step: 3, lull: 1, chain: 0, weights: WANDERING },
+  gentle: { base: 1, step: 2, lull: 2, chain: 0, weights: WANDERING },
+  swingy: { base: 5, step: 0, lull: 1, chain: 0.2, droughtCap: 12, weights: { easy: 10, medium: 4, hard: 4, deadly: 2 } },
+}
+
+const RECENT_TYPES = 3
+const RECENT_ENTRIES = 6
+
+export interface EncounterClock {
+  tempo: Tempo
+  /** Checks since the last fight that came up empty; each raises the next fight chance. */
+  quietChecks: number
+  /** Checks left in the post-fight lull. */
+  lull: number
+  /** Swingy chain: the next check is a follow-up fight. */
+  chainNext?: boolean
+  /** A group whose signs the party has seen: the next fight is these creatures. */
+  foreshadowed?: RolledEncounter
+  /** Monster types of the last few rolled fights, skipped when another type fits. */
+  recentTypes: string[]
+  /** The last few hazards and discoveries, skipped on the next picks. */
+  recentEntries: string[]
+}
+
+export function newClock(tempo: Tempo = DEFAULT_TEMPO): EncounterClock {
+  return { tempo, quietChecks: 0, lull: 0, recentTypes: [], recentEntries: [] }
+}
+
+const strings = (xs: unknown, keep: number) => (Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string").slice(-keep) : [])
+
+/** A saved clock made safe to use: unknown tempo -> default, counters whole and non-negative. */
+export function normalizeClock(raw: Partial<EncounterClock> | undefined): EncounterClock | undefined {
+  if (!raw) return undefined
+  const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0)
+  const f = raw.foreshadowed
+  return {
+    tempo: TEMPOS.includes(raw.tempo as Tempo) ? (raw.tempo as Tempo) : DEFAULT_TEMPO,
+    quietChecks: count(raw.quietChecks),
+    lull: count(raw.lull),
+    ...(raw.chainNext ? { chainNext: true } : {}),
+    ...(f && typeof f.monster === "string" && typeof f.count === "number" ? { foreshadowed: f } : {}),
+    recentTypes: strings(raw.recentTypes, RECENT_TYPES),
+    recentEntries: strings(raw.recentEntries, RECENT_ENTRIES),
+  }
+}
+
+/** The chance, out of 20, that the next check is a fight (a pending chain is certain). */
+export function fightChance(clock: EncounterClock): number {
+  if (clock.chainNext) return 20
+  if (clock.lull > 0) return 0
+  const preset = TEMPO_PRESETS[clock.tempo]
+  if (preset.droughtCap && clock.quietChecks + 1 >= preset.droughtCap) return 20
+  return Math.min(20, preset.base + preset.step * clock.quietChecks)
+}
+
+/** A fight happened (rolled here or started by hand): reset the danger counter and start the lull. A pending chain survives. */
+export function afterFight(clock: EncounterClock, monsterType?: string): EncounterClock {
+  return {
+    ...clock,
+    quietChecks: 0,
+    lull: TEMPO_PRESETS[clock.tempo].lull,
+    recentTypes: monsterType ? [...clock.recentTypes, monsterType].slice(-RECENT_TYPES) : clock.recentTypes,
+  }
+}
+
+/** What get_campaign shows: the tempo and the next check's fight chance (smoothing is a published rule, not a hidden one). */
+export function encounterClockView(clock: EncounterClock) {
+  return { tempo: clock.tempo, nextFightChance: `${fightChance(clock)}/20`, quietChecks: clock.quietChecks, ...(clock.lull ? { lull: clock.lull } : {}) }
+}
+
+const REACTIONS: [max: number, attitude: string][] = [
+  [2, "hostile -- attacks"],
+  [5, "unfriendly"],
+  [8, "uncertain"],
+  [11, "indifferent"],
+  [12, "friendly"],
+]
+
+let tables: { hazards: string[]; discoveries: string[] } | undefined
+function encounterTables() {
+  tables ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/encounter-tables.json"))
+  return tables!
+}
+
+/** What an empty check turns up, on a d8 (chaos shifts the story-thread band). */
+type EmptyCheckOutcome = "quiet" | "signs" | "hazard" | "discovery" | "stranger" | "thread"
+const D8: EmptyCheckOutcome[] = ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]
+
+export function emptyCheckOutcome(d8: number, chaos: number): EmptyCheckOutcome {
+  if (d8 === 5 && chaos >= 7) return "thread"
+  if (d8 === 8 && chaos <= 3) return "quiet"
+  return D8[d8 - 1]
+}
+
+interface WanderingEncounter extends RolledEncounter {
+  /** 2d6 attitude, so a meeting needn't default to a fight. */
+  reaction: { roll: number; attitude: string }
+  /** 2d6 x 10 ft: how far off the group is when the party can first notice it. */
+  distanceFeet: number
+  /** Hard or deadly: narrate signs (tracks, a sound, a sighting at distance) before the creatures are in reach. */
+  signsFirst: boolean
+}
+
+export interface EncounterCheck {
+  tempo: Tempo
+  /** The fight chance this check rolled against, out of 20. */
+  chance: number
+  /** Undefined when nothing was rolled (a chained fight). */
+  d20?: number
+  /** On an empty check: the d8 that picked what turned up. */
+  d8?: number
+  outcome: "fight" | EmptyCheckOutcome
+  /** This fight is a Swingy follow-up to the last one. */
+  chained: boolean
+  encounter?: WanderingEncounter
+  /** On signs: the creatures whose traces the party finds -- the next fight is them. */
+  signsOf?: RolledEncounter
+  /** On a hazard or discovery: the prompt to build the scene from. */
+  prompt?: string
+  stranger?: RolledNPC
+  /** The clock after this check, to save on the campaign. */
+  clock: EncounterClock
+}
+
+/**
+ * One encounter check: roll against the clock; on a fight roll (or reuse the foreshadowed) group, its
+ * reaction and distance; otherwise a d8 for what turns up. A "thread" outcome is resolved by the caller
+ * (threats.ts), since it changes the campaign. Throws (leaving the clock unsaved) if no group fits.
+ */
+export function checkForEncounter(
+  clock: EncounterClock,
+  partyLevels: number[],
+  options: { type?: string; chaos?: number } = {},
+  rng: Rng = Math.random,
+): EncounterCheck {
+  const die = (sides: number) => Math.floor(rng() * sides) + 1
+  const preset = TEMPO_PRESETS[clock.tempo]
+  const rollGroup = () => rollEncounter(partyLevels, { type: options.type, weights: preset.weights, capDeadly: true, avoidTypes: clock.recentTypes }, rng)
+  // Foreshadowed creatures come back only while they still fit: the same difficulty for today's party, and the place's type.
+  const f = clock.foreshadowed
+  const foreshadowed =
+    f && (!options.type || f.type.toLowerCase() === options.type.trim().toLowerCase()) &&
+    suggestEncounterDifficulty(partyLevels, Array(f.count).fill(f.totalMonsterXP / f.count)).difficulty === f.difficulty
+      ? f
+      : undefined
+  const chance = fightChance(clock)
+  const chained = !!clock.chainNext
+  const d20 = chained ? undefined : die(20)
+  const base = { tempo: clock.tempo, chance, ...(d20 !== undefined ? { d20 } : {}), chained }
+
+  if (chained || d20! > 20 - chance) {
+    const group = foreshadowed ?? rollGroup()
+    const reactionRoll = die(6) + die(6)
+    const encounter: WanderingEncounter = {
+      ...group,
+      reaction: { roll: reactionRoll, attitude: REACTIONS.find(([max]) => reactionRoll <= max)![1] },
+      distanceFeet: (die(6) + die(6)) * 10,
+      signsFirst: !foreshadowed && (group.difficulty === "hard" || group.difficulty === "deadly"),
+    }
+    // A chained fight never chains again; this check's chain (if any) and the foreshadowed group are spent either way.
+    const { chainNext: _spent, foreshadowed: _met, ...after } = afterFight(clock, group.type)
+    const chainNext = !chained && preset.chain > 0 && rng() < preset.chain
+    return { ...base, outcome: "fight", encounter, clock: chainNext ? { ...after, chainNext } : after }
+  }
+
+  const next = clock.lull > 0 ? { ...clock, lull: clock.lull - 1 } : { ...clock, quietChecks: clock.quietChecks + 1 }
+  const d8 = die(8)
+  const outcome = emptyCheckOutcome(d8, options.chaos ?? 5)
+  const result = { ...base, d8, outcome }
+  if (outcome === "signs") {
+    // Signs of the same creatures again mean they're closer, not a second group.
+    const signsOf = foreshadowed ?? rollGroup()
+    return { ...result, signsOf, clock: { ...next, foreshadowed: signsOf } }
+  }
+  if (outcome === "hazard" || outcome === "discovery") {
+    const all = encounterTables()[outcome === "hazard" ? "hazards" : "discoveries"]
+    const fresh = all.filter(e => !clock.recentEntries.includes(e))
+    const prompt = uniformPick(fresh.length ? fresh : all, rng)
+    return { ...result, prompt, clock: { ...next, recentEntries: [...next.recentEntries, prompt].slice(-RECENT_ENTRIES) } }
+  }
+  if (outcome === "stranger") return { ...result, stranger: rollNPC(rng), clock: next }
+  return { ...result, clock: next }
+}

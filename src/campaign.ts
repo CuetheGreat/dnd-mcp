@@ -1,6 +1,8 @@
 /** A stateful record of a single, ongoing campaign's narrative state. No MCP/transport imports. */
 
 import { DEFAULT_CHAOS } from "./dice.js"
+import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
+import { type EncounterClock, type Tempo, encounterClockView, newClock, normalizeClock } from "./encounterClock.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { slugifyName } from "./slug.js"
 
@@ -15,6 +17,8 @@ export interface Quest {
    * Optional -- most quests have no escalation arc.
    */
   escalationStages?: string[]
+  /** Who drives this threat (a villain, or the lieutenant who inherited the plan), so what follows their fall can name them. */
+  villain?: string
   /** 1-indexed position in `escalationStages` the campaign has actually reached. Meaningless without `escalationStages`; `updateQuest` rejects a value outside that array's range. */
   escalationStage?: number
 }
@@ -81,6 +85,18 @@ export interface CampaignOptions {
   secrets?: Secret[]
   /** Oracle chaos, 1-9: the percent chance an oracle roll also triggers a random event. Unset means DEFAULT_CHAOS. */
   chaos?: number
+  /** encounter_check's memory: tempo, danger counter, lull, recent monster types. Unset until first used. */
+  encounterClock?: EncounterClock
+  /** The seed's tone, so a successor threat fits the campaign. Older saves read it from the premise log line. */
+  tone?: CampaignTone
+}
+
+/** A threat's pieces as they join a campaign: its villain and allies, places, quest (with escalation stages) and secrets. */
+export interface CampaignArc {
+  npcs: NPC[]
+  locations: Location[]
+  quest: Quest
+  secrets: string[]
 }
 
 export class Campaign {
@@ -96,6 +112,8 @@ export class Campaign {
   lastSessionRecap?: string
   secrets: Secret[]
   chaos?: number
+  encounterClock?: EncounterClock
+  tone?: CampaignTone
 
   constructor(options: CampaignOptions) {
     if (options.name.trim() === "") {
@@ -115,6 +133,25 @@ export class Campaign {
     this.secrets = options.secrets ?? []
     // Clamp rather than throw, so a hand-edited save still loads.
     this.chaos = options.chaos === undefined ? undefined : Math.min(9, Math.max(1, Math.round(options.chaos)))
+    this.encounterClock = normalizeClock(options.encounterClock)
+    this.tone = options.tone ?? toneFromPremise(this.log)
+  }
+
+  /** Adds a new threat mid-campaign; an NPC or location already in the record is kept as it is. */
+  addArc(arc: CampaignArc): void {
+    for (const npc of arc.npcs) if (!this.npcs.some(n => n.name === npc.name)) this.npcs.push(npc)
+    for (const location of arc.locations) if (!this.locations.some(l => l.name === location.name)) this.locations.push(location)
+    this.addQuest(arc.quest)
+    for (const text of arc.secrets) this.addSecret(text)
+  }
+
+  /** Changes the encounter tempo, keeping the danger counter, and logs it. Returns the previous tempo. */
+  setTempo(tempo: Tempo): Tempo {
+    const clock = this.encounterClock ?? newClock()
+    const previous = clock.tempo
+    this.encounterClock = { ...clock, tempo }
+    this.addLogEntry(`Encounter tempo: ${previous} → ${tempo}`)
+    return previous
   }
 
   /** Sets oracle chaos: 1 (calm, rare random events) to 9 (spiralling, frequent ones). */
@@ -335,6 +372,8 @@ export class Campaign {
       lastSessionRecap: this.lastSessionRecap,
       secrets: this.secrets,
       chaos: this.chaos,
+      encounterClock: this.encounterClock,
+      tone: this.tone,
     }
   }
 }
@@ -347,14 +386,28 @@ export class Campaign {
 /** Prefix of a log entry recording a DM ruling: something granted or allowed outside the rules (campaignStore's logRuling). */
 export const RULING_PREFIX = "DM ruling: "
 
+/** A quest that can still escalate: active, with stages. */
+export function isActiveThreat(quest: Quest): boolean {
+  return quest.status === "active" && (quest.escalationStages?.length ?? 0) > 0
+}
+
+/** The tone loadCampaignSeed wrote into the premise log line ("Campaign premise (seed x, tone y)"), for saves made before the tone field. */
+function toneFromPremise(log: LogEntry[]): CampaignTone | undefined {
+  const tone = log[0]?.text.match(/^Campaign premise \(seed [^,]+, tone ([a-z-]+)\)/)?.[1]
+  return CAMPAIGN_TONES.includes(tone as CampaignTone) ? (tone as CampaignTone) : undefined
+}
+
 export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLogCount = 5) {
   return {
     name: campaign.name,
     stakes: campaign.stakes ?? null,
     linesAndVeils: campaign.linesAndVeils ?? null,
     chaos: campaign.chaos ?? DEFAULT_CHAOS,
+    encounterClock: encounterClockView(campaign.encounterClock ?? newClock()),
     currentSummary: campaign.currentSummary,
     lastSessionRecap: campaign.lastSessionRecap ?? null,
+    // Zero means the story has no engine: encounter_check's next story-thread result rolls a successor.
+    activeThreats: campaign.quests.filter(isActiveThreat).length,
     activeQuests: campaign.quests
       .filter(q => q.status === "active")
       .map(q => ({

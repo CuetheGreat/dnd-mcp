@@ -33,6 +33,14 @@ describe("rollEncounter", () => {
     assert.equal(result.type, "undead");
   });
 
+  test("a rolled difficulty nothing fits is rolled again among those that do", () => {
+    // A solo level-1 PC has no medium beast group; the planned-fight mix rolls medium at 0.3.
+    const result = rollEncounter([1], { type: "beast" }, () => 0.3);
+    assert.equal(result.type, "beast");
+    assert.notEqual(result.difficulty, "medium");
+    assert.throws(() => rollEncounter([1], { type: "beast", difficulty: "medium" }), /makes a medium fight/);
+  });
+
   test("an impossible filter says why instead of returning nothing", () => {
     assert.throws(() => rollEncounter([1], { type: "not-a-type" }), /No not-a-type monster group/);
   });

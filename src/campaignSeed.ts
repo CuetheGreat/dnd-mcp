@@ -5,7 +5,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { uniformPick, type Rng } from "./dice.js"
-import type { CampaignOptions, NPC, Quest } from "./campaign.js"
+import type { CampaignArc, CampaignOptions, NPC, Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, type LoreBBEG } from "./lore.js"
 import { findMonster } from "./srd.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
@@ -169,36 +169,14 @@ export function loadCampaignSeed(
   const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
   // Seed secrets and the starting stage were written for the default villain; a swapped-in one brings only its own.
   const defaultBBEG = bbeg.name === seed.bbeg
-
-  const bbegNPC: NPC = {
-    name: bbeg.name,
-    description: bbeg.description,
-    disposition: bbeg.disposition,
-    statBlock: bbeg.statBlock,
-    motive: bbeg.trueGoal,
-  }
-  const minionNPCs: NPC[] = bbeg.minions.map(name => {
-    const npc = findNPC(name)
-    return {
-      name: npc.name,
-      description: npc.description,
-      disposition: npc.disposition,
-      statBlock: npc.statBlock,
-    }
-  })
+  const arc = villainArc(bbeg, defaultBBEG ? seed.startingStage ?? 1 : 1)
   const companionNPCs: NPC[] = seed.companion ? [{ ...seed.companion, disposition: "friendly" }] : []
-
-  const locations = dedupeByName([
-    ...seed.startingLocations.map(findLocation),
-    ...bbeg.tiedLocations.map(findLocation),
-  ])
+  const locations = dedupeByName([...seed.startingLocations.map(findLocation), ...arc.locations])
 
   const hook = findQuestHook(bbeg.hook)
-  const numbered = (items: string[]) => items.map((item, i) => `${i + 1}. ${item}`).join("\n")
   const [minLevel, maxLevel] = seed.levelRange
   const quest: Quest = {
-    name: hook.name,
-    status: "active",
+    ...arc.quest,
     notes: [
       hook.description,
       hook.notes,
@@ -207,8 +185,6 @@ export function loadCampaignSeed(
       `Suggested levels for one PC: ${minLevel}-${maxLevel}.`,
       `If unchecked:\n${numbered(bbeg.escalation)}`,
     ].filter(Boolean).join("\n\n"),
-    escalationStages: bbeg.escalation,
-    escalationStage: defaultBBEG ? seed.startingStage ?? 1 : 1,
   }
 
   const premise = [
@@ -220,9 +196,34 @@ export function loadCampaignSeed(
   return {
     currentSummary: seed.currentSummary,
     quests: [quest],
-    npcs: dedupeByName([bbegNPC, ...minionNPCs, ...companionNPCs]),
+    npcs: dedupeByName([...arc.npcs, ...companionNPCs]),
     locations,
-    secrets: [bbeg.trueGoal, ...(defaultBBEG ? seed.secrets : [])].map(text => ({ text, revealed: false })),
+    secrets: [...arc.secrets, ...(defaultBBEG ? seed.secrets : [])].map(text => ({ text, revealed: false })),
     log: [{ timestamp: new Date().toISOString(), text: premise }],
+    ...(seed.tone ? { tone: seed.tone } : {}),
+  }
+}
+
+const numbered = (items: string[]) => items.map((item, i) => `${i + 1}. ${item}`).join("\n")
+
+/** A villain as a campaign threat: its NPC (true goal as motive), lieutenants, tied places, hook quest with its escalation track, and its true goal as a secret. */
+export function villainArc(bbeg: LoreBBEG, stage = 1): CampaignArc {
+  const hook = findQuestHook(bbeg.hook)
+  const lieutenants: NPC[] = bbeg.minions.map(name => {
+    const npc = findNPC(name)
+    return { name: npc.name, description: npc.description, disposition: npc.disposition, statBlock: npc.statBlock }
+  })
+  return {
+    npcs: dedupeByName([{ name: bbeg.name, description: bbeg.description, disposition: bbeg.disposition, statBlock: bbeg.statBlock, motive: bbeg.trueGoal }, ...lieutenants]),
+    locations: dedupeByName(bbeg.tiedLocations.map(findLocation)),
+    quest: {
+      name: hook.name,
+      status: "active",
+      notes: [hook.description, hook.notes, `If unchecked:\n${numbered(bbeg.escalation)}`].filter(Boolean).join("\n\n"),
+      escalationStages: bbeg.escalation,
+      escalationStage: stage,
+      villain: bbeg.name,
+    },
+    secrets: [bbeg.trueGoal],
   }
 }
