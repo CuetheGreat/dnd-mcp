@@ -1,0 +1,122 @@
+import { describe, test } from "node:test"
+import assert from "node:assert/strict"
+import { generateMcGuffin, mcguffinTables, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
+import type { Rng } from "./dice.js"
+
+/** A small seeded random source, so every test sees the same rolls on every run. */
+function seeded(seed: number): Rng {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+  }
+}
+/** d20 results in order (as rng values), then 0.5. */
+const d20s = (...faces: number[]) => { const values = faces.map(f => (f - 0.5) / 20); return () => values.shift() ?? 0.5 }
+const many = (level: number, count: number, options = {}) => Array.from({ length: count }, (_, i) => generateMcGuffin(level, options, seeded(i + 1)))
+
+const t = mcguffinTables()
+
+describe("rollStrength", () => {
+  test("the tier's usual strength, one step up on 18+ (locked), one step down on 4 or less", () => {
+    assert.deepEqual(rollStrength(2, d20s(10, 3)), { strength: "major", locked: false, unlimited: false })
+    assert.deepEqual(rollStrength(2, d20s(3, 19)), { strength: "legendary", locked: true, unlimited: false })
+    assert.deepEqual(rollStrength(2, d20s(2, 4)), { strength: "minor", locked: false, unlimited: false })
+    assert.deepEqual(rollStrength(1, d20s(1, 1)), { strength: "minor", locked: false, unlimited: false }, "never below minor")
+    assert.deepEqual(rollStrength(4, d20s(20, 1)), { strength: "mythic", locked: false, unlimited: true }, "tier 4's top roll drops the limit")
+  })
+
+  test("advantage leans high: a step up is far likelier than a step down", () => {
+    const rolls = Array.from({ length: 2000 }, (_, i) => rollStrength(2, seeded(i)))
+    const up = rolls.filter(r => r.strength === "legendary").length
+    const down = rolls.filter(r => r.strength === "minor").length
+    assert.ok(up > down * 3, `up ${up}, down ${down}`)
+  })
+})
+
+describe("generateMcGuffin", () => {
+  const sample = many(7, 300)
+
+  test("rejects a party level outside 1-20", () => {
+    assert.throws(() => generateMcGuffin(0), /between 1 and 20/)
+    assert.throws(() => generateMcGuffin(21), /between 1 and 20/)
+  })
+
+  test("the same rolls give the same MacGuffin", () => {
+    assert.deepEqual(generateMcGuffin(7, {}, seeded(42)), generateMcGuffin(7, {}, seeded(42)))
+  })
+
+  test("every big power comes with a brake from a different group than its limit", () => {
+    for (const m of sample) {
+      assert.ok(t.brakes[m.brake.group].includes(m.brake.text))
+      if (m.power.limit) assert.notEqual(m.brake.group, m.power.limit.group, JSON.stringify(m.power))
+    }
+  })
+
+  test("powers are a spell or a written power at the rolled strength, and a power above the tier starts locked", () => {
+    for (const m of sample) {
+      const domain = t.powerDomains.find(d => d.domain === m.power.domain)!
+      assert.deepEqual("spell" in m.power ? { spell: m.power.spell } : { text: (m.power as { text: string }).text }, domain[m.power.strength])
+      assert.equal(m.power.locked, STRENGTHS.indexOf(m.power.strength) > m.tier - 1)
+    }
+  })
+
+  test("legendary and mythic powers always carry a major curse", () => {
+    for (const m of many(15, 300)) if (STRENGTHS.indexOf(m.power.strength) >= 2) assert.equal(m.curse.severity, "major", m.curse.name)
+  })
+
+  test("a tier 1 party never rolls world- or planar-scale stakes", () => {
+    for (const m of many(2, 300)) assert.equal(m.purpose.minTier, 1, m.purpose.name)
+  })
+
+  test("3-4 different seekers with 4/6/8 clocks, and every legend is spread by one of them", () => {
+    for (const m of sample) {
+      assert.ok(m.seekers.length === 3 || m.seekers.length === 4)
+      assert.equal(new Set(m.seekers.map(s => s.name)).size, m.seekers.length)
+      for (const s of m.seekers) assert.ok([4, 6, 8].includes(s.clock))
+      assert.ok(m.legends.length === 2 || m.legends.length === 3)
+      for (const l of m.legends) assert.ok(m.seekers.some(s => s.name === l.spreadBy))
+    }
+  })
+
+  test("each hidden truth has three different clues, and facet DCs follow the tier", () => {
+    for (const m of sample) {
+      for (const clues of Object.values(m.clues)) assert.equal(new Set(clues).size, 3)
+      assert.deepEqual(m.facets.map(f => f.dc), t.facets.map(f => f.dcByTier[m.tier - 1]))
+      assert.equal(m.curse.dc, t.curseDCByTier[m.tier - 1])
+    }
+  })
+
+  test("a campaign tone keeps every mood-tagged pick inside its moods", () => {
+    const moods = new Set(t.moodsByTone["cosmic-horror"])
+    for (const m of many(9, 200, { tone: "cosmic-horror" })) {
+      if (m.object.source === "table") assert.ok(moods.has(t.forms.find(f => f.form === m.object.form)!.mood))
+      for (const s of m.seekers) assert.ok(moods.has(t.seekers.find(r => r.name === s.name)!.mood))
+      assert.ok(moods.has(t.twists.find(w => w.name === m.twist.name)!.mood))
+      assert.ok(moods.has(t.powerDomains.find(d => d.domain === m.power.domain)!.mood))
+    }
+  })
+
+  test("twist rules apply: pieces, sentience, a believed-only curse, and a villain who can be right", () => {
+    const by = (name: string) => many(9, 2000).filter(m => m.twist.name === name)
+    for (const m of by("Split in pieces")) assert.equal(m.pieces, 3)
+    for (const m of by("Sentient and opinionated")) assert.equal(m.sentient, true)
+    for (const m of by("Nothing special")) assert.equal(m.curse.believedOnly, true)
+    for (const m of by("The villain is right")) assert.ok(m.seekers.some(s => s.goal === "destroy" || s.goal === "hide"))
+    assert.ok(by("Split in pieces").length > 0 && by("The villain is right").length > 0, "the sample reached both twists")
+  })
+
+  test("homebrew artifacts are the object about 1 time in 6, and never when there are none", () => {
+    assert.ok(sample.every(m => m.object.source === "table"))
+    const withArtifacts = many(9, 1200, { artifacts: ["Crown of Lies", "Ruinstone"] })
+    const share = withArtifacts.filter((m: McGuffin) => m.object.source === "artifact").length / withArtifacts.length
+    assert.ok(share > 0.12 && share < 0.22, `artifact share ${share}`)
+  })
+
+  test("about 15% are sentient without the sentient twist", () => {
+    const plain = many(9, 2000).filter(m => m.twist.name !== "Sentient and opinionated")
+    const share = plain.filter(m => m.sentient).length / plain.length
+    assert.ok(share > 0.11 && share < 0.19, `sentience share ${share}`)
+  })
+})
