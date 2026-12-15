@@ -122,6 +122,17 @@ export function resolvePartyLevels(campaign: Campaign): number[] {
   return levels
 }
 
+/** The campaign party's saved characters (none without a campaign): generate_loot/generate_hoard lean magic items toward them. */
+export function campaignParty(campaign: Campaign | null): Character[] {
+  return campaign ? resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) => character) : []
+}
+
+/** An omitted generate_loot/generate_hoard partyLevel: the party's rounded average level. */
+export function averagePartyLevel(party: Character[]): number {
+  if (party.length === 0) throw new Error("No partyLevel given and no campaign party with a saved character to take it from -- pass partyLevel.")
+  return Math.round(party.reduce((sum, c) => sum + (c.level ?? 1), 0) / party.length)
+}
+
 export type XPAwardDifficulty = "easy" | "medium" | "hard" | "deadly"
 
 export interface XPAward {

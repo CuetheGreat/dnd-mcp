@@ -252,12 +252,14 @@ export interface FightSpoils {
 
 /**
  * The fight's treasure: its difficulty (the party's saved characters' levels against the defeated foes' XP, foes as
- * totalXPEarned counts them) picks a size from lootTables().spoilsByDifficulty, rolled at the party's rounded average level.
+ * totalXPEarned counts them) picks a size from lootTables().spoilsByDifficulty, rolled at the party's rounded average level,
+ * its magic items leaning toward what those characters can use.
  */
 export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], load: (name: string) => Character = loadOrThrow): FightSpoils {
   const isParty = partyCombatantFilter(encounter, partyMembers)
   const isEnemy = encounter.enemyFilter(isParty)
-  const levels = encounter.combatants.filter(isParty).map(c => load(c.name).level ?? 1)
+  const fighters = encounter.combatants.filter(isParty).map(c => load(c.name))
+  const levels = fighters.map(c => c.level ?? 1)
   const foeXPs = encounter.combatants.filter(c => c.hp <= 0 && isEnemy(c)).map(c => c.xp)
   if (levels.length === 0) return { size: null, reason: "no saved party character fought" }
   if (foeXPs.length === 0) return { size: null, reason: "no foe was defeated" }
@@ -265,7 +267,7 @@ export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], l
   const size = lootTables().spoilsByDifficulty[difficulty]
   if (!size) return { difficulty, size, reason: `a ${difficulty} fight leaves no treasure` }
   const partyLevel = Math.round(levels.reduce((sum, l) => sum + l, 0) / levels.length)
-  return { difficulty, size, hoard: generateHoard(partyLevel, { size }) }
+  return { difficulty, size, hoard: generateHoard(partyLevel, { size, party: fighters }) }
 }
 
 /**

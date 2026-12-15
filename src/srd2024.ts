@@ -106,10 +106,16 @@ export const itemMechanicsSchema: z.ZodType<ItemMechanics> = z
   .strict()
   .describe("What the item does mechanically while worn/carried, e.g. { slot: \"accessory\", savingThrowBonus: 1, requires_attunement: true }")
 
-type MechanicsEntry = { name: string; mechanics?: ItemMechanics; base_armor?: string; armor_class?: unknown; armor_category?: string; equipment_category?: { name: string } }
+type MechanicsEntry = { name: string; mechanics?: ItemMechanics; base_weapon?: string; base_armor?: string; armor_class?: unknown; armor_category?: string; equipment_category?: { name: string } }
 const homebrewItems = () => [...readHomebrew<MechanicsEntry>("equipment"), ...readHomebrew<MechanicsEntry>("magic-items")]
 /** A 2024 SRD magic item; `armor` is set for magic armor ("Leather Armor (+1)", "Shield (+2)"). */
-type MagicItem2024 = { name: string; requires_attunement?: boolean; armor?: { name: string; ac_display: string } | null }
+type MagicItem2024 = {
+  name: string
+  requires_attunement?: boolean
+  attunement_detail?: string | null
+  armor?: { name: string; ac_display: string; category?: string } | null
+  weapon?: { name: string; is_simple?: boolean } | null
+}
 const magicItem2024 = (name: string) => readExact<MagicItem2024>(path.join(srd2024Dir, "magic-items"), name)
 
 let mechanicsTable: Map<string, ItemMechanics> | undefined
@@ -205,6 +211,9 @@ type WeaponEntry = {
   weapon_range?: string
   bonus?: number
   base_weapon?: string
+  /** SRD 2024 weapons say is_simple; homebrew (2014 shape) says weapon_category "Simple"/"Martial". */
+  is_simple?: boolean
+  weapon_category?: string
   /** A 2024 SRD magic weapon's base weapon, in full. */
   weapon?: WeaponEntry | null
 }
@@ -263,6 +272,56 @@ function magicEntry(name: string): WeaponEntry | undefined {
     readExact(path.join(srd2024Dir, "../srd/magic-items"), name) ??
     readExact(path.join(srd2024Dir, "magic-items"), name)
   )
+}
+
+export type ArmorKind = "light" | "medium" | "heavy" | "shield"
+/** What limits who can use a magic item: a base weapon's proficiency, an armor's training, or the classes it attunes to. */
+export interface MagicItemUse {
+  weapon?: { name: string; martial: boolean }
+  armor?: ArmorKind
+  classes?: string[]
+}
+
+const SPELLCASTERS = ["Bard", "Cleric", "Druid", "Paladin", "Ranger", "Sorcerer", "Warlock", "Wizard"]
+
+/** A worn armor's category by exact name (homebrew armor_category, else SRD 2024 armor); the SRD files Shield under "heavy". */
+function armorKind(name: string): ArmorKind | undefined {
+  if (isShieldName(name)) return "shield"
+  const category = bySlug(homebrewItems(), name)?.armor_category ?? readExact<{ category?: string }>(path.join(srd2024Dir, "armor"), name)?.category
+  return category?.toLowerCase() as ArmorKind | undefined
+}
+
+/** "Requires Attunement by a Sorcerer, Warlock, or Wizard" -> those classes; "by a Spellcaster" -> every caster; anything else (a Dwarf) none. */
+function attunementClasses(detail: string | null | undefined): string[] | undefined {
+  const by = detail?.match(/by an? (.*)$/)?.[1]
+  if (!by) return undefined
+  if (/spellcaster/i.test(by)) return SPELLCASTERS
+  const classes = listResourceNames("classes")
+  const named = by.split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.replace(/^an?\s+/, "").trim()).filter(c => classes.includes(c))
+  return named.length > 0 ? named : undefined
+}
+
+/**
+ * What limits who can use a magic item, by exact name, or undefined for none: a homebrew item's base_weapon (its
+ * martial-ness) or base_armor/own armor_category; a 2024 SRD magic item's weapon, armor and attunement classes.
+ * 2014 SRD items have no base, so no limit (the caller keeps a 2014 pick from reading a 2024 namesake).
+ */
+export function magicItemUse(name: string): MagicItemUse | undefined {
+  const homebrew = bySlug(homebrewItems(), name)
+  if (homebrew) {
+    const weapon = homebrew.base_weapon ? exactWeapon(homebrew.base_weapon) : undefined
+    if (weapon) return { weapon: { name: weapon.name, martial: weapon.is_simple === undefined ? /martial/i.test(weapon.weapon_category ?? "") : !weapon.is_simple } }
+    const armor = armorKind(homebrew.base_armor ?? homebrew.name)
+    return armor && { armor }
+  }
+  const magic = magicItem2024(name)
+  if (!magic) return undefined
+  const use: MagicItemUse = {
+    ...(magic.weapon && { weapon: { name: magic.weapon.name, martial: magic.weapon.is_simple === false } }),
+    ...(magic.armor && { armor: magic.armor.name === "Shield" ? "shield" : (magic.armor.category?.toLowerCase() as ArmorKind) }),
+    ...(attunementClasses(magic.attunement_detail) && { classes: attunementClasses(magic.attunement_detail) }),
+  }
+  return Object.keys(use).length > 0 ? use : undefined
 }
 
 const extras = (parts: ExtraPart[] | undefined, baseType: string) =>

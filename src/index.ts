@@ -74,6 +74,8 @@ import {
   partyLongRest,
   partyShortRest,
   resolvePartyCharacters,
+  campaignParty,
+  averagePartyLevel,
   generateCompanion,
   resolvePartyLevels,
   awardXP,
@@ -1637,17 +1639,18 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); a spell scroll comes with its spell rolled (spell, and its inventory name is "Spell Scroll: <spell>"); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. With a campaign active, magic items lean toward what its party can use (weapons and armor they are trained with, items their classes attune to) and partyLevel defaults to its average level. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); a spell scroll comes with its spell rolled (spell, and its inventory name is "Spell Scroll: <spell>"); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
     inputSchema: z.object({
-      partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
+      partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20) -- narrows which rarities can be rolled; defaults to the campaign party's average level"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
       ruleset: z.enum(["2014", "2024"]).default("2024").describe("Which SRD cache to draw from -- applies to both magic-item and equipment rolls"),
       characterName: z.string().optional().describe("If given, add the rolled item directly to this saved character's inventory"),
     }).strict(),
   },
   async ({ partyLevel, kind, ruleset, characterName }) => {
+    const party = kind === "equipment" ? [] : campaignParty(campaignExists() ? loadCampaign() : null)
     const result =
-      kind === "equipment" ? generateEquipmentLoot(ruleset) : generateMagicItemLoot(partyLevel, ruleset)
+      kind === "equipment" ? generateEquipmentLoot(ruleset) : generateMagicItemLoot(partyLevel ?? averagePartyLevel(party), ruleset, Math.random, party)
     if (!characterName) {
       return json(result)
     }
@@ -1665,10 +1668,10 @@ server.registerTool(
     description:
       "Rolls a treasure pile for a given party level: a lair, chest, cache, quest reward or found stash (not a body -- that's loot_creature). " +
       "Coins scale with the party's tier and the size (pocket, stash, hoard or legendary; rolled when omitted, mostly small), plus gems and art objects " +
-      'named "<description> (N gp)" (sell_item pays their full value) and magic items rolled as generate_loot does. Pass characterName to put ' +
+      'named "<description> (N gp)" (sell_item pays their full value) and magic items rolled as generate_loot does (leaning toward what the campaign party can use; partyLevel defaults to its average). Pass characterName to put ' +
       "everything on that character's sheet (coins into gold). Returns a line to show the player: show it and don't add to it.",
     inputSchema: z.object({
-      partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- sets the tier of coins, valuables and magic items"),
+      partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20) -- sets the tier of coins, valuables and magic items; defaults to the campaign party's average level"),
       size: z.enum(HOARD_SIZES).optional().describe("pocket, stash, hoard or legendary; omit to roll it"),
       ruleset: z.enum(["2014", "2024"]).default("2024").describe("Which SRD cache the magic items come from"),
       characterName: z.string().optional().describe("If given, deposit the coins, valuables and items with this saved character"),
@@ -1676,7 +1679,8 @@ server.registerTool(
   },
   async ({ partyLevel, size, ruleset, characterName }) => {
     const character = characterName ? loadOrThrow(characterName) : undefined
-    const hoard = generateHoard(partyLevel, { size, ruleset })
+    const party = campaignParty(campaignExists() ? loadCampaign() : null)
+    const hoard = generateHoard(partyLevel ?? averagePartyLevel(party), { size, ruleset, party })
     if (character) depositHoard(hoard, character, currentEncounter)
     return reply(hoardLine(hoard, characterName), { ...hoard, ...(characterName ? { characterName } : {}) })
   },

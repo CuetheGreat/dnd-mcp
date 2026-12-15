@@ -1,10 +1,12 @@
 import "./testDataDir.js";
 import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { generateHoard, generateMagicItemLoot, generateEquipmentLoot, HOARD_SIZES, inventoryName, lootCreature, lootTables, scrollSpellLevel } from "./loot.js";
+import { canUse, generateHoard, generateMagicItemLoot, generateEquipmentLoot, HOARD_SIZES, inventoryName, lootCreature, lootTables, scrollSpellLevel, useProfile } from "./loot.js";
+import type { Character } from "./character.js";
+import { averagePartyLevel, campaignParty } from "./party.js";
 import { parseNotation } from "./dice.js";
 import { findMonster, findEquipment, listMagicItems, listEquipment } from "./srd.js";
-import { ammunitionFor, findEquipment2024, listMagicItems2024, listEquipment2024, spellsOfLevel2024 } from "./srd2024.js";
+import { ammunitionFor, findEquipment2024, listMagicItems2024, listEquipment2024, magicItemUse, spellsOfLevel2024 } from "./srd2024.js";
 import { hoardLine, lootLine } from "./summary.js";
 
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
@@ -336,5 +338,73 @@ describe("generateHoard", () => {
     }, "Thorn");
     assert.equal(line, "Stash (rolled): 85 gp; A jade hairpin carved as a coiled river eel (25 gp); Spell Scroll (common magic item, Sleep) → Thorn");
     assert.equal(hoardLine({ size: "hoard", sizeRolled: false, gp: 0, valuables: [], items: [] }), "Hoard: nothing of value");
+  });
+});
+
+describe("magic items lean toward what the party can use", () => {
+  test("magicItemUse reads a 2024 magic item's base weapon, armor and attunement classes", () => {
+    assert.deepEqual(magicItemUse("Longsword of Life Stealing"), { weapon: { name: "Longsword", martial: true } });
+    assert.deepEqual(magicItemUse("Dagger (+1)"), { weapon: { name: "Dagger", martial: false } });
+    assert.deepEqual(magicItemUse("Plate Armor (+1)"), { armor: "heavy" });
+    assert.deepEqual(magicItemUse("Shield (+1)"), { armor: "shield" });
+    assert.deepEqual(magicItemUse("Robe of the Archmagi"), { classes: ["Sorcerer", "Warlock", "Wizard"] });
+    assert.ok(magicItemUse("Wand of Fireballs")!.classes!.includes("Ranger"), "a Spellcaster item attunes to every caster");
+    assert.equal(magicItemUse("Bag of Holding"), undefined);
+    assert.equal(magicItemUse("Belt of Dwarvenkind"), undefined, "a non-class attunement limit is no limit");
+  });
+
+  test("useProfile reads weapon and armor lines; canUse needs one member to meet every limit", () => {
+    const warlock = useProfile({
+      characterClass: "Warlock",
+      proficiencies: ["Weapon Proficiencies: Simple weapons", "Weapon Proficiencies: Martial weapons (Hex Warrior)", "Armor Training: Light armor", "Armor Training: Medium armor and Shields", "Arcana", "Tool Proficiencies: Thieves' Tools"],
+    });
+    assert.deepEqual(warlock, { characterClass: "warlock", weapons: ["simple", "martial"], armor: ["light", "medium", "shield"] });
+    const named = useProfile({ characterClass: "Rogue", proficiencies: ["Weapon Proficiencies: Longswords, Rapiers"] });
+    assert.deepEqual(named.weapons.sort(), ["longsword", "rapier"]);
+    assert.ok(canUse(named, magicItemUse("Longsword of Life Stealing")));
+    assert.ok(!canUse(named, magicItemUse("Plate Armor (+1)")));
+    assert.ok(canUse(warlock, magicItemUse("Robe of the Archmagi")) && !canUse(named, magicItemUse("Robe of the Archmagi")));
+    assert.ok(canUse(named, undefined));
+  });
+
+  const wizard = [{ characterClass: "Wizard", proficiencies: ["Weapon Proficiencies: Simple weapons"] } as Character];
+  const wizardCanUse = (name: string) => canUse(useProfile(wizard[0]), magicItemUse(name));
+  /** First roll 0.7 (Very Rare at level 20), then the given rolls, then Math.random. */
+  const veryRare = (...then: number[]) => { const rolls = [0.7, ...then]; return () => rolls.shift() ?? Math.random(); };
+
+  test("a party's usable items are clearly over-represented", () => {
+    const n = 50;
+    const rate = (party: Character[]) =>
+      Array.from({ length: n }, (_, i) => generateMagicItemLoot(20, "2024", veryRare((i + 0.5) / n), party)).filter(item => {
+        assert.equal(item.rarity, "Very Rare");
+        return wizardCanUse(item.name);
+      }).length / n;
+    const without = rate([]);
+    const withParty = rate(wizard);
+    assert.ok(withParty > without + 0.1, `with party ${withParty}, without ${without}`);
+  });
+
+  test("an unusable item can still roll", () => {
+    // The last Very Rare family (and its last variant) is a martial weapon the wizard can't use.
+    const item = generateMagicItemLoot(20, "2024", veryRare(0.9999, 0.9999), wizard);
+    assert.ok(!wizardCanUse(item.name), item.name);
+  });
+
+  test("the party weighs the same rolls: no party draws exactly as before", () => {
+    const counting = () => { const r = { calls: 0, rng: () => (r.calls++, 0.3) }; return r; };
+    const before = counting(), empty = counting(), withParty = counting();
+    const a = generateMagicItemLoot(20, "2024", before.rng);
+    assert.deepEqual(generateMagicItemLoot(20, "2024", empty.rng, []), a);
+    generateMagicItemLoot(20, "2024", withParty.rng, wizard);
+    assert.equal(before.calls, 3, "rarity, family, variant");
+    assert.equal(empty.calls, 3);
+    assert.equal(withParty.calls, 3);
+  });
+
+  test("an omitted partyLevel is the party's rounded average, and needs a party", () => {
+    assert.equal(averagePartyLevel([{ level: 3 }, { level: 4 }] as Character[]), 4);
+    assert.equal(averagePartyLevel([{ level: 5 }, {}] as Character[]), 3);
+    assert.deepEqual(campaignParty(null), []);
+    assert.throws(() => averagePartyLevel([]), /pass partyLevel/);
   });
 });

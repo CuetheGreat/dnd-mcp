@@ -3,10 +3,11 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
+import type { Character } from "./character.js"
 import { rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
 import type { EncounterDifficulty } from "./encounter.js"
 import { findEquipment, listEquipment, listMagicItems } from "./srd.js"
-import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024, spellsOfLevel2024 } from "./srd2024.js"
+import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024, magicItemUse, spellsOfLevel2024, type ArmorKind, type MagicItemUse } from "./srd2024.js"
 
 export type Rarity = "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact"
 export type MagicItemRuleset = "2014" | "2024"
@@ -52,6 +53,8 @@ interface LootTables {
     tiers: { maxLevel: number; coins: Record<HoardSize, { dice: string; multiplier: number }>; valuableValues: number[] }[]
     valuables: Record<string, string[]>
   }
+  /** How much likelier a magic item family (and variant) some party member can use is than one nobody can. */
+  usableWeight: number
   /** end_encounter's spoils: the hoard size a won fight of each difficulty leaves, or null for none. */
   spoilsByDifficulty: Record<EncounterDifficulty, HoardSize | null>
 }
@@ -76,17 +79,63 @@ const COMMON_2024_EXTRAS: { name: string; rarity: string; homebrew?: true }[] = 
 /** "Holy Avenger (Longsword)" -> "Holy Avenger": the 2024 SRD lists one entry per base weapon or armor. */
 const itemFamily = (name: string) => name.replace(/ \(.*\)$/, "")
 
-/** Picks a family, then one of its variants, so an item listed 39 times isn't 39 times as likely. */
-function pickByFamily<T extends { name: string }>(items: T[], rng: Rng): T {
-  const family = uniformPick([...new Set(items.map(i => itemFamily(i.name)))], rng)
-  return uniformPick(items.filter(i => itemFamily(i.name) === family), rng)
+/** What one character can use, read from their sheet: class, weapon proficiencies ("simple", "martial", lowercase weapon names) and armor training. */
+export interface UseProfile {
+  characterClass: string
+  weapons: string[]
+  armor: ArmorKind[]
+}
+
+/**
+ * Reads "Weapon Proficiencies: Simple weapons" / "Armor Training: Medium armor and Shields"-style lines.
+ * shortcut: "Martial weapons that have the Light property"-style limits count as all martial; fine for a weight, not for a gate.
+ */
+export function useProfile(character: Pick<Character, "characterClass" | "proficiencies">): UseProfile {
+  const weapons = new Set<string>()
+  const armor = new Set<ArmorKind>()
+  const weaponNames = listWeapons2024().map(n => n.toLowerCase())
+  for (const line of character.proficiencies ?? []) {
+    const [label, rest = ""] = line.toLowerCase().split(/:(.*)/)
+    if (label.includes("weapon")) {
+      if (rest.includes("simple")) weapons.add("simple")
+      if (rest.includes("martial")) weapons.add("martial")
+      for (const name of weaponNames) if (rest.includes(name)) weapons.add(name)
+    } else if (label.includes("armor")) {
+      for (const kind of ["light", "medium", "heavy", "shield"] as const) if (rest.includes(kind)) armor.add(kind)
+    }
+  }
+  return { characterClass: (character.characterClass ?? "").toLowerCase(), weapons: [...weapons], armor: [...armor] }
+}
+
+/** Whether this character meets every limit magicItemUse found (none means anyone can). */
+export function canUse(profile: UseProfile, use: MagicItemUse | undefined): boolean {
+  const weapon = use?.weapon
+  return (
+    (!weapon || profile.weapons.includes(weapon.martial ? "martial" : "simple") || profile.weapons.includes(weapon.name.toLowerCase())) &&
+    (!use?.armor || profile.armor.includes(use.armor)) &&
+    (!use?.classes || use.classes.some(c => profile.characterClass.includes(c.toLowerCase())))
+  )
+}
+
+/**
+ * Picks a family, then one of its variants, so an item listed 39 times isn't 39 times as likely. With `usable`,
+ * a family with a usable variant, and a usable variant, weigh lootTables().usableWeight to everything else's 1.
+ */
+function pickByFamily<T extends { name: string }>(items: T[], rng: Rng, usable?: (item: T) => boolean): T {
+  const families = [...new Set(items.map(i => itemFamily(i.name)))]
+  const variants = (family: string) => items.filter(i => itemFamily(i.name) === family)
+  if (!usable) return uniformPick(variants(uniformPick(families, rng)), rng)
+  const weight = lootTables().usableWeight
+  const family = weightedPick(families, f => (variants(f).some(usable) ? weight : 1), rng)
+  return weightedPick(variants(family), i => (usable(i) ? weight : 1), rng)
 }
 
 /**
  * Rolls a random magic item appropriate for `partyLevel`, weighted by rarity. Draws from the
  * 2024 SRD's magic-items cache (srd2024.ts, plus COMMON_2024_EXTRAS) by default -- pass `ruleset: "2014"`
  * for the 2014 cache (srd.ts) -- blended with the player's homebrew: when both have an item of the rolled rarity,
- * HOMEBREW_SHARE of picks come from homebrew. Within a side, items are picked family first. Returns
+ * HOMEBREW_SHARE of picks come from homebrew. Within a side, items are picked family first, leaning toward
+ * what some member of `party` can use (see pickByFamily; an empty party weighs nothing). Returns
  * the ruleset actually used alongside the name/rarity, since a caller that didn't pass one still
  * needs to know which cache produced the result (e.g. to pass the matching ruleset to srd_lookup
  * afterward), and `homebrew: true` for a homebrew item. Returns just a name and rarity, no
@@ -98,6 +147,7 @@ export function generateMagicItemLoot(
   partyLevel: number,
   ruleset: MagicItemRuleset = "2024",
   rng: Rng = Math.random,
+  party: Character[] = [],
 ): LootItem & { rarity: Rarity } {
   if (partyLevel < 1 || partyLevel > 20) {
     throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
@@ -112,7 +162,9 @@ export function generateMagicItemLoot(
   const homebrew = itemsOfRarity.filter(i => i.homebrew)
   const srd = itemsOfRarity.filter(i => !i.homebrew)
   const side = homebrew.length === 0 ? srd : srd.length === 0 ? homebrew : rng() < HOMEBREW_SHARE ? homebrew : srd
-  const item = pickByFamily(side, rng)
+  const profiles = party.map(useProfile)
+  const usable = (i: { name: string; homebrew?: true }) => (ruleset === "2014" && !i.homebrew) || profiles.some(p => canUse(p, magicItemUse(i.name)))
+  const item = pickByFamily(side, rng, profiles.length > 0 ? usable : undefined)
   const spellLevel = item.homebrew ? undefined : scrollSpellLevel(item.name, rng)
   return {
     name: item.name,
@@ -225,7 +277,7 @@ export interface Hoard {
  */
 export function generateHoard(
   partyLevel: number,
-  { size, ruleset = "2024" }: { size?: HoardSize; ruleset?: MagicItemRuleset } = {},
+  { size, ruleset = "2024", party = [] }: { size?: HoardSize; ruleset?: MagicItemRuleset; party?: Character[] } = {},
   rng: Rng = Math.random,
 ): Hoard {
   if (partyLevel < 1 || partyLevel > 20) throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
@@ -243,6 +295,6 @@ export function generateHoard(
     used.add(description)
     return { name: `${description} (${value} gp)`, gp: value }
   })
-  const items = Array.from({ length: count(table.magicItemCount[chosen]) }, () => generateMagicItemLoot(partyLevel, ruleset, rng))
+  const items = Array.from({ length: count(table.magicItemCount[chosen]) }, () => generateMagicItemLoot(partyLevel, ruleset, rng, party))
   return { size: chosen, sizeRolled: size === undefined, gp, valuables, items }
 }
