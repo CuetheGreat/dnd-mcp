@@ -2368,3 +2368,24 @@ describe("proficiency corrections", () => {
     assert.throws(() => c.removeProficiency("Arcana"), /not among Prof Test's proficiencies/);
   });
 });
+
+describe("level-up bookkeeping", () => {
+  test("a milestone level-up raises XP to the new level's threshold, never lowers it", () => {
+    const c = new Character({ name: "Milestone", abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 8, ac: 10 });
+    c.levelUp(8);
+    c.levelUp(8);
+    assert.equal(c.xp, 900);
+    c.xp = 2000;
+    c.levelUp(8);
+    assert.equal(c.xp, 2700);
+  });
+  test("a resource whose max grows gains the new uses; one that shrinks is capped", () => {
+    const c = new Character({ name: "Font", abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 8, ac: 10 });
+    c.addResource("Sorcery Points", 2, "longRest");
+    c.useResource("Sorcery Points");
+    c.addResource("Sorcery Points", 3, "longRest");
+    assert.equal(c.resources[0].current, 2);
+    c.addResource("Sorcery Points", 1, "longRest");
+    assert.equal(c.resources[0].current, 1);
+  });
+});

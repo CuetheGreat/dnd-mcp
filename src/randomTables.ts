@@ -14,7 +14,18 @@ interface NpcTables {
   wants: string[]
   manners: string[]
   quirks: string[]
+  virtues: string[]
+  flaws: string[]
+  temperaments: string[]
+  looks: string[]
+  reactions: Record<PressureSituation, string[]>
+  drives: string[]
+  moods: string[]
 }
+
+/** The pressure points worth deciding before play, so the DM doesn't improvise them generically. */
+export const PRESSURE_SITUATIONS = ["attacked", "bribed", "threatened", "betrayed", "flattered"] as const
+export type PressureSituation = (typeof PRESSURE_SITUATIONS)[number]
 
 let tables: NpcTables | undefined
 function npcTables(): NpcTables {
@@ -29,6 +40,19 @@ export interface RolledNPC {
   /** How they talk: a register to voice, not lines to quote. */
   manner: string
   quirk: string
+  /** What makes them worth having around. */
+  virtue: string
+  /** Where the friction comes from; rolled independently of the virtue, so the two may pull against each other. */
+  flaw: string
+  temperament: string
+  /** A first-glance detail to describe. */
+  look: string
+  /** How hard they chase `wants`, from idle wish to obsession. */
+  drive: string
+  /** What they do under each kind of pressure. */
+  reactions: Record<PressureSituation, string>
+  /** How they are right now, for the first scene only: a mood, not a trait. */
+  mood: string
 }
 
 export function rollNPC(rng: Rng = Math.random): RolledNPC {
@@ -39,6 +63,13 @@ export function rollNPC(rng: Rng = Math.random): RolledNPC {
     wants: uniformPick(t.wants, rng),
     manner: uniformPick(t.manners, rng),
     quirk: uniformPick(t.quirks, rng),
+    virtue: uniformPick(t.virtues, rng),
+    flaw: uniformPick(t.flaws, rng),
+    temperament: uniformPick(t.temperaments, rng),
+    look: uniformPick(t.looks, rng),
+    drive: uniformPick(t.drives, rng),
+    reactions: Object.fromEntries(PRESSURE_SITUATIONS.map(s => [s, uniformPick(t.reactions[s], rng)])) as Record<PressureSituation, string>,
+    mood: uniformPick(t.moods, rng),
   }
 }
 

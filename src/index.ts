@@ -73,6 +73,7 @@ import {
   partyLongRest,
   partyShortRest,
   resolvePartyCharacters,
+  generateCompanion,
   resolvePartyLevels,
   awardXP,
 } from "./party.js"
@@ -742,6 +743,27 @@ server.registerTool(
     saveAndSync(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
     return json({ ...character.toJSON(), classFeatureProgressions })
+  },
+)
+
+server.registerTool(
+  "generate_companion",
+  {
+    title: "Generate a random companion",
+    description:
+      "Roll a whole companion instead of designing one, at the party's level unless `level` says otherwise (hit points, a random subclass and Ability Score Improvements rolled on the way up): species and class (preferring ones the party doesn't have yet), any background (homebrew included), 4d6-drop-lowest scores rerolled if weak (the highest in the class's primary ability, Con kept at 10+ when it can be, the rest in rolled order), the background's +2 in that ability when allowed, skills, a real starting kit (never the gold-only option), a caster's cantrips and prepared spells from its class list (not its subclass's always-prepared ones), weapon masteries, and a persona from the NPC tables (name, voice, want, motivation with its drive, and in quirks: a quirk, temperament, virtue, flaw, look and reactions to pressure). Saves it with that persona and, when a campaign is active, adds it to the party. Play the result as rolled -- an odd combination is the point, don't reroll toward something typical. Call once per companion.",
+    inputSchema: z.object({
+      level: z.number().int().min(1).max(20).optional()
+        .describe("Level to build them at. Omit to match the party's highest level (1 with no party)."),
+    }).strict(),
+  },
+  async ({ level }) => {
+    const campaign = campaignExists() ? loadCampaign() : null
+    const { character, formerOccupation } = generateCompanion(campaign, level)
+    return reply(
+      `${character.name}: ${character.race} ${character.characterClass} (${character.background}), once a ${formerOccupation}`,
+      { ...character.toJSON(), formerOccupation, ...(campaign ? { partyMembers: campaign.partyMembers } : {}) },
+    )
   },
 )
 
@@ -2474,7 +2496,7 @@ server.registerTool(
   {
     title: "Roll a random NPC",
     description:
-      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking and a quirk. Voice the manner, don't quote it. If they matter beyond this scene, add_npc them (the want makes a good motive).",
+      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking, a quirk, a virtue, a flaw, a temperament, a look, how hard they chase the want (drive), their mood right now, and how they react when attacked, bribed, threatened, betrayed or flattered. Voice the manner, don't quote it; let the flaw show in what they do; open with the mood and the look; when the party applies pressure, play the rolled reaction. For a walk-on extra, the look and manner are enough. If they matter beyond this scene, add_npc them (the want makes a good motive).",
     inputSchema: z.object({}).strict(),
   },
   async () => {

@@ -205,6 +205,12 @@ export function uniformPick<T>(entries: T[], rng: Rng = Math.random): T {
 /** A random source with Math.random's contract: a float in [0, 1). Injected so picks can be tested deterministically. */
 export type Rng = () => number
 
+/** Draws `count` distinct entries (all of them, shuffled, when there are fewer). */
+export function pickDistinct<T>(entries: T[], count: number, rng: Rng = Math.random): T[] {
+  const pool = [...entries]
+  return Array.from({ length: Math.min(count, pool.length) }, () => pool.splice(Math.floor(rng() * pool.length), 1)[0])
+}
+
 /** Picks one entry with probability proportional to its weight (non-positive weights never win). Throws if nothing has weight. */
 export function weightedPick<T>(entries: T[], weight: (entry: T) => number, rng: Rng = Math.random): T {
   const weights = entries.map(e => Math.max(0, weight(e)))

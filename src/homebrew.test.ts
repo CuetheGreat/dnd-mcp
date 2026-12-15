@@ -213,6 +213,24 @@ describe("removing homebrew", () => {
   })
 })
 
+describe("readHomebrew's cache", () => {
+  test("picks up replaces, hand edits and removals, and hands out copies", () => {
+    const charm = () => srd.readHomebrew<{ name: string; desc?: string[] }>("magic-items").find(e => e.name === "Ember Charm")?.desc?.join(" ")
+    addHomebrew("item", emberCharm)
+    assert.equal(charm(), "Warm to the touch.")
+    addHomebrew("item", { ...emberCharm, desc: "Hot." }, true)
+    assert.equal(charm(), "Hot.")
+    // An editor writing in place keeps the inode; the size and time still change.
+    const file = path.join(tmp, "homebrew", "magic-items", "ember-charm.json")
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), desc: ["Scalding, now."] }))
+    assert.equal(charm(), "Scalding, now.")
+    srd.readHomebrew<{ name: string; desc: string[] }>("magic-items")[0].desc.push("changed by a caller")
+    assert.equal(charm(), "Scalding, now.")
+    removeHomebrew("item", "Ember Charm")
+    assert.equal(charm(), undefined)
+  })
+})
+
 describe("the SRD helpers serve homebrew", () => {
   before(() => fs.rmSync(path.join(tmp, "homebrew"), { recursive: true, force: true }))
 

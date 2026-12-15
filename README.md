@@ -14,7 +14,7 @@ npm install
 
 ### Claude Code
 
-The repo ships a `.mcp.json`, so running `claude` in this folder offers to enable the `dnd_mcp` server. It runs straight from source (`npx tsx src/index.ts`), so there's no build step.
+The repo ships a `.mcp.json`, so running `claude` in this folder offers to enable the `dnd_mcp` server. It runs straight from source (`npx tsx src/index.ts`), so there's no build step. It doesn't reload on edits: after changing `src/`, reconnect the server (`/mcp`) or start a new session, or new and changed tools won't show up.
 
 The Dungeon Master persona ("Ael") comes with it as a project skill: type `/dm` to start a session.
 
@@ -96,7 +96,7 @@ Characters, campaigns and homebrew are JSON files under `data/` (gitignored) whe
 - **Homebrew:** show the DM a homebrew monster, weapon or item (a screenshot or pasted page) and, once you approve its transcription, the matching `homebrew_add_monster`/`_weapon`/`_armor`/`_item` tool saves it under your data folder, never in the repo. From then on it fights, drops as loot, turns up in random encounters and lookups like SRD content, under both rulesets. `homebrew_add_subclass`, `homebrew_add_species` and `homebrew_add_background` do the same for a subclass, species or background (2024 rules): `level_up_character` takes the subclass and lists its features at their levels, and `create_character_from_srd` takes the species and background. `remove_homebrew` deletes one.
 - **Wandering encounters:** `encounter_check` at each travel watch or rest rolls against a per-campaign clock (tempo `steady`, `gentle` or `swingy` via `set_campaign_tempo`) whose odds rise with each quiet check and drop after a fight. A fight comes with a reaction roll and a distance, and hard ones show signs first; a quiet check can still turn up a hazard, a discovery, a stranger or a story thread.
 - **Threats that outlive the villain:** story threads move a campaign's active threats along their escalation stages. When the last one falls, a successor steps in: a surviving lieutenant, a new villain or calamity of the campaign's tone, or a consequence of the victory.
-- **Random tables:** `roll_npc` for a stranger (name, occupation, want, manner, quirk) and `roll_encounter` for a fight at a rolled difficulty, so the DM doesn't invent them.
+- **Random tables:** `roll_npc` for a stranger (name, occupation, want and how hard they chase it, manner, quirk, virtue, flaw, temperament, look, mood, and reactions when attacked, bribed, threatened, betrayed or flattered) and `roll_encounter` for a fight at a rolled difficulty, so the DM doesn't invent them. `generate_companion` rolls a whole companion at the party's level (species, class, background, scores, subclass, skills, gear, spells, weapon masteries and a persona), saves it and adds it to the party, so companions don't all come out alike.
 - **Lore library:** hand-authored NPCs, locations, quest hooks and villains (`lore/`) for the DM to draw on.
 
 ## Development

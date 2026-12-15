@@ -346,6 +346,14 @@ export function findSpell2024(name: string): unknown {
   return findResource("spells", "spell", name)
 }
 
+/** Names of the 2024 SRD spells of this level (0 for cantrips) on a class's list. */
+export function classSpells2024(className: string, level: number): string[] {
+  return readCategory<{ name: string; level: number; classes: { name: string }[] }>(srd2024Dir, "spells")
+    .filter(s => s.level === level && s.classes.some(c => c.name.toLowerCase() === className.toLowerCase()))
+    .map(s => s.name)
+    .sort()
+}
+
 export function findMagicItem2024(name: string): unknown {
   return findResource("magic-items", "magic item", name, { category: "magic-items" })
 }

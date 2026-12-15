@@ -3,7 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
-import { readAllJson, readJson } from "./atomicWrite.js"
+import { readJson, readNamedJson } from "./atomicWrite.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 
@@ -21,11 +21,31 @@ type HomebrewEntry = { name: string; homebrew?: boolean; equipment_category?: { 
 export function readHomebrew<T = HomebrewEntry>(category: string): T[] {
   const dir = path.join(homebrewDir, category)
   if (!fs.existsSync(dir)) return []
-  // One hand-edited or sync-damaged file must not break every lookup and list in the category.
-  const { items, skipped } = readAllJson<T>(dir)
-  for (const problem of skipped) console.error(`Skipping homebrew file: ${problem}`)
+  const items: T[] = []
+  for (const file of fs.readdirSync(dir).filter(f => f.endsWith(".json"))) {
+    const full = path.join(dir, file)
+    const stat = fs.statSync(full, { throwIfNoEntry: false })
+    if (!stat) continue // another session removed it after the listing
+    let cached = homebrewFiles.get(full)
+    // Saves rename a new file into place (a new inode), so any change, from any session, misses the cache.
+    if (!cached || cached.ino !== stat.ino || cached.mtimeMs !== stat.mtimeMs || cached.size !== stat.size) {
+      try {
+        cached = { ino: stat.ino, mtimeMs: stat.mtimeMs, size: stat.size, entry: readNamedJson(full) }
+      } catch (err) {
+        // One hand-edited or sync-damaged file must not break every lookup and list in the category.
+        cached = { ino: stat.ino, mtimeMs: stat.mtimeMs, size: stat.size }
+        console.error(`Skipping homebrew file: ${err instanceof Error ? err.message : String(err)}`)
+      }
+      homebrewFiles.set(full, cached)
+    }
+    // A copy, so a caller changing what it got can't change the cache.
+    if (cached.entry) items.push(structuredClone(cached.entry) as T)
+  }
   return items
 }
+
+/** Parsed homebrew files by path: item lookups read a whole folder (hundreds of files) each time, so only changed files are parsed again. */
+const homebrewFiles = new Map<string, { ino: number; mtimeMs: number; size: number; entry?: unknown }>()
 
 /** Carries the homebrew mark through a list helper's projection, so srd_list shows which entries are homebrew. */
 export const homebrewMark = (entry: { homebrew?: boolean }) => (entry.homebrew ? { homebrew: true as const } : {})

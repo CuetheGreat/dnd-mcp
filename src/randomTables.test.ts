@@ -9,9 +9,17 @@ describe("rollNPC", () => {
   test("fills every field, and different rolls give different people", () => {
     const a = rollNPC(() => 0);
     const b = rollNPC(() => 0.99);
-    for (const npc of [a, b]) for (const value of Object.values(npc)) assert.ok(value.length > 0);
+    for (const npc of [a, b]) {
+      const { reactions, ...rest } = npc;
+      for (const value of [...Object.values(rest), ...Object.values(reactions)]) assert.ok(value.length > 0);
+      assert.deepEqual(Object.keys(reactions), ["attacked", "bribed", "threatened", "betrayed", "flattered"]);
+    }
     assert.notEqual(a.name, b.name);
     assert.match(a.name, /^\S+ \S+$/);
+    assert.notEqual(a.flaw, b.flaw);
+    assert.notEqual(a.look, b.look);
+    assert.notEqual(a.reactions.bribed, b.reactions.bribed);
+    assert.notEqual(a.mood, b.mood);
   });
 });
 
