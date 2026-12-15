@@ -19,10 +19,9 @@ for (let level = 0; level <= 9; level++) for (const name of spellsOfLevel2024(le
 const unique = (names: string[], label: string) => assert.equal(new Set(names).size, names.length, `${label} has duplicate entries`)
 
 describe("mcguffin tables", () => {
-  test("each table has the size its die rolls", () => {
+  test("each table has its expected size", () => {
     const sizes: Record<string, number> = {
-      forms: 20, purposes: 20, seekers: 20, curses: 20, twists: 20, powerDomains: 20, places: 20,
-      distortions: 12, complications: 12, endings: 12, clueVehicles: 12, endingRequirements: 10, limits: 8, truthValues: 6, facets: 6,
+      forms: 100, purposes: 80, seekers: 50, curses: 50, twists: 60, powerDomains: 30, places: 80, distortions: 24, complications: 40, endings: 60, clueVehicles: 30, endingRequirements: 40, limits: 16, truthValues: 6, facets: 6,
     }
     for (const [key, size] of Object.entries(sizes)) assert.equal(t[key].length, size, `${key} should have ${size} rows`)
   })
@@ -103,7 +102,7 @@ describe("mcguffin tables", () => {
   test("every limit has a brake group, and each brake group has rows", () => {
     assert.equal(t.limitGroups.length, t.limits.length)
     for (const group of t.limitGroups) assert.ok(t.brakeGroups.includes(group), `unknown group "${group}"`)
-    for (const group of t.brakeGroups) assert.ok(t.brakes[group]?.length >= 4, `${group} needs 4+ brakes`)
+    for (const group of t.brakeGroups) assert.ok(t.brakes[group]?.length >= 8, `${group} needs 8+ brakes`)
     for (const group of new Set(t.limitGroups as string[])) {
       assert.ok(t.brakeGroups.some((g: string) => g !== group), "some brake group differs from every limit group")
     }
