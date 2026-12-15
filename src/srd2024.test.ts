@@ -223,12 +223,12 @@ describe("list helpers", () => {
     assert.equal(listSpecies2024().length, 9);
   });
 
-  test("listFeats2024 returns 75 feats", () => {
-    assert.equal(listFeats2024().length, 75);
+  test("listFeats2024 returns 17 feats", () => {
+    assert.equal(listFeats2024().length, 17);
   });
 
-  test("listBackgrounds2024 returns 16 backgrounds", () => {
-    assert.equal(listBackgrounds2024().length, 16);
+  test("listBackgrounds2024 returns 4 backgrounds", () => {
+    assert.equal(listBackgrounds2024().length, 4);
   });
 
   test("listWeapons2024 returns 38 weapons", () => {
@@ -241,9 +241,9 @@ describe("list helpers", () => {
     assert.equal(listSubclasses2024().length, 12);
   });
 
-  test("listMagicItems2024 returns 874 magic items, each with a name and rarity", () => {
+  test("listMagicItems2024 returns 760 magic items, each with a name and rarity", () => {
     const items = listMagicItems2024().filter(i => !i.homebrew);
-    assert.equal(items.length, 874);
+    assert.equal(items.length, 760);
     const orb = items.find(i => i.name === "Dragon Orb");
     assert.deepEqual(orb, { name: "Dragon Orb", rarity: "Artifact" });
   });
@@ -255,12 +255,12 @@ describe("list helpers", () => {
     }
   });
 
-  test("listMagicItems2024 has multiple Common and Artifact items, including the original two", () => {
+  test("listMagicItems2024 has the SRD's one Common and one Artifact item", () => {
     const items = listMagicItems2024().filter(i => !i.homebrew);
     const common = items.filter(i => i.rarity === "Common");
     const artifact = items.filter(i => i.rarity === "Artifact");
-    assert.equal(common.length, 51);
-    assert.equal(artifact.length, 12);
+    assert.equal(common.length, 1);
+    assert.equal(artifact.length, 1);
     assert.ok(common.some(i => i.name === "Potion of Climbing"));
     assert.ok(artifact.some(i => i.name === "Dragon Orb"));
   });
@@ -645,7 +645,7 @@ describe("wornArmor", () => {
     assert.equal(wornArmor("Plate"), undefined);
     assert.equal(wornArmor("Rope", "Plate Armor"), undefined);
     assert.equal(wornArmor("Ring of Protection", "Plate Armor"), undefined);
-    assert.equal(wornArmor("Armor of Gleaming", "Chain Shirt")?.ac_display, "13 + Dex modifier (max 2)");
+    assert.equal(wornArmor("Armor of Invulnerability", "Chain Shirt")?.ac_display, "13 + Dex modifier (max 2)");
   });
 });
 

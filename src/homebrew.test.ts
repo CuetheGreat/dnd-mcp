@@ -220,7 +220,7 @@ describe("the SRD helpers serve homebrew", () => {
     assert.equal(srd.listMagicItems().length, 362)
     assert.equal(srd.listEquipment().length, 237)
     assert.equal(srd2024.listWeapons2024().length, 38)
-    assert.equal(srd2024.listMagicItems2024().length, 874)
+    assert.equal(srd2024.listMagicItems2024().length, 760)
   })
 
   test("a homebrew monster is found, listed with its mark, and SRD names still win", () => {
@@ -612,35 +612,35 @@ describe("homebrew subclasses", () => {
 })
 
 describe("homebrew species", () => {
-  const firbolg = {
-    name: "Firbolg",
+  const mossling = {
+    name: "Mossling",
     traits: [
       { name: "Size", desc: "Medium (about 6-8 feet tall)" },
       { name: "Speed", desc: "30 feet" },
-      { name: "Hidden Step", desc: "Bonus action: invisible until your next turn. PB uses per long rest." },
+      { name: "Fade", desc: "Bonus action: invisible until your next turn. PB uses per long rest." },
       { name: "Powerful Build", desc: "Your Hit Point maximum increases by 1, and it increases by 1 again whenever you gain a level." },
     ],
   }
   const build = () =>
     buildCharacterFromSRD({
-      name: "Big", species: "Firbolg", class: "Fighter", background: "Acolyte",
+      name: "Big", species: "Mossling", class: "Fighter", background: "Acolyte",
       abilityScores: { str: 10, dex: 14, con: 14, int: 10, wis: 12, cha: 8 }, abilityScoreIncrease: { int: 2, wis: 1 },
       skillProficiencies: ["Athletics", "Perception"], classEquipmentChoice: "B", backgroundEquipmentChoice: "A",
     })
 
   test("creation reads its speed, HP trait and size; lookups and lists serve it", () => {
-    addHomebrew("species", firbolg)
+    addHomebrew("species", mossling)
     const built = build()
-    assert.equal(built.race, "Firbolg")
+    assert.equal(built.race, "Mossling")
     assert.equal(built.speed, 30)
     assert.equal(built.maxHP, 10 + 2 + 1) // d10 + CON + Powerful Build
-    assert.ok(built.traits?.some(t => t.name === "Hidden Step"))
-    assert.ok(srd2024.listSpecies2024().includes("Firbolg"))
-    assert.equal(resolvePersistedCharacterSizeCategory("Firbolg"), "Medium")
+    assert.ok(built.traits?.some(t => t.name === "Fade"))
+    assert.ok(srd2024.listSpecies2024().includes("Mossling"))
+    assert.equal(resolvePersistedCharacterSizeCategory("Mossling"), "Medium")
   })
 
   test("level-up adds its per-level HP", () => {
-    addHomebrew("species", firbolg)
+    addHomebrew("species", mossling)
     const c = new Character(build())
     assert.equal(resolveLevelUp(c, { roll: false }).hpGained, 6 + 2 + 1)
   })
@@ -653,16 +653,16 @@ describe("homebrew species", () => {
   test("a species needs parseable Size and Speed traits, and can't take an SRD name", () => {
     assert.throws(() => addHomebrew("species", { name: "Odd", traits: [{ name: "Size", desc: "Medium" }, { name: "Speed", desc: "fast" }] }), /traits\.1\.desc: Could not parse speed/)
     assert.throws(() => addHomebrew("species", { name: "Odd", traits: [{ name: "Speed", desc: "30 feet" }, { name: "Flight", desc: "..." }] }), /needs a "Size" trait/)
-    assert.throws(() => addHomebrew("species", { ...firbolg, name: "Dwarf" }), /already an SRD entry/)
+    assert.throws(() => addHomebrew("species", { ...mossling, name: "Dwarf" }), /already an SRD entry/)
   })
 
   test("a species a saved character has can't be removed", () => {
-    addHomebrew("species", firbolg)
+    addHomebrew("species", mossling)
     characterStore.save(new Character(build()))
-    assert.throws(() => removeHomebrew("species", "Firbolg"), /still the species of Big/)
+    assert.throws(() => removeHomebrew("species", "Mossling"), /still the species of Big/)
     characterStore.deleteCharacter("Big")
-    removeHomebrew("species", "Firbolg")
-    assert.ok(!srd2024.listSpecies2024().includes("Firbolg"))
+    removeHomebrew("species", "Mossling")
+    assert.ok(!srd2024.listSpecies2024().includes("Mossling"))
   })
 })
 
@@ -704,6 +704,6 @@ describe("homebrew backgrounds", () => {
     assert.throws(() => addHomebrew("background", { ...icefisher, benefits: without("feat") }), /exactly one "feat"/)
     assert.throws(() => addHomebrew("background", { ...icefisher, benefits: [...without("ability_score"), { type: "ability_score", name: "A", desc: "Strength, Wisdom" }] }), /three different abilities/)
     assert.throws(() => addHomebrew("background", { ...icefisher, benefits: [...without("equipment"), { type: "equipment", name: "E", desc: "a fishing rod" }] }), /Could not parse equipment/)
-    assert.throws(() => addHomebrew("background", { ...icefisher, name: "Farmer" }), /already an SRD entry/)
+    assert.throws(() => addHomebrew("background", { ...icefisher, name: "Soldier" }), /already an SRD entry/)
   })
 })
