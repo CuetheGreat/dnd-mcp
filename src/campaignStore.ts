@@ -4,8 +4,8 @@
  * every existing zero-arg exists()/load() call site keeps working unchanged. Each process remembers
  * its own active campaign in memory, so two sessions sharing data/ never swap campaigns; the pointer
  * file (data/active-campaign.json) only tells a newly started process where the last session left
- * off. save(campaign) always sets the
- * saved campaign active, since every existing call site round-trips a campaign it just loaded
+ * off. save(campaign) sets the
+ * saved campaign active (unless passed activate: false, as set_campaign_stakes does after its form), since every existing call site round-trips a campaign it just loaded
  * (same name in, same name out); only start_campaign (new campaign) and switch_campaign (explicit
  * switch) have a visible effect on which campaign that is.
  *
@@ -181,10 +181,11 @@ export function exists(): boolean {
   return name !== null && existsNamed(name)
 }
 
-export function save(campaign: Campaign): void {
+/** `activate: false` writes without making it the active campaign, for a save that may land after a switch_campaign. */
+export function save(campaign: Campaign, activate = true): void {
   fs.mkdirSync(campaignsDir, { recursive: true })
   atomicWriteFileSync(campaignFilePath(campaign.name), JSON.stringify(campaign, null, 2))
-  setActive(campaign.name)
+  if (activate) setActive(campaign.name)
 }
 
 /** Logs a DM ruling that bypassed a rule to the active campaign, so it stays visible; a no-op with no campaign. */

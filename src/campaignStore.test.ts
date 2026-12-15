@@ -127,6 +127,17 @@ describe("setActive / switching", () => {
     assert.equal(load().name, "Was Active");
     assert.equal(getActiveName(), "Was Active");
   });
+
+  test("save with activate false writes the campaign but keeps the active one (a stakes form answered after switch_campaign)", () => {
+    const old = makeCampaign("Old Saga");
+    save(old);
+    save(makeCampaign("New Saga"));
+    old.setSummary("Answered late.");
+    save(old, false);
+
+    assert.equal(getActiveName(), "New Saga");
+    assert.equal(loadNamed("Old Saga").currentSummary, "Answered late.");
+  });
 });
 
 describe("deleteNamed", () => {
