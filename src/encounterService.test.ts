@@ -335,10 +335,10 @@ describe("lootCombatant", () => {
     const before = encounter.version;
     const loot = lootCombatant(encounter, "Goblin", hero.name);
     assert.ok(encounter.version > before); // so the fight is re-saved with the looted flag
-    assert.equal(loot.gp, 0.6);
+    assert.equal(loot.gp, 3);
     const sheet = load(hero.name);
     assert.deepEqual(sheet.inventory.map(i => i.name).sort(), ["Arrows (20)", "Leather Armor", "Scimitar", "Shield", "Shortbow"]);
-    assert.equal(sheet.gold, 0.6);
+    assert.equal(sheet.gold, 3);
     assert.throws(() => lootCombatant(encounter, "Goblin", hero.name), /already been searched/);
   });
 

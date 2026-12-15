@@ -731,7 +731,7 @@ describe("magic loot blends homebrew with the SRD", () => {
   /** Plays back the given rolls, then 0. */
   const rolls = (...values: number[]) => () => values.shift() ?? 0
 
-  // Level 1: Common 50, Uncommon 30 -- 0.9 lands on Uncommon, 0.1 on Common.
+  // Level 1: Common 60, Uncommon 40 -- 0.9 lands on Uncommon, 0.1 on Common.
   test("when both have the rarity, the side roll picks homebrew below the share and the SRD above it", () => {
     assert.deepEqual(generateMagicItemLoot(1, "2024", rolls(0.9, 0.1)), { name: "Ember Charm", rarity: "Uncommon", ruleset: "2024", homebrew: true })
     const srdPick = generateMagicItemLoot(1, "2024", rolls(0.9, 0.9))

@@ -1,44 +1,32 @@
 /** Pure loot-generation logic built on srd.ts's/srd2024.ts's cached SRD data. No MCP/transport imports. */
 
+import path from "path"
+import { fileURLToPath } from "url"
+import { readJson } from "./atomicWrite.js"
 import { rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
-import { listEquipment, listMagicItems } from "./srd.js"
-import { ammunitionFor, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024 } from "./srd2024.js"
+import { findEquipment, listEquipment, listMagicItems } from "./srd.js"
+import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024 } from "./srd2024.js"
 
 export type Rarity = "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact"
 export type MagicItemRuleset = "2014" | "2024"
 
-/**
- * Relative weights for a random rarity roll among currently-eligible rarities (see
- * LEVEL_RARITY_CAPS). "Varies" -- the 7th rarity value that appears in the cached SRD magic-item
- * data -- is deliberately absent here and is never eligible for a random roll.
- */
-const RARITY_WEIGHTS: Record<Rarity, number> = {
-  Common: 50,
-  Uncommon: 30,
-  Rare: 12,
-  "Very Rare": 6,
-  Legendary: 2,
-  Artifact: 0.1,
+interface LootTables {
+  /**
+   * Rarity weights by party level, one row per tier of play (levels 1-4, 5-10, 11-16, 17-20). A rarity
+   * missing from a row can't roll at that level. "Varies" and "Artifact" never roll.
+   */
+  rarityWeightsByTier: { maxLevel: number; weights: Partial<Record<Rarity, number>> }[]
+  /** Body coins in gp: the row with the highest minCR at or below the creature's CR, dice times multiplier. */
+  creatureCoins: { minCR: number; dice: string; multiplier: number }[]
+  /** Equipment categories (2014 and 2024 names) generateEquipmentLoot never returns: mounts and vehicles. */
+  equipmentExcludedCategories: string[]
 }
 
-/**
- * Which rarities are in play at a given party level. Hardcoded DMG-derived heuristic, not
- * sourced from any cached SRD data -- same caveat as suggestEncounterDifficulty's XP-budget
- * table in encounter.ts (see ROADMAP.md). The breakpoints (4/10/16/20) are the DMG's own
- * "tiers of play" (Tier 1-4), and rarity unlocking one tier at a time (Rare at Tier 2, Very
- * Rare at Tier 3, Legendary at Tier 4) matches the DMG's magic item guidance for those tiers --
- * verified correct.
- */
-const LEVEL_RARITY_CAPS: { maxLevel: number; eligible: Rarity[] }[] = [
-  { maxLevel: 4, eligible: ["Common", "Uncommon"] },
-  { maxLevel: 10, eligible: ["Common", "Uncommon", "Rare"] },
-  { maxLevel: 16, eligible: ["Common", "Uncommon", "Rare", "Very Rare"] },
-  { maxLevel: 20, eligible: ["Common", "Uncommon", "Rare", "Very Rare", "Legendary"] },
-]
-
-function eligibleRaritiesForLevel(partyLevel: number): Rarity[] {
-  const tier = LEVEL_RARITY_CAPS.find(t => partyLevel <= t.maxLevel)
-  return tier ? tier.eligible : LEVEL_RARITY_CAPS[LEVEL_RARITY_CAPS.length - 1].eligible
+let tables: LootTables | undefined
+/** lore/loot-tables.json, read once. Our own numbers: the SRD has no treasure tables. */
+export function lootTables(): LootTables {
+  tables ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/loot-tables.json"))
+  return tables!
 }
 
 /**
@@ -80,8 +68,8 @@ export function generateMagicItemLoot(
   if (partyLevel < 1 || partyLevel > 20) {
     throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
   }
-  const eligible = eligibleRaritiesForLevel(partyLevel)
-  const rarity = weightedPick(eligible, r => RARITY_WEIGHTS[r], rng)
+  const { weights } = lootTables().rarityWeightsByTier.find(t => partyLevel <= t.maxLevel)!
+  const rarity = weightedPick(Object.keys(weights) as Rarity[], r => weights[r]!, rng)
   const pool = ruleset === "2024" ? [...listMagicItems2024(), ...COMMON_2024_EXTRAS] : listMagicItems()
   const itemsOfRarity = pool.filter(i => i.rarity === rarity)
   if (itemsOfRarity.length === 0) {
@@ -94,12 +82,21 @@ export function generateMagicItemLoot(
   return { name: item.name, rarity, ruleset, ...(item.homebrew && { homebrew: true as const }) }
 }
 
-/** Rolls a uniformly-random piece of mundane equipment, from either ruleset's cached equipment. */
+type EquipmentCategory = { category?: { name: string }; equipment_category?: { name: string } }
+
+/** Rolls a uniformly-random piece of mundane equipment, from either ruleset's cached equipment, rerolling mounts and vehicles. */
 export function generateEquipmentLoot(
   ruleset: MagicItemRuleset = "2024",
 ): { name: string; ruleset: MagicItemRuleset } {
   const pool = ruleset === "2024" ? listEquipment2024() : listEquipment()
-  return { name: uniformPick(pool).name, ruleset }
+  const find = ruleset === "2024" ? findEquipment2024 : findEquipment
+  const excluded = new Set(lootTables().equipmentExcludedCategories)
+  for (;;) {
+    const { name } = uniformPick(pool)
+    const entry = find(name) as EquipmentCategory
+    // 2024 SRD entries carry `category`; 2014 and homebrew carry `equipment_category`.
+    if (!excluded.has(entry.category?.name ?? entry.equipment_category?.name ?? "")) return { name, ruleset }
+  }
 }
 
 interface RawLootMonster {
@@ -131,16 +128,10 @@ function gearNamed(actionName: string, gear: Map<string, string>): string | unde
   return gear.get(lower) ?? (swapped ? gear.get(swapped) : undefined)
 }
 
-/**
- * Coins by challenge rating.
- * shortcut: our own curve -- the SRD has no treasure tables (same caveat as LEVEL_RARITY_CAPS);
- * move it to a data file if it needs tuning by hand.
- */
+/** Coins by challenge rating, from lootTables().creatureCoins. */
 function coinsForCR(cr: number): number {
-  const n = Math.max(1, Math.ceil(cr))
-  if (cr < 1) return rollNotation("1d6").total / 10
-  const multiplier = cr <= 4 ? 1 : cr <= 10 ? 10 : 50
-  return rollNotation(`${Math.min(n, 100)}d6`).total * multiplier
+  const row = lootTables().creatureCoins.filter(r => r.minCR <= cr).at(-1)!
+  return rollNotation(row.dice).total * row.multiplier
 }
 
 /**

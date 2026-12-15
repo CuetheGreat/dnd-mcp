@@ -1,0 +1,41 @@
+{
+  "rarityWeightsByTier": [
+    { "maxLevel": 4, "weights": { "Common": 60, "Uncommon": 40 } },
+    { "maxLevel": 10, "weights": { "Common": 35, "Uncommon": 50, "Rare": 15 } },
+    { "maxLevel": 16, "weights": { "Common": 5, "Uncommon": 35, "Rare": 45, "Very Rare": 15 } },
+    { "maxLevel": 20, "weights": { "Uncommon": 20, "Rare": 35, "Very Rare": 33, "Legendary": 12 } }
+  ],
+  "creatureCoins": [
+    { "minCR": 0, "dice": "1d6", "multiplier": 0.1 },
+    { "minCR": 0.125, "dice": "1d6", "multiplier": 0.25 },
+    { "minCR": 0.25, "dice": "1d6", "multiplier": 0.5 },
+    { "minCR": 0.5, "dice": "1d6", "multiplier": 1 },
+    { "minCR": 1, "dice": "2d6", "multiplier": 1 },
+    { "minCR": 2, "dice": "3d6", "multiplier": 1 },
+    { "minCR": 3, "dice": "4d6", "multiplier": 1 },
+    { "minCR": 4, "dice": "5d6", "multiplier": 1 },
+    { "minCR": 5, "dice": "7d6", "multiplier": 1 },
+    { "minCR": 6, "dice": "10d6", "multiplier": 1 },
+    { "minCR": 7, "dice": "13d6", "multiplier": 1 },
+    { "minCR": 8, "dice": "18d6", "multiplier": 1 },
+    { "minCR": 9, "dice": "24d6", "multiplier": 1 },
+    { "minCR": 10, "dice": "32d6", "multiplier": 1 },
+    { "minCR": 11, "dice": "4d6", "multiplier": 10 },
+    { "minCR": 12, "dice": "6d6", "multiplier": 10 },
+    { "minCR": 13, "dice": "8d6", "multiplier": 10 },
+    { "minCR": 14, "dice": "10d6", "multiplier": 10 },
+    { "minCR": 15, "dice": "14d6", "multiplier": 10 },
+    { "minCR": 16, "dice": "19d6", "multiplier": 10 },
+    { "minCR": 17, "dice": "26d6", "multiplier": 10 },
+    { "minCR": 18, "dice": "34d6", "multiplier": 10 },
+    { "minCR": 19, "dice": "47d6", "multiplier": 10 },
+    { "minCR": 20, "dice": "63d6", "multiplier": 10 },
+    { "minCR": 21, "dice": "7d6", "multiplier": 100 },
+    { "minCR": 22, "dice": "8d6", "multiplier": 100 },
+    { "minCR": 24, "dice": "10d6", "multiplier": 100 },
+    { "minCR": 26, "dice": "12d6", "multiplier": 100 },
+    { "minCR": 28, "dice": "14d6", "multiplier": 100 },
+    { "minCR": 30, "dice": "16d6", "multiplier": 100 }
+  ],
+  "equipmentExcludedCategories": ["Mounts and Vehicles", "Mount", "Land Vehicle", "Waterborne Vehicle", "Wondrous Item"]
+}

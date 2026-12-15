@@ -243,8 +243,11 @@ const AMMO_PACKS = new Map([["arrow", "Arrows (20)"], ["bolt", "Bolts (20)"], ["
 
 /** The 2024 equipment pack a weapon fires, from its Ammunition detail ("Range 150/600; Arrow" -> "Arrows (20)"), if any. */
 export function ammunitionFor(weaponName: string): string | undefined {
-  const detail = exactWeapon(weaponName)?.properties?.find(p => p.property?.name === "Ammunition")?.detail
-  return AMMO_PACKS.get(detail?.split(";")[1]?.trim().toLowerCase() ?? "")
+  const properties = exactWeapon(weaponName)?.properties
+  const ammo = properties?.find(p => p.property?.name === "Ammunition")?.detail?.split(";")[1]?.trim().toLowerCase() ?? ""
+  // The Pistol and Musket fire Bullets too; a Loading bullet weapon is a firearm, the Sling isn't.
+  if (ammo === "bullet" && properties!.some(p => p.property?.name === "Loading")) return "Bullets, Firearm (10)"
+  return AMMO_PACKS.get(ammo)
 }
 
 /** A 2024 SRD magic item built on a base weapon ("Flame Tongue Longsword", "Battleaxe (+1)"), by exact name. */

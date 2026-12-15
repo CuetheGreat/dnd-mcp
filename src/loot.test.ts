@@ -1,9 +1,10 @@
 import "./testDataDir.js";
 import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { generateMagicItemLoot, generateEquipmentLoot, lootCreature } from "./loot.js";
-import { findMonster, listMagicItems, listEquipment } from "./srd.js";
-import { listMagicItems2024, listEquipment2024 } from "./srd2024.js";
+import { generateMagicItemLoot, generateEquipmentLoot, lootCreature, lootTables } from "./loot.js";
+import { parseNotation } from "./dice.js";
+import { findMonster, findEquipment, listMagicItems, listEquipment } from "./srd.js";
+import { ammunitionFor, findEquipment2024, listMagicItems2024, listEquipment2024 } from "./srd2024.js";
 
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
 const MAGIC_ITEM_NAMES = new Set(listMagicItems().map(i => i.name));
@@ -62,6 +63,13 @@ describe("generateMagicItemLoot", () => {
       assert.notEqual(generateMagicItemLoot(16).rarity, "Legendary");
     }
   });
+
+  test("Common never rolls at level 17+", () => {
+    for (let i = 0; i < 100; i++) {
+      assert.notEqual(generateMagicItemLoot(17).rarity, "Common");
+      assert.notEqual(generateMagicItemLoot(20, "2014").rarity, "Common");
+    }
+  });
 });
 
 describe("generateMagicItemLoot with ruleset: \"2014\"", () => {
@@ -102,6 +110,20 @@ describe("generateEquipmentLoot", () => {
     assert.equal(generateEquipmentLoot("2014").ruleset, "2014");
     assert.equal(generateEquipmentLoot("2024").ruleset, "2024");
   });
+});
+
+describe("generateEquipmentLoot never drops a mount or vehicle", () => {
+  for (const [ruleset, find] of [["2014", findEquipment], ["2024", findEquipment2024]] as const) {
+    test(`${ruleset}: 300 rolls`, () => {
+      const excluded = new Set(lootTables().equipmentExcludedCategories);
+      for (let i = 0; i < 300; i++) {
+        const { name } = generateEquipmentLoot(ruleset);
+        const entry = find(name) as { category?: { name: string }; equipment_category?: { name: string } };
+        const category = entry.category?.name ?? entry.equipment_category?.name;
+        assert.ok(category && !excluded.has(category), `${name} (${category})`);
+      }
+    });
+  }
 });
 
 describe("generateEquipmentLoot with ruleset: \"2014\"", () => {
@@ -150,9 +172,16 @@ describe("lootCreature", () => {
 
   test("coins grow with challenge rating", () => {
     high();
-    assert.equal(lootCreature(findMonster("goblin")).gp, 0.6); // CR 1/4: 1d6 sp
-    assert.equal(lootCreature(findMonster("bandit-captain")).gp, 12); // CR 2: 2d6 gp
-    assert.equal(lootCreature(findMonster("gladiator")).gp, 300); // CR 5: 5d6 x 10 gp
+    assert.equal(lootCreature(findMonster("goblin")).gp, 3); // CR 1/4: 1d6 x 0.5 gp
+    assert.equal(lootCreature(findMonster("bandit-captain")).gp, 18); // CR 2: 3d6 gp
+    assert.equal(lootCreature(findMonster("gladiator")).gp, 42); // CR 5: 7d6 gp
+  });
+
+  test("a Pistol or Musket drops firearm bullets, a Sling drops sling bullets", () => {
+    assert.equal(ammunitionFor("Pistol"), "Bullets, Firearm (10)");
+    assert.equal(ammunitionFor("Musket"), "Bullets, Firearm (10)");
+    assert.equal(ammunitionFor("Sling"), "Bullets, Sling (20)");
+    assert.ok(EQUIPMENT_NAMES_2024.has("Bullets, Firearm (10)"));
   });
 
   test("a coin carrier can carry a magic item", () => {
@@ -161,5 +190,26 @@ describe("lootCreature", () => {
     assert.equal(magic.length, 1);
     assert.ok(MAGIC_ITEM_NAMES_2024.has(magic[0].name));
     assert.equal(magic[0].ruleset, "2024");
+  });
+});
+
+describe("lore/loot-tables.json", () => {
+  const { creatureCoins, rarityWeightsByTier } = lootTables();
+
+  test("every coin row's dice parse", () => {
+    for (const row of creatureCoins) assert.doesNotThrow(() => parseNotation(row.dice), row.dice);
+  });
+
+  test("coin averages strictly increase, never more than 2.5x a step", () => {
+    const avg = (r: (typeof creatureCoins)[number]) => parseNotation(r.dice).count * 3.5 * r.multiplier;
+    for (let i = 1; i < creatureCoins.length; i++) {
+      const [lo, hi] = [avg(creatureCoins[i - 1]), avg(creatureCoins[i])];
+      assert.ok(creatureCoins[i].minCR > creatureCoins[i - 1].minCR);
+      assert.ok(hi > lo && hi / lo <= 2.5, `CR ${creatureCoins[i].minCR}: ${lo} -> ${hi}`);
+    }
+  });
+
+  test("the rarity tiers cover levels 1-20", () => {
+    assert.deepEqual(rarityWeightsByTier.map(t => t.maxLevel), [4, 10, 16, 20]);
   });
 });
