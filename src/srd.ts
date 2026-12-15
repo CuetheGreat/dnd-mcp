@@ -211,12 +211,17 @@ export function resaleValueInGold(itemName: string): number {
 /** Top of each rarity's value band in the 2014 DMG's Selling Treasure table; artifacts and "varies" have no price. */
 const RARITY_VALUE_GP: Record<string, number> = { common: 100, uncommon: 500, rare: 5000, "very rare": 50000, legendary: 200000 }
 
+/** A gem or art object as generate_hoard names it: "<description> (250 gp)". */
+const VALUABLE_RE = /\((\d+) gp\)$/
+
 /**
- * An item's market value in gp: its SRD equipment cost, else its magic-item rarity's top value
- * (homebrew included), else the same from the 2024 SRD (2024-only names such as "Light Crossbow");
- * undefined when none is known. Exact names only, as resaleValueInGold.
+ * An item's market value in gp: a valuable's trailing "(N gp)", else its SRD equipment cost, else its
+ * magic-item rarity's top value (homebrew included), else the same from the 2024 SRD (2024-only names
+ * such as "Light Crossbow"); undefined when none is known. Exact names only, as resaleValueInGold.
  */
 export function itemValueInGold(itemName: string): number | undefined {
+  const valuable = VALUABLE_RE.exec(itemName)
+  if (valuable) return Number(valuable[1])
   try {
     return resaleValueInGold(itemName) * 2
   } catch {
@@ -245,8 +250,9 @@ function itemValue2024(itemName: string): number | undefined {
 export const UNPRICED_SALE_LIMIT_GP = 500
 
 /**
- * What a character gets for selling an item: half its market value (5e convention). A requested
- * price may be lower (a bad deal) but never higher; with no known value it's required and capped.
+ * What a character gets for selling an item: half its market value (5e convention), or all of it for
+ * a gem or art object ("(N gp)" name). A requested price may be lower (a bad deal) but never higher;
+ * with no known value it's required and capped.
  */
 export function salePrice(itemName: string, requested?: number): number {
   const value = itemValueInGold(itemName)
@@ -255,9 +261,9 @@ export function salePrice(itemName: string, requested?: number): number {
     if (requested > UNPRICED_SALE_LIMIT_GP) throw new Error(`"${itemName}" has no catalog price, so a sale is capped at ${UNPRICED_SALE_LIMIT_GP} gp; got ${requested}.`)
     return requested
   }
-  const fair = value / 2
+  const fair = VALUABLE_RE.test(itemName) ? value : value / 2
   if (requested !== undefined && requested > fair) {
-    throw new Error(`"${itemName}" sells for at most ${fair} gp (half its ${value} gp value); got ${requested}.`)
+    throw new Error(`"${itemName}" sells for at most ${fair} gp (${fair === value ? "its full" : "half its"} ${value} gp value); got ${requested}.`)
   }
   return requested ?? fair
 }

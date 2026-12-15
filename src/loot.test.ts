@@ -1,11 +1,11 @@
 import "./testDataDir.js";
 import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { generateMagicItemLoot, generateEquipmentLoot, inventoryName, lootCreature, lootTables, scrollSpellLevel } from "./loot.js";
+import { generateHoard, generateMagicItemLoot, generateEquipmentLoot, HOARD_SIZES, inventoryName, lootCreature, lootTables, scrollSpellLevel } from "./loot.js";
 import { parseNotation } from "./dice.js";
 import { findMonster, findEquipment, listMagicItems, listEquipment } from "./srd.js";
 import { ammunitionFor, findEquipment2024, listMagicItems2024, listEquipment2024, spellsOfLevel2024 } from "./srd2024.js";
-import { lootLine } from "./summary.js";
+import { hoardLine, lootLine } from "./summary.js";
 
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
 const MAGIC_ITEM_NAMES = new Set(listMagicItems().map(i => i.name));
@@ -258,5 +258,83 @@ describe("lore/loot-tables.json", () => {
 
   test("the rarity tiers cover levels 1-20", () => {
     assert.deepEqual(rarityWeightsByTier.map(t => t.maxLevel), [4, 10, 16, 20]);
+  });
+
+  test("hoard dice parse, its tiers cover levels 1-20, and every valuable value has descriptions", () => {
+    const { hoard } = lootTables();
+    for (const dice of [...Object.values(hoard.valuableCount), ...Object.values(hoard.magicItemCount), ...hoard.tiers.flatMap(t => Object.values(t.coins).map(c => c.dice))]) {
+      assert.doesNotThrow(() => parseNotation(dice), dice);
+    }
+    assert.deepEqual(hoard.tiers.map(t => t.maxLevel), [4, 10, 16, 20]);
+    for (const value of hoard.tiers.flatMap(t => t.valuableValues)) assert.ok(hoard.valuables[value]?.length >= 5, `${value} gp`);
+  });
+});
+
+describe("generateHoard", () => {
+  const { hoard: table } = lootTables();
+  const LEVELS = [1, 5, 11, 17];
+
+  test("a given size is kept, an omitted one is rolled", () => {
+    assert.deepEqual([generateHoard(3, { size: "hoard" }).size, generateHoard(3, { size: "hoard" }).sizeRolled], ["hoard", false]);
+    const rolled = generateHoard(3);
+    assert.ok(HOARD_SIZES.includes(rolled.size) && rolled.sizeRolled);
+    assert.equal(generateHoard(3, {}, () => 0).size, "pocket");
+    assert.equal(generateHoard(3, {}, () => 0.999).size, "legendary");
+    assert.throws(() => generateHoard(0), /partyLevel must be between 1 and 20/);
+  });
+
+  test("coins run from all ones to all sixes of the table's dice for each tier and size", () => {
+    for (const level of LEVELS) {
+      const tier = table.tiers.find(t => level <= t.maxLevel)!;
+      for (const size of HOARD_SIZES) {
+        const { dice, multiplier } = tier.coins[size];
+        const { count } = parseNotation(dice);
+        assert.equal(generateHoard(level, { size }, () => 0).gp, count * multiplier, `level ${level} ${size} low`);
+        assert.equal(generateHoard(level, { size }, () => 0.999).gp, count * 6 * multiplier, `level ${level} ${size} high`);
+      }
+    }
+  });
+
+  test("valuables have the tier's values, a table description, and a (N gp) name, unrepeated where the value allows", () => {
+    for (const level of LEVELS) {
+      const allowed = table.tiers.find(t => level <= t.maxLevel)!.valuableValues;
+      for (let i = 0; i < 5; i++) {
+        const { valuables } = generateHoard(level, { size: "legendary" });
+        for (const v of valuables) {
+          assert.ok(allowed.includes(v.gp), `${v.gp} at level ${level}`);
+          assert.ok(v.name.endsWith(` (${v.gp} gp)`), v.name);
+          assert.ok(table.valuables[v.gp].includes(v.name.replace(/ \(\d+ gp\)$/, "")), v.name);
+        }
+        for (const value of allowed) {
+          const names = valuables.filter(v => v.gp === value).map(v => v.name);
+          assert.equal(new Set(names).size, Math.min(names.length, table.valuables[value].length));
+        }
+      }
+    }
+  });
+
+  test("a pocket can hold nothing but coins", () => {
+    const pocket = generateHoard(1, { size: "pocket" }, () => 0);
+    assert.deepEqual([pocket.gp, pocket.valuables, pocket.items], [3, [], []]);
+  });
+
+  test("magic item counts follow the table's dice", () => {
+    assert.equal(generateHoard(1, { size: "legendary" }, () => 0).items.length, 3);
+    assert.equal(generateHoard(1, { size: "legendary" }, () => 0.999).items.length, 6);
+    assert.equal(generateHoard(1, { size: "stash" }, () => 0.999).items.length, 2);
+    assert.equal(generateHoard(1, { size: "pocket" }, () => 0.999).items.length, 1);
+    for (const item of generateHoard(12, { size: "hoard" }).items) assert.ok(MAGIC_ITEM_NAMES_2024.has(item.name), item.name);
+  });
+
+  test("hoardLine shows size, coins, valuables and items", () => {
+    const line = hoardLine({
+      size: "stash",
+      sizeRolled: true,
+      gp: 85,
+      valuables: [{ name: "A jade hairpin carved as a coiled river eel (25 gp)" }],
+      items: [{ name: "Spell Scroll", rarity: "Common", spell: "Sleep" }],
+    }, "Thorn");
+    assert.equal(line, "Stash (rolled): 85 gp; A jade hairpin carved as a coiled river eel (25 gp); Spell Scroll (common magic item, Sleep) → Thorn");
+    assert.equal(hoardLine({ size: "hoard", sizeRolled: false, gp: 0, valuables: [], items: [] }), "Hoard: nothing of value");
   });
 });

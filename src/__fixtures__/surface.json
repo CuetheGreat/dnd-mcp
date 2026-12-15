@@ -63,6 +63,7 @@
     "encounter_set_zone",
     "end_encounter",
     "generate_companion",
+    "generate_hoard",
     "generate_loot",
     "get_campaign",
     "get_character",

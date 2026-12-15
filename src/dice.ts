@@ -40,8 +40,8 @@ export function parseNotation(notation: string): ParsedNotation {
 }
 
 /** Rolls a single die with the given number of sides. */
-export function rollDie(sides: number): number {
-  return Math.floor(Math.random() * sides) + 1
+export function rollDie(sides: number, rng: Rng = Math.random): number {
+  return Math.floor(rng() * sides) + 1
 }
 
 export interface RollResult {
@@ -52,9 +52,9 @@ export interface RollResult {
 }
 
 /** Rolls dice notation (e.g. "3d6+2") and returns the individual rolls plus the total. */
-export function rollNotation(notation: string): RollResult {
+export function rollNotation(notation: string, rng: Rng = Math.random): RollResult {
   const { count, sides, modifier } = parseNotation(notation)
-  const rolls = Array.from({ length: count }, () => rollDie(sides))
+  const rolls = Array.from({ length: count }, () => rollDie(sides, rng))
   const total = rolls.reduce((sum, r) => sum + r, 0) + modifier
   return { notation, rolls, modifier, total }
 }

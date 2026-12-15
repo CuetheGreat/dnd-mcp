@@ -43,6 +43,14 @@ interface LootTables {
   creatureCoins: { minCR: number; dice: string; multiplier: number }[]
   /** Equipment categories (2014 and 2024 names) generateEquipmentLoot never returns: mounts and vehicles. */
   equipmentExcludedCategories: string[]
+  /** generate_hoard: dice by size, coins and valuable values by tier, and gem/art descriptions by gp value. */
+  hoard: {
+    sizeWeights: Record<HoardSize, number>
+    valuableCount: Record<HoardSize, string>
+    magicItemCount: Record<HoardSize, string>
+    tiers: { maxLevel: number; coins: Record<HoardSize, { dice: string; multiplier: number }>; valuableValues: number[] }[]
+    valuables: Record<string, string[]>
+  }
 }
 
 let tables: LootTables | undefined
@@ -192,4 +200,46 @@ export function lootCreature(raw: unknown): CreatureLoot {
     items.push(item)
   }
   return { creature: monster.name, items, gp: Math.round(coinsForCR(cr) * 100) / 100 }
+}
+
+export const HOARD_SIZES = ["pocket", "stash", "hoard", "legendary"] as const
+export type HoardSize = (typeof HOARD_SIZES)[number]
+
+export interface Hoard {
+  size: HoardSize
+  sizeRolled: boolean
+  /** Coins, in gp. */
+  gp: number
+  /** Gems and art objects, named "<description> (<N> gp)" so sell_item pays their full value. */
+  valuables: { name: string; gp: number }[]
+  items: LootItem[]
+}
+
+/**
+ * A treasure pile (lair, chest, cache, quest reward) for `partyLevel`: coins by tier and size, gems
+ * and art objects of the tier's values, and magic items from generateMagicItemLoot. Size is rolled
+ * by lootTables().hoard.sizeWeights when omitted.
+ */
+export function generateHoard(
+  partyLevel: number,
+  { size, ruleset = "2024" }: { size?: HoardSize; ruleset?: MagicItemRuleset } = {},
+  rng: Rng = Math.random,
+): Hoard {
+  if (partyLevel < 1 || partyLevel > 20) throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
+  const table = lootTables().hoard
+  const chosen = size ?? weightedPick([...HOARD_SIZES], s => table.sizeWeights[s], rng)
+  const tier = table.tiers.find(t => partyLevel <= t.maxLevel)!
+  const count = (notation: string) => Math.max(0, rollNotation(notation, rng).total)
+  const gp = rollNotation(tier.coins[chosen].dice, rng).total * tier.coins[chosen].multiplier
+  const used = new Set<string>()
+  const valuables = Array.from({ length: count(table.valuableCount[chosen]) }, () => {
+    const value = uniformPick(tier.valuableValues, rng)
+    const all = table.valuables[value]
+    const fresh = all.filter(d => !used.has(d))
+    const description = uniformPick(fresh.length > 0 ? fresh : all, rng)
+    used.add(description)
+    return { name: `${description} (${value} gp)`, gp: value }
+  })
+  const items = Array.from({ length: count(table.magicItemCount[chosen]) }, () => generateMagicItemLoot(partyLevel, ruleset, rng))
+  return { size: chosen, sizeRolled: size === undefined, gp, valuables, items }
 }

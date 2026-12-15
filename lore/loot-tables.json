@@ -37,5 +37,104 @@
     { "minCR": 28, "dice": "14d6", "multiplier": 100 },
     { "minCR": 30, "dice": "16d6", "multiplier": 100 }
   ],
-  "equipmentExcludedCategories": ["Mounts and Vehicles", "Mount", "Land Vehicle", "Waterborne Vehicle", "Wondrous Item"]
+  "equipmentExcludedCategories": ["Mounts and Vehicles", "Mount", "Land Vehicle", "Waterborne Vehicle", "Wondrous Item"],
+  "hoard": {
+    "sizeWeights": { "pocket": 40, "stash": 35, "hoard": 20, "legendary": 5 },
+    "valuableCount": { "pocket": "1d2-1", "stash": "1d4", "hoard": "1d6+1", "legendary": "2d6" },
+    "magicItemCount": { "pocket": "1d4-3", "stash": "1d2", "hoard": "1d3+1", "legendary": "1d4+2" },
+    "tiers": [
+      {
+        "maxLevel": 4,
+        "coins": { "pocket": { "dice": "3d6", "multiplier": 1 }, "stash": { "dice": "4d6", "multiplier": 5 }, "hoard": { "dice": "6d6", "multiplier": 20 }, "legendary": { "dice": "6d6", "multiplier": 50 } },
+        "valuableValues": [10, 25, 50]
+      },
+      {
+        "maxLevel": 10,
+        "coins": { "pocket": { "dice": "3d6", "multiplier": 10 }, "stash": { "dice": "4d6", "multiplier": 25 }, "hoard": { "dice": "6d6", "multiplier": 100 }, "legendary": { "dice": "8d6", "multiplier": 200 } },
+        "valuableValues": [25, 50, 100, 250]
+      },
+      {
+        "maxLevel": 16,
+        "coins": { "pocket": { "dice": "3d6", "multiplier": 50 }, "stash": { "dice": "4d6", "multiplier": 150 }, "hoard": { "dice": "6d6", "multiplier": 500 }, "legendary": { "dice": "8d6", "multiplier": 1000 } },
+        "valuableValues": [250, 500, 750, 1000]
+      },
+      {
+        "maxLevel": 20,
+        "coins": { "pocket": { "dice": "3d6", "multiplier": 200 }, "stash": { "dice": "4d6", "multiplier": 600 }, "hoard": { "dice": "8d6", "multiplier": 1000 }, "legendary": { "dice": "10d6", "multiplier": 3000 } },
+        "valuableValues": [750, 1000, 2500, 5000]
+      }
+    ],
+    "valuables": {
+      "10": [
+        "A chip of banded agate worn smooth by a river",
+        "A cloudy blue quartz no bigger than a thumbnail",
+        "A tin brooch shaped like a sleeping fox",
+        "A glossy lump of hematite, black as wet ink",
+        "A copper thimble etched with a ring of wheat ears"
+      ],
+      "25": [
+        "A jade hairpin carved as a coiled river eel",
+        "A palm-sized cut of rose quartz",
+        "A painted wooden icon of a saint with a chipped halo",
+        "A string of freshwater pearls, two of them lopsided",
+        "A silver-backed hand mirror with a cracked corner"
+      ],
+      "50": [
+        "A dark green bloodstone flecked with red",
+        "A carnelian set in a plain bronze ring",
+        "A small brass astrolabe missing one arm",
+        "A milky moonstone with a blue sheen",
+        "An ivory comb carved with leaping deer"
+      ],
+      "100": [
+        "A violet amethyst cut into a teardrop",
+        "A garnet the color of dark wine",
+        "A silver cup ringed with running hounds",
+        "A silk scarf embroidered with wading herons",
+        "A coral pendant shaped like a curling wave"
+      ],
+      "250": [
+        "A gold locket holding a lock of red hair",
+        "A green tourmaline, long and narrow as a finger bone",
+        "An enameled silver snuffbox showing a sea battle",
+        "A sphere of polished jet held in a silver claw",
+        "A small oil portrait of a stern noblewoman in a gilt frame"
+      ],
+      "500": [
+        "A golden topaz the size of a quail's egg",
+        "A perfectly round black pearl",
+        "A gold-threaded tapestry of a wolf hunt, rolled tight",
+        "A carved ivory chess set missing one knight",
+        "A pair of electrum bracers chased with climbing vines"
+      ],
+      "750": [
+        "A deep blue spinel cut with a hundred facets",
+        "A gold pitcher with a stopper shaped like a swan's head",
+        "A silver music box that plays the first bars of a lullaby",
+        "A fire opal that flickers orange in candlelight",
+        "A jade funeral mask inlaid with mother-of-pearl"
+      ],
+      "1000": [
+        "A flawless aquamarine the color of shallow sea",
+        "A nine-pointed gold crown with one point bent",
+        "A blue sapphire set in a heavy platinum ring",
+        "A painted silk fan showing a mountain shrine in gold leaf",
+        "A ceremonial dagger, too soft to fight with, studded with garnets"
+      ],
+      "2500": [
+        "A fist-sized emerald with a single hairline fracture",
+        "A gold reliquary holding a saint's finger bone",
+        "A platinum torc set with polished moonstones",
+        "A star sapphire whose six-rayed star slides with the light",
+        "A jade scepter capped with a sun of beaten gold"
+      ],
+      "5000": [
+        "A flawless blue-white diamond the size of a walnut",
+        "A ruby so dark it looks black until held to a flame",
+        "A golden idol of a many-armed goddess with emerald eyes",
+        "A crown of platinum leaves dusted with tiny diamonds",
+        "A jacinth that glows orange like a banked coal"
+      ]
+    }
+  }
 }

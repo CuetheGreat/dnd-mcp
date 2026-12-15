@@ -92,11 +92,21 @@ export function turnLine(state: {
   return `Round ${state.round}: ${state.current.name}'s turn (${state.current.hp}/${state.current.maxHp} HP).${next}`
 }
 
+type LootedItem = { name: string; rarity?: string; spell?: string }
+const lootedItemText = (i: LootedItem) => (i.rarity ? `${i.name} (${i.rarity.toLowerCase()} magic item${i.spell ? `, ${i.spell}` : ""})` : i.name)
+
 /** "Goblin carried: Scimitar, Leather Armor, 4 sp → Thorn" -- coins under 1 gp shown as sp. */
-export function lootLine(loot: { creature: string; items: { name: string; rarity?: string; spell?: string }[]; gp: number }, lootedBy?: string): string {
+export function lootLine(loot: { creature: string; items: LootedItem[]; gp: number }, lootedBy?: string): string {
   const coins = loot.gp <= 0 ? [] : [loot.gp < 1 ? `${Math.round(loot.gp * 10)} sp` : `${loot.gp} gp`]
-  const things = [...loot.items.map(i => (i.rarity ? `${i.name} (${i.rarity.toLowerCase()} magic item${i.spell ? `, ${i.spell}` : ""})` : i.name)), ...coins]
+  const things = [...loot.items.map(lootedItemText), ...coins]
   return `${loot.creature} carried: ${things.length > 0 ? things.join(", ") : "nothing of value"}${lootedBy && things.length > 0 ? ` → ${lootedBy}` : ""}`
+}
+
+/** "Stash (rolled): 85 gp; A jade hairpin carved as a coiled river eel (25 gp); Cloak of Billowing (common magic item) → Thorn". */
+export function hoardLine(hoard: { size: string; sizeRolled: boolean; gp: number; valuables: { name: string }[]; items: LootedItem[] }, takenBy?: string): string {
+  const things = [...(hoard.gp > 0 ? [`${hoard.gp} gp`] : []), ...hoard.valuables.map(v => v.name), ...hoard.items.map(lootedItemText)]
+  const size = `${hoard.size[0].toUpperCase()}${hoard.size.slice(1)}${hoard.sizeRolled ? " (rolled)" : ""}`
+  return `${size}: ${things.length > 0 ? things.join("; ") : "nothing of value"}${takenBy && things.length > 0 ? ` → ${takenBy}` : ""}`
 }
 
 /** 'Oracle (even): "Is the bridge guarded?" d100 44 → yes, but. Event (chaos 5): npc acts | spark: Betray / Supplies'. */

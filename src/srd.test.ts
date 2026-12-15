@@ -168,6 +168,14 @@ describe("item pricing", () => {
     assert.equal(salePrice("Ring of Protection"), 2500);
   });
 
+  test("a gem or art object is worth its (N gp) and sells for all of it", () => {
+    const gem = "A jade hairpin carved as a coiled river eel (25 gp)";
+    assert.equal(itemValueInGold(gem), 25);
+    assert.equal(salePrice(gem), 25);
+    assert.equal(salePrice(gem, 20), 20);
+    assert.throws(() => salePrice(gem, 26), /at most 25 gp \(its full 25 gp value\)/);
+  });
+
   test("an unpriced item needs a price, capped", () => {
     assert.throws(() => salePrice("Not A Real Thing"), /pass "price"/);
     assert.equal(salePrice("Not A Real Thing", 500), 500);

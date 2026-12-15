@@ -86,7 +86,7 @@ import {
   flavorForGenericCheck,
   flavorForRoll,
 } from "./flavor.js"
-import { generateEquipmentLoot, generateMagicItemLoot, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
+import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
 import {
   findCondition,
   findMonsterExact,
@@ -96,7 +96,7 @@ import {
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
 import { HOMEBREW_KINDS, type HomebrewKind, addHomebrew, armorInput, backgroundInput, isCharacterKind, itemInput, monsterInput, removeHomebrew, speciesInput, subclassInput, weaponInput } from "./homebrew.js"
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hoardLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
 import { rollEncounter, rollNPC } from "./randomTables.js"
 import { TEMPOS, afterFight, encounterClockView, newClock } from "./encounterClock.js"
 import { runEncounterCheck } from "./threats.js"
@@ -1658,6 +1658,30 @@ server.registerTool(
 )
 
 server.registerTool(
+  "generate_hoard",
+  {
+    title: "Generate a treasure pile",
+    description:
+      "Rolls a treasure pile for a given party level: a lair, chest, cache, quest reward or found stash (not a body -- that's loot_creature). " +
+      "Coins scale with the party's tier and the size (pocket, stash, hoard or legendary; rolled when omitted, mostly small), plus gems and art objects " +
+      'named "<description> (N gp)" (sell_item pays their full value) and magic items rolled as generate_loot does. Pass characterName to put ' +
+      "everything on that character's sheet (coins into gold). Returns a line to show the player: show it and don't add to it.",
+    inputSchema: z.object({
+      partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- sets the tier of coins, valuables and magic items"),
+      size: z.enum(HOARD_SIZES).optional().describe("pocket, stash, hoard or legendary; omit to roll it"),
+      ruleset: z.enum(["2014", "2024"]).default("2024").describe("Which SRD cache the magic items come from"),
+      characterName: z.string().optional().describe("If given, deposit the coins, valuables and items with this saved character"),
+    }).strict(),
+  },
+  async ({ partyLevel, size, ruleset, characterName }) => {
+    const character = characterName ? loadOrThrow(characterName) : undefined
+    const hoard = generateHoard(partyLevel, { size, ruleset })
+    if (character) depositLoot({ items: [...hoard.items, ...hoard.valuables.map(v => ({ name: v.name }))], gp: hoard.gp }, character, currentEncounter)
+    return reply(hoardLine(hoard, characterName), { ...hoard, ...(characterName ? { characterName } : {}) })
+  },
+)
+
+server.registerTool(
   "loot_creature",
   {
     title: "Search a defeated creature",
@@ -2455,7 +2479,7 @@ server.registerTool(
       "On a fight it rolls a lighter-than-planned group (pass type, an SRD monster type, to fit the place), a 2d6 reaction and a distance: play the reaction, " +
       "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. " +
       "Otherwise a d8 picks what turns up: quiet, signs (traces of signsOf -- the next fight is those creatures), a hazard or a discovery (build the scene from prompt; " +
-      "a discovery's treasure comes from generate_loot only when searched), a stranger (voice them; add_npc if they matter), or a story thread: an active threat " +
+      "a discovery's treasure comes from generate_hoard only when searched), a stranger (voice them; add_npc if they matter), or a story thread: an active threat " +
       "escalates a stage, reaches its climax, or -- when none is left -- a successor threat is added to the campaign. Play every result; none is filler. " +
       "Wanderers carry only what loot_creature finds on the bodies; if the party sneaks or talks past one, award_xp. Every call changes the campaign, so never reroll.",
     inputSchema: z.object({

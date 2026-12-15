@@ -29,7 +29,7 @@ import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, rollNo
 import { Encounter, type Combatant, type EncounterSnapshot, type TurnState } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
-import { inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
+import { inventoryName, lootCreature, type CreatureLoot, type LootItem } from "./loot.js"
 import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
 import { exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
@@ -1143,8 +1143,8 @@ export function lootCombatant(encounter: Encounter, name: string, lootedBy?: str
   return loot
 }
 
-/** Puts looted items and coins on a saved character's sheet (and the fight, if they're in it). */
-export function depositLoot(loot: CreatureLoot, character: Character, encounter: Encounter | null): void {
+/** Puts looted items and coins on a saved character's sheet (and the fight, if they're in it). An item without a ruleset (a hoard's gem) goes on as a plain item. */
+export function depositLoot(loot: { items: (Omit<LootItem, "ruleset"> & { ruleset?: LootItem["ruleset"] })[]; gp: number }, character: Character, encounter: Encounter | null): void {
   for (const item of loot.items) addItemFromCatalog(character, { name: inventoryName(item), ruleset: item.ruleset })
   if (loot.gp > 0) character.addGold(loot.gp)
   save(character)

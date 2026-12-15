@@ -10,6 +10,7 @@ import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
 import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
+import { generateHoard, inventoryName } from "./loot.js";
 import os from "os";
 import { Campaign } from "./campaign.js";
 
@@ -738,6 +739,18 @@ test("a looted spell scroll goes on the sheet under its spell", () => {
   const c = persisted("Loot Scroll");
   depositLoot({ creature: "Mage", items: [{ name: "Spell Scroll", ruleset: "2024", rarity: "Common", spell: "Sleep" }], gp: 0 }, c, null);
   assert.deepEqual(load(c.name).inventory.map(i => i.name), ["Spell Scroll: Sleep"]);
+});
+
+test("a deposited hoard puts its coins, valuables and items on the sheet", () => {
+  const c = persisted("Hoard Taker");
+  const hoard = generateHoard(5, { size: "legendary" });
+  depositLoot({ items: [...hoard.items, ...hoard.valuables.map(v => ({ name: v.name }))], gp: hoard.gp }, c, null);
+  const saved = load(c.name);
+  assert.equal(saved.gold, hoard.gp);
+  const names = saved.inventory.map(i => i.name);
+  for (const v of hoard.valuables) assert.ok(names.includes(v.name), v.name);
+  for (const item of hoard.items) assert.ok(names.includes(inventoryName(item)), item.name);
+  assert.ok(hoard.valuables.length > 0 && hoard.items.length > 0);
 });
 
 describe("turn order and action economy", () => {
