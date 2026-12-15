@@ -28,7 +28,8 @@ describe("rollStrength", () => {
     assert.deepEqual(rollStrength(2, d20s(3, 19)), { strength: "legendary", locked: true, unlimited: false })
     assert.deepEqual(rollStrength(2, d20s(2, 4)), { strength: "minor", locked: false, unlimited: false })
     assert.deepEqual(rollStrength(1, d20s(1, 1)), { strength: "minor", locked: false, unlimited: false }, "never below minor")
-    assert.deepEqual(rollStrength(4, d20s(20, 1)), { strength: "mythic", locked: false, unlimited: true }, "tier 4's top roll drops the limit")
+    assert.deepEqual(rollStrength(4, d20s(20, 1)), { strength: "mythic", locked: false, unlimited: false }, "one high die keeps the limit")
+    assert.deepEqual(rollStrength(4, d20s(18, 19)), { strength: "mythic", locked: false, unlimited: true }, "both dice 18+ drop the limit")
   })
 
   test("advantage leans high: a step up is far likelier than a step down", () => {
@@ -66,8 +67,16 @@ describe("generateMcGuffin", () => {
     }
   })
 
-  test("legendary and mythic powers always carry a major curse", () => {
-    for (const m of many(15, 300)) if (STRENGTHS.indexOf(m.power.strength) >= 2) assert.equal(m.curse.severity, "major", m.curse.name)
+  test("the curse follows the power: minor with minor, major from legendary up", () => {
+    for (const m of [...many(3, 300), ...many(15, 300)]) {
+      const level = STRENGTHS.indexOf(m.power.strength)
+      if (level === 0) assert.equal(m.curse.severity, "minor", m.curse.name)
+      if (level >= 2) assert.equal(m.curse.severity, "major", m.curse.name)
+    }
+  })
+
+  test("one object's legends are all different kinds of story", () => {
+    for (const m of sample) assert.equal(new Set(m.legends.map(l => l.distortion)).size, m.legends.length)
   })
 
   test("a tier 1 party never rolls world- or planar-scale stakes", () => {
@@ -123,9 +132,9 @@ describe("generateMcGuffin", () => {
     assert.ok(share > 0.12 && share < 0.22, `artifact share ${share}`)
   })
 
-  test("about 15% are sentient without the sentient twist", () => {
-    const plain = many(9, 2000).filter(m => m.twist.name !== "Sentient and opinionated")
-    const share = plain.filter(m => m.sentient).length / plain.length
+  test("about 15% are sentient, the sentient twist included", () => {
+    const all = many(9, 2000)
+    const share = all.filter(m => m.sentient).length / all.length
     assert.ok(share > 0.11 && share < 0.19, `sentience share ${share}`)
   })
 })

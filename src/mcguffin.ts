@@ -167,14 +167,16 @@ const tierFor = (partyLevel: number) => (partyLevel <= 4 ? 1 : partyLevel <= 10 
 /**
  * The strength dial: the tier's usual strength, nudged by the higher of two d20s (advantage, so it leans high).
  * 18+ is one step stronger than the tier allows, so that power starts locked; 1-4 is one step weaker. At tier 4,
- * a high roll is mythic with no limit at all.
+ * both dice 18+ is mythic with no limit at all.
  */
 export function rollStrength(tier: number, rng: Rng): { strength: Strength; locked: boolean; unlimited: boolean } {
   const usual = tier - 1
-  const high = Math.max(rollNotation("1d20", rng).total, rollNotation("1d20", rng).total)
+  const [a, b] = [rollNotation("1d20", rng).total, rollNotation("1d20", rng).total]
+  const high = Math.max(a, b)
   const step = high >= 18 ? 1 : high <= 4 ? -1 : 0
   const index = Math.min(3, Math.max(0, usual + step))
-  return { strength: STRENGTHS[index], locked: index > usual, unlimited: tier === 4 && step === 1 }
+  // No limit at all only when both dice land 18+ (about 2%): one high die at tier 4 was 28%, too often for mythic at will.
+  return { strength: STRENGTHS[index], locked: index > usual, unlimited: tier === 4 && Math.min(a, b) >= 18 }
 }
 
 const cellText = (cell: PowerCell) => ("spell" in cell ? `casts ${cell.spell}` : cell.text)
@@ -250,7 +252,9 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
   const seekerRows = pickDistinct(fitting(t.seekers), roll(t.seekerCount), rng)
   const seekers = seekerRows.map(s => ({ name: s.name, goal: s.goal, motive: s.motive, clock: uniformPick(t.clockSizes, rng) }))
   // A twist whose needs the seekers don't meet is rerolled (e.g. "the villain is right" needs someone who wants it gone).
-  const twists = fitting(t.twists).filter(w => !w.needs?.seekerGoal || seekers.some(s => w.needs!.seekerGoal!.includes(s.goal)))
+  // Sentience is rolled first and the "sentient" twist kept for objects that already are, so the share stays sentienceChance.
+  const sentient = rng() < t.sentienceChance
+  const twists = fitting(t.twists).filter(w => (!w.needs?.seekerGoal || seekers.some(s => w.needs!.seekerGoal!.includes(s.goal))) && (!w.sets?.sentient || sentient))
   const twist = uniformPick(fresh(twists, w => w.name, options.recent?.twists), rng)
 
   const domain = uniformPick(fitting(t.powerDomains), rng)
@@ -260,13 +264,12 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
   const limitIndex = unlimited ? undefined : Math.floor(rng() * t.limits.length)
   const limit = limitIndex === undefined ? undefined : { text: t.limits[limitIndex], group: t.limitGroups[limitIndex] }
   const brakeGroup = uniformPick(t.brakeGroups.filter(g => g !== limit?.group), rng)
-  // Stronger powers pay with harsher curses: a major one from legendary up.
-  const curseRow = uniformPick(t.curses.filter(c => (STRENGTHS.indexOf(strength) >= 2 ? c.severity === "major" : true)), rng)
+  // The curse follows the power: a minor power carries a minor curse, a major one either, legendary and up a major one.
+  const level = STRENGTHS.indexOf(strength)
+  const curseRow = uniformPick(t.curses.filter(c => (level === 0 ? c.severity === "minor" : level >= 2 ? c.severity === "major" : true)), rng)
   const growth = rollGrowth(tier, object.source === "artifact" ? undefined : domain, strength, locked, curseRow, rng)
-  const sentient = twist.sets?.sentient === true || rng() < t.sentienceChance
 
-  const legends = Array.from({ length: roll(t.legendCount) }, () => {
-    const distortion = uniformPick(t.distortions, rng)
+  const legends = pickDistinct(t.distortions, roll(t.legendCount), rng).map(distortion => {
     const truth = uniformPick(t.truthValues, rng)
     return {
       distortion: distortion.name,
