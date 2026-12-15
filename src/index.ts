@@ -90,6 +90,10 @@ import {
   flavorForRoll,
 } from "./flavor.js"
 import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
+import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine, recordPicks } from "./mcguffin.js"
+import { loadRecentPicks, saveRecentPicks } from "./mcguffinHistory.js"
+import { listMagicItems2024 } from "./srd2024.js"
+import { CAMPAIGN_TONES } from "./campaignTone.js"
 import {
   findCondition,
   findMonsterExact,
@@ -1688,6 +1692,37 @@ server.registerTool(
 )
 
 server.registerTool(
+  "generate_mcguffin",
+  {
+    title: "Roll a MacGuffin into the campaign",
+    description:
+      "Rolls a campaign-defining quest object and writes it into the active campaign in one go: an active quest (the object, where it is, " +
+      "its power and the brake on it, its curse, what studying it reveals, and escalation stages from 3-4 rival seekers), the seekers as NPCs " +
+      "(sometimes someone the campaign already knows), where it is as a location, and its hidden truths (true purpose, twist, cost, how it ends) " +
+      "as secrets, each with three clues. Every roll comes from here and is saved, so never reroll it. Show the player only the returned line " +
+      "(the object); voice its legends in the world, through the seekers who spread them, from the quest notes. The player learns the rest through the world or by studying it (the quest notes list each fact's skill and DC; " +
+      "reveal_secret when they find one). The object goes on a sheet only when a character takes it, and bonding is the player's choice: say a " +
+      "cost exists before they bond. Defaults: partyLevel is the campaign party's average, tone the campaign's. 1 time in 6 the object is one of " +
+      "the player's homebrew artifacts.",
+    inputSchema: z.object({
+      partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20); defaults to the campaign party's average level"),
+      tone: z.enum(CAMPAIGN_TONES).optional().describe("Campaign tone that limits the rolled moods; defaults to the campaign's own tone"),
+    }).strict(),
+  },
+  async ({ partyLevel, tone }) => {
+    const recent = loadRecentPicks()
+    const { mcguffin, quest } = withCampaign(campaign => {
+      const artifacts = listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
+      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent })
+      return addMcGuffinToCampaign(campaign, rolled)
+    })
+    // Recorded only once the campaign has saved it, so a failed call doesn't use up a row.
+    saveRecentPicks(recordPicks(recent, mcguffin))
+    return reply(mcguffinLine(mcguffin), { quest, mcguffin })
+  },
+)
+
+server.registerTool(
   "loot_creature",
   {
     title: "Search a defeated creature",
@@ -2960,7 +2995,8 @@ server.registerTool(
   {
     title: "Update a quest",
     description:
-      "Update fields on an existing quest in the campaign's live record. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range.",
+      "Update fields on an existing quest in the campaign's live record. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range. " +
+      "A quest with a progress track (a MacGuffin's) can't be completed or failed until its milestones are all marked: pass milestone: true when the party makes real headway (finds a piece, learns a truth, beats a seeker to it).",
     inputSchema: z.object({
       name: z.string().describe("Name of the quest"),
       status: questStatusSchema.optional(),
@@ -2970,10 +3006,14 @@ server.registerTool(
         .int()
         .optional()
         .describe("1-indexed position in the quest's escalationStages the campaign has reached"),
+      milestone: z.literal(true).optional().describe("Mark one milestone on the quest's progress track"),
     }).strict(),
   },
-  async ({ name, status, notes, escalationStage }) => {
-    return json(withCampaign(campaign => campaign.updateQuest(name, { status, notes, escalationStage })))
+  async ({ name, status, notes, escalationStage, milestone }) => {
+    return json(withCampaign(campaign => {
+      if (milestone) campaign.markMilestone(name)
+      return campaign.updateQuest(name, { status, notes, escalationStage })
+    }))
   },
 )
 
