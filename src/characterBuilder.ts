@@ -6,6 +6,7 @@
  * character.ts notes for why the derived fields here are descriptive, not mechanic-driving.
  */
 
+import { pickDistinct, roll4d6DropLowest, uniformPick, type Rng } from "./dice.js"
 import { syncSpellSlots } from "./spellcasting.js"
 import { equipmentCostInGold, exactName } from "./srd.js"
 import {
@@ -31,7 +32,14 @@ import {
   findSpecies2024,
   findSpeciesHPTrait,
   findSubclass2024,
+  findWeapon2024,
+  listArmorNames2024,
+  listBackgrounds2024,
+  listClasses2024,
+  listEquipment2024,
   listResourceNames,
+  listSpecies2024,
+  listSubclasses2024,
   parseArmorClassDisplay,
   parseCoreTraitsTable,
   parseEquipmentChoice,
@@ -399,6 +407,135 @@ function backgroundFixedSkills(background: Open5eBackground): string[] {
     .filter(Boolean)
 }
 
+/** The tool kind a background has you choose from ("Gaming Set" for "Choose one kind of Gaming Set"), if any. */
+function backgroundToolKind(background: Open5eBackground): string | undefined {
+  const desc = background.benefits.find(b => b.type === "tool_proficiency")?.desc
+  return /^Choose one kind of (.+)$/i.exec(desc ?? "")?.[1]
+}
+
+/** Six 4d6-drop-lowest scores, rerolled as a set until one is at least 15 and the modifiers total at least +1, so no companion is hopeless. */
+export function rollAbilityArray(): number[] {
+  for (;;) {
+    const rolls = ABILITY_KEYS.map(() => roll4d6DropLowest().total)
+    if (Math.max(...rolls) >= 15 && rolls.reduce((sum, r) => sum + abilityModifier(r), 0) >= 1) return rolls
+  }
+}
+
+/** The abilities a class's "Primary Ability" text names: one at random for "Strength or Dexterity", both for "Dexterity and Wisdom". */
+export function pickPrimaryAbilities(primaryAbility: string | undefined, rng: Rng = Math.random): Ability[] {
+  const listed = (primaryAbility ?? "").split(/\s+(?:or|and)\s+|,\s*/i).filter(Boolean).map(abilityKeyFromName)
+  return /\sor\s/i.test(primaryAbility ?? "") ? [uniformPick(listed, rng)] : pickDistinct(listed, listed.length, rng)
+}
+
+/**
+ * Puts the highest rolls in the primary abilities; every other ability keeps the remaining rolls
+ * in the order they came up, except that Con below 10 trades places with a random other score of
+ * 10 or more, so a companion isn't dropped by one hit.
+ */
+export function arrangeForClass(rolls: number[], primaries: Ability[], rng: Rng = Math.random): AbilityScores {
+  const remaining = [...rolls]
+  const top = [...rolls].sort((a, b) => b - a).slice(0, primaries.length)
+  for (const value of top) remaining.splice(remaining.indexOf(value), 1)
+  const scores = {} as AbilityScores
+  primaries.forEach((ability, i) => { scores[ability] = top[i] })
+  const others = ABILITY_KEYS.filter(a => !primaries.includes(a))
+  for (const ability of others) scores[ability] = remaining.shift()!
+  const sturdier = others.filter(a => a !== "con" && scores[a] >= 10)
+  if (others.includes("con") && scores.con < 10 && sturdier.length) {
+    const swap = uniformPick(sturdier, rng)
+    ;[scores.con, scores[swap]] = [scores[swap], scores.con]
+  }
+  return scores
+}
+
+/** The background's +3: +2 in a primary ability it allows (and +1 in another it allows); without one, either legal split at random. */
+function rollAbilityIncrease(eligible: Ability[], primaries: Ability[], rng: Rng): Partial<Record<Ability, number>> {
+  const favored = primaries.filter(a => eligible.includes(a))
+  if (favored.length) {
+    const plus2 = uniformPick(favored, rng)
+    return { [plus2]: 2, [uniformPick(eligible.filter(a => a !== plus2), rng)]: 1 }
+  }
+  if (rng() < 0.5) return Object.fromEntries(eligible.map(a => [a, 1]))
+  const [plus2, plus1] = pickDistinct(eligible, 2, rng)
+  return { [plus2]: 2, [plus1]: 1 }
+}
+
+/** An equipment option letter, never one that is only coins ("155 GP") while a real kit is on offer. */
+function rollEquipmentLetter(options: Record<string, string>, rng: Rng): string {
+  const letters = Object.keys(options)
+  const kits = letters.filter(l => !splitEquipmentItems(options[l]).every(i => /^\d+\s*(CP|SP|EP|GP|PP)$/i.test(i)))
+  return uniformPick(kits.length ? kits : letters, rng)
+}
+
+/** Uniform from `entries`, skipping any in `avoid` (case-insensitive) unless that leaves none. */
+function pickAvoiding(entries: string[], avoid: string[] = [], rng: Rng): string {
+  const used = new Set(avoid.map(a => a.toLowerCase()))
+  const fresh = entries.filter(e => !used.has(e.toLowerCase()))
+  return uniformPick(fresh.length ? fresh : entries, rng)
+}
+
+/**
+ * Every choice buildCharacterFromSRD needs, rolled, for a companion that's unusual but can hold
+ * its own: species and class uniformly from the SRD (homebrew species included), avoiding any
+ * already in `avoid` (the party) while others remain; any background; a rerolled-if-weak score set
+ * with the best rolls in the class's primary ability (rollAbilityArray, arrangeForClass); the
+ * background's +2 there when allowed; skills; a real gear kit, never the gold-only option; the
+ * background's tool pick and a Rogue's Expertise. Exists so a companion isn't whatever the model
+ * finds most typical.
+ */
+export function rollBuildOptions(
+  name: string,
+  avoid: { classes?: string[]; species?: string[] } = {},
+  rng: Rng = Math.random,
+): BuildCharacterOptions {
+  const species = pickAvoiding(listSpecies2024(), avoid.species, rng)
+  const classData = findClass2024(pickAvoiding(listClasses2024(), avoid.classes, rng)) as Open5eClass
+  const background = findBackground2024(uniformPick(listBackgrounds2024(), rng)) as Open5eBackground
+
+  const traits = coreTraitsTable(classData)
+  const primaries = pickPrimaryAbilities(traits["Primary Ability"], rng)
+  const abilityScores = arrangeForClass(rollAbilityArray(), primaries, rng)
+  const abilityScoreIncrease = rollAbilityIncrease([...eligibleAbilities(background)], primaries, rng)
+
+  const skillChoice = parseSkillChoice(traits["Skill Proficiencies"])
+  const fixed = backgroundFixedSkills(background)
+  const fresh = skillChoice.options.filter(s => !fixed.includes(s))
+  const skillProficiencies = pickDistinct(fresh.length >= skillChoice.count ? fresh : skillChoice.options, skillChoice.count, rng)
+
+  const classOptions = parseEquipmentChoice(traits["Starting Equipment"])
+  const classEquipmentChoice = rollEquipmentLetter(classOptions, rng)
+  const backgroundEquipment = background.benefits.find(b => b.type === "equipment")
+  const backgroundEquipmentChoice = backgroundEquipment ? rollEquipmentLetter(parseEquipmentChoice(backgroundEquipment.desc), rng) : "A"
+
+  // Wear the armor and shield the rolled gear comes with.
+  const gear = splitEquipmentItems(classOptions[classEquipmentChoice]).map(repairSplitWords).map(i => i.toLowerCase())
+  const armor = listArmorNames2024().find(a => a !== "Shield" && gear.includes(a.toLowerCase()))
+
+  const toolKind = backgroundToolKind(background)
+  const toolOptions = toolKind ? listEquipment2024().map(e => e.name).filter(n => n.toLowerCase().startsWith(toolKind.toLowerCase() + ",")) : []
+  const backgroundToolChoice = toolKind ? (toolOptions.length ? uniformPick(toolOptions, rng) : toolKind) : undefined
+
+  // 2024 Rogue: Expertise in two of its skills at level 1.
+  const expertiseAt1 = classData.features.some(f => f.name === "Expertise" && f.gained_at.some(g => g.level === 1))
+  const expertise = expertiseAt1 ? pickDistinct([...skillProficiencies, ...fixed], 2, rng) : undefined
+
+  return {
+    name,
+    species,
+    class: classData.name,
+    background: background.name,
+    abilityScores,
+    abilityScoreIncrease,
+    armor,
+    shield: gear.includes("shield"),
+    skillProficiencies,
+    backgroundToolChoice,
+    expertise,
+    classEquipmentChoice,
+    backgroundEquipmentChoice,
+  }
+}
+
 /** Builds a CharacterOptions from SRD 2024 species/class/background choices. Level 1 only. */
 export function buildCharacterFromSRD(
   options: BuildCharacterOptions,
@@ -449,7 +586,7 @@ export function buildCharacterFromSRD(
     .filter(label => traits[label])
     .map(label => `${label}: ${traits[label]}`)
   const backgroundToolDesc = background.benefits.find(b => b.type === "tool_proficiency")?.desc
-  const toolKind = /^Choose one kind of (.+)$/i.exec(backgroundToolDesc ?? "")?.[1]
+  const toolKind = backgroundToolKind(background)
   if (toolKind && !options.backgroundToolChoice?.trim()) {
     throw new Error(`"${background.name}" has you choose one kind of ${toolKind}: pass backgroundToolChoice (e.g. the exact tool name).`)
   }
@@ -918,6 +1055,62 @@ export function resolveLevelUp(
   if ((["dex", "con", "wis"] as const).some(a => scoresAfter[a] !== scoresBefore[a])) refreshArmorClass(character)
 
   return { ...summary, newLevelFeatures, classFeatureProgressions }
+}
+
+/**
+ * Levels a freshly built companion up to `targetLevel` the way a player might: hit points rolled,
+ * a random subclass of its class at the grant level, and an Ability Score Improvement at each feat
+ * level (+2 to the class's best primary ability with room, else +1 to two abilities, preferring
+ * primaries, then Con). Returns each level's result.
+ */
+export function rollLevelUps(character: Character, targetLevel: number, rng: Rng = Math.random): LevelUpResult[] {
+  if (!character.characterClass) throw new Error(`"${character.name}" has no class to level in.`)
+  const classData = findClass2024(character.characterClass) as Open5eClass
+  const primaries = (coreTraitsTable(classData)["Primary Ability"] ?? "")
+    .split(/\s+(?:or|and)\s+|,\s*/i).filter(Boolean).map(abilityKeyFromName)
+  const subclasses = listSubclasses2024().filter(name =>
+    (findSubclass2024(name) as Open5eSubclass).subclass_of.name === classData.name)
+  const results: LevelUpResult[] = []
+  while ((character.level ?? 1) < targetLevel) {
+    const next = (character.level ?? 1) + 1
+    const scores = character.abilityScores
+    const byScore = (list: Ability[]) => [...list].sort((a, b) => scores[b] - scores[a])
+    const order = [...new Set([...byScore(primaries), "con" as Ability, ...byScore(ABILITY_KEYS)])]
+    let abilityScoreIncrease: Partial<Record<Ability, number>> | undefined
+    if (featGrantedAtLevel(classData, next)) {
+      const plus2 = order.find(a => scores[a] <= 18)
+      const plus1s = order.filter(a => scores[a] <= 19).slice(0, 2)
+      abilityScoreIncrease = plus2 ? { [plus2]: 2 } : plus1s.length === 2 ? Object.fromEntries(plus1s.map(a => [a, 1])) : undefined
+    }
+    results.push(resolveLevelUp(character, {
+      roll: true,
+      subclass: next === subclassGrantLevel(classData) && !character.subclass && subclasses.length ? uniformPick(subclasses, rng) : undefined,
+      ...(abilityScoreIncrease ? { featChoice: "Ability Score Improvement", abilityScoreIncrease } : {}),
+    }))
+  }
+  return results
+}
+
+/**
+ * Weapon Mastery picks for a class that has the feature: as many as its table allows at its level
+ * (2 where the table has no column), the weapons it carries first, then random weapons it is
+ * proficient with ("Finesse or Light" martial weapons only, for a Rogue).
+ */
+export function rollWeaponMasteries(character: Character, rng: Rng = Math.random): string[] {
+  if (!character.characterClass) return []
+  const classData = findClass2024(character.characterClass) as Open5eClass
+  if (!classData.features.some(f => f.name === "Weapon Mastery" && f.feature_type !== "CLASS_TABLE_DATA")) return []
+  const count = Number(classTableValuesAtLevel(classData.features, character.level ?? 1)["Weapon Mastery"] ?? 2)
+  const masteryOf = (name: string) => { try { return weaponProfile(name).mastery?.weapon } catch { return undefined } }
+  const carried = [...new Set(character.inventory.map(i => masteryOf(i.name)).filter((w): w is string => Boolean(w)))]
+  const limited = /finesse or light/i.test(coreTraitsTable(classData)["Weapon Proficiencies"] ?? "")
+  const usable = listResourceNames("weapons").filter(name => {
+    if (carried.includes(name) || !masteryOf(name)) return false
+    if (!limited) return true
+    const data = findWeapon2024(name) as { is_simple: boolean; properties: { property: { name: string } }[] }
+    return data.is_simple || data.properties.some(p => ["Finesse", "Light"].includes(p.property.name))
+  })
+  return [...pickDistinct(carried, count, rng), ...pickDistinct(usable, Math.max(0, count - carried.length), rng)]
 }
 
 /** character_set_weapon_masteries: replaces the sheet's mastered weapons, each an exact weapon with a 2024 mastery, stored by base weapon name. */

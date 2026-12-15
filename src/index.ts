@@ -54,7 +54,8 @@ import {
   assertNotInEncounter,
   damageTypeCheck,
   assertMonsterNotInEncounter,
-  awardEncounterXP,
+  depositHoard,
+  endEncounterRewards,
   endEncounterLogText,
   endTurn,
   healInEncounter,
@@ -73,6 +74,9 @@ import {
   partyLongRest,
   partyShortRest,
   resolvePartyCharacters,
+  campaignParty,
+  averagePartyLevel,
+  generateCompanion,
   resolvePartyLevels,
   awardXP,
 } from "./party.js"
@@ -85,7 +89,7 @@ import {
   flavorForGenericCheck,
   flavorForRoll,
 } from "./flavor.js"
-import { generateEquipmentLoot, generateMagicItemLoot, lootCreature, type CreatureLoot } from "./loot.js"
+import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
 import {
   findCondition,
   findMonsterExact,
@@ -95,7 +99,7 @@ import {
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
 import { HOMEBREW_KINDS, type HomebrewKind, addHomebrew, armorInput, backgroundInput, isCharacterKind, itemInput, monsterInput, removeHomebrew, speciesInput, subclassInput, weaponInput } from "./homebrew.js"
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hoardLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
 import { rollEncounter, rollNPC } from "./randomTables.js"
 import { TEMPOS, afterFight, encounterClockView, newClock } from "./encounterClock.js"
 import { runEncounterCheck } from "./threats.js"
@@ -742,6 +746,27 @@ server.registerTool(
     saveAndSync(character)
     const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
     return json({ ...character.toJSON(), classFeatureProgressions })
+  },
+)
+
+server.registerTool(
+  "generate_companion",
+  {
+    title: "Generate a random companion",
+    description:
+      "Roll a whole companion instead of designing one, at the party's level unless `level` says otherwise (hit points, a random subclass and Ability Score Improvements rolled on the way up): species and class (preferring ones the party doesn't have yet), any background (homebrew included), 4d6-drop-lowest scores rerolled if weak (the highest in the class's primary ability, Con kept at 10+ when it can be, the rest in rolled order), the background's +2 in that ability when allowed, skills, a real starting kit (never the gold-only option), a caster's cantrips and prepared spells from its class list (not its subclass's always-prepared ones), weapon masteries, and a persona from the NPC tables (name, voice, want, motivation with its drive, and in quirks: a quirk, temperament, virtue, flaw, look and reactions to pressure). Saves it with that persona and, when a campaign is active, adds it to the party. Play the result as rolled -- an odd combination is the point, don't reroll toward something typical. Call once per companion.",
+    inputSchema: z.object({
+      level: z.number().int().min(1).max(20).optional()
+        .describe("Level to build them at. Omit to match the party's highest level (1 with no party)."),
+    }).strict(),
+  },
+  async ({ level }) => {
+    const campaign = campaignExists() ? loadCampaign() : null
+    const { character, formerOccupation } = generateCompanion(campaign, level)
+    return reply(
+      `${character.name}: ${character.race} ${character.characterClass} (${character.background}), once a ${formerOccupation}`,
+      { ...character.toJSON(), formerOccupation, ...(campaign ? { partyMembers: campaign.partyMembers } : {}) },
+    )
   },
 )
 
@@ -1614,24 +1639,51 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. With a campaign active, magic items lean toward what its party can use (weapons and armor they are trained with, items their classes attune to) and partyLevel defaults to its average level. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); a spell scroll comes with its spell rolled (spell, and its inventory name is "Spell Scroll: <spell>"); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
     inputSchema: z.object({
-      partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
+      partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20) -- narrows which rarities can be rolled; defaults to the campaign party's average level"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
-      ruleset: z.enum(["2014", "2024"]).default("2014").describe("Which SRD cache to draw from -- applies to both magic-item and equipment rolls"),
+      ruleset: z.enum(["2014", "2024"]).default("2024").describe("Which SRD cache to draw from -- applies to both magic-item and equipment rolls"),
       characterName: z.string().optional().describe("If given, add the rolled item directly to this saved character's inventory"),
     }).strict(),
   },
   async ({ partyLevel, kind, ruleset, characterName }) => {
+    // Load first: a misspelled name must fail before the roll, or the next call is a free re-roll.
+    const character = characterName ? loadOrThrow(characterName) : undefined
+    const party = kind === "equipment" ? [] : campaignParty(campaignExists() ? loadCampaign() : null)
     const result =
-      kind === "equipment" ? generateEquipmentLoot(ruleset) : generateMagicItemLoot(partyLevel, ruleset)
-    if (!characterName) {
+      kind === "equipment" ? generateEquipmentLoot(ruleset) : generateMagicItemLoot(partyLevel ?? averagePartyLevel(party), ruleset, Math.random, party)
+    if (!character) {
       return json(result)
     }
-    const character = loadOrThrow(characterName)
-    const { fromCatalog } = addItemFromCatalog(character, { name: result.name, ruleset: result.ruleset })
+    const { fromCatalog } = addItemFromCatalog(character, { name: inventoryName(result), ruleset: result.ruleset })
     saveAndSync(character)
     return json({ ...result, characterName, inventory: character.inventory, fromCatalog })
+  },
+)
+
+server.registerTool(
+  "generate_hoard",
+  {
+    title: "Generate a treasure pile",
+    description:
+      "Rolls a treasure pile for a given party level: a lair, chest, cache, quest reward or found stash (not a body -- that's loot_creature). " +
+      "Coins scale with the party's tier and the size (pocket, stash, hoard or legendary; rolled when omitted, mostly small), plus gems and art objects " +
+      'named "<description> (N gp)" (sell_item pays their full value) and magic items rolled as generate_loot does (leaning toward what the campaign party can use; partyLevel defaults to its average). Pass characterName to put ' +
+      "everything on that character's sheet (coins into gold). Returns a line to show the player: show it and don't add to it.",
+    inputSchema: z.object({
+      partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20) -- sets the tier of coins, valuables and magic items; defaults to the campaign party's average level"),
+      size: z.enum(HOARD_SIZES).optional().describe("pocket, stash, hoard or legendary; omit to roll it"),
+      ruleset: z.enum(["2014", "2024"]).default("2024").describe("Which SRD cache the magic items come from"),
+      characterName: z.string().optional().describe("If given, deposit the coins, valuables and items with this saved character"),
+    }).strict(),
+  },
+  async ({ partyLevel, size, ruleset, characterName }) => {
+    const character = characterName ? loadOrThrow(characterName) : undefined
+    const party = campaignParty(campaignExists() ? loadCampaign() : null)
+    const hoard = generateHoard(partyLevel ?? averagePartyLevel(party), { size, ruleset, party })
+    if (character) depositHoard(hoard, character, currentEncounter)
+    return reply(hoardLine(hoard, characterName), { ...hoard, ...(characterName ? { characterName } : {}) })
   },
 )
 
@@ -1641,7 +1693,7 @@ server.registerTool(
     title: "Search a defeated creature",
     description:
       "When a player searches a body: rolls what this creature was carrying -- the armor its stat block lists, the weapons it attacks " +
-      "with, coins by challenge rating, and a small chance of a magic item (beasts carry nothing). During a fight, target is a downed " +
+      "with (and their ammunition), coins by challenge rating, and a small chance of a magic item, or, now and then, a worthless keepsake (beasts carry nothing). During a fight, target is a downed " +
       "combatant, searched once only: loot before end_encounter. A living creature can't be looted this way -- that's a Sleight of Hand " +
       "check. With no fight active, target is an SRD monster name (nothing records that it was searched). Pass lootedBy to put the items " +
       "and coins straight onto that character's sheet. Returns a line to show the player.",
@@ -2298,18 +2350,25 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it).",
-    inputSchema: z.object({}).strict(),
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it). " +
+      "spoils: true rolls the fight's treasure from its difficulty (medium a pocket, hard a stash, deadly a hoard; easier fights leave none) and " +
+      "returns a line to show the player; don't also call generate_hoard for the same fight.",
+    inputSchema: z.object({
+      spoils: z.boolean().default(false).describe("Roll the fight's treasure from its difficulty, as generate_hoard does"),
+      spoilsTo: z.string().optional().describe("With spoils: the saved character who takes the coins, valuables and items"),
+    }).strict(),
   },
-  async () => {
+  async ({ spoils: rollSpoils, spoilsTo }) => {
     assertEncounterActive(currentEncounter)
     const encounter = currentEncounter
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
     // clearing the encounter before any XP is saved means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
-    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter, undefined, undefined, {
+    const { total, xpEach, survivors: survivingCharacters, readyToLevel, spoils } = endEncounterRewards(encounter, {
       partyMembers: campaign?.partyMembers,
       beforeSave: () => (currentEncounter = null),
+      spoils: rollSpoils,
+      spoilsTo,
     })
 
     let defeatedNPCs: string[] = []
@@ -2319,13 +2378,15 @@ server.registerTool(
       saveCampaign(campaign)
     }
 
-    return json({
-            totalXPEarned: total,
-            xpPerSurvivor: xpEach,
-            survivingCharacters,
-            defeatedNPCs,
-            ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
-          })
+    const data = {
+      totalXPEarned: total,
+      xpPerSurvivor: xpEach,
+      survivingCharacters,
+      defeatedNPCs,
+      ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
+      ...(spoils ? { spoils } : {}),
+    }
+    return spoils?.hoard ? reply(hoardLine(spoils.hoard, spoilsTo), data) : json(data)
   },
 )
 
@@ -2433,7 +2494,7 @@ server.registerTool(
       "On a fight it rolls a lighter-than-planned group (pass type, an SRD monster type, to fit the place), a 2d6 reaction and a distance: play the reaction, " +
       "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. " +
       "Otherwise a d8 picks what turns up: quiet, signs (traces of signsOf -- the next fight is those creatures), a hazard or a discovery (build the scene from prompt; " +
-      "a discovery's treasure comes from generate_loot only when searched), a stranger (voice them; add_npc if they matter), or a story thread: an active threat " +
+      "a discovery's treasure comes from generate_hoard only when searched), a stranger (voice them; add_npc if they matter), or a story thread: an active threat " +
       "escalates a stage, reaches its climax, or -- when none is left -- a successor threat is added to the campaign. Play every result; none is filler. " +
       "Wanderers carry only what loot_creature finds on the bodies; if the party sneaks or talks past one, award_xp. Every call changes the campaign, so never reroll.",
     inputSchema: z.object({
@@ -2474,7 +2535,7 @@ server.registerTool(
   {
     title: "Roll a random NPC",
     description:
-      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking and a quirk. Voice the manner, don't quote it. If they matter beyond this scene, add_npc them (the want makes a good motive).",
+      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking, a quirk, a virtue, a flaw, a temperament, a look, how hard they chase the want (drive), their mood right now, and how they react when attacked, bribed, threatened, betrayed or flattered. Voice the manner, don't quote it; let the flaw show in what they do; open with the mood and the look; when the party applies pressure, play the rolled reaction. For a walk-on extra, the look and manner are enough. If they matter beyond this scene, add_npc them (the want makes a good motive).",
     inputSchema: z.object({}).strict(),
   },
   async () => {

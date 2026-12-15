@@ -1072,6 +1072,8 @@ export class Character {
     if (this.hp > 0) this.hp += hpGained
     this.proficiencyBonus = proficiencyBonusForLevel(newLevel)
     this.hitDiceRemaining += 1
+    // A milestone level-up still leaves XP that matches the level, so the next threshold makes sense.
+    this.xp = Math.max(this.xp, xpThresholdForLevel(newLevel))
 
     return {
       newLevel,
@@ -1335,9 +1337,10 @@ export class Character {
     if (max < 1) throw new Error(`Resource max must be at least 1, got ${max}.`)
     const existing = this.resources.find(r => r.name === name)
     if (existing) {
+      // A bigger pool (e.g. Sorcery Points at a new level) adds its new uses now; a smaller one caps current.
+      existing.current = Math.min(max, existing.current + Math.max(0, max - existing.max))
       existing.max = max
       existing.recharge = recharge
-      existing.current = Math.min(existing.current, max)
       return
     }
     this.resources.push({ name, current: max, max, recharge })

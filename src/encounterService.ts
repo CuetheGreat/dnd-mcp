@@ -26,10 +26,10 @@ import {
 import { addItemFromCatalog } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, rollNotation, type CheckResult, type DamageRollResult } from "./dice.js"
-import { Encounter, type Combatant, type EncounterSnapshot, type TurnState } from "./encounter.js"
+import { Encounter, suggestEncounterDifficulty, type Combatant, type EncounterDifficulty, type EncounterSnapshot, type TurnState } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
-import { lootCreature, type CreatureLoot } from "./loot.js"
+import { generateHoard, inventoryName, lootCreature, lootTables, type CreatureLoot, type Hoard, type HoardSize, type LootItem } from "./loot.js"
 import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
 import { exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, damageText, hpText } from "./summary.js"
@@ -240,6 +240,51 @@ export function awardEncounterXP(
     survivors: survivors.map(c => c.name),
     readyToLevel: survivors.filter(c => c.canLevelUp()).map(c => c.name),
   }
+}
+
+/** end_encounter's spoils: the hoard rolled, or why there's none. */
+export interface FightSpoils {
+  difficulty?: EncounterDifficulty
+  size: HoardSize | null
+  hoard?: Hoard
+  reason?: string
+}
+
+/**
+ * The fight's treasure: its difficulty (the party's saved characters' levels against the defeated foes' XP, foes as
+ * totalXPEarned counts them) picks a size from lootTables().spoilsByDifficulty, rolled at the party's rounded average level,
+ * its magic items leaning toward what those characters can use.
+ */
+export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], load: (name: string) => Character = loadOrThrow): FightSpoils {
+  const isParty = partyCombatantFilter(encounter, partyMembers)
+  const isEnemy = encounter.enemyFilter(isParty)
+  const fighters = encounter.combatants.filter(isParty).map(c => load(c.name))
+  const levels = fighters.map(c => c.level ?? 1)
+  const foeXPs = encounter.combatants.filter(c => c.hp <= 0 && isEnemy(c)).map(c => c.xp)
+  if (levels.length === 0) return { size: null, reason: "no saved party character fought" }
+  if (foeXPs.length === 0) return { size: null, reason: "no foe was defeated" }
+  const { difficulty } = suggestEncounterDifficulty(levels, foeXPs)
+  const size = lootTables().spoilsByDifficulty[difficulty]
+  if (!size) return { difficulty, size, reason: `a ${difficulty} fight leaves no treasure` }
+  const partyLevel = Math.round(levels.reduce((sum, l) => sum + l, 0) / levels.length)
+  return { difficulty, size, hoard: generateHoard(partyLevel, { size, party: fighters }) }
+}
+
+/**
+ * end_encounter's payouts, ordered so no failure pays twice or loses the roll: spoilsTo is checked and the spoils rolled
+ * while the fight is whole, then XP is paid (options.beforeSave clears the fight), then the hoard goes onto a fresh load
+ * of spoilsTo, so it keeps the XP just saved.
+ */
+export function endEncounterRewards(
+  encounter: Encounter,
+  options: { partyMembers?: string[]; beforeSave?: () => void; spoils?: boolean; spoilsTo?: string } = {},
+): ReturnType<typeof awardEncounterXP> & { spoils?: FightSpoils } {
+  if (options.spoilsTo && !options.spoils) throw new Error("spoilsTo needs spoils: true.")
+  if (options.spoilsTo) loadOrThrow(options.spoilsTo)
+  const spoils = options.spoils ? rollFightSpoils(encounter, options.partyMembers) : undefined
+  const xp = awardEncounterXP(encounter, undefined, undefined, options)
+  if (spoils?.hoard && options.spoilsTo) depositHoard(spoils.hoard, loadOrThrow(options.spoilsTo), null)
+  return { ...xp, ...(spoils ? { spoils } : {}) }
 }
 
 /** The persisted-character combatant matching this character's name in the given encounter, or undefined if there isn't one. */
@@ -1143,9 +1188,14 @@ export function lootCombatant(encounter: Encounter, name: string, lootedBy?: str
   return loot
 }
 
-/** Puts looted items and coins on a saved character's sheet (and the fight, if they're in it). */
-export function depositLoot(loot: CreatureLoot, character: Character, encounter: Encounter | null): void {
-  for (const item of loot.items) addItemFromCatalog(character, { name: item.name, ruleset: item.ruleset })
+/** Puts a hoard's coins, valuables and items on a saved character's sheet. */
+export function depositHoard(hoard: Hoard, character: Character, encounter: Encounter | null): void {
+  depositLoot({ items: [...hoard.items, ...hoard.valuables.map(v => ({ name: v.name }))], gp: hoard.gp }, character, encounter)
+}
+
+/** Puts looted items and coins on a saved character's sheet (and the fight, if they're in it). An item without a ruleset (a hoard's gem) goes on as a plain item. */
+export function depositLoot(loot: { items: (Omit<LootItem, "ruleset"> & { ruleset?: LootItem["ruleset"] })[]; gp: number }, character: Character, encounter: Encounter | null): void {
+  for (const item of loot.items) addItemFromCatalog(character, { name: inventoryName(item), ruleset: item.ruleset })
   if (loot.gp > 0) character.addGold(loot.gp)
   save(character)
   syncEncounterCombatant(encounter, character)

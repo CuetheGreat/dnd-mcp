@@ -5,6 +5,11 @@ import {
   withArmorRefresh,
   addItemFromCatalog,
   buildCharacterFromSRD,
+  rollBuildOptions,
+  arrangeForClass,
+  pickPrimaryAbilities,
+  rollLevelUps,
+  rollWeaponMasteries,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
   resolveHitDieSize,
@@ -12,6 +17,8 @@ import {
   type BuildCharacterOptions,
 } from "./characterBuilder.js";
 import { Character, type AbilityScores } from "./character.js";
+import { listClasses2024 } from "./srd2024.js";
+import { rollSpells } from "./spellcasting.js";
 
 const baseOptions: BuildCharacterOptions = {
   name: "Test Elf Fighter",
@@ -748,12 +755,12 @@ describe("resolveLevelUp", () => {
   });
 
   describe("resource re-seeding", () => {
-    test("a Barbarian's Rage max grows on level-up, without bumping current above what it already was", () => {
+    test("a Barbarian's Rage max grows on level-up, and current gains the new use (like HP)", () => {
       const c = newCharacterOfClass("Barbarian", 2);
       c.addResource("Rage", 2, "both");
       c.useResource("Rage"); // current: 1, max: 2
       resolveLevelUp(c, { roll: false }); // -> level 3, Rage max 3
-      assert.deepEqual(c.getResource("Rage"), { name: "Rage", current: 1, max: 3, recharge: "both" });
+      assert.deepEqual(c.getResource("Rage"), { name: "Rage", current: 2, max: 3, recharge: "both" });
     });
 
     test("a Barbarian's Rage entry is unchanged across a level-up where the max doesn't grow", () => {
@@ -952,3 +959,93 @@ describe("catalog items and worn magic armor", () => {
     assert.equal(c.ac, 12);
   });
 });
+
+describe("rollBuildOptions", () => {
+  test("every rolled build is legal, builds, and can do its job", () => {
+    const classes = new Set<string>()
+    for (let i = 0; i < 60; i++) {
+      const options = rollBuildOptions(`Rolled ${i}`)
+      const built = buildCharacterFromSRD(options)
+      classes.add(built.characterClass!)
+      if (options.class === "Rogue") assert.equal(options.expertise?.length, 2)
+      assert.ok(Math.max(...Object.values(options.abilityScores)) >= 15)
+      assert.ok(built.inventory!.length > 0, `${options.class} rolled the gold-only kit`)
+    }
+    assert.ok(classes.size >= 6, `only rolled ${[...classes].join(", ")}`)
+  })
+  test("avoids the party's classes and species while others remain", () => {
+    const options = rollBuildOptions("Avoider", { classes: ["Barbarian", "Bard", "Cleric", "Druid", "Fighter", "Monk", "Paladin", "Ranger", "Rogue", "Sorcerer", "Warlock"], species: ["Human"] })
+    assert.equal(options.class, "Wizard")
+    assert.notEqual(options.species, "Human")
+    assert.ok(rollBuildOptions("Fallback", { classes: listClasses2024() }).class)
+  })
+})
+
+describe("arrangeForClass", () => {
+  const rolls = [9, 15, 11, 17, 12, 13]
+  test("the highest roll goes to the primary ability; the rest keep rolled order", () => {
+    assert.deepEqual(arrangeForClass(rolls, ["int"]), { str: 9, dex: 15, con: 11, int: 17, wis: 12, cha: 13 })
+    assert.deepEqual(arrangeForClass(rolls, ["str"]), { str: 17, dex: 9, con: 15, int: 11, wis: 12, cha: 13 })
+  })
+  test("two primaries take the top two", () => {
+    const scores = arrangeForClass(rolls, ["dex", "wis"])
+    assert.deepEqual([scores.dex, scores.wis], [17, 15])
+    assert.deepEqual([scores.str, scores.con, scores.int, scores.cha], [9, 11, 12, 13])
+  })
+  test("Con below 10 trades with a score of 10 or more", () => {
+    const scores = arrangeForClass([8, 14, 7, 16, 12, 9], ["int"], () => 0)
+    assert.deepEqual(scores, { str: 8, dex: 7, con: 14, int: 16, wis: 12, cha: 9 })
+  })
+  test("pickPrimaryAbilities reads 'or' as one and 'and' as both", () => {
+    assert.deepEqual(pickPrimaryAbilities("Strength or Dexterity", () => 0.99), ["dex"])
+    assert.deepEqual(pickPrimaryAbilities("Dexterity and Wisdom").sort(), ["dex", "wis"])
+  })
+})
+
+/** A rolled companion sheet of this class at level 1. */
+function rolledCharacter(className: string): Character {
+  for (;;) {
+    const options = rollBuildOptions(`Rolled ${className}`, { classes: listClasses2024().filter(c => c !== className) })
+    if (options.class === className) return new Character(buildCharacterFromSRD(options))
+  }
+}
+
+describe("rollSpells", () => {
+  test("a caster gets its table's cantrips and prepared spells; a fighter none", () => {
+    const spells = rollSpells(rolledCharacter("Wizard"))
+    assert.equal(spells.length, 7)
+    assert.equal(new Set(spells).size, 7)
+    assert.deepEqual(rollSpells(rolledCharacter("Fighter")), [])
+    assert.equal(rollSpells(rolledCharacter("Paladin")).length, 2)
+  })
+  test("at a higher level it prepares more, from every spell level it has slots for", () => {
+    const wizard = rolledCharacter("Wizard")
+    rollLevelUps(wizard, 5)
+    const spells = rollSpells(wizard)
+    assert.equal(spells.length, 4 + 9)
+  })
+})
+
+describe("rollLevelUps", () => {
+  test("reaches the level with a subclass of its own class and an ASI at 4", () => {
+    const fighter = rolledCharacter("Fighter")
+    const before = Object.values(fighter.abilityScores).reduce((a, b) => a + b, 0)
+    const results = rollLevelUps(fighter, 4)
+    assert.equal(results.length, 3)
+    assert.equal(fighter.level, 4)
+    assert.ok(fighter.subclass)
+    assert.equal(Object.values(fighter.abilityScores).reduce((a, b) => a + b, 0), before + 2)
+    assert.ok(fighter.xp >= 2700)
+  })
+})
+
+describe("rollWeaponMasteries", () => {
+  test("as many as the class gets, carried weapons first; none for a non-martial class", () => {
+    const fighter = rolledCharacter("Fighter")
+    const picks = rollWeaponMasteries(fighter)
+    assert.equal(picks.length, 3)
+    assert.equal(new Set(picks).size, 3)
+    assert.equal(rollWeaponMasteries(rolledCharacter("Rogue")).length, 2)
+    assert.deepEqual(rollWeaponMasteries(rolledCharacter("Wizard")), [])
+  })
+})

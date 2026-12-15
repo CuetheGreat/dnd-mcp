@@ -5,7 +5,8 @@
  */
 import { type Ability, type Character, type Resource, type SheetSpell } from "./character.js"
 import { exactName, srdSlugify, type MonsterAction } from "./srd.js"
-import { findClass2024, findSpell2024 } from "./srd2024.js"
+import { classSpells2024, findClass2024, findSpell2024 } from "./srd2024.js"
+import { pickDistinct, type Rng } from "./dice.js"
 
 /** Slots per spell level (index 0 = level 1) for a full caster at each class level; a half caster reads it at ceil(level / 2). */
 const FULL_CASTER_SLOTS: number[][] = [
@@ -54,6 +55,25 @@ interface ClassData {
 function tableValue(classData: ClassData, column: string, level: number): string | undefined {
   const rows = classData.features.find(f => f.name === column)?.data_for_class_table ?? []
   return rows.filter(r => r.level <= level).sort((a, b) => b.level - a.level)[0]?.column_value
+}
+
+/**
+ * A caster's spells, rolled from its class list: as many cantrips and prepared spells as its class
+ * table gives at its level, the prepared ones from every spell level it has slots for (none for a
+ * non-caster). Subclass always-prepared spells are not included.
+ */
+export function rollSpells(character: Character, rng: Rng = Math.random): string[] {
+  const className = character.characterClass
+  if (!className) return []
+  const classData = findClass2024(className) as ClassData
+  const level = character.level ?? 1
+  const count = (column: string) => Number(tableValue(classData, column, level) ?? 0)
+  const maxSlot = Math.max(0, ...spellSlotsFor(character).slots.keys())
+  const leveled = Array.from({ length: maxSlot }, (_, i) => classSpells2024(className, i + 1)).flat()
+  return [
+    ...pickDistinct(classSpells2024(className, 0), count("Cantrips"), rng),
+    ...pickDistinct(leveled, count("Prepared Spells"), rng),
+  ]
 }
 
 /** A character's slots by spell level, and when they come back; empty for a non-caster or an unknown class. */

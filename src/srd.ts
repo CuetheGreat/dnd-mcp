@@ -3,7 +3,7 @@
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
-import { readAllJson, readJson } from "./atomicWrite.js"
+import { readJson, readNamedJson } from "./atomicWrite.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 
@@ -21,11 +21,31 @@ type HomebrewEntry = { name: string; homebrew?: boolean; equipment_category?: { 
 export function readHomebrew<T = HomebrewEntry>(category: string): T[] {
   const dir = path.join(homebrewDir, category)
   if (!fs.existsSync(dir)) return []
-  // One hand-edited or sync-damaged file must not break every lookup and list in the category.
-  const { items, skipped } = readAllJson<T>(dir)
-  for (const problem of skipped) console.error(`Skipping homebrew file: ${problem}`)
+  const items: T[] = []
+  for (const file of fs.readdirSync(dir).filter(f => f.endsWith(".json"))) {
+    const full = path.join(dir, file)
+    const stat = fs.statSync(full, { throwIfNoEntry: false })
+    if (!stat) continue // another session removed it after the listing
+    let cached = homebrewFiles.get(full)
+    // Saves rename a new file into place (a new inode), so any change, from any session, misses the cache.
+    if (!cached || cached.ino !== stat.ino || cached.mtimeMs !== stat.mtimeMs || cached.size !== stat.size) {
+      try {
+        cached = { ino: stat.ino, mtimeMs: stat.mtimeMs, size: stat.size, entry: readNamedJson(full) }
+      } catch (err) {
+        // One hand-edited or sync-damaged file must not break every lookup and list in the category.
+        cached = { ino: stat.ino, mtimeMs: stat.mtimeMs, size: stat.size }
+        console.error(`Skipping homebrew file: ${err instanceof Error ? err.message : String(err)}`)
+      }
+      homebrewFiles.set(full, cached)
+    }
+    // A copy, so a caller changing what it got can't change the cache.
+    if (cached.entry) items.push(structuredClone(cached.entry) as T)
+  }
   return items
 }
+
+/** Parsed homebrew files by path: item lookups read a whole folder (hundreds of files) each time, so only changed files are parsed again. */
+const homebrewFiles = new Map<string, { ino: number; mtimeMs: number; size: number; entry?: unknown }>()
 
 /** Carries the homebrew mark through a list helper's projection, so srd_list shows which entries are homebrew. */
 export const homebrewMark = (entry: { homebrew?: boolean }) => (entry.homebrew ? { homebrew: true as const } : {})
@@ -191,12 +211,34 @@ export function resaleValueInGold(itemName: string): number {
 /** Top of each rarity's value band in the 2014 DMG's Selling Treasure table; artifacts and "varies" have no price. */
 const RARITY_VALUE_GP: Record<string, number> = { common: 100, uncommon: 500, rare: 5000, "very rare": 50000, legendary: 200000 }
 
+type LootTableFile = { hoard: { valuables: Record<string, string[]> }; trinkets: string[] }
+let lootTable: LootTableFile | undefined
+/** lore/loot-tables.json, read here (and once), since loot.ts imports this module. */
+const lootTableFile = (): LootTableFile => (lootTable ??= readJson<LootTableFile>(path.join(srdDir, "../lore/loot-tables.json")))
 /**
- * An item's market value in gp: its SRD equipment cost, else its magic-item rarity's top value
- * (homebrew included); undefined when neither is known. Exact names only, as resaleValueInGold.
- * shortcut: 2024-only items (srd2024 costs live in free text) are unpriced; parse them if selling those matters.
+ * A gem or art object's value, as generate_hoard names it ("<description> (250 gp)"): only for a description listed at
+ * that value in lore/loot-tables.json, so a hand-named "Rock (5000 gp)" is worth nothing.
+ */
+function valuableValue(itemName: string): number | undefined {
+  const match = /^(.*) \((\d+) gp\)$/.exec(itemName)
+  if (!match) return undefined
+  return lootTableFile().hoard.valuables[match[2]]?.includes(match[1]) ? Number(match[2]) : undefined
+}
+
+/**
+ * An item's market value in gp: a valuable's trailing "(N gp)", else its SRD equipment cost, else its
+ * magic-item rarity's top value (homebrew included), else the same from the 2024 SRD (2024-only names
+ * such as "Light Crossbow"); undefined when none is known. Exact names only, as resaleValueInGold.
  */
 export function itemValueInGold(itemName: string): number | undefined {
+  const valuable = valuableValue(itemName)
+  if (valuable !== undefined) return valuable
+  // A keepsake from loot_creature is worth a copper or two, not an unpriced item's hand-set sale price.
+  if (lootTableFile().trinkets.includes(itemName)) return TRINKET_VALUE_GP
+  // Loot puts a scroll on a sheet as "Spell Scroll: Sleep": worth what its scroll is. The bare 2024 "Spell Scroll" it
+  // hands out is only ever a cantrip or level 1 one, a Common item.
+  const scroll = /^(Spell Scroll.*?): .+$/.exec(itemName)?.[1]
+  if (scroll) return scroll === "Spell Scroll" ? RARITY_VALUE_GP.common : itemValueInGold(scroll)
   try {
     return resaleValueInGold(itemName) * 2
   } catch {
@@ -204,19 +246,32 @@ export function itemValueInGold(itemName: string): number | undefined {
   }
   try {
     const item = findMagicItem(itemName) as { name: string; rarity?: { name: string } }
-    if (srdSlugify(item.name) !== srdSlugify(itemName)) return undefined
-    return RARITY_VALUE_GP[item.rarity?.name.toLowerCase() ?? ""]
+    if (srdSlugify(item.name) === srdSlugify(itemName)) return RARITY_VALUE_GP[item.rarity?.name.toLowerCase() ?? ""]
   } catch {
-    return undefined
+    // not a 2014 magic item either: try the 2024 SRD
   }
+  return itemValue2024(itemName)
 }
+
+/** Read straight from srd2024/, since srd2024.ts imports this module. */
+function itemValue2024(itemName: string): number | undefined {
+  const srd2024Dir = path.join(srdDir, "../srd2024")
+  const gear = srdFileFor(path.join(srd2024Dir, "equipment"), itemName)
+  const cost = gear ? Number(readJson<{ cost?: string }>(gear).cost) : 0
+  if (cost > 0) return cost
+  const magic = srdFileFor(path.join(srd2024Dir, "magic-items"), itemName)
+  return magic ? RARITY_VALUE_GP[readJson<{ rarity?: { name: string } }>(magic).rarity?.name.toLowerCase() ?? ""] : undefined
+}
+
+const TRINKET_VALUE_GP = 0.1
 
 /** Ceiling on a hand-set sale price for an item with no catalog value. */
 export const UNPRICED_SALE_LIMIT_GP = 500
 
 /**
- * What a character gets for selling an item: half its market value (5e convention). A requested
- * price may be lower (a bad deal) but never higher; with no known value it's required and capped.
+ * What a character gets for selling an item: half its market value (5e convention), or all of it for
+ * a gem or art object ("(N gp)" name). A requested price may be lower (a bad deal) but never higher;
+ * with no known value it's required and capped.
  */
 export function salePrice(itemName: string, requested?: number): number {
   const value = itemValueInGold(itemName)
@@ -225,9 +280,9 @@ export function salePrice(itemName: string, requested?: number): number {
     if (requested > UNPRICED_SALE_LIMIT_GP) throw new Error(`"${itemName}" has no catalog price, so a sale is capped at ${UNPRICED_SALE_LIMIT_GP} gp; got ${requested}.`)
     return requested
   }
-  const fair = value / 2
+  const fair = valuableValue(itemName) !== undefined ? value : value / 2
   if (requested !== undefined && requested > fair) {
-    throw new Error(`"${itemName}" sells for at most ${fair} gp (half its ${value} gp value); got ${requested}.`)
+    throw new Error(`"${itemName}" sells for at most ${fair} gp (${fair === value ? "its full" : "half its"} ${value} gp value); got ${requested}.`)
   }
   return requested ?? fair
 }
@@ -252,10 +307,15 @@ export function listConditions(): string[] {
  * 362 entries -- unlike listConditions, too many to eagerly cache, but loot.ts needs the full
  * set (with rarity) to weighted-pick from. Computed at call time; not a hot path.
  */
+export type RarityEntry = { name: string; rarity: { name: string }; homebrew?: boolean }
+/** Name and rarity of each entry, homebrew marked. */
+export const nameAndRarity = (entries: RarityEntry[]) => entries.map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
+
+let srdMagicItems: { name: string; rarity: string }[] | undefined
 export function listMagicItems(): { name: string; rarity: string; homebrew?: true }[] {
-  return withHomebrew<{ name: string; rarity: { name: string }; homebrew?: boolean }>("magic-items")
-    .map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
-    .sort(byName)
+  // The SRD files never change at runtime, so they're read once; homebrew is re-read (readHomebrew caches by file).
+  srdMagicItems ??= nameAndRarity(readCategory<RarityEntry>(srdDir, "magic-items"))
+  return [...srdMagicItems, ...nameAndRarity(readHomebrew<RarityEntry>("magic-items"))].sort(byName)
 }
 
 /** 237 entries -- same call-time-computed approach as listMagicItems, for loot.ts's mundane-gear roll. */

@@ -17,6 +17,7 @@ import {
   validateShopStock,
   monsterStatBlock,
 } from "./srd.js";
+import { lootTables } from "./loot.js";
 
 describe("srdSlugify", () => {
   test("lowercases and hyphenates", () => {
@@ -156,11 +157,39 @@ describe("item pricing", () => {
     assert.equal(itemValueInGold("Not A Real Thing"), undefined);
   });
 
+  test("prices 2024-only names from the 2024 SRD: equipment by cost, magic items by rarity", () => {
+    assert.equal(itemValueInGold("Light Crossbow"), 25);
+    assert.equal(itemValueInGold("Holy Avenger (Longsword)"), 200000);
+  });
+
+  test("looted scrolls and trinkets have a value, so a sale can't be hand-priced up to the unpriced cap", () => {
+    assert.equal(itemValueInGold("Spell Scroll: Sleep"), 100); // the bare 2024 scroll loot hands out is Common
+    assert.equal(itemValueInGold("Spell Scroll (3rd): Fireball"), 500); // a 2014 scroll keeps its own rarity
+    const trinket = lootTables().trinkets[0];
+    assert.equal(itemValueInGold(trinket), 0.1);
+    assert.throws(() => salePrice(trinket, 500), /at most 0.05 gp/);
+    assert.throws(() => salePrice("Spell Scroll: Sleep", 500), /at most 50 gp/);
+  });
+
   test("a sale pays half the value, a lower price is allowed, a higher one is refused", () => {
     assert.equal(salePrice("Longsword"), 7.5);
     assert.equal(salePrice("Longsword", 5), 5);
     assert.throws(() => salePrice("Longsword", 8), /at most 7.5 gp/);
     assert.equal(salePrice("Ring of Protection"), 2500);
+  });
+
+  test("a gem or art object is worth its (N gp) and sells for all of it", () => {
+    const gem = "A jade hairpin carved as a coiled river eel (25 gp)";
+    assert.equal(itemValueInGold(gem), 25);
+    assert.equal(salePrice(gem), 25);
+    assert.equal(salePrice(gem, 20), 20);
+    assert.throws(() => salePrice(gem, 26), /at most 25 gp \(its full 25 gp value\)/);
+  });
+
+  test("a made-up (N gp) name, or a real description at the wrong value, has no value", () => {
+    assert.equal(itemValueInGold("Rock (5000 gp)"), undefined);
+    assert.equal(itemValueInGold("A jade hairpin carved as a coiled river eel (5000 gp)"), undefined);
+    assert.throws(() => salePrice("Rock (5000 gp)"), /No catalog price/);
   });
 
   test("an unpriced item needs a price, capped", () => {

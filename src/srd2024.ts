@@ -11,7 +11,7 @@ import { fileURLToPath } from "url"
 import { z } from "zod"
 import type { Ability } from "./character.js"
 import { readJson } from "./atomicWrite.js"
-import { byName, findResourceIn, homebrewMark, isWeapon, readCategory, readHomebrew, srdFileFor, srdSlugify } from "./srd.js"
+import { byName, findResourceIn, homebrewMark, isWeapon, nameAndRarity, readCategory, readHomebrew, srdFileFor, srdSlugify, type RarityEntry } from "./srd.js"
 
 const srd2024Dir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -106,10 +106,16 @@ export const itemMechanicsSchema: z.ZodType<ItemMechanics> = z
   .strict()
   .describe("What the item does mechanically while worn/carried, e.g. { slot: \"accessory\", savingThrowBonus: 1, requires_attunement: true }")
 
-type MechanicsEntry = { name: string; mechanics?: ItemMechanics; base_armor?: string; armor_class?: unknown; armor_category?: string; equipment_category?: { name: string } }
+type MechanicsEntry = { name: string; mechanics?: ItemMechanics; base_weapon?: string; base_armor?: string; armor_class?: unknown; armor_category?: string; equipment_category?: { name: string } }
 const homebrewItems = () => [...readHomebrew<MechanicsEntry>("equipment"), ...readHomebrew<MechanicsEntry>("magic-items")]
 /** A 2024 SRD magic item; `armor` is set for magic armor ("Leather Armor (+1)", "Shield (+2)"). */
-type MagicItem2024 = { name: string; requires_attunement?: boolean; armor?: { name: string; ac_display: string } | null }
+type MagicItem2024 = {
+  name: string
+  requires_attunement?: boolean
+  attunement_detail?: string | null
+  armor?: { name: string; ac_display: string; category?: string } | null
+  weapon?: { name: string; is_simple?: boolean } | null
+}
 const magicItem2024 = (name: string) => readExact<MagicItem2024>(path.join(srd2024Dir, "magic-items"), name)
 
 let mechanicsTable: Map<string, ItemMechanics> | undefined
@@ -199,12 +205,15 @@ type WeaponEntry = {
   damage_type?: { name: string }
   damage?: DamagePart
   extra_damage?: ExtraPart[]
-  properties?: Array<{ name?: string; property?: { name: string; type?: string | null } }>
+  properties?: Array<{ name?: string; property?: { name: string; type?: string | null }; detail?: string }>
   /** A homebrew weapon's 2024 Weapon Mastery. */
   mastery?: { name: string }
   weapon_range?: string
   bonus?: number
   base_weapon?: string
+  /** SRD 2024 weapons say is_simple; homebrew (2014 shape) says weapon_category "Simple"/"Martial". */
+  is_simple?: boolean
+  weapon_category?: string
   /** A 2024 SRD magic weapon's base weapon, in full. */
   weapon?: WeaponEntry | null
 }
@@ -239,6 +248,17 @@ function exactWeapon(name: string): WeaponEntry | undefined {
   return bySlug(homebrewWeapons() as WeaponEntry[], name) ?? readExact(path.join(srd2024Dir, "weapons"), name)
 }
 
+const AMMO_PACKS = new Map([["arrow", "Arrows (20)"], ["bolt", "Bolts (20)"], ["bullet", "Bullets, Sling (20)"], ["needle", "Needles (50)"]])
+
+/** The 2024 equipment pack a weapon fires, from its Ammunition detail ("Range 150/600; Arrow" -> "Arrows (20)"), if any. */
+export function ammunitionFor(weaponName: string): string | undefined {
+  const properties = exactWeapon(weaponName)?.properties
+  const ammo = properties?.find(p => p.property?.name === "Ammunition")?.detail?.split(";")[1]?.trim().toLowerCase() ?? ""
+  // The Pistol and Musket fire Bullets too; a Loading bullet weapon is a firearm, the Sling isn't.
+  if (ammo === "bullet" && properties!.some(p => p.property?.name === "Loading")) return "Bullets, Firearm (10)"
+  return AMMO_PACKS.get(ammo)
+}
+
 /** A 2024 SRD magic item built on a base weapon ("Flame Tongue Longsword", "Battleaxe (+1)"), by exact name. */
 function magicWeapon2024(name: string): WeaponEntry | undefined {
   const entry = readExact(path.join(srd2024Dir, "magic-items"), name)
@@ -252,6 +272,75 @@ function magicEntry(name: string): WeaponEntry | undefined {
     readExact(path.join(srd2024Dir, "../srd/magic-items"), name) ??
     readExact(path.join(srd2024Dir, "magic-items"), name)
   )
+}
+
+export type ArmorKind = "light" | "medium" | "heavy" | "shield"
+/** What limits who can use a magic item: a base weapon's proficiency, an armor's training, or the classes it attunes to. */
+export interface MagicItemUse {
+  weapon?: { name: string; martial: boolean }
+  armor?: ArmorKind
+  classes?: string[]
+}
+
+const SPELLCASTERS = ["Bard", "Cleric", "Druid", "Paladin", "Ranger", "Sorcerer", "Warlock", "Wizard"]
+
+/** A worn armor's category by exact name (homebrew armor_category, else SRD 2024 armor); the SRD files Shield under "heavy". */
+function armorKind(name: string): ArmorKind | undefined {
+  if (isShieldName(name)) return "shield"
+  const category = bySlug(homebrewItems(), name)?.armor_category ?? readExact<{ category?: string }>(path.join(srd2024Dir, "armor"), name)?.category
+  return category?.toLowerCase() as ArmorKind | undefined
+}
+
+/** "Requires Attunement by a Sorcerer, Warlock, or Wizard" -> those classes; "by a Spellcaster" -> every caster; anything else (a Dwarf) none. */
+function attunementClasses(detail: string | null | undefined): string[] | undefined {
+  const by = detail?.match(/by an? (.*)$/)?.[1]
+  if (!by) return undefined
+  if (/spellcaster/i.test(by)) return SPELLCASTERS
+  const classes = listResourceNames("classes")
+  const named = by.split(/,\s*(?:or\s+)?|\s+or\s+/).map(s => s.replace(/^an?\s+/, "").trim()).filter(c => classes.includes(c))
+  return named.length > 0 ? named : undefined
+}
+
+/**
+ * What limits who can use a magic item, by exact name, or undefined for none: a homebrew item's base_weapon (its
+ * martial-ness) or base_armor/own armor_category; a 2024 SRD magic item's weapon, armor and attunement classes.
+ * 2014 SRD items have no base, so no limit (the caller keeps a 2014 pick from reading a 2024 namesake).
+ */
+export function magicItemUse(name: string): MagicItemUse | undefined {
+  return magicItemUseLookup()(name)
+}
+
+const srdItemUse = new Map<string, MagicItemUse | undefined>()
+/**
+ * magicItemUse for many names (a loot pick checks every candidate): homebrew is read once per lookup, and
+ * SRD answers are kept, since those files never change at runtime.
+ */
+export function magicItemUseLookup(): (name: string) => MagicItemUse | undefined {
+  const homebrewBySlug = new Map(homebrewItems().map(e => [srdSlugify(e.name), e]))
+  return name => {
+    const homebrew = homebrewBySlug.get(srdSlugify(name))
+    if (homebrew) return homebrewItemUse(homebrew)
+    if (!srdItemUse.has(name)) srdItemUse.set(name, srdMagicItemUse(name))
+    return srdItemUse.get(name)
+  }
+}
+
+function homebrewItemUse(homebrew: MechanicsEntry): MagicItemUse | undefined {
+  const weapon = homebrew.base_weapon ? exactWeapon(homebrew.base_weapon) : undefined
+  if (weapon) return { weapon: { name: weapon.name, martial: weapon.is_simple === undefined ? /martial/i.test(weapon.weapon_category ?? "") : !weapon.is_simple } }
+  const armor = armorKind(homebrew.base_armor ?? homebrew.name)
+  return armor && { armor }
+}
+
+function srdMagicItemUse(name: string): MagicItemUse | undefined {
+  const magic = magicItem2024(name)
+  if (!magic) return undefined
+  const use: MagicItemUse = {
+    ...(magic.weapon && { weapon: { name: magic.weapon.name, martial: magic.weapon.is_simple === false } }),
+    ...(magic.armor && { armor: magic.armor.name === "Shield" ? "shield" : (magic.armor.category?.toLowerCase() as ArmorKind) }),
+    ...(attunementClasses(magic.attunement_detail) && { classes: attunementClasses(magic.attunement_detail) }),
+  }
+  return Object.keys(use).length > 0 ? use : undefined
 }
 
 const extras = (parts: ExtraPart[] | undefined, baseType: string) =>
@@ -346,6 +435,19 @@ export function findSpell2024(name: string): unknown {
   return findResource("spells", "spell", name)
 }
 
+/** Names of the 2024 SRD spells of this level (0 for cantrips) on a class's list. */
+export function classSpells2024(className: string, level: number): string[] {
+  return readCategory<{ name: string; level: number; classes: { name: string }[] }>(srd2024Dir, "spells")
+    .filter(s => s.level === level && s.classes.some(c => c.name.toLowerCase() === className.toLowerCase()))
+    .map(s => s.name)
+    .sort()
+}
+
+/** Names of every 2024 SRD spell of this level (0 for cantrips), any class. */
+export function spellsOfLevel2024(level: number): string[] {
+  return readCategory<{ name: string; level: number }>(srd2024Dir, "spells").filter(s => s.level === level).map(s => s.name).sort()
+}
+
 export function findMagicItem2024(name: string): unknown {
   return findResource("magic-items", "magic item", name, { category: "magic-items" })
 }
@@ -354,10 +456,11 @@ export function findMagicItem2024(name: string): unknown {
  * Needs rarity alongside name (loot.ts), unlike listResourceNames's bare name list -- mirrors
  * srd.ts's listMagicItems() shape exactly, sourced from srd2024/ instead.
  */
+let srdMagicItems2024: { name: string; rarity: string }[] | undefined
 export function listMagicItems2024(): { name: string; rarity: string; homebrew?: true }[] {
-  return [...readCategory<{ name: string; rarity: { name: string }; homebrew?: boolean }>(srd2024Dir, "magic-items"), ...readHomebrew<{ name: string; rarity: { name: string }; homebrew?: boolean }>("magic-items")]
-    .map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
-    .sort(byName)
+  // Read once, as srd.ts's listMagicItems: only homebrew can change at runtime.
+  srdMagicItems2024 ??= nameAndRarity(readCategory<RarityEntry>(srd2024Dir, "magic-items"))
+  return [...srdMagicItems2024, ...nameAndRarity(readHomebrew<RarityEntry>("magic-items"))].sort(byName)
 }
 
 /**

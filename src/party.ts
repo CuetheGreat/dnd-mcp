@@ -6,8 +6,13 @@
  */
 
 import type { Campaign } from "./campaign.js"
-import { xpThresholdForLevel, type Character, type Resource } from "./character.js"
-import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
+import { save as saveCampaign } from "./campaignStore.js"
+import { Character, xpThresholdForLevel, type Resource } from "./character.js"
+import { buildCharacterFromSRD, rollBuildOptions, rollLevelUps, rollWeaponMasteries, setWeaponMasteries } from "./characterBuilder.js"
+import { deleteCharacter, exists, loadOrThrow, save, slugify } from "./characterStore.js"
+import type { Rng } from "./dice.js"
+import { PRESSURE_SITUATIONS, rollNPC } from "./randomTables.js"
+import { addSheetSpell, rollSpells, syncSpellSlots } from "./spellcasting.js"
 import { XP_THRESHOLDS_BY_LEVEL, type Encounter } from "./encounter.js"
 
 /**
@@ -117,6 +122,17 @@ export function resolvePartyLevels(campaign: Campaign): number[] {
   return levels
 }
 
+/** The campaign party's saved characters (none without a campaign): generate_loot/generate_hoard lean magic items toward them. */
+export function campaignParty(campaign: Campaign | null): Character[] {
+  return campaign ? resolvePartyCharacters(campaign.partyMembers).resolved.map(({ character }) => character) : []
+}
+
+/** An omitted generate_loot/generate_hoard partyLevel: the party's rounded average level. */
+export function averagePartyLevel(party: Character[]): number {
+  if (party.length === 0) throw new Error("No partyLevel given and no campaign party with a saved character to take it from -- pass partyLevel.")
+  return Math.round(party.reduce((sum, c) => sum + (c.level ?? 1), 0) / party.length)
+}
+
 export type XPAwardDifficulty = "easy" | "medium" | "hard" | "deadly"
 
 export interface XPAward {
@@ -185,4 +201,53 @@ export function awardXP(
     : undefined
   if (campaign && logEntry) campaign.addLogEntry(logEntry)
   return { awards, ...(logEntry ? { logEntry } : {}) }
+}
+
+/**
+ * generate_companion: rolls a companion (rollNPC for name and persona, rollBuildOptions steered
+ * away from the party's classes and species), levels it to `level` (default: the party's highest,
+ * else 1; rollLevelUps rolls the subclass and ASIs), rolls its spells and weapon masteries at that
+ * level, saves it and, with a campaign, adds it to the party. A failed party save deletes the new sheet again, so a retry
+ * never leaves a stray companion behind.
+ */
+export function generateCompanion(
+  campaign: Campaign | null,
+  level?: number,
+  rng: Rng = Math.random,
+): { character: Character; formerOccupation: string } {
+  let npc = rollNPC(rng)
+  for (let tries = 0; exists(npc.name) && tries < 20; tries++) npc = rollNPC(rng)
+  if (exists(npc.name)) throw new Error("Could not roll an unused companion name; try again.")
+
+  const party = campaign ? resolvePartyCharacters(campaign.partyMembers).resolved.map(m => m.character) : []
+  const options = rollBuildOptions(npc.name, {
+    classes: party.flatMap(c => c.characterClass ?? []),
+    species: party.flatMap(c => c.race ?? []),
+  }, rng)
+  const character = new Character({ ...buildCharacterFromSRD(options), isPlayerCharacter: false })
+  const temperament = npc.temperament[0].toUpperCase() + npc.temperament.slice(1)
+  character.setPersona({
+    voice: npc.manner,
+    quirks: `${npc.quirk}. ${temperament}; ${npc.virtue}, but ${npc.flaw}. Looks: ${npc.look}. ` +
+      `Under pressure -- ${PRESSURE_SITUATIONS.map(s => `${s}: ${npc.reactions[s]}`).join("; ")}.`,
+    motivation: `${npc.wants} (${npc.drive})`,
+  })
+  const partyLevel = Math.max(1, ...party.map(c => c.level ?? 1))
+  rollLevelUps(character, level ?? partyLevel, rng)
+  syncSpellSlots(character)
+  for (const spell of rollSpells(character, rng)) addSheetSpell(character, { spell, source: "class" })
+  const masteries = rollWeaponMasteries(character, rng)
+  if (masteries.length) setWeaponMasteries(character, masteries)
+  save(character)
+
+  if (campaign) {
+    try {
+      campaign.addPartyMember(character.name)
+      saveCampaign(campaign)
+    } catch (err) {
+      deleteCharacter(character.name)
+      throw err
+    }
+  }
+  return { character, formerOccupation: npc.occupation }
 }

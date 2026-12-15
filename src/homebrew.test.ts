@@ -14,7 +14,7 @@ const srd = await import("./srd.js")
 const srd2024 = await import("./srd2024.js")
 const { srdLookup } = await import("./catalog.js")
 const { startEncounter, encounterAttack, assertMonsterNotInEncounter } = await import("./encounterService.js")
-const { lootCreature } = await import("./loot.js")
+const { lootCreature, generateMagicItemLoot } = await import("./loot.js")
 const { rollEncounter } = await import("./randomTables.js")
 const { Campaign } = await import("./campaign.js")
 const campaignStore = await import("./campaignStore.js")
@@ -210,6 +210,24 @@ describe("removing homebrew", () => {
     assert.throws(() => assertMonsterNotInEncounter(encounter, "candle golem"), /in the active encounter/)
     assert.doesNotThrow(() => assertMonsterNotInEncounter(encounter, "Goblin"))
     assert.doesNotThrow(() => assertMonsterNotInEncounter(null, "Candle Golem"))
+  })
+})
+
+describe("readHomebrew's cache", () => {
+  test("picks up replaces, hand edits and removals, and hands out copies", () => {
+    const charm = () => srd.readHomebrew<{ name: string; desc?: string[] }>("magic-items").find(e => e.name === "Ember Charm")?.desc?.join(" ")
+    addHomebrew("item", emberCharm)
+    assert.equal(charm(), "Warm to the touch.")
+    addHomebrew("item", { ...emberCharm, desc: "Hot." }, true)
+    assert.equal(charm(), "Hot.")
+    // An editor writing in place keeps the inode; the size and time still change.
+    const file = path.join(tmp, "homebrew", "magic-items", "ember-charm.json")
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), desc: ["Scalding, now."] }))
+    assert.equal(charm(), "Scalding, now.")
+    srd.readHomebrew<{ name: string; desc: string[] }>("magic-items")[0].desc.push("changed by a caller")
+    assert.equal(charm(), "Scalding, now.")
+    removeHomebrew("item", "Ember Charm")
+    assert.equal(charm(), undefined)
   })
 })
 
@@ -705,5 +723,41 @@ describe("homebrew backgrounds", () => {
     assert.throws(() => addHomebrew("background", { ...icefisher, benefits: [...without("ability_score"), { type: "ability_score", name: "A", desc: "Strength, Wisdom" }] }), /three different abilities/)
     assert.throws(() => addHomebrew("background", { ...icefisher, benefits: [...without("equipment"), { type: "equipment", name: "E", desc: "a fishing rod" }] }), /Could not parse equipment/)
     assert.throws(() => addHomebrew("background", { ...icefisher, name: "Soldier" }), /already an SRD entry/)
+  })
+})
+
+describe("magic loot blends homebrew with the SRD", () => {
+  beforeEach(() => addHomebrew("item", emberCharm))
+  /** Plays back the given rolls, then 0. */
+  const rolls = (...values: number[]) => () => values.shift() ?? 0
+
+  // Level 1: Common 60, Uncommon 40 -- 0.9 lands on Uncommon, 0.1 on Common.
+  test("when both have the rarity, the side roll picks homebrew below the share and the SRD above it", () => {
+    assert.deepEqual(generateMagicItemLoot(1, "2024", rolls(0.9, 0.1)), { name: "Ember Charm", rarity: "Uncommon", ruleset: "2024", homebrew: true })
+    const srdPick = generateMagicItemLoot(1, "2024", rolls(0.9, 0.9))
+    assert.equal(srdPick.homebrew, undefined)
+    assert.notEqual(srdPick.name, "Ember Charm")
+  })
+
+  test("a rarity homebrew lacks still comes from the SRD", () => {
+    assert.deepEqual(generateMagicItemLoot(1, "2024", rolls(0.1, 0.1)), { name: "Potion of Climbing", rarity: "Common", ruleset: "2024" })
+  })
+
+  test("a homebrew magic item found on a body keeps its homebrew mark", () => {
+    const values = [0, 0.9, 0.1] // magic-item chance, Uncommon at level 1, homebrew side
+    mock.method(Math, "random", () => values.shift() ?? 0)
+    try {
+      const magic = lootCreature(srd.findMonster("bandit")).items.filter(i => i.rarity)
+      assert.deepEqual(magic, [{ name: "Ember Charm", rarity: "Uncommon", ruleset: "2024", homebrew: true }])
+    } finally {
+      mock.restoreAll()
+    }
+  })
+
+  test("a family listed once per base weapon is picked like any other family", () => {
+    // 0.99 lands on Legendary at level 17; before family picks, Holy Avenger and Defender were 64% of these.
+    const names = Array.from({ length: 300 }, () => generateMagicItemLoot(17, "2024", rolls(0.99, Math.random(), Math.random())).name)
+    const bigTwo = names.filter(n => /^(Holy Avenger|Defender)\b/.test(n)).length
+    assert.ok(bigTwo < 60, `${bigTwo}/300 were Holy Avenger or Defender`)
   })
 })
