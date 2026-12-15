@@ -684,7 +684,7 @@ server.registerTool(
       backgroundToolChoice: z
         .string()
         .optional()
-        .describe('Required when the background says "Choose one kind of ..." (Artisan, Entertainer, Guard, Noble, Soldier and some homebrew): the tool picked, e.g. "Dice Set", "Weaver\'s Tools", "Lute". It becomes the proficiency and replaces the "(same as above)" item in the gear.'),
+        .describe('Required when the background says "Choose one kind of ..." (Soldier, and some homebrew): the tool picked, e.g. "Dice Set", "Weaver\'s Tools", "Lute". It becomes the proficiency and replaces the "(same as above)" item in the gear.'),
       expertise: z
         .array(z.string())
         .default([])
@@ -1736,7 +1736,7 @@ server.registerTool(
       featAbilityChoice: abilitySchema
         .optional()
         .describe(
-          "Which ability gets the +1 from a half-feat (e.g. Great Weapon Master, Athlete, Resilient) that grants a built-in ability score increase. Required only when the chosen feat offers a choice among 2+ abilities, or (for Resilient) among abilities the character lacks saving throw proficiency in; a feat with exactly one eligible ability (e.g. Great Weapon Master -> Strength only) applies automatically without this.",
+          "Which ability gets the +1 from a half-feat (e.g. Grappler, or a Boon) that grants a built-in ability score increase. Required only when the chosen feat offers a choice among 2+ abilities; a feat with exactly one eligible ability applies automatically without this.",
         ),
     }).strict(),
   },

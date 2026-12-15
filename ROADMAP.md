@@ -24,7 +24,7 @@ Future improvements, not yet built. Each item below was deliberately deferred to
 ## SRD / Lore
 
 - Cache more SRD categories — classes/species/feats/backgrounds/armor/weapons/general equipment/spells/magic-items are now cached for the 2024 ruleset in `srd2024/`; `conditions` is now cached in `srd/` too; `srd/` is otherwise still only 2014 monsters/equipment/magic-items.
-- `listMagicItems`/`listEquipment`/`listMagicItems2024` (`srd.ts`/`srd2024.ts`, used by `loot.ts`) enumerate their full caches uncached at call time (362/237/874 files) — fine at current file counts, but revisit if loot generation becomes a hot path.
+- `listMagicItems`/`listEquipment`/`listMagicItems2024` (`srd.ts`/`srd2024.ts`, used by `loot.ts`) enumerate their full caches uncached at call time (362/237/760 files) — fine at current file counts, but revisit if loot generation becomes a hot path.
 - Wire `lookup_weapon`'s 2024 damage dice into `character_attack` more directly, or otherwise nudge callers toward it over the 2014 `lookup_equipment` cache for an SRD-2024-built character's weapon (right now both exist and nothing steers which one gets used).
 - A resync/versioning strategy for the cache — now two one-time snapshots from two different providers (`dnd5eapi.co` for `srd/`'s 2014 data, Open5e's v2 API for `srd2024/`'s 2024 data), with no shared refresh story between them.
 - A way to grow `lore/` (including `lore/bbegs.json`) and `campaign-seeds.json` through tools during play (e.g. "save this improvised NPC into the reusable library") rather than only hand-editing JSON.

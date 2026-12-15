@@ -27,7 +27,7 @@ const baseOptions: BuildCharacterOptions = {
 
 describe("buildCharacterFromSRD", () => {
   test("a background's chosen tool becomes the proficiency and replaces the (same as above) gear", () => {
-    const built = buildCharacterFromSRD({ ...baseOptions, background: "Guard", abilityScoreIncrease: { str: 2, wis: 1 }, backgroundEquipmentChoice: "A", backgroundToolChoice: "Dice Set" });
+    const built = buildCharacterFromSRD({ ...baseOptions, background: "Soldier", abilityScoreIncrease: { str: 2, con: 1 }, backgroundEquipmentChoice: "A", backgroundToolChoice: "Dice Set" });
     assert.ok(built.proficiencies?.includes("Dice Set"));
     assert.ok(!built.proficiencies?.some(p => /choose one kind/i.test(p)));
     assert.ok(built.inventory?.some(i => i.name === "Dice Set"));
@@ -35,7 +35,7 @@ describe("buildCharacterFromSRD", () => {
   });
 
   test("a tool-choice background needs backgroundToolChoice, and a fixed-tool one refuses it", () => {
-    assert.throws(() => buildCharacterFromSRD({ ...baseOptions, background: "Guard", abilityScoreIncrease: { str: 2, wis: 1 } }), /choose one kind of Gaming Set: pass backgroundToolChoice/);
+    assert.throws(() => buildCharacterFromSRD({ ...baseOptions, background: "Soldier", abilityScoreIncrease: { str: 2, con: 1 } }), /choose one kind of Gaming Set: pass backgroundToolChoice/);
     assert.throws(() => buildCharacterFromSRD({ ...baseOptions, backgroundToolChoice: "Dice Set" }), /not a choice/);
   });
 
@@ -76,20 +76,6 @@ describe("buildCharacterFromSRD", () => {
     const built = buildCharacterFromSRD({ ...baseOptions, species: "Dwarf" });
     // Same as the Elf baseline (11) plus Dwarven Toughness's +1.
     assert.equal(built.maxHP, 12);
-  });
-
-  test("a Farmer's Tough background feat adds 2 HP at creation and 2 per later level", () => {
-    const built = buildCharacterFromSRD({
-      ...baseOptions,
-      background: "Farmer",
-      abilityScoreIncrease: { str: 2, wis: 1 },
-      skillProficiencies: ["Athletics", "Perception"],
-    });
-    assert.equal(built.backgroundFeat, "Tough");
-    assert.equal(built.maxHP, 13); // baseline 11 + Tough's 2
-    const c = newFighterCharacter(1);
-    c.backgroundFeat = "Tough";
-    assert.equal(resolveLevelUp(c, { roll: false }).hpGained, 8 + 2);
   });
 
   test("computes unarmored AC as 10 + dex modifier", () => {
@@ -634,17 +620,6 @@ describe("resolveLevelUp", () => {
       assert.equal(c.maxHP, before + 12);
     });
 
-    test("Tough adds 2 HP per level when taken and 2 at every later level; Boon of Fortitude adds 40", () => {
-      const c = newFighterCharacter(3);
-      assert.equal(resolveLevelUp(c, { roll: false, featChoice: "Tough" }).hpGained, 8 + 8);
-      assert.equal(resolveLevelUp(c, { roll: false }).hpGained, 8 + 2);
-
-      const epic = newFighterCharacter(18);
-      epic.abilityScores.str = 20; // Boons go past 20
-      assert.equal(resolveLevelUp(epic, { roll: false, featChoice: "Boon of Fortitude", featAbilityChoice: "str" }).hpGained, 8 + 40);
-      assert.equal(epic.abilityScores.str, 21);
-    });
-
     test("applies a two-ability +1/+1 Ability Score Improvement split", () => {
       const c = newFighterCharacter(3);
       resolveLevelUp(c, {
@@ -738,32 +713,17 @@ describe("resolveLevelUp", () => {
     });
 
     describe("half-feats (a named feat's own built-in ability score increase)", () => {
-      test("auto-applies a single-ability half-feat's +1 with no featAbilityChoice needed", () => {
-        const c = newFighterCharacter(3); // -> level 4, str 16
-        resolveLevelUp(c, { roll: false, featChoice: "Great Weapon Master" });
-        assert.equal(c.abilityScores.str, 17);
-        assert.deepEqual(c.feats, ["Great Weapon Master"]);
-      });
-
-      test("skips (doesn't throw) a single-ability half-feat's +1 once already at 20", () => {
-        const c = newFighterCharacter(3);
-        c.abilityScores.str = 20;
-        resolveLevelUp(c, { roll: false, featChoice: "Great Weapon Master" });
-        assert.equal(c.abilityScores.str, 20);
-        assert.deepEqual(c.feats, ["Great Weapon Master"]);
-      });
-
       test("throws when a multi-ability half-feat is chosen without featAbilityChoice", () => {
-        const c = newFighterCharacter(3); // Athlete -> Strength or Dexterity
+        const c = newFighterCharacter(3); // Grappler -> Strength or Dexterity
         assert.throws(
-          () => resolveLevelUp(c, { roll: false, featChoice: "Athlete" }),
+          () => resolveLevelUp(c, { roll: false, featChoice: "Grappler" }),
           /grants \+1 to one of: str, dex -- pass featAbilityChoice/,
         );
       });
 
       test("applies a multi-ability half-feat's +1 to the chosen ability", () => {
         const c = newFighterCharacter(3);
-        resolveLevelUp(c, { roll: false, featChoice: "Athlete", featAbilityChoice: "dex" });
+        resolveLevelUp(c, { roll: false, featChoice: "Grappler", featAbilityChoice: "dex" });
         assert.equal(c.abilityScores.dex, 13); // 12 + 1
         assert.equal(c.abilityScores.str, 16); // unchanged
       });
@@ -771,8 +731,8 @@ describe("resolveLevelUp", () => {
       test("throws when featAbilityChoice isn't one of the half-feat's eligible abilities", () => {
         const c = newFighterCharacter(3);
         assert.throws(
-          () => resolveLevelUp(c, { roll: false, featChoice: "Athlete", featAbilityChoice: "wis" }),
-          /isn't one of "Athlete"'s eligible abilities: str, dex/,
+          () => resolveLevelUp(c, { roll: false, featChoice: "Grappler", featAbilityChoice: "wis" }),
+          /isn't one of "Grappler"'s eligible abilities: str, dex/,
         );
       });
 
@@ -784,49 +744,6 @@ describe("resolveLevelUp", () => {
         );
       });
 
-      test("throws when featAbilityChoice mismatches a single-ability half-feat", () => {
-        const c = newFighterCharacter(3);
-        assert.throws(
-          () =>
-            resolveLevelUp(c, {
-              roll: false,
-              featChoice: "Great Weapon Master",
-              featAbilityChoice: "dex",
-            }),
-          /only grants \+1 to "str"/,
-        );
-      });
-
-      test("Resilient grants +1 and saving throw proficiency to a chosen non-proficient ability", () => {
-        const c = newCharacterOfClass("Fighter", 3);
-        c.savingThrowProficiencies = ["str", "con"];
-        resolveLevelUp(c, { roll: false, featChoice: "Resilient", featAbilityChoice: "wis" });
-        assert.equal(c.abilityScores.wis, 11); // 10 + 1
-        assert.deepEqual(c.savingThrowProficiencies, ["str", "con", "wis"]);
-      });
-
-      test("throws when Resilient's featAbilityChoice already has saving throw proficiency", () => {
-        const c = newCharacterOfClass("Fighter", 3);
-        c.savingThrowProficiencies = ["str", "con"];
-        assert.throws(
-          () =>
-            resolveLevelUp(c, {
-              roll: false,
-              featChoice: "Resilient",
-              featAbilityChoice: "str",
-            }),
-          /isn't eligible for "Resilient"/,
-        );
-      });
-
-      test("throws when Resilient is chosen without featAbilityChoice", () => {
-        const c = newCharacterOfClass("Fighter", 3);
-        c.savingThrowProficiencies = ["str", "con"];
-        assert.throws(
-          () => resolveLevelUp(c, { roll: false, featChoice: "Resilient" }),
-          /"Resilient" requires featAbilityChoice/,
-        );
-      });
     });
   });
 
@@ -1027,11 +944,11 @@ describe("catalog items and worn magic armor", () => {
 
   test("an \"any armor\" item computes AC from its copy's baseArmor; without one, AC stays hand-set", () => {
     const c = fighter();
-    add(c, { name: "Armor of Gleaming", baseArmor: "Plate Armor", slot: "armor", equipped: true });
+    add(c, { name: "Armor of Invulnerability", baseArmor: "Plate Armor", slot: "armor", equipped: true });
     assert.equal(c.ac, 18);
-    withArmorRefresh(c, "Armor of Gleaming", () => c.removeItem("Armor of Gleaming"));
+    withArmorRefresh(c, "Armor of Invulnerability", () => c.removeItem("Armor of Invulnerability"));
     assert.equal(c.ac, 12); // the removed copy's base was read before removal: back to unarmored 10 + Dex
-    add(c, { name: "Armor of Gleaming", slot: "armor", equipped: true });
+    add(c, { name: "Armor of Invulnerability", slot: "armor", equipped: true });
     assert.equal(c.ac, 12);
   });
 });

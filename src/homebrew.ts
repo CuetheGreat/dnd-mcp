@@ -212,7 +212,7 @@ export const speciesInput = z
 
 const BENEFIT_TYPES = ["ability_score", "skill_proficiency", "tool_proficiency", "feat", "equipment"] as const
 
-/** A 2024 background (srd_lookup background "Farmer" with detail "full" shows one): create_character_from_srd reads every benefit. */
+/** A 2024 background (srd_lookup background "Soldier" with detail "full" shows one): create_character_from_srd reads every benefit. */
 export const backgroundInput = z
   .object({
     name: z.string().trim().min(1),

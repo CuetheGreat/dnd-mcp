@@ -13,12 +13,6 @@
   ],
   "slot": "armor"
  },
- "Axe of the Dwarvish Lords": {
-  "resistances": [
-   "fire"
-  ],
-  "slot": "weapon"
- },
  "Belt of Dwarvenkind": {
   "resistances": [
    "poison"
@@ -55,12 +49,6 @@
   },
   "slot": "accessory"
  },
- "Book of Exalted Deeds": {
-  "resistances": [
-   "psychic"
-  ],
-  "slot": "accessory"
- },
  "Boots of the Winterlands": {
   "resistances": [
    "cold"
@@ -78,11 +66,6 @@
    "poison"
   ],
   "slot": "accessory"
- },
- "Cloak of Invisibility": {
-  "charges": {
-   "max": 3
-  }
  },
  "Cloak of Protection": {
   "acBonus": 1,
@@ -135,11 +118,6 @@
  "Demon Studded Leather Armor": {
   "acBonus": 1
  },
- "Demonomicon of Iggwilv": {
-  "charges": {
-   "max": 8
-  }
- },
  "Dragon Orb": {
   "charges": {
    "max": 7
@@ -155,21 +133,11 @@
  "Dwarven Plate": {
   "acBonus": 2
  },
- "Efreeti Chain": {
-  "acBonus": 3,
-  "slot": "armor"
- },
  "Elven Chain Mail": {
   "acBonus": 1
  },
  "Elven Chain Shirt": {
   "acBonus": 1
- },
- "Eye and Hand of Vecna": {
-  "abilityScores": {
-   "str": 20
-  },
-  "slot": "accessory"
  },
  "Eyes of Charming": {
   "charges": {
@@ -232,11 +200,6 @@
   "acBonus": 1,
   "slot": "armor"
  },
- "Hag Eye": {
-  "charges": {
-   "max": 3
-  }
- },
  "Hammer of Thunderbolts (Maul)": {
   "charges": {
    "max": 5
@@ -247,11 +210,6 @@
    "max": 5
   }
  },
- "Hat of Vermin": {
-  "charges": {
-   "max": 3
-  }
- },
  "Headband of Intellect": {
   "abilityScores": {
    "int": 19
@@ -259,21 +217,6 @@
   "slot": "accessory"
  },
  "Helm of Teleportation": {
-  "charges": {
-   "max": 3
-  }
- },
- "Heward's Handy Spice Pouch": {
-  "charges": {
-   "max": 10
-  }
- },
- "Horn of Silent Alarm": {
-  "charges": {
-   "max": 4
-  }
- },
- "Instrument of Scribing": {
   "charges": {
    "max": 3
   }
@@ -314,11 +257,6 @@
  "Medallion of Thoughts": {
   "charges": {
    "max": 5
-  }
- },
- "Orb of Dragonkind": {
-  "charges": {
-   "max": 7
   }
  },
  "Pipes of Haunting": {
@@ -370,31 +308,12 @@
   "savingThrowBonus": 1,
   "slot": "accessory"
  },
- "Rod of Resurrection": {
-  "charges": {
-   "max": 5
-  }
- },
  "Scarab of Protection": {
   "acBonus": 1,
   "charges": {
    "max": 12
   },
   "slot": "accessory"
- },
- "Shield of the Cavalier": {
-  "acBonus": 2,
-  "slot": "shield"
- },
- "Spirit Board": {
-  "charges": {
-   "max": 3
-  }
- },
- "Staff of Birdcalls": {
-  "charges": {
-   "max": 10
-  }
  },
  "Staff of Charming": {
   "charges": {
@@ -409,11 +328,6 @@
    "max": 10
   },
   "slot": "accessory"
- },
- "Staff of Flowers": {
-  "charges": {
-   "max": 10
-  }
  },
  "Staff of Frost": {
   "resistances": [
@@ -467,12 +381,6 @@
   "abilityCheckBonus": 1,
   "slot": "accessory"
  },
- "Sword of Kas": {
-  "resistances": [
-   "necrotic"
-  ],
-  "slot": "weapon"
- },
  "Talisman of Pure Good": {
   "charges": {
    "max": 7
@@ -483,12 +391,6 @@
    "max": 6
   }
  },
- "Thunderous Greatclub": {
-  "abilityScores": {
-   "str": 20
-  },
-  "slot": "weapon"
- },
  "Trident of Fish Command": {
   "charges": {
    "max": 3
@@ -497,11 +399,6 @@
  "Wand of Binding": {
   "charges": {
    "max": 7
-  }
- },
- "Wand of Conducting": {
-  "charges": {
-   "max": 3
   }
  },
  "Wand of Enemy Detection": {
@@ -534,24 +431,12 @@
    "max": 7
   }
  },
- "Wand of Orcus": {
-  "acBonus": 3,
-  "charges": {
-   "max": 7
-  },
-  "slot": "accessory"
- },
  "Wand of Paralysis": {
   "charges": {
    "max": 7
   }
  },
  "Wand of Polymorph": {
-  "charges": {
-   "max": 7
-  }
- },
- "Wand of Pyrotechnics": {
   "charges": {
    "max": 7
   }
@@ -564,11 +449,6 @@
  "Wand of Wonder": {
   "charges": {
    "max": 7
-  }
- },
- "Wave": {
-  "charges": {
-   "max": 3
   }
  },
  "Winged Boots": {

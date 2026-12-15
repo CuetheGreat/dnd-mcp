@@ -425,7 +425,7 @@ export function buildCharacterFromSRD(
   const classData = findClass2024(options.class) as Open5eClass
   const hitDie = parseHitDieSize(classData.hit_dice)
   const backgroundFeat = resolveBackgroundFeat(background)
-  // Tough (e.g. Farmer's background feat): +2 HP per level, so +2 at level 1.
+  // Tough (not in the SRD; a homebrew background can grant it): +2 HP per level, so +2 at level 1.
   const maxHP = hitDie + abilityModifier(finalScores.con) + speciesHPBonus + (backgroundFeat === "Tough" ? 2 : 0)
   const savingThrowProficiencies = classData.saving_throws.map(s =>
     abilityKeyFromName(s.name),
