@@ -1,6 +1,6 @@
 /** Pure loot-generation logic built on srd.ts's/srd2024.ts's cached SRD data. No MCP/transport imports. */
 
-import { rollNotation, uniformPick, weightedPick } from "./dice.js"
+import { rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
 import { listEquipment, listMagicItems } from "./srd.js"
 import { listEquipment2024, listMagicItems2024 } from "./srd2024.js"
 
@@ -42,32 +42,53 @@ function eligibleRaritiesForLevel(partyLevel: number): Rarity[] {
 }
 
 /**
+ * How often a magic item comes from the player's homebrew when both homebrew and the SRD have one
+ * of the rolled rarity. The SRD's list is thin (one 2024 Common), so the blend leans homebrew.
+ * shortcut: one fixed share; make it a campaign setting if a player ever wants a different mix.
+ */
+const HOMEBREW_SHARE = 0.75
+
+/** "Holy Avenger (Longsword)" -> "Holy Avenger": the 2024 SRD lists one entry per base weapon or armor. */
+const itemFamily = (name: string) => name.replace(/ \(.*\)$/, "")
+
+/** Picks a family, then one of its variants, so an item listed 39 times isn't 39 times as likely. */
+function pickByFamily<T extends { name: string }>(items: T[], rng: Rng): T {
+  const family = uniformPick([...new Set(items.map(i => itemFamily(i.name)))], rng)
+  return uniformPick(items.filter(i => itemFamily(i.name) === family), rng)
+}
+
+/**
  * Rolls a random magic item appropriate for `partyLevel`, weighted by rarity. Draws from the
- * 2014 SRD's magic-items cache (srd.ts) by default, matching this function's existing behavior --
- * pass `ruleset: "2024"` to draw from the 2024 cache (srd2024.ts) instead. Returns the ruleset
- * actually used alongside the name/rarity, since a caller that didn't pass one explicitly still
+ * 2014 SRD's magic-items cache (srd.ts) by default -- pass `ruleset: "2024"` for the 2024 cache
+ * (srd2024.ts) -- blended with the player's homebrew: when both have an item of the rolled rarity,
+ * HOMEBREW_SHARE of picks come from homebrew. Within a side, items are picked family first. Returns
+ * the ruleset actually used alongside the name/rarity, since a caller that didn't pass one still
  * needs to know which cache produced the result (e.g. to pass the matching ruleset to srd_lookup
- * afterward). Returns just a name and rarity, no mechanical bonuses --
- * consistent with create_character_from_srd's unslotted-starting-gear convention (see
- * ROADMAP.md's "Inventory v1 boundaries" note). Throws if partyLevel is out of the valid 1-20
- * range, or if no items exist for the rolled rarity (shouldn't happen given the cached data, but
- * keeps this honest rather than silently returning undefined).
+ * afterward), and `homebrew: true` for a homebrew item. Returns just a name and rarity, no
+ * mechanical bonuses -- consistent with create_character_from_srd's unslotted-starting-gear
+ * convention (see ROADMAP.md's "Inventory v1 boundaries" note). Throws if partyLevel is out of the
+ * valid 1-20 range, or if no items exist for the rolled rarity.
  */
 export function generateMagicItemLoot(
   partyLevel: number,
   ruleset: MagicItemRuleset = "2014",
-): { name: string; rarity: Rarity; ruleset: MagicItemRuleset } {
+  rng: Rng = Math.random,
+): { name: string; rarity: Rarity; ruleset: MagicItemRuleset; homebrew?: true } {
   if (partyLevel < 1 || partyLevel > 20) {
     throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
   }
   const eligible = eligibleRaritiesForLevel(partyLevel)
-  const rarity = weightedPick(eligible, r => RARITY_WEIGHTS[r])
+  const rarity = weightedPick(eligible, r => RARITY_WEIGHTS[r], rng)
   const pool = ruleset === "2024" ? listMagicItems2024() : listMagicItems()
   const itemsOfRarity = pool.filter(i => i.rarity === rarity)
   if (itemsOfRarity.length === 0) {
     throw new Error(`No cached magic items found with rarity "${rarity}".`)
   }
-  return { name: uniformPick(itemsOfRarity).name, rarity, ruleset }
+  const homebrew = itemsOfRarity.filter(i => i.homebrew)
+  const srd = itemsOfRarity.filter(i => !i.homebrew)
+  const side = homebrew.length === 0 ? srd : srd.length === 0 ? homebrew : rng() < HOMEBREW_SHARE ? homebrew : srd
+  const item = pickByFamily(side, rng)
+  return { name: item.name, rarity, ruleset, ...(item.homebrew && { homebrew: true as const }) }
 }
 
 /** Rolls a uniformly-random piece of mundane equipment, from either ruleset's cached equipment. */
@@ -88,7 +109,7 @@ interface RawLootMonster {
 
 export interface CreatureLoot {
   creature: string
-  items: { name: string; ruleset: MagicItemRuleset; rarity?: Rarity }[]
+  items: { name: string; ruleset: MagicItemRuleset; rarity?: Rarity; homebrew?: true }[]
   /** Coins, in gp (characters track gold as one gp number). */
   gp: number
 }
@@ -140,7 +161,7 @@ export function lootCreature(raw: unknown): CreatureLoot {
   const cr = monster.challenge_rating
   if (Math.random() < Math.min(0.5, 0.05 + 0.03 * cr)) {
     const item = generateMagicItemLoot(Math.min(20, Math.max(1, Math.ceil(cr))), "2014")
-    items.push({ name: item.name, ruleset: item.ruleset, rarity: item.rarity })
+    items.push(item)
   }
   return { creature: monster.name, items, gp: Math.round(coinsForCR(cr) * 100) / 100 }
 }
