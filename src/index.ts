@@ -90,7 +90,8 @@ import {
   flavorForRoll,
 } from "./flavor.js"
 import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
-import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine } from "./mcguffin.js"
+import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine, recordPicks } from "./mcguffin.js"
+import { loadRecentPicks, saveRecentPicks } from "./mcguffinHistory.js"
 import { listMagicItems2024 } from "./srd2024.js"
 import { CAMPAIGN_TONES } from "./campaignTone.js"
 import {
@@ -1709,12 +1710,15 @@ server.registerTool(
     }).strict(),
   },
   async ({ partyLevel, tone }) => {
-    return withCampaign(campaign => {
+    const recent = loadRecentPicks()
+    const { mcguffin, quest } = withCampaign(campaign => {
       const artifacts = listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
-      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts })
-      const { mcguffin, quest } = addMcGuffinToCampaign(campaign, rolled)
-      return reply(mcguffinLine(mcguffin), { quest, mcguffin })
+      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent })
+      return addMcGuffinToCampaign(campaign, rolled)
     })
+    // Recorded only once the campaign has saved it, so a failed call doesn't use up a row.
+    saveRecentPicks(recordPicks(recent, mcguffin))
+    return reply(mcguffinLine(mcguffin), { quest, mcguffin })
   },
 )
 
@@ -2991,7 +2995,8 @@ server.registerTool(
   {
     title: "Update a quest",
     description:
-      "Update fields on an existing quest in the campaign's live record. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range.",
+      "Update fields on an existing quest in the campaign's live record. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range. " +
+      "A quest with a progress track (a MacGuffin's) can't be completed or failed until its milestones are all marked: pass milestone: true when the party makes real headway (finds a piece, learns a truth, beats a seeker to it).",
     inputSchema: z.object({
       name: z.string().describe("Name of the quest"),
       status: questStatusSchema.optional(),
@@ -3001,10 +3006,14 @@ server.registerTool(
         .int()
         .optional()
         .describe("1-indexed position in the quest's escalationStages the campaign has reached"),
+      milestone: z.literal(true).optional().describe("Mark one milestone on the quest's progress track"),
     }).strict(),
   },
-  async ({ name, status, notes, escalationStage }) => {
-    return json(withCampaign(campaign => campaign.updateQuest(name, { status, notes, escalationStage })))
+  async ({ name, status, notes, escalationStage, milestone }) => {
+    return json(withCampaign(campaign => {
+      if (milestone) campaign.markMilestone(name)
+      return campaign.updateQuest(name, { status, notes, escalationStage })
+    }))
   },
 )
 

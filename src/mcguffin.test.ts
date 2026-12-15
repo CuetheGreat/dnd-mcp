@@ -1,7 +1,10 @@
+import "./testDataDir.js"
 import { describe, test } from "node:test"
 import assert from "node:assert/strict"
-import { addMcGuffinToCampaign, generateMcGuffin, mcguffinArc, mcguffinLine, mcguffinTables, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
-import { Campaign, isActiveThreat } from "./campaign.js"
+import { addMcGuffinToCampaign, generateMcGuffin, mcguffinArc, mcguffinLine, mcguffinTables, recordPicks, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
+import { Campaign, campaignBrief, isActiveThreat, questPull } from "./campaign.js"
+import { fightChance, newClock } from "./encounterClock.js"
+import { loadRecentPicks, saveRecentPicks } from "./mcguffinHistory.js"
 import type { Rng } from "./dice.js"
 
 /** A small seeded random source, so every test sees the same rolls on every run. */
@@ -221,5 +224,61 @@ describe("putting a MacGuffin into a campaign", () => {
     assert.equal(campaign.npcs.filter(n => n.name === "Mara Venn").length, 1)
     for (const l of mcguffin.legends) assert.ok(mcguffin.seekers.some(s => s.name === l.spreadBy))
     assert.equal(campaign.npcs.length, 1 + mcguffin.seekers.filter(s => !s.known).length)
+  })
+})
+
+describe("pull, progress and recent picks", () => {
+  const sample = many(9, 300)
+
+  test("the quest draws trouble exactly when the brake or a real curse is a pull", () => {
+    for (const m of sample) {
+      const pulls = m.brake.group === "pull" || (m.curse.kind === "pull" && !m.curse.believedOnly)
+      assert.equal(mcguffinArc(m, "X").quest.pull !== undefined, pulls)
+    }
+  })
+
+  test("active pulling quests raise the fight chance, 2 in 20 each, but never during a lull", () => {
+    const campaign = new Campaign({ name: "Pull" })
+    campaign.addQuest({ name: "A", status: "active", notes: "", pull: "It hums." })
+    campaign.addQuest({ name: "B", status: "completed", notes: "", pull: "It glows." })
+    campaign.addQuest({ name: "C", status: "active", notes: "" })
+    assert.equal(questPull(campaign), 2)
+    const clock = newClock()
+    assert.equal(fightChance(clock, questPull(campaign)), fightChance(clock) + 2)
+    assert.equal(fightChance({ ...clock, lull: 1 }, 6), 0)
+    assert.equal(campaignBrief(campaign, []).encounterClock.nextFightChance, `${fightChance(clock) + 2}/20`)
+  })
+
+  test("a MacGuffin quest can't end decisively until its milestones are marked", () => {
+    const campaign = new Campaign({ name: "Progress" })
+    const { quest } = addMcGuffinToCampaign(campaign, generateMcGuffin(7, {}, seeded(3)), () => 0.9)
+    const needed = t.progressNeededByTier[1]
+    assert.deepEqual(campaign.quests[0].progress, { marked: 0, needed })
+    assert.throws(() => campaign.updateQuest(quest, { status: "completed" }), /0 of 4 milestones/)
+    assert.throws(() => campaign.updateQuest(quest, { status: "failed" }), /can't end decisively/)
+    for (let i = 0; i < needed + 2; i++) campaign.markMilestone(quest)
+    assert.equal(campaign.quests[0].progress!.marked, needed, "never past needed")
+    assert.equal(campaign.updateQuest(quest, { status: "completed" }).status, "completed")
+    campaign.addQuest({ name: "Plain", status: "active", notes: "" })
+    assert.equal(campaign.updateQuest("Plain", { status: "failed" }).status, "failed", "quests without a track are unaffected")
+    assert.throws(() => campaign.markMilestone("Plain"), /no progress track/)
+  })
+
+  test("recently used one-use rows are skipped while others are left", () => {
+    const allButOne = t.forms.slice(1).map(f => f.form)
+    for (let i = 0; i < 20; i++) {
+      const m = generateMcGuffin(7, { recent: { forms: allButOne } }, seeded(i))
+      assert.equal(m.object.source === "table" && m.object.form, t.forms[0].form)
+    }
+    const everyForm = t.forms.map(f => f.form)
+    assert.doesNotThrow(() => generateMcGuffin(7, { recent: { forms: everyForm } }, seeded(1)), "with none left, any row is fine")
+  })
+
+  test("recorded picks keep only the last few of each column, and survive a save", () => {
+    let recent = {}
+    for (let i = 0; i < 12; i++) recent = recordPicks(recent, generateMcGuffin(7, {}, seeded(i)))
+    for (const picks of Object.values(recent) as string[][]) assert.ok(picks.length <= t.recentMemory)
+    saveRecentPicks(recent)
+    assert.deepEqual(loadRecentPicks(), recent)
   })
 })

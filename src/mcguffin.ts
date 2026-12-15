@@ -64,7 +64,14 @@ interface McGuffinTables {
     conflictDCBase: number
   }
   growth: { awakenLevelByTier: number[]; exaltLevelByTier: number[]; neglectDays: number }
+  progressNeededByTier: number[]
+  /** How many recent picks per one-use column the generator skips (across every campaign). */
+  recentMemory: number
 }
+
+/** The one-use columns the player would notice repeating; their recent picks are skipped when others are left. */
+export const ONE_USE_COLUMNS = ["forms", "purposes", "twists", "places", "endings"] as const
+export type RecentPicks = Partial<Record<(typeof ONE_USE_COLUMNS)[number], string[]>>
 
 /** A sentient object's persona, from the SRD 5.2 sentient-item rules (CC BY 4.0). */
 export interface Sentience {
@@ -130,6 +137,27 @@ export interface McGuffinOptions {
   tone?: CampaignTone
   /** Names of the player's homebrew artifacts (rarity Artifact); empty means the object always comes from the tables. */
   artifacts?: string[]
+  /** Recently used one-use rows (see recordPicks), skipped while the column has others left. */
+  recent?: RecentPicks
+}
+
+/** Rows whose key isn't recent, or all of them if every one is. */
+function fresh<T>(rows: T[], key: (row: T) => string, recent: string[] | undefined): T[] {
+  const unused = rows.filter(r => !recent?.includes(key(r)))
+  return unused.length > 0 ? unused : rows
+}
+
+/** This MacGuffin's one-use picks added to the recent ones, keeping the last `recentMemory` of each. */
+export function recordPicks(recent: RecentPicks, m: McGuffin): RecentPicks {
+  const keep = mcguffinTables().recentMemory
+  const picks: Record<(typeof ONE_USE_COLUMNS)[number], string | undefined> = {
+    forms: m.object.source === "table" ? m.object.form : undefined,
+    purposes: m.purpose.name,
+    twists: m.twist.name,
+    places: m.location.place,
+    endings: m.ending.method,
+  }
+  return Object.fromEntries(ONE_USE_COLUMNS.map(c => [c, [...(recent[c] ?? []), ...(picks[c] ? [picks[c]!] : [])].slice(-keep)]))
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -216,14 +244,14 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
   const object: McGuffin["object"] =
     artifacts.length > 0 && roll(t.artifactChance) === t.artifactOn
       ? { source: "artifact", name: uniformPick(artifacts, rng) }
-      : (({ form, detail }) => ({ source: "table" as const, form, detail }))(uniformPick(fitting(t.forms), rng))
+      : (({ form, detail }) => ({ source: "table" as const, form, detail }))(uniformPick(fresh(fitting(t.forms), f => f.form, options.recent?.forms), rng))
 
-  const purpose = uniformPick(t.purposes.filter(p => p.minTier <= tier), rng)
+  const purpose = uniformPick(fresh(t.purposes.filter(p => p.minTier <= tier), p => p.name, options.recent?.purposes), rng)
   const seekerRows = pickDistinct(fitting(t.seekers), roll(t.seekerCount), rng)
   const seekers = seekerRows.map(s => ({ name: s.name, goal: s.goal, motive: s.motive, clock: uniformPick(t.clockSizes, rng) }))
   // A twist whose needs the seekers don't meet is rerolled (e.g. "the villain is right" needs someone who wants it gone).
   const twists = fitting(t.twists).filter(w => !w.needs?.seekerGoal || seekers.some(s => w.needs!.seekerGoal!.includes(s.goal)))
-  const twist = uniformPick(twists, rng)
+  const twist = uniformPick(fresh(twists, w => w.name, options.recent?.twists), rng)
 
   const domain = uniformPick(fitting(t.powerDomains), rng)
   const rolled = rollStrength(tier, rng)
@@ -249,8 +277,8 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
       spreadBy: uniformPick(seekers, rng).name,
     }
   })
-  const location = { place: uniformPick(t.places, rng).place, complication: uniformPick(t.complications, rng) }
-  const ending = { method: uniformPick(t.endings, rng), requirement: uniformPick(t.endingRequirements, rng) }
+  const location = { place: uniformPick(fresh(t.places, p => p.place, options.recent?.places), rng).place, complication: uniformPick(t.complications, rng) }
+  const ending = { method: uniformPick(fresh(t.endings, e => e, options.recent?.endings), rng), requirement: uniformPick(t.endingRequirements, rng) }
   const clue = () => pickDistinct(t.clueVehicles, 3, rng)
 
   return {
@@ -319,6 +347,9 @@ const sentienceText = (s: Sentience) =>
   `When its bearer acts against that, they make a Charisma save, DC ${s.conflictDC}; on a failure it makes one demand (${s.demands.map(d => d.name).join(", ")}), ` +
   `and if refused it can withhold its powers or try to take control (Charmed for 1d12 hours, once per dawn). The player decides how their character answers.`
 
+/** What draws trouble to it, if anything: a pull brake, or a curse of the pull kind. */
+const pullOf = (m: McGuffin) => (m.brake.group === "pull" ? m.brake.text : m.curse.kind === "pull" && !m.curse.believedOnly ? m.curse.effect : undefined)
+
 const powerText = (p: McGuffin["power"]) =>
   `${"spell" in p ? `casts ${p.spell}` : p.text} (${p.strength}${p.locked ? ", locked until it awakens" : ""}; ${p.limit ? p.limit.text : "no limit"})`
 
@@ -341,6 +372,8 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
     `Seekers: ${m.seekers.map(s => `${s.name} (${s.goal}, ${s.clock}-segment clock)`).join("; ")}.`,
     `Legends to voice in the world, through whoever spreads them: ${m.legends.map(l => `"${l.text}" (spread by ${l.spreadBy}; ${l.truth}: ${l.means})`).join("; ")}.`,
     `Study reveals, in order: ${m.facets.map(f => `${f.facet} (${f.skills.join(" or ")} DC ${f.dc})`).join(", ")}. Failing by ${t.falseLegendOnFailBy}+ gives a false legend.`,
+    `A decisive end (claiming it, destroying it, losing it for good) needs ${t.progressNeededByTier[m.tier - 1]} milestones first: mark one with update_quest milestone: true each time the party makes real headway.`,
+    ...(pullOf(m) ? ["It draws trouble: while this quest is active, wandering fights come more often."] : []),
     "Tell the player a cost exists before they bond with it; bonding is their choice.",
   ].join("\n")
   const clues = (list: string[]) => ` Clues: ${list.join("; ")}.`
@@ -350,6 +383,8 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
       status: "active",
       notes,
       villain: bySpeed[0].name,
+      progress: { marked: 0, needed: t.progressNeededByTier[m.tier - 1] },
+      ...(pullOf(m) && { pull: pullOf(m) }),
       escalationStage: 1,
       escalationStages: [
         "Word of it spreads: every seeker starts looking.",

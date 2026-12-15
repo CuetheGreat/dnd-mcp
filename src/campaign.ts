@@ -21,6 +21,10 @@ export interface Quest {
   villain?: string
   /** 1-indexed position in `escalationStages` the campaign has actually reached. Meaningless without `escalationStages`; `updateQuest` rejects a value outside that array's range. */
   escalationStage?: number
+  /** Something about this quest draws trouble (a MacGuffin's pull): while it's active, encounter_check fights come more often. */
+  pull?: string
+  /** A progress track (Ironsworn-style): the quest can end decisively (completed or failed) only once `marked` reaches `needed`. */
+  progress?: { marked: number; needed: number }
 }
 
 export interface NPC {
@@ -236,6 +240,12 @@ export class Campaign {
       Object.entries(updates).filter(([, value]) => value !== undefined),
     )
     const merged = { ...quest, ...defined } as Quest
+    const progress = merged.progress
+    if (progress && merged.status !== "active" && quest.status === "active" && progress.marked < progress.needed) {
+      throw new Error(
+        `"${name}" can't end decisively yet: ${progress.marked} of ${progress.needed} milestones marked. Mark one with update_quest milestone: true when the party makes real headway.`,
+      )
+    }
     if (merged.escalationStage !== undefined) {
       const stageCount = merged.escalationStages?.length ?? 0
       if (stageCount === 0 || merged.escalationStage < 1 || merged.escalationStage > stageCount) {
@@ -245,6 +255,15 @@ export class Campaign {
       }
     }
     Object.assign(quest, defined)
+    return quest
+  }
+
+  /** Marks one milestone on a quest's progress track (never past `needed`). */
+  markMilestone(name: string): Quest {
+    const quest = this.quests.find(q => q.name === name)
+    if (!quest) throw new Error(`Quest "${name}" not found.`)
+    if (!quest.progress) throw new Error(`Quest "${name}" has no progress track.`)
+    quest.progress = { ...quest.progress, marked: Math.min(quest.progress.needed, quest.progress.marked + 1) }
     return quest
   }
 
@@ -387,6 +406,11 @@ export class Campaign {
 export const RULING_PREFIX = "DM ruling: "
 
 /** A quest that can still escalate: active, with stages. */
+/** How much active quests that draw trouble (a MacGuffin's pull) add to encounter_check's fight chance: 2 in 20 each. */
+export function questPull(campaign: Pick<Campaign, "quests">): number {
+  return 2 * campaign.quests.filter(q => q.status === "active" && q.pull).length
+}
+
 export function isActiveThreat(quest: Quest): boolean {
   return quest.status === "active" && (quest.escalationStages?.length ?? 0) > 0
 }
@@ -403,7 +427,7 @@ export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLog
     stakes: campaign.stakes ?? null,
     linesAndVeils: campaign.linesAndVeils ?? null,
     chaos: campaign.chaos ?? DEFAULT_CHAOS,
-    encounterClock: encounterClockView(campaign.encounterClock ?? newClock()),
+    encounterClock: encounterClockView(campaign.encounterClock ?? newClock(), questPull(campaign)),
     currentSummary: campaign.currentSummary,
     lastSessionRecap: campaign.lastSessionRecap ?? null,
     // Zero means the story has no engine: encounter_check's next story-thread result rolls a successor.

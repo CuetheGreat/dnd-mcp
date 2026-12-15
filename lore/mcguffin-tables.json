@@ -1492,5 +1492,12 @@
       20
     ],
     "neglectDays": 30
-  }
+  },
+  "progressNeededByTier": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "recentMemory": 8
 }
