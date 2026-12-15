@@ -127,6 +127,59 @@ describe("generateMcGuffin", () => {
   })
 })
 
+describe("sentience and growth", () => {
+  const sample = many(9, 600)
+
+  test("a sentient object has an SRD persona; others have none", () => {
+    for (const m of sample) {
+      assert.equal(m.sentience !== undefined, m.sentient)
+      if (!m.sentience) continue
+      for (const score of [m.sentience.int, m.sentience.wis, m.sentience.cha]) assert.ok(score >= 3 && score <= 18)
+      assert.equal(m.sentience.conflictDC, 12 + Math.floor((m.sentience.cha - 10) / 2))
+      assert.ok(t.sentience.alignment.some(([, a]) => a === m.sentience!.alignment))
+      assert.equal(m.sentience.demands.length, 4)
+    }
+    assert.ok(sample.some(m => m.sentience), "the sample reached a sentient object")
+  })
+
+  test("each stage costs a new curse: a minor one on waking, a major one at the peak", () => {
+    for (const m of sample) {
+      const { awakened, exalted } = m.growth
+      assert.equal(awakened.costs.severity, "minor")
+      assert.equal(exalted.costs.severity, "major")
+      assert.equal(new Set([m.curse.name, awakened.costs.name, exalted.costs.name]).size, 3)
+    }
+  })
+
+  test("a locked power sleeps at the tier's strength and wakes in full; a mythic one loses its limit at the peak", () => {
+    for (const m of sample.filter(m => m.object.source === "table")) {
+      const domain = t.powerDomains.find(d => d.domain === m.power.domain)!
+      const index = STRENGTHS.indexOf(m.power.strength)
+      const text = (cell: { spell: string } | { text: string }) => ("spell" in cell ? `casts ${cell.spell}` : cell.text)
+      if (m.power.locked) {
+        assert.ok(m.growth.now.includes(text(domain[STRENGTHS[index - 1]])), m.growth.now)
+        assert.ok(m.growth.awakened.gains.includes(text(domain[m.power.strength])))
+      }
+      assert.ok(m.growth.exalted.gains.includes(index < 3 ? text(domain[STRENGTHS[index + 1]]) : "limit falls away"))
+    }
+  })
+
+  test("waking follows the bearer's level or the quest; at tier 4 only the quest", () => {
+    assert.match(generateMcGuffin(3, {}, seeded(1)).growth.awakened.when, /level 5, or the quest reaches escalation stage 3/)
+    assert.doesNotMatch(generateMcGuffin(18, {}, seeded(1)).growth.exalted.when, /level/)
+  })
+
+  test("an artifact keeps its own powers, dormant below tier 4", () => {
+    const pick = (level: number) => many(level, 300, { artifacts: ["Crown of Lies"] }).find(m => m.object.source === "artifact")!
+    const low = pick(6)
+    assert.equal(low.power.domain, "Its own powers")
+    assert.equal(low.power.locked, true)
+    assert.equal(low.curse.severity, "major")
+    assert.match(low.growth.awakened.gains, /described powers/)
+    assert.equal(pick(18).power.locked, false)
+  })
+})
+
 describe("putting a MacGuffin into a campaign", () => {
   const fresh = () => new Campaign({ name: "Test" })
   const m = generateMcGuffin(7, {}, seeded(7))
@@ -140,6 +193,7 @@ describe("putting a MacGuffin into a campaign", () => {
     assert.equal(arc.secrets.length, 4)
     for (const secret of arc.secrets) assert.equal(secret.split("Clues: ")[1].split("; ").length, 3, secret)
     assert.deepEqual(arc.locations.map(l => l.name), [m.location.place])
+    assert.match(arc.quest.notes, /Growth: dormant now/)
   })
 
   test("the player's line shows the object, never a secret or how a legend is wrong", () => {

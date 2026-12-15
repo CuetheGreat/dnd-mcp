@@ -117,6 +117,18 @@ describe("mcguffin tables", () => {
     }
   })
 
+  test("the SRD sentience tables and growth levels are complete", () => {
+    const s = t.sentience
+    const ends = (rows: [number, string][], top: number) => rows.at(-1)![0] === top && rows.every(([max], i) => i === 0 || max > rows[i - 1][0])
+    assert.ok(ends(s.alignment, 100), "alignment covers 1-100")
+    assert.ok(ends(s.communication, 10), "communication covers 1-10")
+    assert.equal(s.senses.length, 4)
+    assert.equal(s.purposes.length, 10)
+    assert.equal(s.demands.length, 4)
+    const g = t.growth
+    for (let i = 0; i < 4; i++) assert.ok(g.awakenLevelByTier[i] <= g.exaltLevelByTier[i] && g.exaltLevelByTier[i] <= 20)
+  })
+
   test("twist rules only name things the tables know", () => {
     for (const w of t.twists) {
       for (const goal of w.needs?.seekerGoal ?? []) assert.ok(t.seekerGoals.includes(goal), `${w.name}: unknown goal "${goal}"`)

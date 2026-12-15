@@ -55,7 +55,34 @@ interface McGuffinTables {
   facets: Facet[]
   falseLegendOnFailBy: number
   clueVehicles: string[]
+  sentience: {
+    alignment: [number, string][]
+    communication: [number, string][]
+    senses: string[]
+    purposes: { name: string; wants: string }[]
+    demands: { name: string; asks: string }[]
+    conflictDCBase: number
+  }
+  growth: { awakenLevelByTier: number[]; exaltLevelByTier: number[]; neglectDays: number }
 }
+
+/** A sentient object's persona, from the SRD 5.2 sentient-item rules (CC BY 4.0). */
+export interface Sentience {
+  int: number
+  wis: number
+  cha: number
+  alignment: string
+  communication: string
+  senses: string
+  purpose: { name: string; wants: string }
+  /** What it asks when the bearer fails the conflict save: one of four SRD 5.2 demands. */
+  demands: { name: string; asks: string }[]
+  /** The bearer's Charisma save against it: 12 + its Charisma modifier. */
+  conflictDC: number
+}
+
+/** One growth stage: what wakes, what it costs, and when. */
+export interface GrowthStage { when: string; gains: string; costs: Curse }
 
 let tables: McGuffinTables | undefined
 /** lore/mcguffin-tables.json, read once. */
@@ -70,6 +97,9 @@ export interface McGuffin {
   object: { source: "table"; form: string; detail: string } | { source: "artifact"; name: string }
   pieces: number
   sentient: boolean
+  sentience?: Sentience
+  /** Dormant now; awakened and exalted later. Boon and bane grow together, and the biggest power waits for the end. */
+  growth: { stage: "dormant"; now: string; awakened: GrowthStage; exalted: GrowthStage; neglect: string }
   power: {
     domain: string
     strength: Strength
@@ -119,6 +149,60 @@ export function rollStrength(tier: number, rng: Rng): { strength: Strength; lock
   return { strength: STRENGTHS[index], locked: index > usual, unlimited: tier === 4 && step === 1 }
 }
 
+const cellText = (cell: PowerCell) => ("spell" in cell ? `casts ${cell.spell}` : cell.text)
+const roll4d6DropLowest = (rng: Rng) => {
+  const dice = Array.from({ length: 4 }, () => rollNotation("1d6", rng).total).sort((a, b) => a - b)
+  return dice[1] + dice[2] + dice[3]
+}
+const byRange = <T>(rows: [number, T][], d100: number) => rows.find(([max]) => d100 <= max)![1]
+
+/** A sentient object's persona: SRD 5.2 sentient-item tables. */
+export function rollSentience(rng: Rng): Sentience {
+  const s = mcguffinTables().sentience
+  const [int, wis, cha] = [roll4d6DropLowest(rng), roll4d6DropLowest(rng), roll4d6DropLowest(rng)]
+  return {
+    int, wis, cha,
+    alignment: byRange(s.alignment, rollNotation("1d100", rng).total),
+    communication: byRange(s.communication, rollNotation("1d10", rng).total),
+    senses: uniformPick(s.senses, rng),
+    purpose: uniformPick(s.purposes, rng),
+    demands: s.demands,
+    conflictDC: s.conflictDCBase + Math.floor((cha - 10) / 2),
+  }
+}
+
+/**
+ * Growth in three stages. Dormant: the rolled power, or the tier's usual strength while a stronger one is locked.
+ * Awakened (a bonded bearer reaches the next tier's level, or the quest reaches stage 3): the locked power, or an
+ * extra use; costs a second, minor curse. Exalted (two tiers on, or the quest's last stage): the next strength up,
+ * or its limit falls away at mythic; costs a major curse. Unbonded and away too long, it drops back a stage.
+ */
+export function rollGrowth(tier: number, domain: PowerDomain | undefined, strength: Strength, locked: boolean, curse: Curse, rng: Rng): McGuffin["growth"] {
+  const g = mcguffinTables().growth
+  const t = mcguffinTables()
+  const index = STRENGTHS.indexOf(strength)
+  const when = (level: number, stage: string) => (level < 20 || tier < 4 ? `a bonded bearer reaches level ${level}, or the quest reaches ${stage}` : `the quest reaches ${stage}`)
+  const otherCurse = (severity: "minor" | "major", not: string[]) => uniformPick(t.curses.filter(c => c.severity === severity && !not.includes(c.name)), rng)
+  const second = otherCurse("minor", [curse.name])
+  const third = otherCurse("major", [curse.name, second.name])
+  const now = !domain
+    ? "Only the first of its described powers is awake."
+    : locked ? `Only its lesser power: ${cellText(domain[STRENGTHS[index - 1]])}.` : `Its rolled power, at its limit.`
+  const awakenedGains = !domain
+    ? "The next of its described powers wakes, in the order its description lists them."
+    : locked ? `Its full power wakes: ${cellText(domain[strength])}.` : "One more use of its power each limit period."
+  const exaltedGains = !domain
+    ? "All of its described powers are awake."
+    : index < 3 ? `Its power grows: ${cellText(domain[STRENGTHS[index + 1]])}.` : "Its limit falls away."
+  return {
+    stage: "dormant",
+    now,
+    awakened: { when: when(g.awakenLevelByTier[tier - 1], "escalation stage 3"), gains: awakenedGains, costs: second },
+    exalted: { when: when(g.exaltLevelByTier[tier - 1], "its last escalation stage"), gains: exaltedGains, costs: third },
+    neglect: `Left unbonded and away from its bearer for ${g.neglectDays} days, it drops back one stage.`,
+  }
+}
+
 /** Rolls one MacGuffin for a party of this level. */
 export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = {}, rng: Rng = Math.random): McGuffin {
   if (partyLevel < 1 || partyLevel > 20) throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
@@ -142,12 +226,16 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
   const twist = uniformPick(twists, rng)
 
   const domain = uniformPick(fitting(t.powerDomains), rng)
-  const { strength, locked, unlimited } = rollStrength(tier, rng)
+  const rolled = rollStrength(tier, rng)
+  // An artifact keeps its own powers: they are artifact-strong, so they start dormant below tier 4.
+  const { strength, locked, unlimited } = object.source === "artifact" ? { strength: "mythic" as const, locked: tier < 4, unlimited: false } : rolled
   const limitIndex = unlimited ? undefined : Math.floor(rng() * t.limits.length)
   const limit = limitIndex === undefined ? undefined : { text: t.limits[limitIndex], group: t.limitGroups[limitIndex] }
   const brakeGroup = uniformPick(t.brakeGroups.filter(g => g !== limit?.group), rng)
   // Stronger powers pay with harsher curses: a major one from legendary up.
   const curseRow = uniformPick(t.curses.filter(c => (STRENGTHS.indexOf(strength) >= 2 ? c.severity === "major" : true)), rng)
+  const growth = rollGrowth(tier, object.source === "artifact" ? undefined : domain, strength, locked, curseRow, rng)
+  const sentient = twist.sets?.sentient === true || rng() < t.sentienceChance
 
   const legends = Array.from({ length: roll(t.legendCount) }, () => {
     const distortion = uniformPick(t.distortions, rng)
@@ -169,8 +257,12 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
     tier,
     object,
     pieces: twist.sets?.pieces ?? 1,
-    sentient: twist.sets?.sentient === true || rng() < t.sentienceChance,
-    power: { domain: domain.domain, strength, locked, ...domain[strength], ...(limit && { limit }) },
+    sentient,
+    ...(sentient && { sentience: rollSentience(rng) }),
+    growth,
+    power: object.source === "artifact"
+      ? { domain: "Its own powers", strength, locked, text: "The powers its own description gives.", ...(limit && { limit }) }
+      : { domain: domain.domain, strength, locked, ...domain[strength], ...(limit && { limit }) },
     brake: { group: brakeGroup, text: uniformPick(t.brakes[brakeGroup], rng) },
     curse: { ...curseRow, dc: t.curseDCByTier[tier - 1], believedOnly: twist.sets?.curseBelievedOnly === true },
     purpose,
@@ -222,6 +314,11 @@ export function mcguffinLine(m: McGuffin): string {
   return `MacGuffin: ${m.object.source === "table" ? `${m.object.form}. ${m.object.detail}` : m.object.name}`
 }
 
+const sentienceText = (s: Sentience) =>
+  `It is sentient: Int ${s.int}, Wis ${s.wis}, Cha ${s.cha}, ${s.alignment}. ${s.communication} ${s.senses} It wants ${s.purpose.wants.charAt(0).toLowerCase()}${s.purpose.wants.slice(1)} (${s.purpose.name}). ` +
+  `When its bearer acts against that, they make a Charisma save, DC ${s.conflictDC}; on a failure it makes one demand (${s.demands.map(d => d.name).join(", ")}), ` +
+  `and if refused it can withhold its powers or try to take control (Charmed for 1d12 hours, once per dawn). The player decides how their character answers.`
+
 const powerText = (p: McGuffin["power"]) =>
   `${"spell" in p ? `casts ${p.spell}` : p.text} (${p.strength}${p.locked ? ", locked until it awakens" : ""}; ${p.limit ? p.limit.text : "no limit"})`
 
@@ -239,7 +336,8 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
     `Where it is: ${m.location.place}. ${m.location.complication}`,
     ...(m.pieces > 1 ? [`It is in ${m.pieces} pieces.`] : []),
     `Power when bonded: ${powerText(m.power)}. Brake (${m.brake.group}): ${m.brake.text}`,
-    ...(m.sentient ? ["It is sentient (SRD sentient-item rules; disagreements are a Charisma save against the curse DC)."] : []),
+    ...(m.sentience ? [sentienceText(m.sentience)] : []),
+    `Growth: dormant now (${m.growth.now}) Awakened when ${m.growth.awakened.when}: ${m.growth.awakened.gains} Costs: ${m.growth.awakened.costs.name} (${m.growth.awakened.costs.effect}) Exalted when ${m.growth.exalted.when}: ${m.growth.exalted.gains} Costs: ${m.growth.exalted.costs.name} (${m.growth.exalted.costs.effect}) ${m.growth.neglect}`,
     `Seekers: ${m.seekers.map(s => `${s.name} (${s.goal}, ${s.clock}-segment clock)`).join("; ")}.`,
     `Legends to voice in the world, through whoever spreads them: ${m.legends.map(l => `"${l.text}" (spread by ${l.spreadBy}; ${l.truth}: ${l.means})`).join("; ")}.`,
     `Study reveals, in order: ${m.facets.map(f => `${f.facet} (${f.skills.join(" or ")} DC ${f.dc})`).join(", ")}. Failing by ${t.falseLegendOnFailBy}+ gives a false legend.`,

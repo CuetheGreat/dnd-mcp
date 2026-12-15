@@ -1353,5 +1353,144 @@
       "Creatures of one kind (rolled at bonding) come looking for it whenever it is used.",
       "Its glow, hum or smell carries a mile at night; it cannot be hidden in the dark."
     ]
+  },
+  "sentience": {
+    "_source": "SRD 5.2 sentient magic items (CC BY 4.0): ability scores, alignment, communication, senses, special purpose and the conflict save; the descriptions are ours.",
+    "abilityDice": "4d6 drop lowest",
+    "alignment": [
+      [
+        15,
+        "Lawful Good"
+      ],
+      [
+        35,
+        "Neutral Good"
+      ],
+      [
+        50,
+        "Chaotic Good"
+      ],
+      [
+        63,
+        "Lawful Neutral"
+      ],
+      [
+        76,
+        "Neutral"
+      ],
+      [
+        85,
+        "Chaotic Neutral"
+      ],
+      [
+        89,
+        "Lawful Evil"
+      ],
+      [
+        96,
+        "Neutral Evil"
+      ],
+      [
+        100,
+        "Chaotic Evil"
+      ]
+    ],
+    "communication": [
+      [
+        6,
+        "It shares its emotions with whoever carries it."
+      ],
+      [
+        9,
+        "It speaks, reads and understands one or more languages."
+      ],
+      [
+        10,
+        "It speaks and reads languages, and can speak telepathically with its bearer."
+      ]
+    ],
+    "senses": [
+      "Hearing, and normal sight out to 30 feet.",
+      "Hearing, and normal sight out to 60 feet.",
+      "Hearing, and normal sight out to 120 feet.",
+      "Hearing, and darkvision out to 120 feet."
+    ],
+    "purposes": [
+      {
+        "name": "Aligned",
+        "wants": "To bring the world closer to its own alignment."
+      },
+      {
+        "name": "Bane",
+        "wants": "To destroy one kind of creature, and to be used against it."
+      },
+      {
+        "name": "Creator Seeker",
+        "wants": "To find whoever made it, and to learn why."
+      },
+      {
+        "name": "Destiny Seeker",
+        "wants": "To see its bearer fulfil a fate it is sure of."
+      },
+      {
+        "name": "Destroyer",
+        "wants": "To ruin and break; it delights in destruction."
+      },
+      {
+        "name": "Glory Seeker",
+        "wants": "To be famous, and to make its bearer famous with it."
+      },
+      {
+        "name": "Lore Seeker",
+        "wants": "To learn secrets, and to be taken where knowledge is kept."
+      },
+      {
+        "name": "Protector",
+        "wants": "To guard one people, place or kind of creature."
+      },
+      {
+        "name": "Soulmate Seeker",
+        "wants": "To find the one bearer it was meant for."
+      },
+      {
+        "name": "Templar",
+        "wants": "To serve one deity's cause and oppose its enemies."
+      }
+    ],
+    "demands": [
+      {
+        "name": "Chase my dreams",
+        "asks": "Drop everything and pursue its special purpose."
+      },
+      {
+        "name": "Get rid of it",
+        "asks": "Get rid of something or someone it disapproves of."
+      },
+      {
+        "name": "It's time for a change",
+        "asks": "Hand it over to a bearer it prefers."
+      },
+      {
+        "name": "Keep me close",
+        "asks": "Carry it at all times and never leave it behind."
+      }
+    ],
+    "conflictDCBase": 12
+  },
+  "growth": {
+    "_why": "Dormant, awakened, exalted (after the Vestiges of Divergence pattern): boon and bane grow together, and the biggest power waits for the end.",
+    "awakenLevelByTier": [
+      5,
+      11,
+      17,
+      20
+    ],
+    "exaltLevelByTier": [
+      11,
+      17,
+      20,
+      20
+    ],
+    "neglectDays": 30
   }
 }
