@@ -1636,11 +1636,11 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2014 SRD data by default; pass ruleset: "2024" to draw from the 2024 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
     inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).describe("Party level (1-20) -- narrows which rarities can be rolled"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
-      ruleset: z.enum(["2014", "2024"]).default("2014").describe("Which SRD cache to draw from -- applies to both magic-item and equipment rolls"),
+      ruleset: z.enum(["2014", "2024"]).default("2024").describe("Which SRD cache to draw from -- applies to both magic-item and equipment rolls"),
       characterName: z.string().optional().describe("If given, add the rolled item directly to this saved character's inventory"),
     }).strict(),
   },
@@ -1663,7 +1663,7 @@ server.registerTool(
     title: "Search a defeated creature",
     description:
       "When a player searches a body: rolls what this creature was carrying -- the armor its stat block lists, the weapons it attacks " +
-      "with, coins by challenge rating, and a small chance of a magic item (beasts carry nothing). During a fight, target is a downed " +
+      "with (and their ammunition), coins by challenge rating, and a small chance of a magic item (beasts carry nothing). During a fight, target is a downed " +
       "combatant, searched once only: loot before end_encounter. A living creature can't be looted this way -- that's a Sleight of Hand " +
       "check. With no fight active, target is an SRD monster name (nothing records that it was searched). Pass lootedBy to put the items " +
       "and coins straight onto that character's sheet. Returns a line to show the player.",

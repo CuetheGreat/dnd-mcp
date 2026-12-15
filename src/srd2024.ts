@@ -199,7 +199,7 @@ type WeaponEntry = {
   damage_type?: { name: string }
   damage?: DamagePart
   extra_damage?: ExtraPart[]
-  properties?: Array<{ name?: string; property?: { name: string; type?: string | null } }>
+  properties?: Array<{ name?: string; property?: { name: string; type?: string | null }; detail?: string }>
   /** A homebrew weapon's 2024 Weapon Mastery. */
   mastery?: { name: string }
   weapon_range?: string
@@ -237,6 +237,14 @@ function nameBonus(name: string): number {
 /** A homebrew or SRD 2024 weapon, by exact name. */
 function exactWeapon(name: string): WeaponEntry | undefined {
   return bySlug(homebrewWeapons() as WeaponEntry[], name) ?? readExact(path.join(srd2024Dir, "weapons"), name)
+}
+
+const AMMO_PACKS = new Map([["arrow", "Arrows (20)"], ["bolt", "Bolts (20)"], ["bullet", "Bullets, Sling (20)"], ["needle", "Needles (50)"]])
+
+/** The 2024 equipment pack a weapon fires, from its Ammunition detail ("Range 150/600; Arrow" -> "Arrows (20)"), if any. */
+export function ammunitionFor(weaponName: string): string | undefined {
+  const detail = exactWeapon(weaponName)?.properties?.find(p => p.property?.name === "Ammunition")?.detail
+  return AMMO_PACKS.get(detail?.split(";")[1]?.trim().toLowerCase() ?? "")
 }
 
 /** A 2024 SRD magic item built on a base weapon ("Flame Tongue Longsword", "Battleaxe (+1)"), by exact name. */

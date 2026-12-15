@@ -213,8 +213,8 @@ const RARITY_VALUE_GP: Record<string, number> = { common: 100, uncommon: 500, ra
 
 /**
  * An item's market value in gp: its SRD equipment cost, else its magic-item rarity's top value
- * (homebrew included); undefined when neither is known. Exact names only, as resaleValueInGold.
- * shortcut: 2024-only items (srd2024 costs live in free text) are unpriced; parse them if selling those matters.
+ * (homebrew included), else the same from the 2024 SRD (2024-only names such as "Light Crossbow");
+ * undefined when none is known. Exact names only, as resaleValueInGold.
  */
 export function itemValueInGold(itemName: string): number | undefined {
   try {
@@ -224,11 +224,21 @@ export function itemValueInGold(itemName: string): number | undefined {
   }
   try {
     const item = findMagicItem(itemName) as { name: string; rarity?: { name: string } }
-    if (srdSlugify(item.name) !== srdSlugify(itemName)) return undefined
-    return RARITY_VALUE_GP[item.rarity?.name.toLowerCase() ?? ""]
+    if (srdSlugify(item.name) === srdSlugify(itemName)) return RARITY_VALUE_GP[item.rarity?.name.toLowerCase() ?? ""]
   } catch {
-    return undefined
+    // not a 2014 magic item either: try the 2024 SRD
   }
+  return itemValue2024(itemName)
+}
+
+/** Read straight from srd2024/, since srd2024.ts imports this module. */
+function itemValue2024(itemName: string): number | undefined {
+  const srd2024Dir = path.join(srdDir, "../srd2024")
+  const gear = srdFileFor(path.join(srd2024Dir, "equipment"), itemName)
+  const cost = gear ? Number(readJson<{ cost?: string }>(gear).cost) : 0
+  if (cost > 0) return cost
+  const magic = srdFileFor(path.join(srd2024Dir, "magic-items"), itemName)
+  return magic ? RARITY_VALUE_GP[readJson<{ rarity?: { name: string } }>(magic).rarity?.name.toLowerCase() ?? ""] : undefined
 }
 
 /** Ceiling on a hand-set sale price for an item with no catalog value. */

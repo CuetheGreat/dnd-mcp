@@ -156,6 +156,11 @@ describe("item pricing", () => {
     assert.equal(itemValueInGold("Not A Real Thing"), undefined);
   });
 
+  test("prices 2024-only names from the 2024 SRD: equipment by cost, magic items by rarity", () => {
+    assert.equal(itemValueInGold("Light Crossbow"), 25);
+    assert.equal(itemValueInGold("Holy Avenger (Longsword)"), 200000);
+  });
+
   test("a sale pays half the value, a lower price is allowed, a higher one is refused", () => {
     assert.equal(salePrice("Longsword"), 7.5);
     assert.equal(salePrice("Longsword", 5), 5);

@@ -1,3 +1,4 @@
+import "./testDataDir.js";
 import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { generateMagicItemLoot, generateEquipmentLoot, lootCreature } from "./loot.js";
@@ -7,7 +8,7 @@ import { listMagicItems2024, listEquipment2024 } from "./srd2024.js";
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
 const MAGIC_ITEM_NAMES = new Set(listMagicItems().map(i => i.name));
 const EQUIPMENT_NAMES = new Set(listEquipment().map(i => i.name));
-const MAGIC_ITEM_NAMES_2024 = new Set(listMagicItems2024().map(i => i.name));
+const MAGIC_ITEM_NAMES_2024 = new Set([...listMagicItems2024().map(i => i.name), "Potion of Healing", "Spell Scroll"]);
 const EQUIPMENT_NAMES_2024 = new Set(listEquipment2024().map(i => i.name));
 
 describe("generateMagicItemLoot", () => {
@@ -19,14 +20,14 @@ describe("generateMagicItemLoot", () => {
   test("always returns a real cached magic item name and a real rarity", () => {
     for (let i = 0; i < 50; i++) {
       const result = generateMagicItemLoot(10);
-      assert.ok(MAGIC_ITEM_NAMES.has(result.name), `${result.name} should be a cached magic item`);
+      assert.ok(MAGIC_ITEM_NAMES_2024.has(result.name), `${result.name} should be a cached magic item`);
       assert.ok(ALL_RARITIES.has(result.rarity), `${result.rarity} should be a real SRD rarity`);
     }
   });
 
-  test("defaults to the 2014 ruleset and echoes it back", () => {
+  test("defaults to the 2024 ruleset and echoes it back", () => {
     const result = generateMagicItemLoot(10);
-    assert.equal(result.ruleset, "2014");
+    assert.equal(result.ruleset, "2024");
   });
 
   test("an explicit ruleset is echoed back unchanged", () => {
@@ -63,18 +64,23 @@ describe("generateMagicItemLoot", () => {
   });
 });
 
-describe("generateMagicItemLoot with ruleset: \"2024\" (opt-in)", () => {
-  test("always returns a real cached 2024 magic item name and a real rarity", () => {
+describe("generateMagicItemLoot with ruleset: \"2014\"", () => {
+  test("always returns a real cached 2014 magic item name", () => {
     for (let i = 0; i < 50; i++) {
-      const result = generateMagicItemLoot(10, "2024");
-      assert.ok(MAGIC_ITEM_NAMES_2024.has(result.name), `${result.name} should be a cached 2024 magic item`);
-      assert.equal(result.ruleset, "2024");
+      const result = generateMagicItemLoot(10, "2014");
+      assert.ok(MAGIC_ITEM_NAMES.has(result.name), `${result.name} should be a cached 2014 magic item`);
+      assert.equal(result.ruleset, "2014");
     }
+  });
+
+  test("the 2024 Common pool includes Potion of Healing and Spell Scroll", () => {
+    const names = new Set(Array.from({ length: 300 }, () => generateMagicItemLoot(1, "2024")).filter(r => r.rarity === "Common").map(r => r.name));
+    assert.ok(names.has("Potion of Healing") && names.has("Spell Scroll"), [...names].join(", "));
   });
 
   test("a low-level party never rolls above Uncommon", () => {
     for (let i = 0; i < 100; i++) {
-      const { rarity } = generateMagicItemLoot(2, "2024");
+      const { rarity } = generateMagicItemLoot(2, "2014");
       assert.ok(rarity === "Common" || rarity === "Uncommon", `unexpected rarity ${rarity} at level 2`);
     }
   });
@@ -84,12 +90,12 @@ describe("generateEquipmentLoot", () => {
   test("always returns a real cached equipment name", () => {
     for (let i = 0; i < 50; i++) {
       const result = generateEquipmentLoot();
-      assert.ok(EQUIPMENT_NAMES.has(result.name), `${result.name} should be cached equipment`);
+      assert.ok(EQUIPMENT_NAMES_2024.has(result.name), `${result.name} should be cached equipment`);
     }
   });
 
-  test("defaults to the 2014 ruleset and echoes it back", () => {
-    assert.equal(generateEquipmentLoot().ruleset, "2014");
+  test("defaults to the 2024 ruleset and echoes it back", () => {
+    assert.equal(generateEquipmentLoot().ruleset, "2024");
   });
 
   test("an explicit ruleset is echoed back unchanged", () => {
@@ -98,12 +104,12 @@ describe("generateEquipmentLoot", () => {
   });
 });
 
-describe("generateEquipmentLoot with ruleset: \"2024\" (opt-in)", () => {
-  test("always returns a real cached 2024 equipment name", () => {
+describe("generateEquipmentLoot with ruleset: \"2014\"", () => {
+  test("always returns a real cached 2014 equipment name", () => {
     for (let i = 0; i < 50; i++) {
-      const result = generateEquipmentLoot("2024");
-      assert.ok(EQUIPMENT_NAMES_2024.has(result.name), `${result.name} should be cached 2024 equipment`);
-      assert.equal(result.ruleset, "2024");
+      const result = generateEquipmentLoot("2014");
+      assert.ok(EQUIPMENT_NAMES.has(result.name), `${result.name} should be cached 2014 equipment`);
+      assert.equal(result.ruleset, "2014");
     }
   });
 });
@@ -112,11 +118,17 @@ describe("lootCreature", () => {
   afterEach(() => mock.restoreAll());
   const high = () => mock.method(Math, "random", () => 0.99); // dice at max, magic-item roll misses
 
-  test("a goblin drops the weapons it attacks with and the armor it wears", () => {
+  test("a goblin drops the weapons it attacks with, their ammunition and the armor it wears", () => {
     high();
     const loot = lootCreature(findMonster("goblin"));
-    assert.deepEqual(loot.items.map(i => i.name).sort(), ["Leather Armor", "Scimitar", "Shield", "Shortbow"]);
-    assert.ok(loot.items.every(i => EQUIPMENT_NAMES.has(i.name)));
+    assert.deepEqual(loot.items.map(i => i.name).sort(), ["Arrows (20)", "Leather Armor", "Scimitar", "Shield", "Shortbow"]);
+    assert.ok(loot.items.every(i => i.ruleset === "2024" && EQUIPMENT_NAMES_2024.has(i.name)));
+  });
+
+  test("an attack named after something that isn't a weapon or armor drops no gear", () => {
+    high();
+    const bard = { name: "Satyr Piper", type: "fey", challenge_rating: 1, armor_class: [{}], actions: [{ name: "Horn" }, { name: "Flute" }, { name: "Rope" }] };
+    assert.deepEqual(lootCreature(bard), { creature: "Satyr Piper", items: [], gp: 0 });
   });
 
   test("a beast carries nothing, not even by luck", () => {
@@ -124,9 +136,16 @@ describe("lootCreature", () => {
     assert.deepEqual(lootCreature(findMonster("wolf")), { creature: "Wolf", items: [], gp: 0 });
   });
 
-  test("weapon names written the other way round still match (Light Crossbow -> Crossbow, light)", () => {
+  test("a bandit drops a 2024 Light Crossbow and its bolts", () => {
     high();
-    assert.ok(lootCreature(findMonster("bandit")).items.some(i => i.name === "Crossbow, light"));
+    const names = lootCreature(findMonster("bandit")).items.map(i => i.name);
+    assert.ok(names.includes("Light Crossbow") && names.includes("Bolts (20)"), names.join(", "));
+  });
+
+  test("a weapon named the 2014 way round still matches (Crossbow, Heavy -> Heavy Crossbow)", () => {
+    high();
+    const raw = { name: "Arbalester", type: "humanoid", challenge_rating: 1, armor_class: [{}], actions: [{ name: "Crossbow, Heavy" }] };
+    assert.deepEqual(lootCreature(raw).items.map(i => i.name).sort(), ["Bolts (20)", "Heavy Crossbow"]);
   });
 
   test("coins grow with challenge rating", () => {
@@ -140,6 +159,7 @@ describe("lootCreature", () => {
     mock.method(Math, "random", () => 0);
     const magic = lootCreature(findMonster("gladiator")).items.filter(i => i.rarity);
     assert.equal(magic.length, 1);
-    assert.ok(MAGIC_ITEM_NAMES.has(magic[0].name));
+    assert.ok(MAGIC_ITEM_NAMES_2024.has(magic[0].name));
+    assert.equal(magic[0].ruleset, "2024");
   });
 });

@@ -748,7 +748,7 @@ describe("magic loot blends homebrew with the SRD", () => {
     mock.method(Math, "random", () => values.shift() ?? 0)
     try {
       const magic = lootCreature(srd.findMonster("bandit")).items.filter(i => i.rarity)
-      assert.deepEqual(magic, [{ name: "Ember Charm", rarity: "Uncommon", ruleset: "2014", homebrew: true }])
+      assert.deepEqual(magic, [{ name: "Ember Charm", rarity: "Uncommon", ruleset: "2024", homebrew: true }])
     } finally {
       mock.restoreAll()
     }
