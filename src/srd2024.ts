@@ -365,6 +365,11 @@ export function classSpells2024(className: string, level: number): string[] {
     .sort()
 }
 
+/** Names of every 2024 SRD spell of this level (0 for cantrips), any class. */
+export function spellsOfLevel2024(level: number): string[] {
+  return readCategory<{ name: string; level: number }>(srd2024Dir, "spells").filter(s => s.level === level).map(s => s.name).sort()
+}
+
 export function findMagicItem2024(name: string): unknown {
   return findResource("magic-items", "magic item", name, { category: "magic-items" })
 }

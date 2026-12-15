@@ -1,10 +1,11 @@
 import "./testDataDir.js";
 import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { generateMagicItemLoot, generateEquipmentLoot, lootCreature, lootTables } from "./loot.js";
+import { generateMagicItemLoot, generateEquipmentLoot, inventoryName, lootCreature, lootTables, scrollSpellLevel } from "./loot.js";
 import { parseNotation } from "./dice.js";
 import { findMonster, findEquipment, listMagicItems, listEquipment } from "./srd.js";
-import { ammunitionFor, findEquipment2024, listMagicItems2024, listEquipment2024 } from "./srd2024.js";
+import { ammunitionFor, findEquipment2024, listMagicItems2024, listEquipment2024, spellsOfLevel2024 } from "./srd2024.js";
+import { lootLine } from "./summary.js";
 
 const ALL_RARITIES = new Set(listMagicItems().map(i => i.rarity));
 const MAGIC_ITEM_NAMES = new Set(listMagicItems().map(i => i.name));
@@ -91,6 +92,52 @@ describe("generateMagicItemLoot with ruleset: \"2014\"", () => {
       const { rarity } = generateMagicItemLoot(2, "2014");
       assert.ok(rarity === "Common" || rarity === "Uncommon", `unexpected rarity ${rarity} at level 2`);
     }
+  });
+});
+
+describe("spell scrolls roll their spell", () => {
+  /** Plays back the given rolls, then 0. */
+  const rolls = (...values: number[]) => () => values.shift() ?? 0;
+  /** The roll that makes uniformPick land on `entry`. */
+  const rollFor = (list: string[], entry: string) => (list.indexOf(entry) + 0.5) / list.length;
+  const families = (items: { name: string; rarity: string }[], rarity: string) =>
+    [...new Set(items.filter(i => i.rarity === rarity).map(i => i.name.replace(/ \(.*\)$/, "")))];
+
+  test("a 2024 Spell Scroll comes with a real cantrip or level 1 spell", () => {
+    const common = families([...listMagicItems2024(), { name: "Potion of Healing", rarity: "Common" }, { name: "Spell Scroll", rarity: "Common" }], "Common");
+    for (const [levelRoll, level] of [[0.1, 0], [0.9, 1]] as const) {
+      // Level 1: 0.1 lands on Common; then the family, the variant, the spell level, the spell.
+      const scroll = generateMagicItemLoot(1, "2024", rolls(0.1, rollFor(common, "Spell Scroll"), 0, levelRoll, 0.5));
+      assert.equal(scroll.name, "Spell Scroll");
+      assert.ok(spellsOfLevel2024(level).includes(scroll.spell!), `${scroll.spell} should be a level ${level} spell`);
+    }
+  });
+
+  test("a 2014 Spell Scroll (3rd) gets a level 3 spell", () => {
+    const uncommon = families(listMagicItems(), "Uncommon");
+    // Level 1: 0.9 lands on Uncommon; the Uncommon scrolls are (2nd) then (3rd).
+    const scroll = generateMagicItemLoot(1, "2014", rolls(0.9, rollFor(uncommon, "Spell Scroll"), 0.75, 0.5));
+    assert.equal(scroll.name, "Spell Scroll (3rd)");
+    assert.ok(spellsOfLevel2024(3).includes(scroll.spell!), `${scroll.spell} should be a level 3 spell`);
+  });
+
+  test("scrollSpellLevel reads the bracket and ignores other items", () => {
+    assert.equal(scrollSpellLevel("Spell Scroll (Cantrip)"), 0);
+    assert.equal(scrollSpellLevel("Spell Scroll (9th)"), 9);
+    assert.equal(scrollSpellLevel("Potion of Healing"), undefined);
+  });
+
+  test("other items carry no spell key", () => {
+    const item = generateMagicItemLoot(1, "2024", rolls(0.1, 0, 0));
+    assert.notEqual(item.name, "Spell Scroll");
+    assert.ok(!("spell" in item));
+  });
+
+  test("the sheet name and the loot line show the spell", () => {
+    const scroll = { name: "Spell Scroll", rarity: "Common" as const, ruleset: "2024" as const, spell: "Sleep" };
+    assert.equal(inventoryName(scroll), "Spell Scroll: Sleep");
+    assert.equal(inventoryName({ name: "Dagger" }), "Dagger");
+    assert.equal(lootLine({ creature: "Mage", items: [scroll], gp: 0 }), "Mage carried: Spell Scroll (common magic item, Sleep)");
   });
 });
 

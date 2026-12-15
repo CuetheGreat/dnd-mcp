@@ -5,10 +5,33 @@ import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
 import { findEquipment, listEquipment, listMagicItems } from "./srd.js"
-import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024 } from "./srd2024.js"
+import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024, spellsOfLevel2024 } from "./srd2024.js"
 
 export type Rarity = "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact"
 export type MagicItemRuleset = "2014" | "2024"
+
+/** One looted item. `name` stays the catalog name (srd_lookup finds it); a spell scroll adds its rolled `spell`. */
+export interface LootItem {
+  name: string
+  ruleset: MagicItemRuleset
+  rarity?: Rarity
+  homebrew?: true
+  spell?: string
+}
+
+/** The name a looted item goes on a sheet under: "Spell Scroll: Sleep" for a scroll, else its catalog name. */
+export const inventoryName = (item: { name: string; spell?: string }) => (item.spell ? `${item.name}: ${item.spell}` : item.name)
+
+/**
+ * A spell scroll's spell level: the 2014 "Spell Scroll (3rd)" from its brackets ("Cantrip" is 0), the
+ * 2024 "Spell Scroll" (only ever Common here) a 50/50 cantrip or level 1. Undefined for anything else.
+ */
+export function scrollSpellLevel(name: string, rng: Rng = Math.random): number | undefined {
+  const match = /^Spell Scroll(?: \((Cantrip|\d)\w*\))?$/.exec(name)
+  if (!match) return undefined
+  if (!match[1]) return rng() < 0.5 ? 0 : 1
+  return match[1] === "Cantrip" ? 0 : Number(match[1])
+}
 
 interface LootTables {
   /**
@@ -64,7 +87,7 @@ export function generateMagicItemLoot(
   partyLevel: number,
   ruleset: MagicItemRuleset = "2024",
   rng: Rng = Math.random,
-): { name: string; rarity: Rarity; ruleset: MagicItemRuleset; homebrew?: true } {
+): LootItem & { rarity: Rarity } {
   if (partyLevel < 1 || partyLevel > 20) {
     throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
   }
@@ -79,7 +102,14 @@ export function generateMagicItemLoot(
   const srd = itemsOfRarity.filter(i => !i.homebrew)
   const side = homebrew.length === 0 ? srd : srd.length === 0 ? homebrew : rng() < HOMEBREW_SHARE ? homebrew : srd
   const item = pickByFamily(side, rng)
-  return { name: item.name, rarity, ruleset, ...(item.homebrew && { homebrew: true as const }) }
+  const spellLevel = item.homebrew ? undefined : scrollSpellLevel(item.name, rng)
+  return {
+    name: item.name,
+    rarity,
+    ruleset,
+    ...(item.homebrew && { homebrew: true as const }),
+    ...(spellLevel !== undefined && { spell: uniformPick(spellsOfLevel2024(spellLevel), rng) }),
+  }
 }
 
 type EquipmentCategory = { category?: { name: string }; equipment_category?: { name: string } }
@@ -91,12 +121,13 @@ export function generateEquipmentLoot(
   const pool = ruleset === "2024" ? listEquipment2024() : listEquipment()
   const find = ruleset === "2024" ? findEquipment2024 : findEquipment
   const excluded = new Set(lootTables().equipmentExcludedCategories)
-  for (;;) {
+  for (let tries = 0; tries < 100; tries++) {
     const { name } = uniformPick(pool)
     const entry = find(name) as EquipmentCategory
     // 2024 SRD entries carry `category`; 2014 and homebrew carry `equipment_category`.
     if (!excluded.has(entry.category?.name ?? entry.equipment_category?.name ?? "")) return { name, ruleset }
   }
+  throw new Error(`No ${ruleset} equipment outside the excluded categories (${[...excluded].join(", ")}) turned up in 100 rolls.`)
 }
 
 interface RawLootMonster {
@@ -109,7 +140,7 @@ interface RawLootMonster {
 
 export interface CreatureLoot {
   creature: string
-  items: { name: string; ruleset: MagicItemRuleset; rarity?: Rarity; homebrew?: true }[]
+  items: LootItem[]
   /** Coins, in gp (characters track gold as one gp number). */
   gp: number
 }

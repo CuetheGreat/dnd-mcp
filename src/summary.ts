@@ -93,9 +93,9 @@ export function turnLine(state: {
 }
 
 /** "Goblin carried: Scimitar, Leather Armor, 4 sp → Thorn" -- coins under 1 gp shown as sp. */
-export function lootLine(loot: { creature: string; items: { name: string; rarity?: string }[]; gp: number }, lootedBy?: string): string {
+export function lootLine(loot: { creature: string; items: { name: string; rarity?: string; spell?: string }[]; gp: number }, lootedBy?: string): string {
   const coins = loot.gp <= 0 ? [] : [loot.gp < 1 ? `${Math.round(loot.gp * 10)} sp` : `${loot.gp} gp`]
-  const things = [...loot.items.map(i => (i.rarity ? `${i.name} (${i.rarity.toLowerCase()} magic item)` : i.name)), ...coins]
+  const things = [...loot.items.map(i => (i.rarity ? `${i.name} (${i.rarity.toLowerCase()} magic item${i.spell ? `, ${i.spell}` : ""})` : i.name)), ...coins]
   return `${loot.creature} carried: ${things.length > 0 ? things.join(", ") : "nothing of value"}${lootedBy && things.length > 0 ? ` → ${lootedBy}` : ""}`
 }
 

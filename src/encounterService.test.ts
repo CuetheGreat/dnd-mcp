@@ -734,6 +734,12 @@ test("looted catalog items arrive with their mechanics", () => {
   assert.deepEqual(load(c.name).inventory.map(i => [i.name, i.slot, i.acBonus]), [["Chain Mail (+1)", "armor", 1]]);
 });
 
+test("a looted spell scroll goes on the sheet under its spell", () => {
+  const c = persisted("Loot Scroll");
+  depositLoot({ creature: "Mage", items: [{ name: "Spell Scroll", ruleset: "2024", rarity: "Common", spell: "Sleep" }], gp: 0 }, c, null);
+  assert.deepEqual(load(c.name).inventory.map(i => i.name), ["Spell Scroll: Sleep"]);
+});
+
 describe("turn order and action economy", () => {
   const fight = () =>
     new Encounter([
