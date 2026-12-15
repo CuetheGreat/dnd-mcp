@@ -7,7 +7,7 @@ import type { Character } from "./character.js"
 import { rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
 import type { EncounterDifficulty } from "./encounter.js"
 import { findEquipment, listEquipment, listMagicItems } from "./srd.js"
-import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024, magicItemUse, spellsOfLevel2024, type ArmorKind, type MagicItemUse } from "./srd2024.js"
+import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024, magicItemUseLookup, spellsOfLevel2024, type ArmorKind, type MagicItemUse } from "./srd2024.js"
 
 export type Rarity = "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact"
 export type MagicItemRuleset = "2014" | "2024"
@@ -168,8 +168,9 @@ export function generateMagicItemLoot(
   const srd = itemsOfRarity.filter(i => !i.homebrew)
   const side = homebrew.length === 0 ? srd : srd.length === 0 ? homebrew : rng() < HOMEBREW_SHARE ? homebrew : srd
   const profiles = party.map(useProfile)
-  const usable = (i: { name: string; homebrew?: true }) => (ruleset === "2014" && !i.homebrew) || profiles.some(p => canUse(p, magicItemUse(i.name)))
-  const item = pickByFamily(side, rng, profiles.length > 0 ? usable : undefined)
+  const useOf = profiles.length > 0 ? magicItemUseLookup() : undefined
+  const usable = useOf && ((i: { name: string; homebrew?: true }) => (ruleset === "2014" && !i.homebrew) || profiles.some(p => canUse(p, useOf(i.name))))
+  const item = pickByFamily(side, rng, usable)
   const spellLevel = item.homebrew ? undefined : scrollSpellLevel(item.name, rng)
   return {
     name: item.name,

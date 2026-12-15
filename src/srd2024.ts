@@ -11,7 +11,7 @@ import { fileURLToPath } from "url"
 import { z } from "zod"
 import type { Ability } from "./character.js"
 import { readJson } from "./atomicWrite.js"
-import { byName, findResourceIn, homebrewMark, isWeapon, readCategory, readHomebrew, srdFileFor, srdSlugify } from "./srd.js"
+import { byName, findResourceIn, homebrewMark, isWeapon, nameAndRarity, readCategory, readHomebrew, srdFileFor, srdSlugify, type RarityEntry } from "./srd.js"
 
 const srd2024Dir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -307,13 +307,32 @@ function attunementClasses(detail: string | null | undefined): string[] | undefi
  * 2014 SRD items have no base, so no limit (the caller keeps a 2014 pick from reading a 2024 namesake).
  */
 export function magicItemUse(name: string): MagicItemUse | undefined {
-  const homebrew = bySlug(homebrewItems(), name)
-  if (homebrew) {
-    const weapon = homebrew.base_weapon ? exactWeapon(homebrew.base_weapon) : undefined
-    if (weapon) return { weapon: { name: weapon.name, martial: weapon.is_simple === undefined ? /martial/i.test(weapon.weapon_category ?? "") : !weapon.is_simple } }
-    const armor = armorKind(homebrew.base_armor ?? homebrew.name)
-    return armor && { armor }
+  return magicItemUseLookup()(name)
+}
+
+const srdItemUse = new Map<string, MagicItemUse | undefined>()
+/**
+ * magicItemUse for many names (a loot pick checks every candidate): homebrew is read once per lookup, and
+ * SRD answers are kept, since those files never change at runtime.
+ */
+export function magicItemUseLookup(): (name: string) => MagicItemUse | undefined {
+  const homebrewBySlug = new Map(homebrewItems().map(e => [srdSlugify(e.name), e]))
+  return name => {
+    const homebrew = homebrewBySlug.get(srdSlugify(name))
+    if (homebrew) return homebrewItemUse(homebrew)
+    if (!srdItemUse.has(name)) srdItemUse.set(name, srdMagicItemUse(name))
+    return srdItemUse.get(name)
   }
+}
+
+function homebrewItemUse(homebrew: MechanicsEntry): MagicItemUse | undefined {
+  const weapon = homebrew.base_weapon ? exactWeapon(homebrew.base_weapon) : undefined
+  if (weapon) return { weapon: { name: weapon.name, martial: weapon.is_simple === undefined ? /martial/i.test(weapon.weapon_category ?? "") : !weapon.is_simple } }
+  const armor = armorKind(homebrew.base_armor ?? homebrew.name)
+  return armor && { armor }
+}
+
+function srdMagicItemUse(name: string): MagicItemUse | undefined {
   const magic = magicItem2024(name)
   if (!magic) return undefined
   const use: MagicItemUse = {
@@ -437,10 +456,11 @@ export function findMagicItem2024(name: string): unknown {
  * Needs rarity alongside name (loot.ts), unlike listResourceNames's bare name list -- mirrors
  * srd.ts's listMagicItems() shape exactly, sourced from srd2024/ instead.
  */
+let srdMagicItems2024: { name: string; rarity: string }[] | undefined
 export function listMagicItems2024(): { name: string; rarity: string; homebrew?: true }[] {
-  return [...readCategory<{ name: string; rarity: { name: string }; homebrew?: boolean }>(srd2024Dir, "magic-items"), ...readHomebrew<{ name: string; rarity: { name: string }; homebrew?: boolean }>("magic-items")]
-    .map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
-    .sort(byName)
+  // Read once, as srd.ts's listMagicItems: only homebrew can change at runtime.
+  srdMagicItems2024 ??= nameAndRarity(readCategory<RarityEntry>(srd2024Dir, "magic-items"))
+  return [...srdMagicItems2024, ...nameAndRarity(readHomebrew<RarityEntry>("magic-items"))].sort(byName)
 }
 
 /**

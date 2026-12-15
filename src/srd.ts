@@ -211,16 +211,18 @@ export function resaleValueInGold(itemName: string): number {
 /** Top of each rarity's value band in the 2014 DMG's Selling Treasure table; artifacts and "varies" have no price. */
 const RARITY_VALUE_GP: Record<string, number> = { common: 100, uncommon: 500, rare: 5000, "very rare": 50000, legendary: 200000 }
 
-let valuableTable: Record<string, string[]> | undefined
+type LootTableFile = { hoard: { valuables: Record<string, string[]> }; trinkets: string[] }
+let lootTable: LootTableFile | undefined
+/** lore/loot-tables.json, read here (and once), since loot.ts imports this module. */
+const lootTableFile = (): LootTableFile => (lootTable ??= readJson<LootTableFile>(path.join(srdDir, "../lore/loot-tables.json")))
 /**
  * A gem or art object's value, as generate_hoard names it ("<description> (250 gp)"): only for a description listed at
- * that value in lore/loot-tables.json, so a hand-named "Rock (5000 gp)" is worth nothing. Read here, since loot.ts imports this module.
+ * that value in lore/loot-tables.json, so a hand-named "Rock (5000 gp)" is worth nothing.
  */
 function valuableValue(itemName: string): number | undefined {
   const match = /^(.*) \((\d+) gp\)$/.exec(itemName)
   if (!match) return undefined
-  valuableTable ??= readJson<{ hoard: { valuables: Record<string, string[]> } }>(path.join(srdDir, "../lore/loot-tables.json")).hoard.valuables
-  return valuableTable[match[2]]?.includes(match[1]) ? Number(match[2]) : undefined
+  return lootTableFile().hoard.valuables[match[2]]?.includes(match[1]) ? Number(match[2]) : undefined
 }
 
 /**
@@ -231,6 +233,12 @@ function valuableValue(itemName: string): number | undefined {
 export function itemValueInGold(itemName: string): number | undefined {
   const valuable = valuableValue(itemName)
   if (valuable !== undefined) return valuable
+  // A keepsake from loot_creature is worth a copper or two, not an unpriced item's hand-set sale price.
+  if (lootTableFile().trinkets.includes(itemName)) return TRINKET_VALUE_GP
+  // Loot puts a scroll on a sheet as "Spell Scroll: Sleep": worth what its scroll is. The bare 2024 "Spell Scroll" it
+  // hands out is only ever a cantrip or level 1 one, a Common item.
+  const scroll = /^(Spell Scroll.*?): .+$/.exec(itemName)?.[1]
+  if (scroll) return scroll === "Spell Scroll" ? RARITY_VALUE_GP.common : itemValueInGold(scroll)
   try {
     return resaleValueInGold(itemName) * 2
   } catch {
@@ -254,6 +262,8 @@ function itemValue2024(itemName: string): number | undefined {
   const magic = srdFileFor(path.join(srd2024Dir, "magic-items"), itemName)
   return magic ? RARITY_VALUE_GP[readJson<{ rarity?: { name: string } }>(magic).rarity?.name.toLowerCase() ?? ""] : undefined
 }
+
+const TRINKET_VALUE_GP = 0.1
 
 /** Ceiling on a hand-set sale price for an item with no catalog value. */
 export const UNPRICED_SALE_LIMIT_GP = 500
@@ -297,10 +307,15 @@ export function listConditions(): string[] {
  * 362 entries -- unlike listConditions, too many to eagerly cache, but loot.ts needs the full
  * set (with rarity) to weighted-pick from. Computed at call time; not a hot path.
  */
+export type RarityEntry = { name: string; rarity: { name: string }; homebrew?: boolean }
+/** Name and rarity of each entry, homebrew marked. */
+export const nameAndRarity = (entries: RarityEntry[]) => entries.map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
+
+let srdMagicItems: { name: string; rarity: string }[] | undefined
 export function listMagicItems(): { name: string; rarity: string; homebrew?: true }[] {
-  return withHomebrew<{ name: string; rarity: { name: string }; homebrew?: boolean }>("magic-items")
-    .map(d => ({ name: d.name, rarity: d.rarity.name, ...homebrewMark(d) }))
-    .sort(byName)
+  // The SRD files never change at runtime, so they're read once; homebrew is re-read (readHomebrew caches by file).
+  srdMagicItems ??= nameAndRarity(readCategory<RarityEntry>(srdDir, "magic-items"))
+  return [...srdMagicItems, ...nameAndRarity(readHomebrew<RarityEntry>("magic-items"))].sort(byName)
 }
 
 /** 237 entries -- same call-time-computed approach as listMagicItems, for loot.ts's mundane-gear roll. */

@@ -405,8 +405,8 @@ describe("magic items lean toward what the party can use", () => {
 
   const wizard = [{ characterClass: "Wizard", proficiencies: ["Weapon Proficiencies: Simple weapons"] } as Character];
   const wizardCanUse = (name: string) => canUse(useProfile(wizard[0]), magicItemUse(name));
-  /** First roll 0.7 (Very Rare at level 20), then the given rolls, then Math.random. */
-  const veryRare = (...then: number[]) => { const rolls = [0.7, ...then]; return () => rolls.shift() ?? Math.random(); };
+  /** First roll 0.7 (Very Rare at level 20), then the given rolls, then 0.5 (the middle variant), so the tests can't fail by chance. */
+  const veryRare = (...then: number[]) => { const rolls = [0.7, ...then]; return () => rolls.shift() ?? 0.5; };
 
   test("a party's usable items are clearly over-represented", () => {
     const n = 50;

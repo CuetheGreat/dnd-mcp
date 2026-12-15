@@ -1648,13 +1648,14 @@ server.registerTool(
     }).strict(),
   },
   async ({ partyLevel, kind, ruleset, characterName }) => {
+    // Load first: a misspelled name must fail before the roll, or the next call is a free re-roll.
+    const character = characterName ? loadOrThrow(characterName) : undefined
     const party = kind === "equipment" ? [] : campaignParty(campaignExists() ? loadCampaign() : null)
     const result =
       kind === "equipment" ? generateEquipmentLoot(ruleset) : generateMagicItemLoot(partyLevel ?? averagePartyLevel(party), ruleset, Math.random, party)
-    if (!characterName) {
+    if (!character) {
       return json(result)
     }
-    const character = loadOrThrow(characterName)
     const { fromCatalog } = addItemFromCatalog(character, { name: inventoryName(result), ruleset: result.ruleset })
     saveAndSync(character)
     return json({ ...result, characterName, inventory: character.inventory, fromCatalog })
