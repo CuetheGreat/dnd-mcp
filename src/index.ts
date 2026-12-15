@@ -2548,7 +2548,7 @@ for (const { kind, schema, title, unlocks } of HOMEBREW_TOOLS) {
       const { entry: saved, replaced } = addHomebrew(kind, entry, replace === true)
       const e = saved as { name: string; challenge_rating?: number; armor_class?: Array<{ value: number }>; hit_points?: number; rarity?: { name: string }; subclass_of?: { name: string } }
       const detail = kind === "monster" ? ` (CR ${e.challenge_rating}, AC ${e.armor_class?.[0]?.value}, ${e.hit_points} HP)` : e.subclass_of ? ` (${e.subclass_of.name})` : e.rarity ? ` (${e.rarity.name})` : ""
-      return reply(`${replaced ? "Replaced" : "Saved"} homebrew ${kind}: ${e.name}${detail}`, { saved, replaced })
+      return reply(`${replaced ? "Replaced" : "Saved"} homebrew ${kind}: ${e.name}${detail}`, { name: e.name, index: saved.index, replaced })
     },
   )
 }
@@ -2744,7 +2744,7 @@ server.registerTool(
       campaign = loadCampaignNamed(campaign.name)
     }
     campaign.setStakes(answers)
-    saveCampaign(campaign)
+    saveCampaign(campaign, false)
     return json({ stakes: campaign.stakes, linesAndVeils: campaign.linesAndVeils })
   },
 )
