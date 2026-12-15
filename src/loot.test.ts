@@ -240,10 +240,46 @@ describe("lootCreature", () => {
     assert.ok(MAGIC_ITEM_NAMES_2024.has(magic[0].name));
     assert.equal(magic[0].ruleset, "2024");
   });
+
+  describe("trinkets", () => {
+    const ghoul = { name: "Ghoul", type: "undead", challenge_rating: 1, armor_class: [{}], actions: [{ name: "Bite" }, { name: "Claws" }] };
+
+    test("an empty non-beast body can carry one trinket from the table, and no coins", () => {
+      mock.method(Math, "random", () => 0.2); // under trinketChance
+      const loot = lootCreature(ghoul);
+      assert.equal(loot.gp, 0);
+      assert.equal(loot.items.length, 1);
+      assert.ok(lootTables().trinkets.includes(loot.items[0].name), loot.items[0].name);
+      assert.equal(loot.items[0].trinket, true);
+      assert.equal(lootLine(loot), `Ghoul carried: ${loot.items[0].name}`);
+    });
+
+    test("a missed roll leaves the body empty", () => {
+      mock.method(Math, "random", () => 0.25);
+      assert.deepEqual(lootCreature(ghoul), { creature: "Ghoul", items: [], gp: 0 });
+    });
+
+    test("a swarm never carries one", () => {
+      mock.method(Math, "random", () => 0);
+      assert.deepEqual(lootCreature({ ...ghoul, name: "Swarm of Rats", type: "swarm of Tiny beasts" }).items, []);
+    });
+
+    test("a body with gear or coins never gets one", () => {
+      mock.method(Math, "random", () => 0);
+      for (const name of ["goblin", "gladiator"]) assert.ok(lootCreature(findMonster(name)).items.every(i => !i.trinket), name);
+      const coinsOnly = lootCreature({ ...ghoul, type: "humanoid" });
+      assert.ok(coinsOnly.gp > 0 && coinsOnly.items.every(i => !i.trinket));
+    });
+  });
 });
 
 describe("lore/loot-tables.json", () => {
   const { creatureCoins, rarityWeightsByTier } = lootTables();
+
+  test("at least 40 unique trinkets", () => {
+    const { trinkets } = lootTables();
+    assert.ok(new Set(trinkets).size >= 40 && new Set(trinkets).size === trinkets.length);
+  });
 
   test("every coin row's dice parse", () => {
     for (const row of creatureCoins) assert.doesNotThrow(() => parseNotation(row.dice), row.dice);

@@ -1692,7 +1692,7 @@ server.registerTool(
     title: "Search a defeated creature",
     description:
       "When a player searches a body: rolls what this creature was carrying -- the armor its stat block lists, the weapons it attacks " +
-      "with (and their ammunition), coins by challenge rating, and a small chance of a magic item (beasts carry nothing). During a fight, target is a downed " +
+      "with (and their ammunition), coins by challenge rating, and a small chance of a magic item, or, now and then, a worthless keepsake (beasts carry nothing). During a fight, target is a downed " +
       "combatant, searched once only: loot before end_encounter. A living creature can't be looted this way -- that's a Sleight of Hand " +
       "check. With no fight active, target is an SRD monster name (nothing records that it was searched). Pass lootedBy to put the items " +
       "and coins straight onto that character's sheet. Returns a line to show the player.",

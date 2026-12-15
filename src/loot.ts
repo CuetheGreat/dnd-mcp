@@ -19,6 +19,8 @@ export interface LootItem {
   rarity?: Rarity
   homebrew?: true
   spell?: string
+  /** A worthless keepsake from lootTables().trinkets: no catalog entry, so it goes on a sheet as a plain item. */
+  trinket?: true
 }
 
 /** The name a looted item goes on a sheet under: "Spell Scroll: Sleep" for a scroll, else its catalog name. */
@@ -55,6 +57,9 @@ interface LootTables {
   }
   /** How much likelier a magic item family (and variant) some party member can use is than one nobody can. */
   usableWeight: number
+  /** The chance a body that would carry nothing at all (beasts and swarms excepted) has one of `trinkets`. */
+  trinketChance: number
+  trinkets: string[]
   /** end_encounter's spoils: the hoard size a won fight of each difficulty leaves, or null for none. */
   spoilsByDifficulty: Record<EncounterDifficulty, HoardSize | null>
 }
@@ -231,7 +236,7 @@ function coinsForCR(cr: number): number {
 /**
  * What a defeated creature was carrying: the armor its stat block lists, the 2024 weapons or armor its
  * attacks are named after (and a pack of ammunition for a weapon that fires it), coins by CR (money-carrying types, or anything carrying gear), and a CR-scaled
- * chance of a magic item. Beasts and the like carry nothing. Takes the raw SRD monster (findMonster),
+ * chance of a magic item. Beasts and swarms carry nothing; any other empty body has trinketChance of a worthless trinket. Takes the raw SRD monster (findMonster),
  * since the trimmed stat block doesn't keep armor.
  */
 export function lootCreature(raw: unknown): CreatureLoot {
@@ -248,7 +253,15 @@ export function lootCreature(raw: unknown): CreatureLoot {
   }
   const items: CreatureLoot["items"] = [...gear].map(name => ({ name, ruleset: "2024" as const }))
   const carriesCoins = COIN_CARRIERS.has(monster.type) || gear.size > 0
-  if (!carriesCoins) return { creature: monster.name, items, gp: 0 }
+  if (!carriesCoins) {
+    // Coin carriers always roll some coins, so only these bodies can come back empty.
+    const type = monster.type.toLowerCase()
+    const { trinketChance, trinkets } = lootTables()
+    if (type !== "beast" && !type.startsWith("swarm") && Math.random() < trinketChance) {
+      items.push({ name: uniformPick(trinkets, Math.random), ruleset: "2024", trinket: true })
+    }
+    return { creature: monster.name, items, gp: 0 }
+  }
   const cr = monster.challenge_rating
   if (Math.random() < Math.min(0.5, 0.05 + 0.03 * cr)) {
     const item = generateMagicItemLoot(Math.min(20, Math.max(1, Math.ceil(cr))), "2024")

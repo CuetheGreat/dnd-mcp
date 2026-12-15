@@ -741,6 +741,12 @@ test("a looted spell scroll goes on the sheet under its spell", () => {
   assert.deepEqual(load(c.name).inventory.map(i => i.name), ["Spell Scroll: Sleep"]);
 });
 
+test("a looted trinket goes on the sheet as a plain item", () => {
+  const c = persisted("Loot Trinket");
+  depositLoot({ items: [{ name: "A paper crown, crushed flat", ruleset: "2024", trinket: true }], gp: 0 }, c, null);
+  assert.deepEqual(load(c.name).inventory.map(i => [i.name, i.slot]), [["A paper crown, crushed flat", undefined]]);
+});
+
 test("a deposited hoard puts its coins, valuables and items on the sheet", () => {
   const c = persisted("Hoard Taker");
   const hoard = generateHoard(5, { size: "legendary" });
