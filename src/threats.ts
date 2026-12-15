@@ -9,7 +9,7 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { type Campaign, type CampaignArc, type Quest, isActiveThreat } from "./campaign.js"
+import { type Campaign, type CampaignArc, type Quest, isActiveThreat, questPull } from "./campaign.js"
 import { villainArc } from "./campaignSeed.js"
 import { DEFAULT_CHAOS, uniformPick, weightedPick, type Rng } from "./dice.js"
 import { checkForEncounter, newClock, type EncounterCheck } from "./encounterClock.js"
@@ -153,7 +153,7 @@ interface CampaignEncounterCheck extends EncounterCheck {
 
 /** encounter_check: roll the campaign's clock, resolve a story thread against the campaign, and keep the new clock on it. */
 export function runEncounterCheck(campaign: Campaign, partyLevels: number[], options: { type?: string } = {}, rng: Rng = Math.random): CampaignEncounterCheck {
-  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { ...options, chaos: campaign.chaos ?? DEFAULT_CHAOS }, rng)
+  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { ...options, chaos: campaign.chaos ?? DEFAULT_CHAOS, pull: questPull(campaign) }, rng)
   const thread = check.outcome === "thread" ? advanceThreats(campaign, partyLevels, rng) : undefined
   campaign.encounterClock = check.clock
   return { ...check, ...(thread ? { thread } : {}) }

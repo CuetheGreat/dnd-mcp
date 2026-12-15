@@ -1,0 +1,1503 @@
+{
+  "moods": [
+    "grim",
+    "eerie",
+    "wondrous",
+    "bittersweet",
+    "funny"
+  ],
+  "moodsByTone": {
+    "gothic-horror": [
+      "grim",
+      "eerie",
+      "bittersweet"
+    ],
+    "war-epic": [
+      "grim",
+      "wondrous",
+      "bittersweet"
+    ],
+    "whimsical": [
+      "wondrous",
+      "funny",
+      "bittersweet"
+    ],
+    "mystery": [
+      "eerie",
+      "bittersweet",
+      "wondrous"
+    ],
+    "high-fantasy-adventure": [
+      "wondrous",
+      "funny",
+      "bittersweet",
+      "eerie"
+    ],
+    "grimdark": [
+      "grim",
+      "bittersweet",
+      "eerie"
+    ],
+    "political-intrigue": [
+      "grim",
+      "bittersweet",
+      "eerie",
+      "funny"
+    ],
+    "cosmic-horror": [
+      "eerie",
+      "grim",
+      "bittersweet"
+    ]
+  },
+  "scales": [
+    "personal",
+    "local",
+    "regional",
+    "world",
+    "planar"
+  ],
+  "artifactChance": "1d6",
+  "artifactOn": 6,
+  "seekerCount": "1d2+2",
+  "sentienceChance": 0.15,
+  "clockSizes": [
+    4,
+    6,
+    8
+  ],
+  "curseDCByTier": [
+    13,
+    15,
+    17,
+    19
+  ],
+  "forms": [
+    {
+      "form": "A cracked astrolabe",
+      "detail": "Its rings spin on their own near places where the planes wear thin.",
+      "mood": "wondrous"
+    },
+    {
+      "form": "A sealed urn of glass",
+      "detail": "Luminous smoke swirls inside and forms faces.",
+      "mood": "eerie"
+    },
+    {
+      "form": "A severed statue hand",
+      "detail": "Warm to the touch; it twitches its fingers now and then.",
+      "mood": "eerie"
+    },
+    {
+      "form": "A leaden puzzle cube",
+      "detail": "Covered in runes that rearrange themselves at midnight.",
+      "mood": "eerie"
+    },
+    {
+      "form": "A book of pressed petals",
+      "detail": "Written in sap that glows faintly in total darkness.",
+      "mood": "wondrous"
+    },
+    {
+      "form": "A key without a bow",
+      "detail": "Forged from a metal that swallows all nearby sound.",
+      "mood": "eerie"
+    },
+    {
+      "form": "A caged mechanical songbird",
+      "detail": "Whistles a melody that once unlocked a forgotten vault.",
+      "mood": "bittersweet"
+    },
+    {
+      "form": "A coin of shifting faces",
+      "detail": "The profile stamped on it changes to match whoever holds it.",
+      "mood": "funny"
+    },
+    {
+      "form": "A vial of liquid shadow",
+      "detail": "Weighs nothing, yet casts a huge shadow on the walls.",
+      "mood": "grim"
+    },
+    {
+      "form": "A shard of stained glass",
+      "detail": "Looking through it shows the world as it was a thousand years ago.",
+      "mood": "bittersweet"
+    },
+    {
+      "form": "A signet ring of bone",
+      "detail": "Leaves a wax seal no one but a royal hand can break.",
+      "mood": "grim"
+    },
+    {
+      "form": "A music box missing a gear",
+      "detail": "Plays half a lullaby; finishing the tune wakes its magic.",
+      "mood": "bittersweet"
+    },
+    {
+      "form": "A blindfolded porcelain mask",
+      "detail": "Cries black tears whenever a lie is spoken within 30 feet.",
+      "mood": "eerie"
+    },
+    {
+      "form": "A living sprout in a jar",
+      "detail": "Its roots grow toward the nearest source of divine magic.",
+      "mood": "wondrous"
+    },
+    {
+      "form": "A lantern with a black flame",
+      "detail": "Shows invisible creatures and hidden doors, but not ordinary objects.",
+      "mood": "eerie"
+    },
+    {
+      "form": "A deed written on dragonhide",
+      "detail": "Indestructible; it grants legal ownership of a fortress that walks.",
+      "mood": "funny"
+    },
+    {
+      "form": "A compass with three needles",
+      "detail": "They point to danger, to wealth, and to the bearer's greatest fear.",
+      "mood": "wondrous"
+    },
+    {
+      "form": "A broken crown of salt",
+      "detail": "Never dissolves in water; tastes of old ocean storms.",
+      "mood": "bittersweet"
+    },
+    {
+      "form": "A bottled echo",
+      "detail": "Uncorking it replays the last words of a murdered god.",
+      "mood": "grim"
+    },
+    {
+      "form": "A deck of blank cards",
+      "detail": "Pictures appear on them only under a blood moon.",
+      "mood": "wondrous"
+    }
+  ],
+  "purposes": [
+    {
+      "name": "Planar anchor",
+      "truth": "Keeps a hostile plane from bleeding into the world.",
+      "scale": "planar",
+      "minTier": 3
+    },
+    {
+      "name": "The kill-switch",
+      "truth": "The only part that can shut down an ancient war engine.",
+      "scale": "world",
+      "minTier": 3
+    },
+    {
+      "name": "Bloodline proof",
+      "truth": "Legally and magically crowns the true heir of a fractured realm.",
+      "scale": "regional",
+      "minTier": 1
+    },
+    {
+      "name": "Soul vessel",
+      "truth": "Holds the trapped essence of a fey lord, a demon prince or a saint.",
+      "scale": "planar",
+      "minTier": 2
+    },
+    {
+      "name": "Vault key",
+      "truth": "Opens a legendary treasury hidden inside a dead god's body.",
+      "scale": "world",
+      "minTier": 3
+    },
+    {
+      "name": "Weather engine",
+      "truth": "Sets the seasons of one sea and its coasts.",
+      "scale": "regional",
+      "minTier": 2
+    },
+    {
+      "name": "Memory bank",
+      "truth": "Holds the erased history of a vanished people.",
+      "scale": "regional",
+      "minTier": 1
+    },
+    {
+      "name": "Plague cure",
+      "truth": "Can make the only cure for an incurable magical rot.",
+      "scale": "regional",
+      "minTier": 1
+    },
+    {
+      "name": "Treaty seal",
+      "truth": "Destroying it instantly ends a centuries-old truce between realms.",
+      "scale": "world",
+      "minTier": 2
+    },
+    {
+      "name": "Portal battery",
+      "truth": "Powers the only gate off a trapped island or pocket plane.",
+      "scale": "local",
+      "minTier": 1
+    },
+    {
+      "name": "Spark of godhood",
+      "truth": "Holds enough raw divinity to raise a mortal to demigod.",
+      "scale": "planar",
+      "minTier": 4
+    },
+    {
+      "name": "Prison lock",
+      "truth": "Holds shut the cell of a primordial titan sleeping beneath the capital.",
+      "scale": "world",
+      "minTier": 3
+    },
+    {
+      "name": "True-name cipher",
+      "truth": "Translates the secret names of every greater fiend.",
+      "scale": "planar",
+      "minTier": 3
+    },
+    {
+      "name": "Resurrection focus",
+      "truth": "Needed to bring back someone who died centuries ago.",
+      "scale": "personal",
+      "minTier": 1
+    },
+    {
+      "name": "Magic dampener",
+      "truth": "Can cut one region off from magic forever.",
+      "scale": "regional",
+      "minTier": 3
+    },
+    {
+      "name": "Monster leash",
+      "truth": "Commands a leviathan or a tarrasque sleeping beneath the earth.",
+      "scale": "world",
+      "minTier": 4
+    },
+    {
+      "name": "Debt ledger",
+      "truth": "Names every powerful noble who sold their soul to a shadow syndicate.",
+      "scale": "regional",
+      "minTier": 1
+    },
+    {
+      "name": "Time anchor",
+      "truth": "Stops a disaster from repeating in an endless loop.",
+      "scale": "world",
+      "minTier": 3
+    },
+    {
+      "name": "Invasion beacon",
+      "truth": "Guides an invading fleet safely through the void between planes.",
+      "scale": "world",
+      "minTier": 3
+    },
+    {
+      "name": "Wish vessel",
+      "truth": "Grants one reality-changing wish, once a steep sacrifice is paid.",
+      "scale": "planar",
+      "minTier": 4
+    }
+  ],
+  "seekerGoals": [
+    "possess",
+    "destroy",
+    "use",
+    "sell",
+    "hide",
+    "study"
+  ],
+  "seekers": [
+    {
+      "name": "The Iron Inquisition",
+      "goal": "hide",
+      "motive": "Wants to lock it in an impenetrable vault forever.",
+      "mood": "grim"
+    },
+    {
+      "name": "The Ashen Cult",
+      "goal": "use",
+      "motive": "Believes using it will begin a glorious end of the world.",
+      "mood": "grim"
+    },
+    {
+      "name": "The Gilded Syndicate",
+      "goal": "sell",
+      "motive": "Plans to auction it to the highest bidder on the black market.",
+      "mood": "funny"
+    },
+    {
+      "name": "The Crown's Shadow-Guard",
+      "goal": "hide",
+      "motive": "Needs it to bury a royal dynasty's darkest secret.",
+      "mood": "grim"
+    },
+    {
+      "name": "The Sundered Circle",
+      "goal": "destroy",
+      "motive": "Druids who want it destroyed to restore the natural order.",
+      "mood": "bittersweet"
+    },
+    {
+      "name": "An archlich's envoys",
+      "goal": "use",
+      "motive": "Need it to finish a century-long ritual of ascension.",
+      "mood": "grim"
+    },
+    {
+      "name": "The Free-Blade mercenaries",
+      "goal": "possess",
+      "motive": "Hired by a hidden patron who pays in uncut starstones.",
+      "mood": "funny"
+    },
+    {
+      "name": "The Starward Cartographers",
+      "goal": "study",
+      "motive": "Want to study it and map the planar rift it opens.",
+      "mood": "wondrous"
+    },
+    {
+      "name": "A desperate rebel cell",
+      "goal": "use",
+      "motive": "Believe it is their only weapon against a tyrant.",
+      "mood": "bittersweet"
+    },
+    {
+      "name": "The Thornbright Court",
+      "goal": "possess",
+      "motive": "Fey nobles who claim it was stolen from their realm a thousand years ago.",
+      "mood": "wondrous"
+    },
+    {
+      "name": "The Clockwork Guild",
+      "goal": "study",
+      "motive": "Want to take it apart to copy its impossible magic.",
+      "mood": "funny"
+    },
+    {
+      "name": "A dragon's tribute-cult",
+      "goal": "possess",
+      "motive": "Collecting it as the centrepiece offering for an ancient wyrm.",
+      "mood": "grim"
+    },
+    {
+      "name": "The Silent Monks",
+      "goal": "hide",
+      "motive": "Swore an oath to erase all knowledge that it exists.",
+      "mood": "eerie"
+    },
+    {
+      "name": "A rival adventuring party",
+      "goal": "possess",
+      "motive": "Always one step ahead or behind, hired by a competing noble.",
+      "mood": "funny"
+    },
+    {
+      "name": "The Planar Tax-Collectors",
+      "goal": "possess",
+      "motive": "Claim it is overdue property of a bank beyond the planes.",
+      "mood": "funny"
+    },
+    {
+      "name": "The Flesh-Sculptors",
+      "goal": "use",
+      "motive": "Want to fuse it into a living host to make a perfect being.",
+      "mood": "grim"
+    },
+    {
+      "name": "A fallen paladin order",
+      "goal": "use",
+      "motive": "Believe using it will redeem their disgraced name.",
+      "mood": "bittersweet"
+    },
+    {
+      "name": "The Sea-Wraith pirates",
+      "goal": "use",
+      "motive": "Need it to lift a curse binding their fleet to ghost waters.",
+      "mood": "eerie"
+    },
+    {
+      "name": "An awakened construct army",
+      "goal": "possess",
+      "motive": "See it as their creator's missing soul.",
+      "mood": "bittersweet"
+    },
+    {
+      "name": "Its original maker",
+      "goal": "possess",
+      "motive": "Back from exile and wants their property back.",
+      "mood": "eerie"
+    }
+  ],
+  "curses": [
+    {
+      "name": "Beacon of greed",
+      "effect": "Anyone within 60 feet who sees it makes a Wisdom save or wants it for themselves until the next dawn.",
+      "kind": "mechanical",
+      "severity": "major"
+    },
+    {
+      "name": "Magic drain",
+      "effect": "Spellcasters within 30 feet have disadvantage on Constitution saves to keep concentration.",
+      "kind": "mechanical",
+      "severity": "minor"
+    },
+    {
+      "name": "Prophetic nightmares",
+      "effect": "After each long rest the bearer makes a Constitution save or gains 1 level of Exhaustion.",
+      "kind": "mechanical",
+      "severity": "major"
+    },
+    {
+      "name": "Heavy burden",
+      "effect": "Its weight doubles each day it stays in the same hands, and resets when it changes hands.",
+      "kind": "story",
+      "severity": "minor"
+    },
+    {
+      "name": "Truth-teller",
+      "effect": "While holding it, the bearer cannot speak a deliberate lie.",
+      "kind": "story",
+      "severity": "minor"
+    },
+    {
+      "name": "Planar static",
+      "effect": "Teleportation and divination magic fail within 100 feet of it.",
+      "kind": "mechanical",
+      "severity": "major"
+    },
+    {
+      "name": "Blood toll",
+      "effect": "It needs a drop of the holder's blood (1 hit point) each dawn, or it teleports away to a random place within a mile.",
+      "kind": "mechanical",
+      "severity": "minor"
+    },
+    {
+      "name": "Shadow magnet",
+      "effect": "Undead and creatures of shadow are drawn to it each night.",
+      "kind": "pull",
+      "severity": "major"
+    },
+    {
+      "name": "Emotional echo",
+      "effect": "In combat it amplifies the bearer's strongest flaw; the player chooses how it shows.",
+      "kind": "story",
+      "severity": "minor"
+    },
+    {
+      "name": "Withering touch",
+      "effect": "Plants wither and food spoils within 10 feet of it.",
+      "kind": "story",
+      "severity": "minor"
+    },
+    {
+      "name": "Shared pain",
+      "effect": "When the item takes damage, the bearer takes half that much as psychic damage.",
+      "kind": "mechanical",
+      "severity": "minor"
+    },
+    {
+      "name": "Loud presence",
+      "effect": "The bearer has disadvantage on Dexterity (Stealth) checks.",
+      "kind": "mechanical",
+      "severity": "minor"
+    },
+    {
+      "name": "Memory tax",
+      "effect": "Each time its power is used, the user forgets one cherished memory, chosen by the player.",
+      "kind": "story",
+      "severity": "major"
+    },
+    {
+      "name": "Fey debt",
+      "effect": "Holding it marks the bearer as owing a favour to an unknown fey lord, who will one day collect.",
+      "kind": "story",
+      "severity": "major"
+    },
+    {
+      "name": "Cold aura",
+      "effect": "Water freezes near it, and its attuned bearer has vulnerability to fire damage.",
+      "kind": "mechanical",
+      "severity": "major"
+    },
+    {
+      "name": "False whispers",
+      "effect": "It whispers paranoid lies about the bearer's companions; the player decides what their character believes.",
+      "kind": "story",
+      "severity": "major"
+    },
+    {
+      "name": "Unhidable",
+      "effect": "It cannot be placed inside a bag of holding or any other extradimensional space.",
+      "kind": "mechanical",
+      "severity": "minor"
+    },
+    {
+      "name": "Rival tracker",
+      "effect": "The main villain always knows which direction it lies in, though not how far.",
+      "kind": "pull",
+      "severity": "major"
+    },
+    {
+      "name": "Fragile vessel",
+      "effect": "Dropping it, or the bearer taking a critical hit, means a d20 roll: on a 1 it shatters before its time.",
+      "kind": "mechanical",
+      "severity": "minor"
+    },
+    {
+      "name": "Time slip",
+      "effect": "Each dawn, roll a d20; on a 1 the party loses 1d4 hours of memory.",
+      "kind": "mechanical",
+      "severity": "minor"
+    }
+  ],
+  "twists": [
+    {
+      "name": "It's a decoy",
+      "reveal": "The real one was swapped out decades ago, and the thief is still alive.",
+      "mood": "eerie"
+    },
+    {
+      "name": "It's alive",
+      "reveal": "It is a dormant, shape-changed creature waiting to hatch.",
+      "mood": "eerie"
+    },
+    {
+      "name": "Split in pieces",
+      "reveal": "This is one of three parts; alone, it does the exact opposite of its legend.",
+      "mood": "wondrous",
+      "sets": {
+        "pieces": 3
+      }
+    },
+    {
+      "name": "The villain is right",
+      "reveal": "Using or destroying it the way the party's patron wants will cause a disaster.",
+      "mood": "grim",
+      "needs": {
+        "seekerGoal": [
+          "destroy",
+          "hide"
+        ]
+      }
+    },
+    {
+      "name": "It chose someone",
+      "reveal": "It bonds for good to one character present (rolled), and can't be handed over; the player decides how they respond.",
+      "mood": "bittersweet"
+    },
+    {
+      "name": "Ticking clock",
+      "reveal": "It has a built-in countdown that speeds up every time magic is cast near it.",
+      "mood": "grim"
+    },
+    {
+      "name": "Moral trap",
+      "reveal": "Activating it takes the sacrifice of an innocent soul, or a willing hero.",
+      "mood": "grim"
+    },
+    {
+      "name": "Wrong world",
+      "reveal": "The vault it opens isn't in this world; it's on another plane.",
+      "mood": "wondrous"
+    },
+    {
+      "name": "Sentient and opinionated",
+      "reveal": "It wakes, speaks, and refuses to work unless convinced.",
+      "mood": "funny",
+      "sets": {
+        "sentient": true
+      }
+    },
+    {
+      "name": "Self-destructing",
+      "reveal": "Once used, it explodes, and the party is at ground zero.",
+      "mood": "grim"
+    },
+    {
+      "name": "Patron betrayal",
+      "reveal": "The quest-giver leads the very faction they warned the party about.",
+      "mood": "grim"
+    },
+    {
+      "name": "Parasitic",
+      "reveal": "It isn't a tool; it's a seed that feeds on conflict and grows stronger.",
+      "mood": "eerie"
+    },
+    {
+      "name": "Reverse effect",
+      "reveal": "Instead of locking the monster away, using it summons it.",
+      "mood": "grim"
+    },
+    {
+      "name": "Price on every head",
+      "reveal": "Every major realm declares the bearer an enemy of the state at once.",
+      "mood": "funny"
+    },
+    {
+      "name": "Time-locked",
+      "reveal": "It can only be opened or used during an eclipse; the next one is 1d4 weeks away.",
+      "mood": "wondrous"
+    },
+    {
+      "name": "Shared custody",
+      "reveal": "Two rival factions must work together to use it safely.",
+      "mood": "bittersweet"
+    },
+    {
+      "name": "Hollow inside",
+      "reveal": "The object is worthless; the secret is written inside its lining.",
+      "mood": "funny"
+    },
+    {
+      "name": "Monster magnet",
+      "reveal": "Every time it is moved, a random monster appears in the room.",
+      "mood": "funny"
+    },
+    {
+      "name": "Already activated",
+      "reveal": "Its ritual began the moment the party picked it up.",
+      "mood": "eerie"
+    },
+    {
+      "name": "Nothing special",
+      "reveal": "It has no magic at all; its power comes from everyone believing it does.",
+      "mood": "bittersweet",
+      "sets": {
+        "curseBelievedOnly": true
+      }
+    }
+  ],
+  "legendCount": "1d2+1",
+  "distortions": [
+    {
+      "name": "Exaggerated",
+      "says": "Whoever carries {form} can't die. Swords turn, fevers break, even old age waits outside the door.",
+      "means": "Its real power, blown out of all proportion."
+    },
+    {
+      "name": "Backwards",
+      "says": "Everyone knows what {form} does, and everyone has it the wrong way round; ask the old ones and they'll swear it undoes the very thing it was made for.",
+      "means": "The stories say it does the opposite of what it really does."
+    },
+    {
+      "name": "Half-told",
+      "says": "{form} gives and gives. Nobody who has held it ever complained of anything.",
+      "means": "The power is right; the cost is never mentioned."
+    },
+    {
+      "name": "Wrong maker",
+      "says": "A saint of the old songs made {form} with her own hands, on her last night alive.",
+      "means": "It's credited to a famous figure who never touched it."
+    },
+    {
+      "name": "Wrong owner",
+      "says": "That's the old family's property, {form} is. Stolen from their chapel; they'll pay well to have it home.",
+      "means": "A family, temple or guild claims it that never held it."
+    },
+    {
+      "name": "Wrong place",
+      "says": "{form}? Everyone knows it's walled up under the old bridge. Has been since my grandmother's day.",
+      "means": "The stories put it where it hasn't been for generations."
+    },
+    {
+      "name": "Wrong price",
+      "says": "Use {form} and it takes a year off your life every time. Or was it a single hair? My uncle told it both ways.",
+      "means": "The named cost is far worse, or far milder, than the real one."
+    },
+    {
+      "name": "Mistaken for ordinary",
+      "says": "{form}? A pedlar's fake. There must be a dozen of them in every market from here to the coast.",
+      "means": "People think it's a fake, a toy or an heirloom."
+    },
+    {
+      "name": "Children's rhyme",
+      "says": "Children skip rope to a rhyme about {form}; every line is wrong, and every line is a clue.",
+      "means": "The truth survives only as a garbled song."
+    },
+    {
+      "name": "Prophecy",
+      "says": "{form} will wake in the hand of the one born under the falling star, and not a moment before.",
+      "means": "It's tied to a chosen one who doesn't exist, or isn't who people think."
+    },
+    {
+      "name": "Cautionary tale",
+      "says": "Touch {form} and your hand withers to the elbow. That's why nobody's dared lift it.",
+      "means": "A curse told to scare thieves off: invented, or understated."
+    },
+    {
+      "name": "Two stories collide",
+      "says": "{form} is the same thing that sank the white fleet and crowned the beggar king. Same thing, folk say.",
+      "means": "Two legends about two different objects have merged into one."
+    }
+  ],
+  "truthValues": [
+    {
+      "value": "true",
+      "meaning": "Accurate, just incomplete."
+    },
+    {
+      "value": "partial",
+      "meaning": "One detail is right and leads somewhere real."
+    },
+    {
+      "value": "partial",
+      "meaning": "One detail is right and leads somewhere real."
+    },
+    {
+      "value": "mixed",
+      "meaning": "Right and wrong parts are tangled together."
+    },
+    {
+      "value": "false",
+      "meaning": "Wrong, but it still sends the party somewhere useful: a place, a witness or a rival."
+    },
+    {
+      "value": "false",
+      "meaning": "Wrong, but it still sends the party somewhere useful: a place, a witness or a rival."
+    }
+  ],
+  "strengths": [
+    "minor",
+    "major",
+    "legendary",
+    "mythic"
+  ],
+  "powerDomains": [
+    {
+      "domain": "Seeing far",
+      "mood": "eerie",
+      "minor": {
+        "spell": "Clairvoyance"
+      },
+      "major": {
+        "spell": "Scrying"
+      },
+      "legendary": {
+        "spell": "Find the Path"
+      },
+      "mythic": {
+        "spell": "Foresight"
+      }
+    },
+    {
+      "domain": "Knowing the past",
+      "mood": "eerie",
+      "minor": {
+        "spell": "Speak with Dead"
+      },
+      "major": {
+        "spell": "Divination"
+      },
+      "legendary": {
+        "spell": "Legend Lore"
+      },
+      "mythic": {
+        "text": "Once, witness any moment of the past as if standing there."
+      }
+    },
+    {
+      "domain": "Warding",
+      "mood": "wondrous",
+      "minor": {
+        "spell": "Shield"
+      },
+      "major": {
+        "spell": "Death Ward"
+      },
+      "legendary": {
+        "spell": "Globe of Invulnerability"
+      },
+      "mythic": {
+        "spell": "Mind Blank"
+      }
+    },
+    {
+      "domain": "Passage",
+      "mood": "wondrous",
+      "minor": {
+        "spell": "Misty Step"
+      },
+      "major": {
+        "spell": "Dimension Door"
+      },
+      "legendary": {
+        "spell": "Teleportation Circle"
+      },
+      "mythic": {
+        "spell": "Plane Shift"
+      }
+    },
+    {
+      "domain": "Command",
+      "mood": "grim",
+      "minor": {
+        "spell": "Charm Person"
+      },
+      "major": {
+        "spell": "Dominate Person"
+      },
+      "legendary": {
+        "spell": "Mass Suggestion"
+      },
+      "mythic": {
+        "spell": "Power Word Stun"
+      }
+    },
+    {
+      "domain": "Binding",
+      "mood": "grim",
+      "minor": {
+        "spell": "Hold Person"
+      },
+      "major": {
+        "spell": "Hold Monster"
+      },
+      "legendary": {
+        "spell": "Forcecage"
+      },
+      "mythic": {
+        "spell": "Imprisonment"
+      }
+    },
+    {
+      "domain": "Mending",
+      "mood": "bittersweet",
+      "minor": {
+        "spell": "Cure Wounds"
+      },
+      "major": {
+        "spell": "Greater Restoration"
+      },
+      "legendary": {
+        "spell": "Heal"
+      },
+      "mythic": {
+        "spell": "Mass Heal"
+      }
+    },
+    {
+      "domain": "Return from death",
+      "mood": "bittersweet",
+      "minor": {
+        "spell": "Revivify"
+      },
+      "major": {
+        "spell": "Raise Dead"
+      },
+      "legendary": {
+        "spell": "Resurrection"
+      },
+      "mythic": {
+        "spell": "True Resurrection"
+      }
+    },
+    {
+      "domain": "Fire and storm",
+      "mood": "grim",
+      "minor": {
+        "spell": "Fireball"
+      },
+      "major": {
+        "spell": "Cone of Cold"
+      },
+      "legendary": {
+        "spell": "Fire Storm"
+      },
+      "mythic": {
+        "spell": "Meteor Swarm"
+      }
+    },
+    {
+      "domain": "Weather and sea",
+      "mood": "wondrous",
+      "minor": {
+        "spell": "Gust of Wind"
+      },
+      "major": {
+        "spell": "Control Water"
+      },
+      "legendary": {
+        "spell": "Control Weather"
+      },
+      "mythic": {
+        "spell": "Storm of Vengeance"
+      }
+    },
+    {
+      "domain": "Earth and stone",
+      "mood": "wondrous",
+      "minor": {
+        "spell": "Shatter"
+      },
+      "major": {
+        "spell": "Wall of Stone"
+      },
+      "legendary": {
+        "spell": "Move Earth"
+      },
+      "mythic": {
+        "spell": "Earthquake"
+      }
+    },
+    {
+      "domain": "The dead",
+      "mood": "grim",
+      "minor": {
+        "spell": "Animate Dead"
+      },
+      "major": {
+        "spell": "Create Undead"
+      },
+      "legendary": {
+        "spell": "Finger of Death"
+      },
+      "mythic": {
+        "spell": "Power Word Kill"
+      }
+    },
+    {
+      "domain": "Shape",
+      "mood": "funny",
+      "minor": {
+        "text": "Change your own face and voice for an hour."
+      },
+      "major": {
+        "spell": "Polymorph"
+      },
+      "legendary": {
+        "spell": "Shapechange"
+      },
+      "mythic": {
+        "spell": "True Polymorph"
+      }
+    },
+    {
+      "domain": "Illusion",
+      "mood": "eerie",
+      "minor": {
+        "spell": "Major Image"
+      },
+      "major": {
+        "spell": "Mislead"
+      },
+      "legendary": {
+        "spell": "Project Image"
+      },
+      "mythic": {
+        "spell": "Weird"
+      }
+    },
+    {
+      "domain": "Hiding",
+      "mood": "eerie",
+      "minor": {
+        "spell": "Invisibility"
+      },
+      "major": {
+        "spell": "Greater Invisibility"
+      },
+      "legendary": {
+        "spell": "Sequester"
+      },
+      "mythic": {
+        "text": "Once, make you and up to six companions unfindable by any magic for a year."
+      }
+    },
+    {
+      "domain": "Summoning",
+      "mood": "wondrous",
+      "minor": {
+        "spell": "Find Familiar"
+      },
+      "major": {
+        "spell": "Conjure Elemental"
+      },
+      "legendary": {
+        "spell": "Planar Ally"
+      },
+      "mythic": {
+        "spell": "Gate"
+      }
+    },
+    {
+      "domain": "Rewriting a fact",
+      "mood": "eerie",
+      "minor": {
+        "text": "Once, make one creature forget one specific thing it saw."
+      },
+      "major": {
+        "text": "Once, change one detail of a written record so that every copy agrees."
+      },
+      "legendary": {
+        "text": "Once, make one creature have always held a belief you choose; it keeps its own will and is never forced to act."
+      },
+      "mythic": {
+        "text": "Once, make one event of the past day not have happened, for everyone but you."
+      }
+    },
+    {
+      "domain": "Owning by right",
+      "mood": "grim",
+      "minor": {
+        "text": "Doors you have a key-right to open for you."
+      },
+      "major": {
+        "text": "A building you stand in counts as legally yours until you leave."
+      },
+      "legendary": {
+        "text": "Everyone in a settlement treats your claim to one place as lawful for a season."
+      },
+      "mythic": {
+        "text": "A domain's land obeys you: roads open, rivers part, walls close."
+      }
+    },
+    {
+      "domain": "Mastery of one kind",
+      "mood": "wondrous",
+      "minor": {
+        "text": "Beasts of one kind won't attack you first."
+      },
+      "major": {
+        "text": "Creatures of one type make a Wisdom save or obey a one-word order."
+      },
+      "legendary": {
+        "text": "One kind of creature for a mile around knows where you are and comes when called."
+      },
+      "mythic": {
+        "text": "Every creature of one type you can see is Charmed by you until you harm one of them."
+      }
+    },
+    {
+      "domain": "Bending time",
+      "mood": "wondrous",
+      "minor": {
+        "text": "Once per day, reroll a d20 after seeing the result."
+      },
+      "major": {
+        "text": "Once per day, take one extra action."
+      },
+      "legendary": {
+        "text": "Once, stop the world for one round, as Time Stop lasting a single turn."
+      },
+      "mythic": {
+        "spell": "Time Stop"
+      }
+    }
+  ],
+  "limits": [
+    "Once per long rest.",
+    "3 charges; regains 1d3 at dawn.",
+    "Once every 7 dawns.",
+    "Only at night, or only under open sky (roll a d2: 1 night, 2 open sky).",
+    "Only within a mile of where it was made.",
+    "Each use costs the user one Hit Point Die, or 1 level of Exhaustion if they have none left.",
+    "Only while the bearer is below half their Hit Points.",
+    "Once per bearer, ever: after that it never answers them again."
+  ],
+  "places": [
+    {
+      "place": "Under the floor of a busy tavern, in a box nobody remembers burying",
+      "scale": "local"
+    },
+    {
+      "place": "In a drowned chapel, reachable only at the lowest tide",
+      "scale": "local"
+    },
+    {
+      "place": "In a noble's display cabinet, labelled as something else",
+      "scale": "local"
+    },
+    {
+      "place": "In the hoard of a creature that sleeps on it",
+      "scale": "regional"
+    },
+    {
+      "place": "Carried by a pilgrim who doesn't know what it is",
+      "scale": "personal"
+    },
+    {
+      "place": "In a city watch's evidence locker, three cases behind",
+      "scale": "local"
+    },
+    {
+      "place": "At the bottom of a well in a village emptied by plague",
+      "scale": "local"
+    },
+    {
+      "place": "Sewn into the lining of a coat now worn by a travelling performer",
+      "scale": "personal"
+    },
+    {
+      "place": "In a monastery that guards it and denies it exists",
+      "scale": "regional"
+    },
+    {
+      "place": "In the stomach of something large, alive and travelling",
+      "scale": "regional"
+    },
+    {
+      "place": "On a ship that never docks, trading at sea",
+      "scale": "regional"
+    },
+    {
+      "place": "In a rival city's museum, behind glass and guards",
+      "scale": "regional"
+    },
+    {
+      "place": "In pieces, spread across three shrines along a pilgrim road",
+      "scale": "regional"
+    },
+    {
+      "place": "In a tomb whose builders sealed themselves inside with it",
+      "scale": "local"
+    },
+    {
+      "place": "Set into a fortress wall as its keystone",
+      "scale": "regional"
+    },
+    {
+      "place": "In a pawnshop, priced as junk, with a buyer on the way",
+      "scale": "local"
+    },
+    {
+      "place": "In the hands of a child who has made it their favourite toy",
+      "scale": "personal"
+    },
+    {
+      "place": "Inside a glacier that carries it a few feet each year",
+      "scale": "world"
+    },
+    {
+      "place": "In a place that is only there on certain nights",
+      "scale": "planar"
+    },
+    {
+      "place": "Already in the party's possession, unrecognised",
+      "scale": "personal"
+    }
+  ],
+  "complications": [
+    "Guarded, by something that has guarded it so long it has forgotten why.",
+    "Moving: it changes hands or place at least once before the party arrives.",
+    "In pieces: two here, a third already with a seeker.",
+    "Owned by someone who loves it and will not part with it for money.",
+    "About to be auctioned or traded (a seeker's clock ticks when it happens).",
+    "A rival got there first and is still inside.",
+    "The place is sacred, and taking it is a crime there.",
+    "It's the only thing holding something else in place: remove it and something breaks.",
+    "A false copy sits in plain view; the real one is hidden nearby.",
+    "The way in is only open for a short window (roll a d3: 1 a few hours, 2 a few days, 3 one night).",
+    "A local depends on it for their livelihood, health or safety.",
+    "Nothing: it's simply there. The trouble is getting it out."
+  ],
+  "endings": [
+    "Returned to the forge, kiln or loom where it was made, and remade into something lesser.",
+    "Given freely to the being it was made to imprison or serve.",
+    "Struck by its maker's own tool, which still exists somewhere.",
+    "Carried into the place its power fears most: holy ground, a dead-magic zone, deep water or sunlight.",
+    "Used by someone who wants nothing from it.",
+    "Broken at the exact moment its legend says it was made.",
+    "Unmade by its opposite force: fire for ice, a lullaby for a war-song, mercy for a weapon.",
+    "Fed a cost equal to everything it has ever taken (memories, years, lives) all at once.",
+    "Its legend undone: when no one alive believes the story, it becomes ordinary.",
+    "Split among people who each keep their piece forever and never meet again.",
+    "Claimed: a bearer finishes the purpose it was made for, and it falls silent.",
+    "Only by its own consent: it must be persuaded, bargained with or outlived."
+  ],
+  "endingRequirements": [
+    "Someone who has used it must do it.",
+    "It must be done by someone who has never touched it.",
+    "One of the seekers must agree, or be defeated, first.",
+    "It needs a rare component found only where it came from.",
+    "Three people must speak its true name together.",
+    "It must be done at a solstice, an eclipse or a festival night (roll a d3).",
+    "Whoever does it loses something permanent: a memory, a voice or a name.",
+    "It needs knowledge that only one living person has.",
+    "Its curse must be lifted first.",
+    "Nothing beyond the method itself: the method is the whole challenge."
+  ],
+  "facets": [
+    {
+      "facet": "legend",
+      "reveals": "Which legend is wrong, and how.",
+      "skills": [
+        "History"
+      ],
+      "dcByTier": [
+        12,
+        14,
+        16,
+        18
+      ]
+    },
+    {
+      "facet": "cost",
+      "reveals": "That a cost exists, and what kind.",
+      "skills": [
+        "Arcana"
+      ],
+      "dcByTier": [
+        13,
+        15,
+        17,
+        19
+      ]
+    },
+    {
+      "facet": "power",
+      "reveals": "Its powers and their limits.",
+      "skills": [
+        "Arcana"
+      ],
+      "dcByTier": [
+        14,
+        16,
+        18,
+        20
+      ]
+    },
+    {
+      "facet": "purpose",
+      "reveals": "Its true purpose.",
+      "skills": [
+        "History",
+        "Religion"
+      ],
+      "dcByTier": [
+        15,
+        17,
+        19,
+        21
+      ]
+    },
+    {
+      "facet": "twist",
+      "reveals": "A hint toward the twist.",
+      "skills": [
+        "Investigation",
+        "Insight"
+      ],
+      "dcByTier": [
+        16,
+        18,
+        20,
+        22
+      ]
+    },
+    {
+      "facet": "ending",
+      "reveals": "How it can end; only after one clue to it is found in the world.",
+      "skills": [
+        "Arcana",
+        "Religion"
+      ],
+      "dcByTier": [
+        17,
+        19,
+        21,
+        23
+      ]
+    }
+  ],
+  "falseLegendOnFailBy": 5,
+  "clueVehicles": [
+    "An inscription on the object itself",
+    "A witness who saw it used",
+    "A rumour in a tavern or market",
+    "A dying foe's last words",
+    "A dream sent by the object",
+    "A children's fable or song",
+    "A forged or altered record",
+    "A seeker's own spy, caught or bribed",
+    "A mosaic, tapestry or carving that depicts it",
+    "A scholar who studied it and stopped writing mid-sentence",
+    "An object it once touched, still marked by it",
+    "The ruins of the place it was made"
+  ],
+  "limitGroups": [
+    "meter",
+    "meter",
+    "meter",
+    "gate",
+    "gate",
+    "meter",
+    "gate",
+    "meter"
+  ],
+  "brakeGroups": [
+    "gate",
+    "meter",
+    "will",
+    "pull"
+  ],
+  "brakes": {
+    "gate": [
+      "Bonding takes a Charisma save against the curse DC; on a failure it stays inert for that bearer until the next new moon.",
+      "It answers only someone who has carried it for seven days without using it.",
+      "Only one living creature can be bonded to it; the last bearer must die or renounce it first.",
+      "It works only for someone who has learned its true name (a secret of its own)."
+    ],
+    "meter": [
+      "After its power is used it goes cold for 1d4 days.",
+      "Each use cracks it a little; after the third use it needs a week of repair at a forge or shrine.",
+      "Using it costs the bearer their next long rest's benefits.",
+      "It can be used only once between two full moons."
+    ],
+    "will": [
+      "It has wants of its own: once a week it asks the bearer for something, and refusing means a Charisma save against the curse DC or it falls silent for a day.",
+      "It disapproves of one thing (rolled at bonding: cruelty, cowardice, waste, mercy) and refuses to work for a day each time it sees it.",
+      "It favours one companion over the bearer and sometimes answers them instead.",
+      "It talks in the bearer's sleep, telling whoever listens what it saw that day."
+    ],
+    "pull": [
+      "Every use is felt by the nearest seeker, whose clock ticks once.",
+      "For a day after each use, wandering encounters are twice as likely and lean toward its hunters.",
+      "Creatures of one kind (rolled at bonding) come looking for it whenever it is used.",
+      "Its glow, hum or smell carries a mile at night; it cannot be hidden in the dark."
+    ]
+  },
+  "sentience": {
+    "_source": "SRD 5.2 sentient magic items (CC BY 4.0): ability scores, alignment, communication, senses, special purpose and the conflict save; the descriptions are ours.",
+    "abilityDice": "4d6 drop lowest",
+    "alignment": [
+      [
+        15,
+        "Lawful Good"
+      ],
+      [
+        35,
+        "Neutral Good"
+      ],
+      [
+        50,
+        "Chaotic Good"
+      ],
+      [
+        63,
+        "Lawful Neutral"
+      ],
+      [
+        76,
+        "Neutral"
+      ],
+      [
+        85,
+        "Chaotic Neutral"
+      ],
+      [
+        89,
+        "Lawful Evil"
+      ],
+      [
+        96,
+        "Neutral Evil"
+      ],
+      [
+        100,
+        "Chaotic Evil"
+      ]
+    ],
+    "communication": [
+      [
+        6,
+        "It shares its emotions with whoever carries it."
+      ],
+      [
+        9,
+        "It speaks, reads and understands one or more languages."
+      ],
+      [
+        10,
+        "It speaks and reads languages, and can speak telepathically with its bearer."
+      ]
+    ],
+    "senses": [
+      "Hearing, and normal sight out to 30 feet.",
+      "Hearing, and normal sight out to 60 feet.",
+      "Hearing, and normal sight out to 120 feet.",
+      "Hearing, and darkvision out to 120 feet."
+    ],
+    "purposes": [
+      {
+        "name": "Aligned",
+        "wants": "To bring the world closer to its own alignment."
+      },
+      {
+        "name": "Bane",
+        "wants": "To destroy one kind of creature, and to be used against it."
+      },
+      {
+        "name": "Creator Seeker",
+        "wants": "To find whoever made it, and to learn why."
+      },
+      {
+        "name": "Destiny Seeker",
+        "wants": "To see its bearer fulfil a fate it is sure of."
+      },
+      {
+        "name": "Destroyer",
+        "wants": "To ruin and break; it delights in destruction."
+      },
+      {
+        "name": "Glory Seeker",
+        "wants": "To be famous, and to make its bearer famous with it."
+      },
+      {
+        "name": "Lore Seeker",
+        "wants": "To learn secrets, and to be taken where knowledge is kept."
+      },
+      {
+        "name": "Protector",
+        "wants": "To guard one people, place or kind of creature."
+      },
+      {
+        "name": "Soulmate Seeker",
+        "wants": "To find the one bearer it was meant for."
+      },
+      {
+        "name": "Templar",
+        "wants": "To serve one deity's cause and oppose its enemies."
+      }
+    ],
+    "demands": [
+      {
+        "name": "Chase my dreams",
+        "asks": "Drop everything and pursue its special purpose."
+      },
+      {
+        "name": "Get rid of it",
+        "asks": "Get rid of something or someone it disapproves of."
+      },
+      {
+        "name": "It's time for a change",
+        "asks": "Hand it over to a bearer it prefers."
+      },
+      {
+        "name": "Keep me close",
+        "asks": "Carry it at all times and never leave it behind."
+      }
+    ],
+    "conflictDCBase": 12
+  },
+  "growth": {
+    "_why": "Dormant, awakened, exalted (after the Vestiges of Divergence pattern): boon and bane grow together, and the biggest power waits for the end.",
+    "awakenLevelByTier": [
+      5,
+      11,
+      17,
+      20
+    ],
+    "exaltLevelByTier": [
+      11,
+      17,
+      20,
+      20
+    ],
+    "neglectDays": 30
+  },
+  "progressNeededByTier": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "recentMemory": 8
+}

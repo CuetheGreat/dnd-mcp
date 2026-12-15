@@ -83,12 +83,13 @@ export function normalizeClock(raw: Partial<EncounterClock> | undefined): Encoun
 }
 
 /** The chance, out of 20, that the next check is a fight (a pending chain is certain). */
-export function fightChance(clock: EncounterClock): number {
+export function fightChance(clock: EncounterClock, pull = 0): number {
   if (clock.chainNext) return 20
   if (clock.lull > 0) return 0
   const preset = TEMPO_PRESETS[clock.tempo]
   if (preset.droughtCap && clock.quietChecks + 1 >= preset.droughtCap) return 20
-  return Math.min(20, preset.base + preset.step * clock.quietChecks)
+  // A pull (something the party carries draws trouble) adds to the chance, but never ends a lull.
+  return Math.min(20, preset.base + preset.step * clock.quietChecks + pull)
 }
 
 /** A fight happened (rolled here or started by hand): reset the danger counter and start the lull. A pending chain survives. */
@@ -102,8 +103,8 @@ export function afterFight(clock: EncounterClock, monsterType?: string): Encount
 }
 
 /** What get_campaign shows: the tempo and the next check's fight chance (smoothing is a published rule, not a hidden one). */
-export function encounterClockView(clock: EncounterClock) {
-  return { tempo: clock.tempo, nextFightChance: `${fightChance(clock)}/20`, quietChecks: clock.quietChecks, ...(clock.lull ? { lull: clock.lull } : {}) }
+export function encounterClockView(clock: EncounterClock, pull = 0) {
+  return { tempo: clock.tempo, nextFightChance: `${fightChance(clock, pull)}/20`, quietChecks: clock.quietChecks, ...(clock.lull ? { lull: clock.lull } : {}) }
 }
 
 const REACTIONS: [max: number, attitude: string][] = [
@@ -168,7 +169,7 @@ export interface EncounterCheck {
 export function checkForEncounter(
   clock: EncounterClock,
   partyLevels: number[],
-  options: { type?: string; chaos?: number } = {},
+  options: { type?: string; chaos?: number; pull?: number } = {},
   rng: Rng = Math.random,
 ): EncounterCheck {
   const die = (sides: number) => Math.floor(rng() * sides) + 1
@@ -181,7 +182,7 @@ export function checkForEncounter(
     suggestEncounterDifficulty(partyLevels, Array(f.count).fill(f.totalMonsterXP / f.count)).difficulty === f.difficulty
       ? f
       : undefined
-  const chance = fightChance(clock)
+  const chance = fightChance(clock, options.pull ?? 0)
   const chained = !!clock.chainNext
   const d20 = chained ? undefined : die(20)
   const base = { tempo: clock.tempo, chance, ...(d20 !== undefined ? { d20 } : {}), chained }

@@ -65,6 +65,7 @@
     "generate_companion",
     "generate_hoard",
     "generate_loot",
+    "generate_mcguffin",
     "get_campaign",
     "get_character",
     "get_encounter",
