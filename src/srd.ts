@@ -211,8 +211,17 @@ export function resaleValueInGold(itemName: string): number {
 /** Top of each rarity's value band in the 2014 DMG's Selling Treasure table; artifacts and "varies" have no price. */
 const RARITY_VALUE_GP: Record<string, number> = { common: 100, uncommon: 500, rare: 5000, "very rare": 50000, legendary: 200000 }
 
-/** A gem or art object as generate_hoard names it: "<description> (250 gp)". */
-const VALUABLE_RE = /\((\d+) gp\)$/
+let valuableTable: Record<string, string[]> | undefined
+/**
+ * A gem or art object's value, as generate_hoard names it ("<description> (250 gp)"): only for a description listed at
+ * that value in lore/loot-tables.json, so a hand-named "Rock (5000 gp)" is worth nothing. Read here, since loot.ts imports this module.
+ */
+function valuableValue(itemName: string): number | undefined {
+  const match = /^(.*) \((\d+) gp\)$/.exec(itemName)
+  if (!match) return undefined
+  valuableTable ??= readJson<{ hoard: { valuables: Record<string, string[]> } }>(path.join(srdDir, "../lore/loot-tables.json")).hoard.valuables
+  return valuableTable[match[2]]?.includes(match[1]) ? Number(match[2]) : undefined
+}
 
 /**
  * An item's market value in gp: a valuable's trailing "(N gp)", else its SRD equipment cost, else its
@@ -220,8 +229,8 @@ const VALUABLE_RE = /\((\d+) gp\)$/
  * such as "Light Crossbow"); undefined when none is known. Exact names only, as resaleValueInGold.
  */
 export function itemValueInGold(itemName: string): number | undefined {
-  const valuable = VALUABLE_RE.exec(itemName)
-  if (valuable) return Number(valuable[1])
+  const valuable = valuableValue(itemName)
+  if (valuable !== undefined) return valuable
   try {
     return resaleValueInGold(itemName) * 2
   } catch {
@@ -261,7 +270,7 @@ export function salePrice(itemName: string, requested?: number): number {
     if (requested > UNPRICED_SALE_LIMIT_GP) throw new Error(`"${itemName}" has no catalog price, so a sale is capped at ${UNPRICED_SALE_LIMIT_GP} gp; got ${requested}.`)
     return requested
   }
-  const fair = VALUABLE_RE.test(itemName) ? value : value / 2
+  const fair = valuableValue(itemName) !== undefined ? value : value / 2
   if (requested !== undefined && requested > fair) {
     throw new Error(`"${itemName}" sells for at most ${fair} gp (${fair === value ? "its full" : "half its"} ${value} gp value); got ${requested}.`)
   }

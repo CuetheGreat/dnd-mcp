@@ -8,7 +8,7 @@ import { Character } from "./character.js";
 import { setWeaponMasteries } from "./characterBuilder.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import { generateHoard, inventoryName } from "./loot.js";
 import os from "os";
@@ -751,6 +751,48 @@ test("a deposited hoard puts its coins, valuables and items on the sheet", () =>
   for (const v of hoard.valuables) assert.ok(names.includes(v.name), v.name);
   for (const item of hoard.items) assert.ok(names.includes(inventoryName(item)), item.name);
   assert.ok(hoard.valuables.length > 0 && hoard.items.length > 0);
+});
+
+describe("fight spoils", () => {
+  // One level-1 hero: thresholds 25/50/75/100, and one foe counts x1.5 for a party of one.
+  const fight = (hero: Character, foeXP: number, foeHp = 0) =>
+    new Encounter([combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 }), combatant({ name: "Foe", hp: foeHp, xp: foeXP })]);
+
+  test("the fight's difficulty picks the hoard size", () => {
+    const hero = persisted("Spoils Sizer");
+    for (const [xp, difficulty, size] of [[10, "trivial", null], [20, "easy", null], [40, "medium", "pocket"], [50, "hard", "stash"], [100, "deadly", "hoard"]] as const) {
+      const spoils = rollFightSpoils(fight(hero, xp));
+      assert.equal(spoils.difficulty, difficulty);
+      assert.equal(spoils.size, size);
+      assert.equal(spoils.hoard?.size, size ?? undefined);
+    }
+  });
+
+  test("no spoils when nothing was defeated or no saved character fought", () => {
+    const hero = persisted("Spoils Idle");
+    assert.deepEqual(rollFightSpoils(fight(hero, 100, 5)), { size: null, reason: "no foe was defeated" });
+    assert.equal(rollFightSpoils(new Encounter([combatant({ name: "Foe", hp: 0, xp: 100 })])).reason, "no saved party character fought");
+  });
+
+  test("spoilsTo takes the hoard after the XP is paid, keeping it", () => {
+    const hero = persisted("Spoils Taker");
+    const result = endEncounterRewards(fight(hero, 100), { spoils: true, spoilsTo: hero.name });
+    const hoard = result.spoils!.hoard!;
+    const saved = load(hero.name);
+    assert.equal(saved.xp, 100);
+    assert.equal(saved.gold, hoard.gp);
+    const names = saved.inventory.map(i => i.name);
+    for (const v of hoard.valuables) assert.ok(names.includes(v.name), v.name);
+    for (const item of hoard.items) assert.ok(names.includes(inventoryName(item)), item.name);
+  });
+
+  test("a misspelled spoilsTo throws before any XP is paid or the fight is cleared", () => {
+    const hero = persisted("Spoils Typo");
+    let cleared = false;
+    assert.throws(() => endEncounterRewards(fight(hero, 100), { spoils: true, spoilsTo: "Spoils Tpyo", beforeSave: () => (cleared = true) }), /does not exist/);
+    assert.equal(cleared, false);
+    assert.equal(load(hero.name).xp, 0);
+  });
 });
 
 describe("turn order and action economy", () => {

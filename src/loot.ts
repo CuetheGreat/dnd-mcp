@@ -4,6 +4,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
+import type { EncounterDifficulty } from "./encounter.js"
 import { findEquipment, listEquipment, listMagicItems } from "./srd.js"
 import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024, spellsOfLevel2024 } from "./srd2024.js"
 
@@ -51,6 +52,8 @@ interface LootTables {
     tiers: { maxLevel: number; coins: Record<HoardSize, { dice: string; multiplier: number }>; valuableValues: number[] }[]
     valuables: Record<string, string[]>
   }
+  /** end_encounter's spoils: the hoard size a won fight of each difficulty leaves, or null for none. */
+  spoilsByDifficulty: Record<EncounterDifficulty, HoardSize | null>
 }
 
 let tables: LootTables | undefined

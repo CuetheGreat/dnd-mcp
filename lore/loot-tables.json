@@ -37,6 +37,7 @@
     { "minCR": 28, "dice": "14d6", "multiplier": 100 },
     { "minCR": 30, "dice": "16d6", "multiplier": 100 }
   ],
+  "spoilsByDifficulty": { "trivial": null, "easy": null, "medium": "pocket", "hard": "stash", "deadly": "hoard" },
   "equipmentExcludedCategories": ["Mounts and Vehicles", "Mount", "Land Vehicle", "Waterborne Vehicle", "Wondrous Item"],
   "hoard": {
     "sizeWeights": { "pocket": 40, "stash": 35, "hoard": 20, "legendary": 5 },

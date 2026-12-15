@@ -176,6 +176,12 @@ describe("item pricing", () => {
     assert.throws(() => salePrice(gem, 26), /at most 25 gp \(its full 25 gp value\)/);
   });
 
+  test("a made-up (N gp) name, or a real description at the wrong value, has no value", () => {
+    assert.equal(itemValueInGold("Rock (5000 gp)"), undefined);
+    assert.equal(itemValueInGold("A jade hairpin carved as a coiled river eel (5000 gp)"), undefined);
+    assert.throws(() => salePrice("Rock (5000 gp)"), /No catalog price/);
+  });
+
   test("an unpriced item needs a price, capped", () => {
     assert.throws(() => salePrice("Not A Real Thing"), /pass "price"/);
     assert.equal(salePrice("Not A Real Thing", 500), 500);

@@ -54,7 +54,8 @@ import {
   assertNotInEncounter,
   damageTypeCheck,
   assertMonsterNotInEncounter,
-  awardEncounterXP,
+  depositHoard,
+  endEncounterRewards,
   endEncounterLogText,
   endTurn,
   healInEncounter,
@@ -1676,7 +1677,7 @@ server.registerTool(
   async ({ partyLevel, size, ruleset, characterName }) => {
     const character = characterName ? loadOrThrow(characterName) : undefined
     const hoard = generateHoard(partyLevel, { size, ruleset })
-    if (character) depositLoot({ items: [...hoard.items, ...hoard.valuables.map(v => ({ name: v.name }))], gp: hoard.gp }, character, currentEncounter)
+    if (character) depositHoard(hoard, character, currentEncounter)
     return reply(hoardLine(hoard, characterName), { ...hoard, ...(characterName ? { characterName } : {}) })
   },
 )
@@ -2344,18 +2345,25 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it).",
-    inputSchema: z.object({}).strict(),
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it). " +
+      "spoils: true rolls the fight's treasure from its difficulty (medium a pocket, hard a stash, deadly a hoard; easier fights leave none) and " +
+      "returns a line to show the player; don't also call generate_hoard for the same fight.",
+    inputSchema: z.object({
+      spoils: z.boolean().default(false).describe("Roll the fight's treasure from its difficulty, as generate_hoard does"),
+      spoilsTo: z.string().optional().describe("With spoils: the saved character who takes the coins, valuables and items"),
+    }).strict(),
   },
-  async () => {
+  async ({ spoils: rollSpoils, spoilsTo }) => {
     assertEncounterActive(currentEncounter)
     const encounter = currentEncounter
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
     // clearing the encounter before any XP is saved means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
-    const { total, xpEach, survivors: survivingCharacters, readyToLevel } = awardEncounterXP(encounter, undefined, undefined, {
+    const { total, xpEach, survivors: survivingCharacters, readyToLevel, spoils } = endEncounterRewards(encounter, {
       partyMembers: campaign?.partyMembers,
       beforeSave: () => (currentEncounter = null),
+      spoils: rollSpoils,
+      spoilsTo,
     })
 
     let defeatedNPCs: string[] = []
@@ -2365,13 +2373,15 @@ server.registerTool(
       saveCampaign(campaign)
     }
 
-    return json({
-            totalXPEarned: total,
-            xpPerSurvivor: xpEach,
-            survivingCharacters,
-            defeatedNPCs,
-            ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
-          })
+    const data = {
+      totalXPEarned: total,
+      xpPerSurvivor: xpEach,
+      survivingCharacters,
+      defeatedNPCs,
+      ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
+      ...(spoils ? { spoils } : {}),
+    }
+    return spoils?.hoard ? reply(hoardLine(spoils.hoard, spoilsTo), data) : json(data)
   },
 )
 
