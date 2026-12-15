@@ -669,51 +669,63 @@
   "distortions": [
     {
       "name": "Exaggerated",
-      "template": "Whoever holds {form} can't be killed, the stories say: its real power, blown out of all proportion."
+      "says": "Whoever carries {form} can't die. Swords turn, fevers break, even old age waits outside the door.",
+      "means": "Its real power, blown out of all proportion."
     },
     {
       "name": "Backwards",
-      "template": "The stories say it does the opposite of what it really does."
+      "says": "Everyone knows what {form} does, and everyone has it the wrong way round; ask the old ones and they'll swear it undoes the very thing it was made for.",
+      "means": "The stories say it does the opposite of what it really does."
     },
     {
       "name": "Half-told",
-      "template": "The stories have the power right and never mention what it costs."
+      "says": "{form} gives and gives. Nobody who has held it ever complained of anything.",
+      "means": "The power is right; the cost is never mentioned."
     },
     {
       "name": "Wrong maker",
-      "template": "It's credited to a famous hero, saint or villain who never touched it."
+      "says": "A saint of the old songs made {form} with her own hands, on her last night alive.",
+      "means": "It's credited to a famous figure who never touched it."
     },
     {
       "name": "Wrong owner",
-      "template": "Everyone knows it belongs to a family, temple or guild that never held it."
+      "says": "That's the old family's property, {form} is. Stolen from their chapel; they'll pay well to have it home.",
+      "means": "A family, temple or guild claims it that never held it."
     },
     {
       "name": "Wrong place",
-      "template": "The stories put it somewhere it hasn't been for generations."
+      "says": "{form}? Everyone knows it's walled up under the old bridge. Has been since my grandmother's day.",
+      "means": "The stories put it where it hasn't been for generations."
     },
     {
       "name": "Wrong price",
-      "template": "The stories name a cost far worse, or far milder, than the real one."
+      "says": "Use {form} and it takes a year off your life every time. Or was it a single hair? My uncle told it both ways.",
+      "means": "The named cost is far worse, or far milder, than the real one."
     },
     {
       "name": "Mistaken for ordinary",
-      "template": "People think it's a fake, a toy or a family heirloom."
+      "says": "{form}? A pedlar's fake. There must be a dozen of them in every market from here to the coast.",
+      "means": "People think it's a fake, a toy or an heirloom."
     },
     {
       "name": "Children's rhyme",
-      "template": "The truth survives only as a skipping song; every line is a clue, garbled."
+      "says": "Children skip rope to a rhyme about {form}; every line is wrong, and every line is a clue.",
+      "means": "The truth survives only as a garbled song."
     },
     {
       "name": "Prophecy",
-      "template": "It's tied to a chosen one who doesn't exist, or isn't who people think."
+      "says": "{form} will wake in the hand of the one born under the falling star, and not a moment before.",
+      "means": "It's tied to a chosen one who doesn't exist, or isn't who people think."
     },
     {
       "name": "Cautionary tale",
-      "template": "The stories say it's cursed to warn thieves off, and the curse is invented or understated."
+      "says": "Touch {form} and your hand withers to the elbow. That's why nobody's dared lift it.",
+      "means": "A curse told to scare thieves off: invented, or understated."
     },
     {
       "name": "Two stories collide",
-      "template": "Two legends about two different objects have merged into one."
+      "says": "{form} is the same thing that sank the white fleet and crowned the beggar king. Same thing, folk say.",
+      "means": "Two legends about two different objects have merged into one."
     }
   ],
   "truthValues": [

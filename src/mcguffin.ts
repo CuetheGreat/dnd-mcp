@@ -2,12 +2,13 @@
  * The MacGuffin generator's pure logic (see reports/MacGuffin generator plan.md): rolls a campaign-defining
  * quest object from lore/mcguffin-tables.json -- what it is, what it does and costs, who wants it, what the
  * stories say, where it is, how it ends, and what skill checks reveal. No MCP, storage or campaign writes:
- * the generate_mcguffin tool (a later stage) puts the result into the campaign.
+ * addMcGuffinToCampaign (behind generate_mcguffin) puts the result into a Campaign object; saving is the caller's.
  */
 
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
+import type { Campaign, CampaignArc } from "./campaign.js"
 import type { CampaignTone } from "./campaignTone.js"
 import { pickDistinct, rollNotation, uniformPick, type Rng } from "./dice.js"
 
@@ -39,7 +40,8 @@ interface McGuffinTables {
   curses: Curse[]
   twists: Twist[]
   legendCount: string
-  distortions: { name: string; template: string }[]
+  /** `says`: the legend as a character would tell it ({form} is the object); `means`: how it's wrong, for the DM only. */
+  distortions: { name: string; says: string; means: string }[]
   truthValues: { value: string; meaning: string }[]
   powerDomains: PowerDomain[]
   limits: string[]
@@ -81,9 +83,10 @@ export interface McGuffin {
   /** Hidden truth: saved as a secret. */
   purpose: Purpose
   twist: Pick<Twist, "name" | "reveal">
-  seekers: { name: string; goal: string; motive: string; clock: number }[]
+  /** `known`: an NPC the campaign already had, cast as this seeker. */
+  seekers: { name: string; goal: string; motive: string; clock: number; known?: true }[]
   /** What the player hears first; each legend is spread by one of the seekers. */
-  legends: { distortion: string; text: string; truth: string; spreadBy: string }[]
+  legends: { distortion: string; text: string; means: string; truth: string; spreadBy: string }[]
   location: { place: string; complication: string }
   ending: { method: string; requirement: string }
   /** What studying it reveals, in order; failing by falseLegendOnFailBy or more yields a false legend. */
@@ -98,6 +101,8 @@ export interface McGuffinOptions {
   /** Names of the player's homebrew artifacts (rarity Artifact); empty means the object always comes from the tables. */
   artifacts?: string[]
 }
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 const tierFor = (partyLevel: number) => (partyLevel <= 4 ? 1 : partyLevel <= 10 ? 2 : partyLevel <= 16 ? 3 : 4)
 
@@ -146,10 +151,13 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
 
   const legends = Array.from({ length: roll(t.legendCount) }, () => {
     const distortion = uniformPick(t.distortions, rng)
+    const truth = uniformPick(t.truthValues, rng)
     return {
       distortion: distortion.name,
-      text: distortion.template.replace("{form}", object.source === "table" ? object.form.toLowerCase() : object.name),
-      truth: uniformPick(t.truthValues, rng).value,
+      text: capitalize(distortion.says.replace("{form}", object.source === "table" ? object.form.replace(/^an? /i, "the ") : object.name)),
+      // A legend that rolled true isn't wrong at all, whatever kind of story it sounds like.
+      means: truth.value === "true" ? `It sounds like a tall tale, but it's true. ${truth.meaning}` : distortion.means,
+      truth: truth.value,
       spreadBy: uniformPick(seekers, rng).name,
     }
   })
@@ -174,4 +182,102 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
     facets: t.facets.map(f => ({ facet: f.facet, reveals: f.reveals, skills: f.skills, dc: f.dcByTier[tier - 1] })),
     clues: { purpose: clue(), twist: clue(), curse: clue(), ending: clue() },
   }
+}
+
+/** How each kind of seeker moves when its clock fills: the quest's escalation stages are built from these. */
+const SEEKER_MOVES: Record<string, string> = {
+  possess: "moves to seize it",
+  destroy: "moves to destroy it",
+  use: "moves to take it and use it",
+  sell: "arranges to sell it to the highest bidder",
+  hide: "moves to lock it away where no one will find it",
+  study: "moves to carry it off for study",
+}
+
+/** The name the object goes by in the campaign: "The shard of stained glass", or an artifact's own name. */
+export function mcguffinName(m: McGuffin): string {
+  return m.object.source === "artifact" ? m.object.name : `The ${m.object.form.replace(/^an? /i, "")}`
+}
+
+/**
+ * 1 in 3 seekers is someone the campaign already knows (an existing NPC who isn't already seeking it), keeping the
+ * rolled goal and motive, so the object pulls the story together instead of starting a parallel one.
+ */
+export function castExistingSeekers(m: McGuffin, campaignNPCs: string[], rng: Rng = Math.random): McGuffin {
+  const unused = [...campaignNPCs]
+  const seekers = m.seekers.map(s => {
+    if (unused.length === 0 || rng() >= 1 / 3) return s
+    const name = unused.splice(Math.floor(rng() * unused.length), 1)[0]
+    return { ...s, name, motive: s.motive, known: true as const }
+  })
+  const renamed = new Map(m.seekers.map((s, i) => [s.name, seekers[i].name]))
+  return { ...m, seekers, legends: m.legends.map(l => ({ ...l, spreadBy: renamed.get(l.spreadBy) ?? l.spreadBy })) }
+}
+
+/**
+ * The public line: what the player can see of the object, never a secret. The legends stay out: the DM voices each
+ * one in the world, through the seeker who spreads it, when the party meets them.
+ */
+export function mcguffinLine(m: McGuffin): string {
+  return `MacGuffin: ${m.object.source === "table" ? `${m.object.form}. ${m.object.detail}` : m.object.name}`
+}
+
+const powerText = (p: McGuffin["power"]) =>
+  `${"spell" in p ? `casts ${p.spell}` : p.text} (${p.strength}${p.locked ? ", locked until it awakens" : ""}; ${p.limit ? p.limit.text : "no limit"})`
+
+/**
+ * The MacGuffin as a campaign arc: an active quest (notes the DM reads: object, where it is, power, brake, curse,
+ * what study reveals; escalation stages from the seekers, fastest clock first), the seekers as NPCs (new ones only),
+ * where it is as a location, and the hidden truths as secrets, each with its three clues.
+ */
+export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
+  const t = mcguffinTables()
+  const bySpeed = [...m.seekers].sort((a, b) => a.clock - b.clock)
+  const curse = `${m.curse.name}: ${m.curse.effect} (DC ${m.curse.dc}, ${m.curse.kind}${m.curse.believedOnly ? "; only believed in, not real" : ""})`
+  const notes = [
+    m.object.source === "table" ? `${m.object.form}: ${m.object.detail}` : `${m.object.name} (a homebrew artifact; its own description applies)`,
+    `Where it is: ${m.location.place}. ${m.location.complication}`,
+    ...(m.pieces > 1 ? [`It is in ${m.pieces} pieces.`] : []),
+    `Power when bonded: ${powerText(m.power)}. Brake (${m.brake.group}): ${m.brake.text}`,
+    ...(m.sentient ? ["It is sentient (SRD sentient-item rules; disagreements are a Charisma save against the curse DC)."] : []),
+    `Seekers: ${m.seekers.map(s => `${s.name} (${s.goal}, ${s.clock}-segment clock)`).join("; ")}.`,
+    `Legends to voice in the world, through whoever spreads them: ${m.legends.map(l => `"${l.text}" (spread by ${l.spreadBy}; ${l.truth}: ${l.means})`).join("; ")}.`,
+    `Study reveals, in order: ${m.facets.map(f => `${f.facet} (${f.skills.join(" or ")} DC ${f.dc})`).join(", ")}. Failing by ${t.falseLegendOnFailBy}+ gives a false legend.`,
+    "Tell the player a cost exists before they bond with it; bonding is their choice.",
+  ].join("\n")
+  const clues = (list: string[]) => ` Clues: ${list.join("; ")}.`
+  return {
+    quest: {
+      name: questName,
+      status: "active",
+      notes,
+      villain: bySpeed[0].name,
+      escalationStage: 1,
+      escalationStages: [
+        "Word of it spreads: every seeker starts looking.",
+        ...bySpeed.map(s => `${s.name} ${SEEKER_MOVES[s.goal] ?? "moves to take it"}.`),
+      ],
+    },
+    npcs: m.seekers
+      .filter(s => !s.known)
+      .map(s => ({ name: s.name, description: s.motive, disposition: `Seeks ${questName}`, motive: `${s.goal}: ${s.motive}` })),
+    locations: [{ name: m.location.place, description: m.location.complication, notes: `Where ${questName} is.` }],
+    secrets: [
+      `${questName} -- true purpose (${m.purpose.name}): ${m.purpose.truth}${clues(m.clues.purpose)}`,
+      `${questName} -- twist (${m.twist.name}): ${m.twist.reveal}${clues(m.clues.twist)}`,
+      `${questName} -- its cost: ${curse}${clues(m.clues.curse)}`,
+      `${questName} -- how it ends: ${m.ending.method} ${m.ending.requirement}${clues(m.clues.ending)}`,
+    ],
+  }
+}
+
+/** Rolls a MacGuffin into a campaign: names it uniquely, casts known NPCs as seekers, adds the arc and logs it. */
+export function addMcGuffinToCampaign(campaign: Campaign, m: McGuffin, rng: Rng = Math.random): { mcguffin: McGuffin; quest: string } {
+  const cast = castExistingSeekers(m, campaign.npcs.map(n => n.name), rng)
+  const base = mcguffinName(cast)
+  let quest = base
+  for (let n = 2; campaign.quests.some(q => q.name === quest); n++) quest = `${base} (${n})`
+  campaign.addArc(mcguffinArc(cast, quest))
+  campaign.addLogEntry(`MacGuffin rolled: ${quest}. ${cast.seekers.length} seekers want it.`)
+  return { mcguffin: cast, quest }
 }

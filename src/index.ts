@@ -90,6 +90,9 @@ import {
   flavorForRoll,
 } from "./flavor.js"
 import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
+import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine } from "./mcguffin.js"
+import { listMagicItems2024 } from "./srd2024.js"
+import { CAMPAIGN_TONES } from "./campaignTone.js"
 import {
   findCondition,
   findMonsterExact,
@@ -1684,6 +1687,34 @@ server.registerTool(
     const hoard = generateHoard(partyLevel ?? averagePartyLevel(party), { size, ruleset, party })
     if (character) depositHoard(hoard, character, currentEncounter)
     return reply(hoardLine(hoard, characterName), { ...hoard, ...(characterName ? { characterName } : {}) })
+  },
+)
+
+server.registerTool(
+  "generate_mcguffin",
+  {
+    title: "Roll a MacGuffin into the campaign",
+    description:
+      "Rolls a campaign-defining quest object and writes it into the active campaign in one go: an active quest (the object, where it is, " +
+      "its power and the brake on it, its curse, what studying it reveals, and escalation stages from 3-4 rival seekers), the seekers as NPCs " +
+      "(sometimes someone the campaign already knows), where it is as a location, and its hidden truths (true purpose, twist, cost, how it ends) " +
+      "as secrets, each with three clues. Every roll comes from here and is saved, so never reroll it. Show the player only the returned line " +
+      "(the object); voice its legends in the world, through the seekers who spread them, from the quest notes. The player learns the rest through the world or by studying it (the quest notes list each fact's skill and DC; " +
+      "reveal_secret when they find one). The object goes on a sheet only when a character takes it, and bonding is the player's choice: say a " +
+      "cost exists before they bond. Defaults: partyLevel is the campaign party's average, tone the campaign's. 1 time in 6 the object is one of " +
+      "the player's homebrew artifacts.",
+    inputSchema: z.object({
+      partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20); defaults to the campaign party's average level"),
+      tone: z.enum(CAMPAIGN_TONES).optional().describe("Campaign tone that limits the rolled moods; defaults to the campaign's own tone"),
+    }).strict(),
+  },
+  async ({ partyLevel, tone }) => {
+    return withCampaign(campaign => {
+      const artifacts = listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
+      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts })
+      const { mcguffin, quest } = addMcGuffinToCampaign(campaign, rolled)
+      return reply(mcguffinLine(mcguffin), { quest, mcguffin })
+    })
   },
 )
 

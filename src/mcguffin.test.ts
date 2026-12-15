@@ -1,6 +1,7 @@
 import { describe, test } from "node:test"
 import assert from "node:assert/strict"
-import { generateMcGuffin, mcguffinTables, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
+import { addMcGuffinToCampaign, generateMcGuffin, mcguffinArc, mcguffinLine, mcguffinTables, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
+import { Campaign, isActiveThreat } from "./campaign.js"
 import type { Rng } from "./dice.js"
 
 /** A small seeded random source, so every test sees the same rolls on every run. */
@@ -80,6 +81,11 @@ describe("generateMcGuffin", () => {
     }
   })
 
+  test("a legend that rolled true is never noted as wrong", () => {
+    const tall = new Set(t.distortions.map(d => d.means))
+    for (const m of sample) for (const l of m.legends) assert.equal(tall.has(l.means), l.truth !== "true", JSON.stringify(l))
+  })
+
   test("each hidden truth has three different clues, and facet DCs follow the tier", () => {
     for (const m of sample) {
       for (const clues of Object.values(m.clues)) assert.equal(new Set(clues).size, 3)
@@ -118,5 +124,48 @@ describe("generateMcGuffin", () => {
     const plain = many(9, 2000).filter(m => m.twist.name !== "Sentient and opinionated")
     const share = plain.filter(m => m.sentient).length / plain.length
     assert.ok(share > 0.11 && share < 0.19, `sentience share ${share}`)
+  })
+})
+
+describe("putting a MacGuffin into a campaign", () => {
+  const fresh = () => new Campaign({ name: "Test" })
+  const m = generateMcGuffin(7, {}, seeded(7))
+
+  test("the arc is an active, escalating quest led by the fastest seeker, with its truths as secrets", () => {
+    const arc = mcguffinArc(m, "The thing")
+    assert.equal(arc.quest.status, "active")
+    assert.equal(arc.quest.escalationStages!.length, m.seekers.length + 1)
+    assert.equal(arc.quest.villain, [...m.seekers].sort((a, b) => a.clock - b.clock)[0].name)
+    assert.ok(isActiveThreat(arc.quest), "encounter_check story threads can advance it")
+    assert.equal(arc.secrets.length, 4)
+    for (const secret of arc.secrets) assert.equal(secret.split("Clues: ")[1].split("; ").length, 3, secret)
+    assert.deepEqual(arc.locations.map(l => l.name), [m.location.place])
+  })
+
+  test("the player's line shows the object, never a secret or how a legend is wrong", () => {
+    const line = mcguffinLine(m)
+    const hidden = [m.purpose.truth, m.twist.reveal, m.curse.effect, m.ending.method, ...m.legends.map(l => l.text)]
+    for (const text of hidden) assert.ok(!line.includes(text), text)
+    assert.ok(m.object.source === "table" && line.includes(m.object.form))
+  })
+
+  test("rolled twice, the same object gets a second quest name instead of an error", () => {
+    const campaign = fresh()
+    const first = addMcGuffinToCampaign(campaign, m, () => 0.9)
+    const second = addMcGuffinToCampaign(campaign, m, () => 0.9)
+    assert.equal(second.quest, `${first.quest} (2)`)
+    assert.equal(campaign.secrets.length, 8)
+    assert.ok(campaign.log.at(-1)!.text.startsWith("MacGuffin rolled"))
+  })
+
+  test("a known NPC can be cast as a seeker: no duplicate NPC, and legends follow the new name", () => {
+    const campaign = fresh()
+    campaign.addNPC({ name: "Mara Venn", description: "A harbourmaster.", disposition: "wary" })
+    const { mcguffin } = addMcGuffinToCampaign(campaign, m, () => 0)
+    assert.equal(mcguffin.seekers[0].name, "Mara Venn")
+    assert.equal(mcguffin.seekers[0].known, true)
+    assert.equal(campaign.npcs.filter(n => n.name === "Mara Venn").length, 1)
+    for (const l of mcguffin.legends) assert.ok(mcguffin.seekers.some(s => s.name === l.spreadBy))
+    assert.equal(campaign.npcs.length, 1 + mcguffin.seekers.filter(s => !s.known).length)
   })
 })

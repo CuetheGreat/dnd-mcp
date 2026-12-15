@@ -109,6 +109,14 @@ describe("mcguffin tables", () => {
     }
   })
 
+  test("legends read as something a character would say, with the DM's note kept apart", () => {
+    for (const d of t.distortions) {
+      assert.equal(d.says.split("{form}").length, 2, `${d.name}: names the object exactly once`)
+      assert.ok(d.means.length > 0, `${d.name}: needs a note for the DM`)
+      assert.ok(!/\b(legend|distortion|the truth|the stories say)\b/i.test(d.says), `${d.name}: "${d.says}" talks about the legend instead of telling it`)
+    }
+  })
+
   test("twist rules only name things the tables know", () => {
     for (const w of t.twists) {
       for (const goal of w.needs?.seekerGoal ?? []) assert.ok(t.seekerGoals.includes(goal), `${w.name}: unknown goal "${goal}"`)
