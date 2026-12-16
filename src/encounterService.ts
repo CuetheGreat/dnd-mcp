@@ -223,24 +223,37 @@ export function awardEncounterXP(
   load: (name: string) => Character = loadOrThrow,
   persist: (character: Character) => void = save,
   options: { partyMembers?: string[]; beforeSave?: () => void } = {},
-): { total: number; xpEach: number; survivors: string[]; readyToLevel: string[] } {
+): { total: number; xpEach: number; survivors: string[]; down: string[]; readyToLevel: string[] } {
   const isParty = partyCombatantFilter(encounter, options.partyMembers)
   const total = encounter.totalXPEarned(isParty)
-  // A hero at 0 hp who isn't dead (dying or stable) survived the fight and still earns a share.
-  const survivors = encounter.combatants.filter(c => isParty(c) && !c.isDead).map(c => load(c.name))
-  const xpEach = survivors.length > 0 ? Math.floor(total / survivors.length) : 0
+  // A hero at 0 hp who isn't dead (dying or stable) is listed as down, not a survivor, but still earns a share.
+  const living = encounter.combatants.filter(c => isParty(c) && !c.isDead)
+  const paid = living.map(c => load(c.name))
+  const xpEach = paid.length > 0 ? Math.floor(total / paid.length) : 0
   options.beforeSave?.()
-  for (const character of survivors) {
+  for (const character of paid) {
     character.xp += xpEach
     persist(character)
   }
   return {
     total,
     xpEach,
-    survivors: survivors.map(c => c.name),
-    readyToLevel: survivors.filter(c => c.canLevelUp()).map(c => c.name),
+    survivors: living.filter(c => c.hp > 0).map(c => c.name),
+    down: living.filter(c => c.hp <= 0).map(c => c.name),
+    readyToLevel: paid.filter(c => c.canLevelUp()).map(c => c.name),
   }
 }
+
+/** True when the party (see partyCombatantFilter) fought and every member ended at 0 HP or dead. */
+export function isPartyDefeated(encounter: Encounter, isParty: (c: Combatant) => boolean = partyCombatantFilter(encounter)): boolean {
+  const party = encounter.combatants.filter(isParty)
+  return party.length > 0 && party.every(c => c.hp <= 0 || c.isDead)
+}
+
+/** end_encounter's guidance when the party fell: the foes' choice is the story, not a game over. */
+export const PARTY_DEFEATED_GUIDANCE =
+  "The whole party is down. Don't end the story: ask the oracle what the foes do with them (capture them, rob them, " +
+  "leave them for dead), then play the result, from waking in chains to a stranger's rescue."
 
 /** end_encounter's spoils: the hoard rolled, or why there's none. */
 export interface FightSpoils {
@@ -278,13 +291,14 @@ export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], l
 export function endEncounterRewards(
   encounter: Encounter,
   options: { partyMembers?: string[]; beforeSave?: () => void; spoils?: boolean; spoilsTo?: string } = {},
-): ReturnType<typeof awardEncounterXP> & { spoils?: FightSpoils } {
+): ReturnType<typeof awardEncounterXP> & { partyDefeated: boolean; spoils?: FightSpoils } {
   if (options.spoilsTo && !options.spoils) throw new Error("spoilsTo needs spoils: true.")
   if (options.spoilsTo) loadOrThrow(options.spoilsTo)
+  const partyDefeated = isPartyDefeated(encounter, partyCombatantFilter(encounter, options.partyMembers))
   const spoils = options.spoils ? rollFightSpoils(encounter, options.partyMembers) : undefined
   const xp = awardEncounterXP(encounter, undefined, undefined, options)
   if (spoils?.hoard && options.spoilsTo) depositHoard(spoils.hoard, loadOrThrow(options.spoilsTo), null)
-  return { ...xp, ...(spoils ? { spoils } : {}) }
+  return { ...xp, partyDefeated, ...(spoils ? { spoils } : {}) }
 }
 
 /** The persisted-character combatant matching this character's name in the given encounter, or undefined if there isn't one. */
@@ -400,12 +414,16 @@ export function endEncounterLogText(
   const names = (list: Combatant[]) => (list.length > 0 ? list.map(c => c.name).join(", ") : "none")
   const party = encounter.combatants.filter(isParty)
   const isEnemy = encounter.enemyFilter(isParty)
-  const defeatedEnemies = encounter.combatants
-    .filter(c => isEnemy(c) && c.hp <= 0)
-    .map(c => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name))
+  const enemyName = (c: Combatant) => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name)
+  const defeatedEnemies = encounter.combatants.filter(c => isEnemy(c) && c.hp <= 0).map(enemyName)
+  const standing = [...new Set(encounter.combatants.filter(c => isEnemy(c) && c.hp > 0).map(enemyName))]
+  const outcome = isPartyDefeated(encounter, isParty)
+    ? `The party fell to ${standing.length > 0 ? standing.join(", ") : "their foes"}. `
+    : `Survivors: ${names(party.filter(c => !c.isDead && c.hp > 0))}. ` +
+      (party.some(c => !c.isDead && c.hp <= 0) ? `Down: ${names(party.filter(c => !c.isDead && c.hp <= 0))}. ` : "")
   return (
     `Encounter ended: ${total} XP earned. ` +
-    `Survivors: ${names(party.filter(c => !c.isDead))}. ` +
+    outcome +
     `Fallen: ${names(party.filter(c => c.isDead))}. ` +
     `Defeated: ${defeatedEnemies.length > 0 ? defeatedEnemies.join(", ") : "none"}.`
   )

@@ -8,7 +8,7 @@ import { Character } from "./character.js";
 import { setWeaponMasteries } from "./characterBuilder.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, isPartyDefeated, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import { generateHoard, inventoryName } from "./loot.js";
 import os from "os";
@@ -164,7 +164,7 @@ describe("awardEncounterXP", () => {
     assert.deepEqual(result.survivors, []);
   });
 
-  test("a hero downed but alive at the end still survives and gets a share", () => {
+  test("a hero downed but alive at the end is listed as down, not a survivor, and still gets a share", () => {
     const encounter = new Encounter([
       combatant({ name: "Up", isPersistedCharacter: true, hp: 10 }),
       combatant({ name: "Down", isPersistedCharacter: true, hp: 0 }),
@@ -176,9 +176,42 @@ describe("awardEncounterXP", () => {
       name => new Character({ name, abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 }),
       c => { saved.push(c.name); },
     );
-    assert.deepEqual(result.survivors.sort(), ["Down", "Up"]);
+    assert.deepEqual(result.survivors, ["Up"]);
+    assert.deepEqual(result.down, ["Down"]);
     assert.equal(result.xpEach, 25);
     assert.deepEqual(saved.sort(), ["Down", "Up"]);
+  });
+});
+
+describe("a defeated party", () => {
+  const fight = () => new Encounter([
+    combatant({ name: "Mira", isPersistedCharacter: true, hp: 0, team: "party" }),
+    combatant({ name: "Mabry", isPersistedCharacter: true, hp: 0, isDead: true, team: "party" }),
+    combatant({ name: "Goblin 1", monsterName: "Goblin", hp: 7, xp: 50, team: "enemies" }),
+    combatant({ name: "Goblin 2", monsterName: "Goblin", hp: 3, xp: 50, team: "enemies" }),
+  ]);
+
+  test("is detected only when every party member is at 0 HP or dead", () => {
+    assert.equal(isPartyDefeated(fight()), true);
+    const standing = fight();
+    standing.combatantNamed("Mira").hp = 4;
+    assert.equal(isPartyDefeated(standing), false);
+    assert.equal(isPartyDefeated(new Encounter([combatant({ name: "Goblin" })])), false); // no party at all
+  });
+
+  test("lists the dying hero as down and logs who the party fell to", () => {
+    const encounter = fight();
+    const result = awardEncounterXP(
+      encounter,
+      name => new Character({ name, abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 }),
+      () => {},
+    );
+    assert.deepEqual(result.survivors, []);
+    assert.deepEqual(result.down, ["Mira"]);
+    assert.equal(
+      endEncounterLogText(encounter, 0),
+      "Encounter ended: 0 XP earned. The party fell to Goblin. Fallen: Mabry. Defeated: none.",
+    );
   });
 });
 

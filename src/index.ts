@@ -56,6 +56,8 @@ import {
   assertMonsterNotInEncounter,
   depositHoard,
   endEncounterRewards,
+  isPartyDefeated,
+  PARTY_DEFEATED_GUIDANCE,
   endEncounterLogText,
   endTurn,
   healInEncounter,
@@ -80,15 +82,6 @@ import {
   resolvePartyLevels,
   awardXP,
 } from "./party.js"
-import {
-  flavorForAttack,
-  flavorForCheck,
-  flavorForD20,
-  flavorForDamage,
-  flavorForDeathSave,
-  flavorForGenericCheck,
-  flavorForRoll,
-} from "./flavor.js"
 import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
 import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine, recordPicks } from "./mcguffin.js"
 import { loadRecentPicks, saveRecentPicks } from "./mcguffinHistory.js"
@@ -133,6 +126,7 @@ function turnSummary(encounter: Encounter): string {
     current: encounter.getCurrentTurn(),
     upcoming: encounter.upcomingTurns().map(u => u.combatant),
     combatOver: encounter.isCombatOver(),
+    partyDefeated: isPartyDefeated(encounter),
   })
 }
 
@@ -521,10 +515,10 @@ server.registerTool(
   async ({ notation, critical, vulnerable, resistant }) => {
     if (critical || vulnerable || resistant) {
       const damage = rollDamage(notation, critical, vulnerable, resistant)
-      return reply(`Damage: ${damageText(damage)}`, { ...damage, flavor: flavorForDamage(damage) })
+      return reply(`Damage: ${damageText(damage)}`, damage)
     }
     const result = rollNotation(notation)
-    return reply(rollText(result), { ...result, flavor: flavorForRoll(result) })
+    return reply(rollText(result), result)
   },
 )
 
@@ -557,10 +551,10 @@ server.registerTool(
   async ({ dc, modifier, advantage, disadvantage }) => {
     if (dc === undefined) {
       const roll = rollD20({ modifier, advantage, disadvantage })
-      return reply(d20Text(roll), { ...roll, flavor: flavorForD20(roll) })
+      return reply(d20Text(roll), roll)
     }
     const result = rollCheck(dc, { modifier, advantage, disadvantage })
-    return reply(checkLine("Check", result), { ...result, flavor: flavorForGenericCheck(result) })
+    return reply(checkLine("Check", result), result)
   },
 )
 
@@ -678,8 +672,8 @@ server.registerTool(
       armor: z
         .string()
         .optional()
-        .describe('SRD 2024 armor name, e.g. "Leather Armor". Omit for unarmored.'),
-      shield: z.boolean().default(false).describe("Whether a shield is equipped"),
+        .describe('SRD 2024 armor name, e.g. "Leather Armor". Omit to wear the class kit\'s armor (unequip it afterwards to go unarmored).'),
+      shield: z.boolean().optional().describe("Whether a shield is equipped; omit to carry the class kit's shield, if it has one"),
       skillProficiencies: z
         .array(z.string())
         .describe(
@@ -989,7 +983,7 @@ server.registerTool(
     })
     return reply(
       checkLine(`${character.name} ${skill ?? ability} ${isSavingThrow ? "save" : "check"}`, result),
-      { ...result, flavor: flavorForCheck(result, ability, isSavingThrow) },
+      result,
     )
   },
 )
@@ -1083,12 +1077,12 @@ server.registerTool(
     if (weapon) {
       const { line, attack, ...rest } = weaponAttack(character, weapon, targetAC, { ...options, ability, targetName, targetType })
       commitTurn?.()
-      return reply(line, { ...attack, ...rest, flavor: flavorForAttack(attack, rest.ability) })
+      return reply(line, { ...attack, ...rest })
     }
     if (!ability || !damageNotation) throw new Error('Pass weapon, or ability and damageNotation (e.g. "str", "1d8+3").')
     const result = character.attack(ability, damageNotation, targetAC, options)
     commitTurn?.()
-    return reply(attackLine(character.name, result, targetName), { ...result, flavor: flavorForAttack(result, ability) })
+    return reply(attackLine(character.name, result, targetName), result)
   },
 )
 
@@ -1181,7 +1175,6 @@ server.registerTool(
             isUnconscious: character.isUnconscious(),
             isDead: character.isDead(),
             roll: outcome.roll,
-            flavor: flavorForDeathSave(outcome),
           },
     )
   },
@@ -2385,7 +2378,7 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it). " +
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters (down ones, at 0 HP but alive, included). partyDefeated: true means every party member is down: follow its guidance. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it). " +
       "spoils: true rolls the fight's treasure from its difficulty (medium a pocket, hard a stash, deadly a hoard; easier fights leave none) and " +
       "returns a line to show the player; don't also call generate_hoard for the same fight.",
     inputSchema: z.object({
@@ -2399,7 +2392,7 @@ server.registerTool(
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
     // clearing the encounter before any XP is saved means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
-    const { total, xpEach, survivors: survivingCharacters, readyToLevel, spoils } = endEncounterRewards(encounter, {
+    const { total, xpEach, survivors: survivingCharacters, down, partyDefeated, readyToLevel, spoils } = endEncounterRewards(encounter, {
       partyMembers: campaign?.partyMembers,
       beforeSave: () => (currentEncounter = null),
       spoils: rollSpoils,
@@ -2417,6 +2410,8 @@ server.registerTool(
       totalXPEarned: total,
       xpPerSurvivor: xpEach,
       survivingCharacters,
+      ...(down.length > 0 ? { down } : {}),
+      ...(partyDefeated ? { partyDefeated, guidance: PARTY_DEFEATED_GUIDANCE } : {}),
       defeatedNPCs,
       ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
       ...(spoils ? { spoils } : {}),
@@ -2527,7 +2522,7 @@ server.registerTool(
       "a rest, or right after a loud or reckless action -- never in combat or mid-conversation, and never because the player asks for a fight. " +
       "A d20 against the campaign's encounter clock (tempo: set_campaign_tempo) decides whether it's a fight: the chance rises with each quiet check and drops after a fight. " +
       "On a fight it rolls a lighter-than-planned group (pass type, an SRD monster type, to fit the place), a 2d6 reaction and a distance: play the reaction, " +
-      "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. " +
+      "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. Always pass type for the place. " +
       "Otherwise a d8 picks what turns up: quiet, signs (traces of signsOf -- the next fight is those creatures), a hazard or a discovery (build the scene from prompt; " +
       "a discovery's treasure comes from generate_hoard only when searched), a stranger (voice them; add_npc if they matter), or a story thread: an active threat " +
       "escalates a stage, reaches its climax, or -- when none is left -- a successor threat is added to the campaign. Play every result; none is filler. " +

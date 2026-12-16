@@ -63,6 +63,7 @@ describe("summary lines", () => {
       "Round 2: Goblin's turn (7/7 HP). Next: Thorn, Pike.",
     );
     assert.match(turnLine({ round: 3, current: { name: "Thorn", hp: 5, maxHp: 12 }, upcoming: [], combatOver: true }), /combat is over/);
+    assert.doesNotMatch(turnLine({ round: 3, current: { name: "Thorn", hp: 0, maxHp: 12 }, upcoming: [], combatOver: true, partyDefeated: true }), /award XP/);
   });
 });
 
