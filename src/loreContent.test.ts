@@ -56,6 +56,16 @@ describe("lore content", () => {
     for (const a of aftermath) assert.ok(a.mood && MOODS.includes(a.mood), `aftermath ${a.name} has mood ${a.mood}`)
   })
 
+  test("every tone keeps enough hazards, aftermath and villainWon rows after its mood filter", () => {
+    const tables = { hazards: [encounterTables.hazards, 12], aftermath: [aftermathFile.aftermath, 4], villainWon: [aftermathFile.villainWon, 3] } as const
+    for (const [tone, moods] of Object.entries(moodsByTone)) {
+      for (const [kind, [rows, min]] of Object.entries(tables)) {
+        const n = (rows as { mood: string }[]).filter(r => moods.includes(r.mood)).length
+        assert.ok(n >= min, `${tone} has ${n} ${kind} rows, needs ${min}`)
+      }
+    }
+  })
+
   test("no names from published settings", () => {
     const banned = ["Weave", "Nine Hells", "Feywild", "Shadowfell", "Astral Sea", "Faerûn", "Faerun", "Sigil", "Avernus", "Baator", "Spelljammer", "Ravenloft", "Eberron"]
     const text = JSON.stringify([bbegs.map(b => b.motive), npcs.map(n => n.motive), npcTables, encounterTables, aftermath])
