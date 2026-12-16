@@ -83,11 +83,10 @@ describe("generateMcGuffin", () => {
     for (const m of many(2, 300)) assert.equal(m.purpose.minTier, 1, m.purpose.name)
   })
 
-  test("3-4 different seekers with 4/6/8 clocks, and every legend is spread by one of them", () => {
+  test("3-4 different seekers, and every legend is spread by one of them", () => {
     for (const m of sample) {
       assert.ok(m.seekers.length === 3 || m.seekers.length === 4)
       assert.equal(new Set(m.seekers.map(s => s.name)).size, m.seekers.length)
-      for (const s of m.seekers) assert.ok([4, 6, 8].includes(s.clock))
       assert.ok(m.legends.length === 2 || m.legends.length === 3)
       for (const l of m.legends) assert.ok(m.seekers.some(s => s.name === l.spreadBy))
     }
@@ -196,16 +195,34 @@ describe("putting a MacGuffin into a campaign", () => {
   const fresh = () => new Campaign({ name: "Test" })
   const m = generateMcGuffin(7, {}, seeded(7))
 
-  test("the arc is an active, escalating quest led by the fastest seeker, with its truths as secrets", () => {
+  test("the arc is an active, escalating quest led by the first seeker to move, with its truths as secrets", () => {
     const arc = mcguffinArc(m, "The thing")
     assert.equal(arc.quest.status, "active")
     assert.equal(arc.quest.escalationStages!.length, m.seekers.length + 1)
-    assert.equal(arc.quest.villain, [...m.seekers].sort((a, b) => a.clock - b.clock)[0].name)
+    assert.equal(arc.quest.villain, m.seekers[0].name)
+    m.seekers.forEach((s, i) => assert.ok(arc.quest.escalationStages![i + 1].startsWith(s.name), "stages follow the seekers' order"))
+    assert.equal(arc.quest.kind, "mcguffin")
+    assert.deepEqual(arc.quest.levelRange, [5, 10], "a tier 2 object's stages wait on tier 2 levels")
+    assert.doesNotMatch(arc.quest.notes, /clock/)
     assert.ok(isActiveThreat(arc.quest), "encounter_check story threads can advance it")
     assert.equal(arc.secrets.length, 4)
     for (const secret of arc.secrets) assert.equal(secret.split("Clues: ")[1].split("; ").length, 3, secret)
     assert.deepEqual(arc.locations.map(l => l.name), [m.location.place])
     assert.match(arc.quest.notes, /Growth: dormant now/)
+  })
+
+  test("the awakening and the exalting ride on stage 3 and the last stage, with their new curses", () => {
+    const stages = mcguffinArc(m, "The thing").quest.escalationStages!
+    assert.ok(stages[2].includes(`The thing awakens: ${m.growth.awakened.gains} New curse: ${m.growth.awakened.costs.name}`), stages[2])
+    assert.ok(stages.at(-1)!.includes(`The thing is exalted: ${m.growth.exalted.gains} New curse: ${m.growth.exalted.costs.name}`), stages.at(-1))
+    for (const s of [stages[0], stages[1], ...stages.slice(3, -1)]) assert.doesNotMatch(s, /awakens|exalted/)
+    assert.equal(mcguffinArc(generateMcGuffin(2, {}, seeded(1)), "X").quest.levelRange!.join("-"), "1-4")
+    assert.equal(mcguffinArc(generateMcGuffin(18, {}, seeded(1)), "X").quest.levelRange!.join("-"), "17-20")
+  })
+
+  test("new seekers' motives are plain words, with no goal prefix", () => {
+    const arc = mcguffinArc(m, "The thing")
+    for (const npc of arc.npcs) assert.equal(npc.motive, m.seekers.find(s => s.name === npc.name)!.motive)
   })
 
   test("the player's line shows the object, never a secret or how a legend is wrong", () => {
@@ -233,6 +250,52 @@ describe("putting a MacGuffin into a campaign", () => {
     assert.equal(campaign.npcs.filter(n => n.name === "Mara Venn").length, 1)
     for (const l of mcguffin.legends) assert.ok(mcguffin.seekers.some(s => s.name === l.spreadBy))
     assert.equal(campaign.npcs.length, 1 + mcguffin.seekers.filter(s => !s.known).length)
+    const object = m.object.source === "table" ? m.object.form.replace(/^an? /i, "the ") : m.object.name
+    const motive = m.seekers[0].motive
+    assert.equal(campaign.npcs[0].motive, `Also wants ${object} -- ${motive.charAt(0).toLowerCase()}${motive.slice(1)}`)
+    assert.equal(campaign.quests[0].partOf, undefined, "no villain cast, no parent quest")
+  })
+
+  test("a cast seeker's want is added to the motive it already had", () => {
+    const campaign = fresh()
+    campaign.addNPC({ name: "Mara Venn", description: "A harbourmaster.", disposition: "wary", motive: "Keep the docks running." })
+    addMcGuffinToCampaign(campaign, m, () => 0)
+    assert.match(campaign.npcs[0].motive!, /^Keep the docks running\. Also wants /)
+    assert.doesNotMatch(campaign.npcs[0].motive!, /\b(possess|destroy|use|sell|hide|study):/)
+  })
+
+  test("friendly and defeated NPCs are never cast", () => {
+    const campaign = fresh()
+    campaign.addNPC({ name: "Ilse Varrow", description: "A sergeant.", disposition: "Friendly; travels with the party" })
+    campaign.addNPC({ name: "Old Tam", description: "A fence.", disposition: "Loyal to the party" })
+    campaign.addNPC({ name: "Brother Ash", description: "A cultist.", disposition: "hostile", lastSeen: "Slain at the ford" })
+    campaign.addNPC({ name: "Gerrit", description: "A rival.", disposition: "unfriendly" })
+    const { mcguffin } = addMcGuffinToCampaign(campaign, m, () => 0)
+    assert.deepEqual(mcguffin.seekers.filter(s => s.known).map(s => s.name), ["Gerrit"], "unfriendly is not friendly")
+    assert.equal(campaign.npcs.find(n => n.name === "Ilse Varrow")!.motive, undefined)
+  })
+
+  test("the active villain and its lieutenants are cast three times as often, and tie the quest to the villain's", () => {
+    const withVillain = () => {
+      const campaign = fresh()
+      campaign.addQuest({ name: "Blood Money", status: "active", notes: "", villain: "Ashkar Vell", kind: "villain", escalationStages: ["a", "b"], escalationStage: 1 })
+      for (const name of ["Ashkar Vell", "Silas Crook", "Bystander"]) campaign.addNPC({ name, description: "", disposition: "wary" })
+      return campaign
+    }
+    let circle = 0, bystander = 0
+    for (let i = 0; i < 600; i++) {
+      const rng = seeded(i)
+      const rolls = [0, rng()] // the first seeker is always cast; then the weighted pick
+      const picked = addMcGuffinToCampaign(withVillain(), m, () => rolls.shift() ?? 0.9).mcguffin.seekers[0].name
+      if (picked === "Bystander") bystander++
+      else circle++
+    }
+    assert.ok(circle > bystander * 4.5 && circle < bystander * 8, `circle ${circle}, bystander ${bystander}`)
+
+    const campaign = withVillain()
+    const { quest } = addMcGuffinToCampaign(campaign, m, () => 0)
+    assert.equal(campaign.quests.find(q => q.name === quest)!.partOf, "Blood Money")
+    assert.equal(campaign.quests.find(q => q.name === quest)!.kind, "mcguffin")
   })
 })
 

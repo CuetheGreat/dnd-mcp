@@ -8,9 +8,10 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import type { Campaign, CampaignArc } from "./campaign.js"
+import { isDefeatedNPC, type Campaign, type CampaignArc, type NPC, type Quest } from "./campaign.js"
 import type { CampaignTone } from "./campaignTone.js"
-import { pickDistinct, rollNotation, uniformPick, type Rng } from "./dice.js"
+import { pickDistinct, rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
+import { listBBEGs } from "./lore.js"
 
 export const STRENGTHS = ["minor", "major", "legendary", "mythic"] as const
 export type Strength = (typeof STRENGTHS)[number]
@@ -32,7 +33,6 @@ interface McGuffinTables {
   artifactOn: number
   seekerCount: string
   sentienceChance: number
-  clockSizes: number[]
   curseDCByTier: number[]
   forms: Form[]
   purposes: Purpose[]
@@ -121,7 +121,8 @@ export interface McGuffin {
   purpose: Purpose
   twist: Pick<Twist, "name" | "reveal">
   /** `known`: an NPC the campaign already had, cast as this seeker. */
-  seekers: { name: string; goal: string; motive: string; clock: number; known?: true }[]
+  /** In the order they move: the quest's escalation stages follow it. */
+  seekers: { name: string; goal: string; motive: string; known?: true }[]
   /** What the player hears first; each legend is spread by one of the seekers. */
   legends: { distortion: string; text: string; means: string; truth: string; spreadBy: string }[]
   location: { place: string; complication: string }
@@ -163,6 +164,8 @@ export function recordPicks(recent: RecentPicks, m: McGuffin): RecentPicks {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 const tierFor = (partyLevel: number) => (partyLevel <= 4 ? 1 : partyLevel <= 10 ? 2 : partyLevel <= 16 ? 3 : 4)
+/** The party levels of each tier: a MacGuffin quest's stage gate. */
+const TIER_LEVELS: [number, number][] = [[1, 4], [5, 10], [11, 16], [17, 20]]
 
 /**
  * The strength dial: the tier's usual strength, nudged by the higher of two d20s (advantage, so it leans high).
@@ -250,7 +253,7 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
 
   const purpose = uniformPick(fresh(t.purposes.filter(p => p.minTier <= tier), p => p.name, options.recent?.purposes), rng)
   const seekerRows = pickDistinct(fitting(t.seekers), roll(t.seekerCount), rng)
-  const seekers = seekerRows.map(s => ({ name: s.name, goal: s.goal, motive: s.motive, clock: uniformPick(t.clockSizes, rng) }))
+  const seekers = seekerRows.map(s => ({ name: s.name, goal: s.goal, motive: s.motive }))
   // A twist whose needs the seekers don't meet is rerolled (e.g. "the villain is right" needs someone who wants it gone).
   // Sentience is rolled first and the "sentient" twist kept for objects that already are, so the share stays sentienceChance.
   const sentient = rng() < t.sentienceChance
@@ -307,7 +310,7 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
   }
 }
 
-/** How each kind of seeker moves when its clock fills: the quest's escalation stages are built from these. */
+/** How each kind of seeker moves in its turn: the quest's escalation stages are built from these. */
 const SEEKER_MOVES: Record<string, string> = {
   possess: "moves to seize it",
   destroy: "moves to destroy it",
@@ -322,16 +325,31 @@ export function mcguffinName(m: McGuffin): string {
   return m.object.source === "artifact" ? m.object.name : `The ${m.object.form.replace(/^an? /i, "")}`
 }
 
+/** The object as a sentence names it: "the shard of stained glass", or an artifact's own name. */
+const objectPhrase = (m: McGuffin) => (m.object.source === "table" ? m.object.form.replace(/^an? /i, "the ") : m.object.name)
+
+const FRIENDLY = /\b(friend|friendly|ally|allied|loyal)\b/i
+
+/** Each active villain's quest, with its circle: the villain and its lore lieutenants. */
+function villainCircles(quests: Quest[]): { quest: string; names: string[] }[] {
+  return quests
+    .filter(q => q.status === "active" && q.kind === "villain" && q.villain)
+    .map(q => ({ quest: q.name, names: [q.villain!, ...(listBBEGs().find(b => b.name === q.villain)?.minions ?? [])] }))
+}
+
 /**
- * 1 in 3 seekers is someone the campaign already knows (an existing NPC who isn't already seeking it), keeping the
- * rolled goal and motive, so the object pulls the story together instead of starting a parallel one.
+ * 1 in 3 seekers is someone the campaign already knows, keeping the rolled goal and motive, so the object pulls the
+ * story together instead of starting a parallel one. Only NPCs who aren't friendly or defeated are cast, and an
+ * active villain or one of its lieutenants is three times as likely as anyone else.
  */
-export function castExistingSeekers(m: McGuffin, campaignNPCs: string[], rng: Rng = Math.random): McGuffin {
-  const unused = [...campaignNPCs]
+export function castExistingSeekers(m: McGuffin, npcs: NPC[], quests: Quest[], rng: Rng = Math.random): McGuffin {
+  const circle = new Set(villainCircles(quests).flatMap(c => c.names))
+  const unused = npcs.filter(n => !FRIENDLY.test(n.disposition) && !isDefeatedNPC(n)).map(n => n.name)
   const seekers = m.seekers.map(s => {
     if (unused.length === 0 || rng() >= 1 / 3) return s
-    const name = unused.splice(Math.floor(rng() * unused.length), 1)[0]
-    return { ...s, name, motive: s.motive, known: true as const }
+    const name = weightedPick(unused, n => (circle.has(n) ? 3 : 1), rng)
+    unused.splice(unused.indexOf(name), 1)
+    return { ...s, name, known: true as const }
   })
   const renamed = new Map(m.seekers.map((s, i) => [s.name, seekers[i].name]))
   return { ...m, seekers, legends: m.legends.map(l => ({ ...l, spreadBy: renamed.get(l.spreadBy) ?? l.spreadBy })) }
@@ -358,12 +376,12 @@ const powerText = (p: McGuffin["power"]) =>
 
 /**
  * The MacGuffin as a campaign arc: an active quest (notes the DM reads: object, where it is, power, brake, curse,
- * what study reveals; escalation stages from the seekers, fastest clock first), the seekers as NPCs (new ones only),
+ * what study reveals; escalation stages from the seekers in the order they move, the awakening at stage 3 and the
+ * exalting at the last), the seekers as NPCs (new ones only),
  * where it is as a location, and the hidden truths as secrets, each with its three clues.
  */
 export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
   const t = mcguffinTables()
-  const bySpeed = [...m.seekers].sort((a, b) => a.clock - b.clock)
   const curse = `${m.curse.name}: ${m.curse.effect} (DC ${m.curse.dc}, ${m.curse.kind}${m.curse.believedOnly ? "; only believed in, not real" : ""})`
   const notes = [
     m.object.source === "table" ? `${m.object.form}: ${m.object.detail}` : `${m.object.name} (a homebrew artifact; its own description applies)`,
@@ -372,7 +390,7 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
     `Power when bonded: ${powerText(m.power)}. Brake (${m.brake.group}): ${m.brake.text}`,
     ...(m.sentience ? [sentienceText(m.sentience)] : []),
     `Growth: dormant now (${m.growth.now}) Awakened when ${m.growth.awakened.when}: ${m.growth.awakened.gains} Costs: ${m.growth.awakened.costs.name} (${m.growth.awakened.costs.effect}) Exalted when ${m.growth.exalted.when}: ${m.growth.exalted.gains} Costs: ${m.growth.exalted.costs.name} (${m.growth.exalted.costs.effect}) ${m.growth.neglect}`,
-    `Seekers: ${m.seekers.map(s => `${s.name} (${s.goal}, ${s.clock}-segment clock)`).join("; ")}.`,
+    `Seekers, in the order they move: ${m.seekers.map(s => `${s.name} (${s.goal})`).join("; ")}.`,
     `Legends to voice in the world, through whoever spreads them: ${m.legends.map(l => `"${l.text}" (spread by ${l.spreadBy}; ${l.truth}: ${l.means})`).join("; ")}.`,
     `Study reveals, in order: ${m.facets.map(f => `${f.facet} (${f.skills.join(" or ")} DC ${f.dc})`).join(", ")}. Failing by ${t.falseLegendOnFailBy}+ gives a false legend.`,
     `A decisive end (claiming it, destroying it, losing it for good) needs ${t.progressNeededByTier[m.tier - 1]} milestones first: mark one with update_quest milestone: true each time the party makes real headway.`,
@@ -380,23 +398,27 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
     "Tell the player a cost exists before they bond with it; bonding is their choice.",
   ].join("\n")
   const clues = (list: string[]) => ` Clues: ${list.join("; ")}.`
+  const wakes = (verb: string, g: GrowthStage) => ` ${questName} ${verb}: ${g.gains} New curse: ${g.costs.name} (${g.costs.effect})`
+  const stages = ["Word of it spreads: every seeker starts looking.", ...m.seekers.map(s => `${s.name} ${SEEKER_MOVES[s.goal] ?? "moves to take it"}.`)]
+  // The growth triggers are stage 3 and the last stage, so the escalation reply carries the change.
+  stages[2] += wakes("awakens", m.growth.awakened)
+  stages[stages.length - 1] += wakes("is exalted", m.growth.exalted)
   return {
     quest: {
       name: questName,
       status: "active",
       notes,
-      villain: bySpeed[0].name,
+      villain: m.seekers[0].name,
+      kind: "mcguffin",
+      levelRange: TIER_LEVELS[m.tier - 1],
       progress: { marked: 0, needed: t.progressNeededByTier[m.tier - 1] },
       ...(pullOf(m) && { pull: pullOf(m) }),
       escalationStage: 1,
-      escalationStages: [
-        "Word of it spreads: every seeker starts looking.",
-        ...bySpeed.map(s => `${s.name} ${SEEKER_MOVES[s.goal] ?? "moves to take it"}.`),
-      ],
+      escalationStages: stages,
     },
     npcs: m.seekers
       .filter(s => !s.known)
-      .map(s => ({ name: s.name, description: s.motive, disposition: `Seeks ${questName}`, motive: `${s.goal}: ${s.motive}` })),
+      .map(s => ({ name: s.name, description: s.motive, disposition: `Seeks ${questName}`, motive: s.motive })),
     locations: [{ name: m.location.place, description: m.location.complication, notes: `Where ${questName} is.` }],
     secrets: [
       `${questName} -- true purpose (${m.purpose.name}): ${m.purpose.truth}${clues(m.clues.purpose)}`,
@@ -407,13 +429,25 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
   }
 }
 
-/** Rolls a MacGuffin into a campaign: names it uniquely, casts known NPCs as seekers, adds the arc and logs it. */
+/**
+ * Rolls a MacGuffin into a campaign: names it uniquely, casts known NPCs as seekers (each gains the want in its
+ * motive), ties the quest to a villain's when the villain or a lieutenant is cast, adds the arc and logs it.
+ */
 export function addMcGuffinToCampaign(campaign: Campaign, m: McGuffin, rng: Rng = Math.random): { mcguffin: McGuffin; quest: string } {
-  const cast = castExistingSeekers(m, campaign.npcs.map(n => n.name), rng)
+  const cast = castExistingSeekers(m, campaign.npcs, campaign.quests, rng)
   const base = mcguffinName(cast)
   let quest = base
   for (let n = 2; campaign.quests.some(q => q.name === quest); n++) quest = `${base} (${n})`
-  campaign.addArc(mcguffinArc(cast, quest))
+  const arc = mcguffinArc(cast, quest)
+  const known = cast.seekers.filter(s => s.known)
+  const parent = villainCircles(campaign.quests).find(c => known.some(s => c.names.includes(s.name)))
+  if (parent) arc.quest.partOf = parent.quest
+  campaign.addArc(arc)
+  for (const s of known) {
+    const npc = campaign.npcs.find(n => n.name === s.name)!
+    const want = `Also wants ${objectPhrase(cast)} -- ${s.motive.charAt(0).toLowerCase()}${s.motive.slice(1)}`
+    campaign.updateNPC(s.name, { motive: npc.motive ? `${npc.motive} ${want}` : want })
+  }
   campaign.addLogEntry(`MacGuffin rolled: ${quest}. ${cast.seekers.length} seekers want it.`)
   return { mcguffin: cast, quest }
 }
