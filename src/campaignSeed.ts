@@ -27,8 +27,10 @@ interface CampaignSeed {
   currentSummary: string
   /** Names of LoreLocation entries the campaign starts in, before any of the BBEG's own tied locations. */
   startingLocations: string[]
-  /** The LoreBBEG this seed was written around: always in the villain roll, alongside every BBEG that fits (see seedVillains). */
+  /** The LoreBBEG this seed was written around: always in the villain roll, alongside villainPool's (see seedVillains). */
   bbeg: string
+  /** Exact bbegs.json names besides the default that the seed's text also fits. Missing or empty: the default only. */
+  villainPool?: string[]
   /** One of CAMPAIGN_TONES: picks which villains fit and which complication moods are rolled. */
   tone?: CampaignTone
   /** Why the player's character in particular is involved: a patron, a debt, kin, a bounty. Goes into the quest notes. */
@@ -111,16 +113,16 @@ export function seedPicks(ids: string[]): Pick[] {
 }
 
 /** A villain a seed can be played with: its tone, and (unless it's a calamity, never fought) at most 5 CR above the seed's top level. */
-function bbegFitsSeed(seed: CampaignSeed, bbeg: LoreBBEG): boolean {
+export function bbegFitsSeed(seed: CampaignSeed, bbeg: LoreBBEG): boolean {
   if (bbeg.tone !== seed.tone) return false
   if (bbeg.archetype === "calamity" || !bbeg.statBlock) return true
   return (findMonster(bbeg.statBlock) as { challenge_rating: number }).challenge_rating <= seed.levelRange[1] + 5
 }
 
-/** The villains a seed can be rolled with: its default, plus every BBEG that fits it. */
+/** The villains a seed can be rolled with: its default, plus the villainPool names that fit it. */
 export function seedVillains(id: string): LoreBBEG[] {
   const seed = findSeed(id)
-  return listBBEGs().filter(b => b.name === seed.bbeg || bbegFitsSeed(seed, b))
+  return listBBEGs().filter(b => b.name === seed.bbeg || (seed.villainPool?.includes(b.name) && bbegFitsSeed(seed, b)))
 }
 
 /** Rows whose key wasn't picked recently, or all of them if every one was. */
@@ -222,7 +224,7 @@ export function loadCampaignSeed(
   const premise = [
     `Campaign premise (seed ${seed.id}, tone ${seed.tone ?? "untagged"}): ${seed.currentSummary}`,
     `Pitch: ${seed.teaser}`,
-    `Opening scene: ${seed.incitingIncident}`,
+    `Opening scene (offer it; adapt it to the PC): ${seed.incitingIncident}`,
     ...(complications.length ? [`Complications: ${complicationText}`] : []),
   ].join("\n")
 

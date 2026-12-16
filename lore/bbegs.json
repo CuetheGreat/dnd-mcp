@@ -515,7 +515,8 @@
     "hook": "The Dragon's Letter",
     "minions": [],
     "tiedLocations": [
-      "Duskwood Thicket"
+      "Duskwood Thicket",
+      "Wolfden"
     ],
     "escalation": [
       "A shadow passes overhead at night, too large for any known bird -- dismissed as a traveling wyvern.",
@@ -671,7 +672,8 @@
     "hook": "The Repeating Dream",
     "minions": [],
     "tiedLocations": [
-      "Willow's Bend"
+      "Willow's Bend",
+      "Millbrook Crossing"
     ],
     "escalation": [
       "A handful of townsfolk near Millbrook Crossing report the same vivid, unpleasant dream, dismissed as bad water or a shared fright.",
@@ -788,7 +790,8 @@
     "hook": "Grave Soil",
     "minions": [],
     "tiedLocations": [
-      "The Sunken Chapel"
+      "The Sunken Chapel",
+      "Ember Hollow"
     ],
     "escalation": [
       "A few graves near Ember Hollow turn up freshly disturbed, blamed on scavenging animals.",
@@ -827,7 +830,8 @@
     "hook": "Where the Trees Turn",
     "minions": [],
     "tiedLocations": [
-      "The Bonewood"
+      "The Bonewood",
+      "Greenspire"
     ],
     "escalation": [
       "Livestock and the occasional careless traveler go missing near the forest's edge, blamed on wolves.",
@@ -865,7 +869,9 @@
     "trueGoal": "Xaphrenne collects mortals who fall through unstable rifts and tests them against increasingly lethal trials, less for sport than to identify which of them might survive being turned into shock troops for an eventual push through to the Material Plane. Most don't survive the testing. The ones who do, she remembers.",
     "hook": "Taken to the Pit",
     "minions": [],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "The Rift of Aeth"
+    ],
     "escalation": [
       "The Rift of Aeth's tear widens slightly, and the local watch reports an unusually aggressive creature crossing through before being put down.",
       "A traveler pulled through the rift is \"returned\" days later -- alive, but changed, and unwilling to talk about what tested them.",
@@ -911,7 +917,8 @@
     "hook": "The Map in the Wall",
     "minions": [],
     "tiedLocations": [
-      "The Glass Dunes"
+      "The Glass Dunes",
+      "Sandhaven"
     ],
     "escalation": [
       "Glassrunners report a newly surfaced ruin, and the usual scavengers who go in don't come back out.",
@@ -1005,7 +1012,8 @@
     "hook": "The Falling City",
     "minions": [],
     "tiedLocations": [
-      "The Cloudspire Wayport"
+      "The Cloudspire Wayport",
+      "Skyreach Bazaar"
     ],
     "escalation": [
       "One levitation ring shows early wear, chalked up to age -- the council starts quietly seeking a specialist.",
@@ -1130,7 +1138,8 @@
       "Nix Corbin"
     ],
     "tiedLocations": [
-      "Cinderreach"
+      "Cinderreach",
+      "Threshold"
     ],
     "escalation": [
       "The gate flickers a little longer than usual during a routine crossing, and Threshold's council files it as a maintenance concern.",
@@ -1254,7 +1263,9 @@
     "trueGoal": "Duvalier's battle was erased from time by forces neither he nor anyone else fully understands, and he's been refighting it in fragments ever since, convinced that winning this time will undo whatever unmade him. Every bystander he conscripts into \"his\" army is, to him, just another soldier reporting for duty.",
     "hook": "The Siege That Wasn't",
     "minions": [],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "The Sundered Bridge"
+    ],
     "escalation": [
       "Figures are glimpsed crossing the Sundered Bridge's missing middle span at night, dismissed as a trick of the moonlight.",
       "A traveler goes missing near the bridge and reappears days later in old-fashioned armor, insisting they're due back at their post.",
@@ -1291,7 +1302,9 @@
     "trueGoal": "Reyes has spent years tracking rumors that the noble house responsible for her crew's ruin has a fortune hidden in the Astral Wreck's still-sealed hold, and she means to have it before anyone else -- including whoever's paying for the wards on that door to keep holding. She's not cruel by nature, but she's done waiting.",
     "hook": "The Sealed Hold",
     "minions": [],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "The Astral Wreck"
+    ],
     "escalation": [
       "Reyes's crew is spotted scouting the Astral Wreck, dismissed as idle curiosity about an old ruin.",
       "The wards on the cargo hold's door are found deliberately weakened, and rival scavengers start showing up dead.",
@@ -1406,7 +1419,9 @@
     "minions": [
       "Grix Sootfingers"
     ],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "Thornwick"
+    ],
     "escalation": [
       "A few visitors notice missing coin purses after visiting the carnival, chalked up to carelessness.",
       "The town's \"wishing well\" attraction starts granting wishes disastrously, literally, drawing a bigger and more distracted crowd for the pickpockets to work.",

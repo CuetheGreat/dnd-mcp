@@ -451,6 +451,10 @@
       "Ruins of Karth Molun"
     ],
     "bbeg": "The Deep That Waits",
+    "villainPool": [
+      "The Withering",
+      "The Star-Fallen Mind"
+    ],
     "tone": "cosmic-horror",
     "pcHook": "You carry a dwarven warden's token passed down in your family, and the dwarves who sent you think it may still open the ward-halls. Or: the mining company has hired you to find out what happened to its crew.",
     "incitingIncident": "The camp is empty when you arrive except for one prospector, sitting at the mouth of the main shaft, humming a tune she says the mountain taught her last night.",
@@ -567,6 +571,11 @@
       "The Weary Wanderer"
     ],
     "bbeg": "Corvane Ashlight",
+    "villainPool": [
+      "The Whisper",
+      "Archivist Nyx Temperance",
+      "\"Whoever You Need\""
+    ],
     "tone": "mystery",
     "pcHook": "The royal courier is your former partner, and you're the only person they trust not to keep the crown. Or: you were framed for the theft and have a week to prove otherwise.",
     "incitingIncident": "A bounty hunter at the next table is stabbed with a poisoned needle while reaching for a wanted poster, and the poster has your face drawn on it.",
@@ -677,6 +686,9 @@
       "Concord Spire"
     ],
     "bbeg": "Chancellor Petra Voss",
+    "villainPool": [
+      "Duchess Isolde Marrow"
+    ],
     "tone": "political-intrigue",
     "pcHook": "The king knighted you years ago for a service no one else knows about, and he once told you where he would go if he ever had to disappear. Or: the queen's handmaid has hired you because she trusts no one in the palace.",
     "incitingIncident": "As the council votes, a guard slips you a folded note in the king's handwriting: three words, a place, and a date that is tomorrow.",
@@ -787,6 +799,10 @@
       "Grimtide Cistern"
     ],
     "bbeg": "High Regent Corvin Ashe",
+    "villainPool": [
+      "Chancellor Petra Voss",
+      "Duchess Isolde Marrow"
+    ],
     "tone": "political-intrigue",
     "pcHook": "Your father is one of the guard officers meeting in secret, and he has asked you to carry a message he can't risk sending himself. Or: the regent's office has hired you as an informant, with a full water ration as pay.",
     "incitingIncident": "In the ration queue, a child is caught carrying a forged water token, and the guard who catches her lets her go, then looks straight at you to see if you'll report it.",
@@ -952,6 +968,10 @@
       "The Rusty Anchor"
     ],
     "bbeg": "Magistrate Elric Vance",
+    "villainPool": [
+      "The Whisper",
+      "\"Whoever You Need\""
+    ],
     "tone": "mystery",
     "pcHook": "The merchant was your employer, and you were supposed to meet him an hour after he died. Or: the magistrate has arrested your friend for the murder and given you until the hanging to prove it wasn't them.",
     "incitingIncident": "Clearing out the merchant's stall, you find a ledger page sewn into the lining of his coat, listing payments from the treasury to a name you don't recognize, and someone is watching you from across the square.",
@@ -1335,6 +1355,11 @@
       "Verdant Spire Academy"
     ],
     "bbeg": "Magus Corvindale Ashthorn",
+    "villainPool": [
+      "The Whisper",
+      "\"Whoever You Need\"",
+      "Archivist Nyx Temperance"
+    ],
     "tone": "mystery",
     "pcHook": "The vanished student is your cousin, and you've entered the tournament under a false name to find out what happened. Or: the academy's dean has hired you as a 'bodyguard' for a nervous competitor.",
     "incitingIncident": "At the bracket announcement, your name is read out against a competitor who collapses in their seat before the match is called, foaming at the mouth.",
@@ -1555,6 +1580,9 @@
       "Saltmarsh Landing"
     ],
     "bbeg": "\"Whoever You Need\"",
+    "villainPool": [
+      "The Whisper"
+    ],
     "tone": "mystery",
     "pcHook": "The local seen twice is your closest friend, and both versions of them have asked you, separately, to meet them tonight. Or: the salt guild has hired you to quietly find out who has been signing guild contracts in the master's name.",
     "incitingIncident": "You meet your friend at the docks, and halfway through the conversation they mention something only you and they could know, then refer to a shared memory that never happened.",
