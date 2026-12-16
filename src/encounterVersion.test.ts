@@ -1,6 +1,6 @@
 /**
  * Covers the version-surfacing behavior added to index.ts's start_encounter/get_encounter/
- * next_turn/encounter_apply_damage/encounter_heal handlers: each of the 4 rich-JSON tools adds a
+ * next_turn/apply_damage/heal handlers: each of the 4 rich-JSON tools adds a
  * `version` field read from the live Encounter, and get_encounter picks it up automatically via
  * its existing `...currentEncounter` spread. index.ts itself can't be imported in tests (it calls
  * server.connect(transport) at module load and hangs on stdin, per CLAUDE.md), so this mirrors the
@@ -16,9 +16,9 @@ import path from "path";
 import { Character, tickConditionsList } from "./character.js";
 import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { applyEncounterDamage, endTurn, healInEncounter } from "./encounterService.js";
+import { applyDamage, changeCondition, endTurn, healTarget } from "./encounterService.js";
 
-// The next_turn/encounter_apply_damage/encounter_heal response shapes, around the real handler logic.
+// The next_turn response shape, around the real handler logic; apply_damage/heal/add_condition use the real routed functions.
 function nextTurnResponse(encounter: Encounter) {
   endTurn(encounter);
   return {
@@ -30,15 +30,11 @@ function nextTurnResponse(encounter: Encounter) {
   };
 }
 
-function encounterApplyDamageResponse(encounter: Encounter, name: string, amount: number) {
-  const updated = applyEncounterDamage(encounter, name, amount);
-  return { ...updated, combatOver: encounter.isCombatOver(), version: encounter.version };
-}
+const encounterApplyDamageResponse = (encounter: Encounter, name: string, amount: number) =>
+  applyDamage(encounter, name, amount).data as { version: number };
 
-function encounterHealResponse(encounter: Encounter, name: string, amount: number) {
-  const updated = healInEncounter(encounter, name, amount);
-  return { ...updated, combatOver: encounter.isCombatOver(), version: encounter.version };
-}
+const encounterHealResponse = (encounter: Encounter, name: string, amount: number) =>
+  healTarget(encounter, name, amount).data as { version: number };
 
 const charactersDir = path.join(dataDir, "characters");
 
@@ -108,11 +104,8 @@ function getEncounterResponse(encounter: Encounter) {
   return { ...encounter, combatOver: encounter.isCombatOver() };
 }
 
-// Mirrors index.ts's encounter_add_condition/encounter_remove_condition response shape.
-function encounterAddConditionResponse(encounter: Encounter, combatantName: string, condition: string) {
-  const combatant = encounter.addCondition(combatantName, condition);
-  return { combatantName, conditions: combatant.conditions };
-}
+const encounterAddConditionResponse = (encounter: Encounter, name: string, condition: string) =>
+  changeCondition(encounter, name, condition, { add: true }).data;
 
 describe("version surfacing in tool responses", () => {
   test("start_encounter's response includes version: 0 for a freshly constructed encounter", () => {
@@ -151,7 +144,7 @@ describe("version surfacing in tool responses", () => {
     assert.equal(response.version, before + 2);
   });
 
-  test("encounter_apply_damage against a persisted-character combatant raises version by 2, not 1", () => {
+  test("apply_damage against a persisted-character combatant raises version by 2, not 1", () => {
     const character = makePersistedCharacter("Jester");
     const encounter = new Encounter([asCombatant(character)]);
     const before = encounter.version;
@@ -159,14 +152,14 @@ describe("version surfacing in tool responses", () => {
     assert.equal(response.version, before + 2);
   });
 
-  test("encounter_apply_damage against an ad-hoc combatant raises version by 1", () => {
+  test("apply_damage against an ad-hoc combatant raises version by 1", () => {
     const encounter = new Encounter([makeAdHocCombatant({ name: "Goblin" })]);
     const before = encounter.version;
     const response = encounterApplyDamageResponse(encounter, "Goblin", 3);
     assert.equal(response.version, before + 1);
   });
 
-  test("encounter_heal against a persisted-character combatant raises version by 2, not 1", () => {
+  test("heal against a persisted-character combatant raises version by 2, not 1", () => {
     const character = makePersistedCharacter("Fjord");
     character.takeDamage(5);
     save(character);
@@ -176,7 +169,7 @@ describe("version surfacing in tool responses", () => {
     assert.equal(response.version, before + 2);
   });
 
-  test("encounter_heal against an ad-hoc combatant raises version by 1", () => {
+  test("heal against an ad-hoc combatant raises version by 1", () => {
     const encounter = new Encounter([makeAdHocCombatant({ name: "Goblin", hp: 3 })]);
     const before = encounter.version;
     const response = encounterHealResponse(encounter, "Goblin", 2);
@@ -193,9 +186,9 @@ describe("version surfacing in tool responses", () => {
     assert.equal(response.version, 2);
   });
 
-  test("encounter_add_condition's response shape is unchanged -- no version field, per the scope boundary", () => {
+  test("add_condition's response shape has no version field, per the scope boundary", () => {
     const encounter = new Encounter([makeAdHocCombatant({ name: "Goblin" })]);
     const response = encounterAddConditionResponse(encounter, "Goblin", "Poisoned");
-    assert.deepEqual(Object.keys(response).sort(), ["combatantName", "conditions"]);
+    assert.deepEqual(Object.keys(response).sort(), ["conditions", "name"]);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, oracleLine, rollText, turnLine } from "./summary.js";
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootAllLine, oracleLine, rollText, turnLine } from "./summary.js";
 import type { D20RollResult } from "./dice.js";
 
 const d20 = (over: Partial<D20RollResult> = {}): D20RollResult => ({
@@ -79,5 +79,13 @@ describe("oracleLine", () => {
     );
     const place = { focus: "location_shifts" as const, referent: { kind: "location" as const, name: "Old Mill" }, spark: { verb: "Betray", noun: "Supplies" }, guidance: "" };
     assert.match(oracleLine("Q?", { ...base, eventTriggered: true, randomEvent: place }), /location shifts → Old Mill \|/);
+  });
+});
+
+describe("lootAllLine", () => {
+  test("one line for every body, the taker named once when anything was found", () => {
+    const empty = { creature: "Wolf", items: [], gp: 0 };
+    assert.equal(lootAllLine([{ creature: "Goblin 1", items: [], gp: 3 }, empty], "Mira"), "Goblin 1 carried: 3 gp; Wolf carried: nothing of value → Mira");
+    assert.equal(lootAllLine([empty], "Mira"), "Wolf carried: nothing of value");
   });
 });

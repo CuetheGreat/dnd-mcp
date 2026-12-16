@@ -1,5 +1,5 @@
 /**
- * Covers the sync behavior index.ts's encounter_apply_damage/encounter_heal/next_turn handlers
+ * Covers the sync behavior index.ts's apply_damage/heal/next_turn handlers
  * implement: when a combatant is a persisted character, damage/healing/condition-ticking applied
  * inside an Encounter must also be applied to the real Character and saved; an ad-hoc combatant's
  * own state changes independently, with no characterStore write at all. Uses the real handler
@@ -15,9 +15,12 @@ import { Character, tickConditionsList } from "./character.js";
 import { save, loadOrThrow, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
 import {
+  applyDamage as routedDamage,
   applyEncounterDamage as applyDamage,
+  changeCondition,
   endTurn as endTurnAndTick,
   healInEncounter as heal,
+  healTarget,
   syncEncounterCombatant,
 } from "./encounterService.js";
 
@@ -60,24 +63,15 @@ function asCombatant(character: Character, overrides: Partial<Combatant> = {}): 
   };
 }
 
-// Mirrors index.ts's character_take_damage handler (post-fix, with the
-// syncEncounterHpAndConditions call).
+// apply_damage/heal on a saved character name, through the real routed functions.
 function characterTakeDamage(encounter: Encounter | null, name: string, amount: number) {
-  const character = loadOrThrow(name);
-  character.takeDamage(amount);
-  save(character);
-  syncEncounterCombatant(encounter, character);
-  return character;
+  routedDamage(encounter, name, amount);
+  return loadOrThrow(name);
 }
 
-// Mirrors index.ts's character_heal handler (post-fix, with the
-// syncEncounterHpAndConditions call).
 function characterHeal(encounter: Encounter | null, name: string, amount: number) {
-  const character = loadOrThrow(name);
-  character.heal(amount);
-  save(character);
-  syncEncounterCombatant(encounter, character);
-  return character;
+  healTarget(encounter, name, amount);
+  return loadOrThrow(name);
 }
 
 // Mirrors index.ts's character_death_save handler.
@@ -89,32 +83,25 @@ function characterDeathSave(encounter: Encounter | null, name: string) {
   return { character, result };
 }
 
-// Mirrors index.ts's character_add_condition handler.
+// add_condition/remove_condition, through the real routed function.
 function characterAddCondition(
   encounter: Encounter | null,
   name: string,
   condition: string,
   options?: { level?: number; roundsRemaining?: number },
 ) {
-  const character = loadOrThrow(name);
-  character.addCondition(condition, options);
-  save(character);
-  syncEncounterCombatant(encounter, character);
-  return character;
+  changeCondition(encounter, name, condition, { add: true, ...options });
+  return loadOrThrow(name);
 }
 
-// Mirrors index.ts's character_remove_condition handler.
 function characterRemoveCondition(
   encounter: Encounter | null,
   name: string,
   condition: string,
   options?: { levels?: number },
 ) {
-  const character = loadOrThrow(name);
-  character.removeCondition(condition, options);
-  save(character);
-  syncEncounterCombatant(encounter, character);
-  return character;
+  changeCondition(encounter, name, condition, { add: false, ...options });
+  return loadOrThrow(name);
 }
 
 describe("encounter damage/heal syncing to a persisted character", () => {
@@ -176,8 +163,8 @@ describe("encounter damage/heal syncing to a persisted character", () => {
   });
 });
 
-describe("character_take_damage/character_heal syncing to an active encounter", () => {
-  test("character_take_damage updates the active encounter's cached combatant hp", () => {
+describe("apply_damage/heal syncing to an active encounter", () => {
+  test("apply_damage updates the active encounter's cached combatant hp", () => {
     const character = makePersistedCharacter("Nott");
     const encounter = new Encounter([asCombatant(character)]);
 
@@ -187,7 +174,7 @@ describe("character_take_damage/character_heal syncing to an active encounter", 
     assert.equal(encounter.combatants[0].hp, 3);
   });
 
-  test("character_heal updates the active encounter's cached combatant hp", () => {
+  test("heal updates the active encounter's cached combatant hp", () => {
     const character = makePersistedCharacter("Nott");
     character.takeDamage(8);
     save(character);
@@ -221,7 +208,7 @@ describe("character_take_damage/character_heal syncing to an active encounter", 
 });
 
 describe("condition-mutating tools syncing to an active encounter", () => {
-  test("character_add_condition updates the active encounter's cached combatant conditions", () => {
+  test("add_condition updates the active encounter's cached combatant conditions", () => {
     const character = makePersistedCharacter("Nott");
     const encounter = new Encounter([asCombatant(character)]);
 
@@ -230,7 +217,7 @@ describe("condition-mutating tools syncing to an active encounter", () => {
     assert.deepEqual(encounter.combatants[0].conditions, [{ name: "Poisoned" }]);
   });
 
-  test("character_remove_condition updates the active encounter's cached combatant conditions", () => {
+  test("remove_condition updates the active encounter's cached combatant conditions", () => {
     const character = makePersistedCharacter("Nott");
     character.addCondition("Poisoned");
     save(character);
@@ -241,7 +228,7 @@ describe("condition-mutating tools syncing to an active encounter", () => {
     assert.deepEqual(encounter.combatants[0].conditions, []);
   });
 
-  test("dropping a combatant to 0 hp via character_take_damage mid-round adds Unconscious to the snapshot immediately", () => {
+  test("dropping a combatant to 0 hp via apply_damage mid-round adds Unconscious to the snapshot immediately", () => {
     const character = makePersistedCharacter("Nott");
     const encounter = new Encounter([asCombatant(character)]);
 
@@ -251,7 +238,7 @@ describe("condition-mutating tools syncing to an active encounter", () => {
     assert.equal(encounter.combatants[0].hp, 0);
   });
 
-  test("dropping a combatant to 0 hp via encounter_apply_damage's persisted branch adds Unconscious to the snapshot immediately", () => {
+  test("dropping a combatant to 0 hp via apply_damage's persisted branch adds Unconscious to the snapshot immediately", () => {
     const character = makePersistedCharacter("Nott");
     const encounter = new Encounter([asCombatant(character)]);
 
@@ -260,7 +247,7 @@ describe("condition-mutating tools syncing to an active encounter", () => {
     assert.deepEqual(encounter.combatants[0].conditions, [{ name: "Unconscious" }]);
   });
 
-  test("healing a downed combatant via character_heal clears Unconscious on the snapshot immediately", () => {
+  test("healing a downed combatant via heal clears Unconscious on the snapshot immediately", () => {
     const character = makePersistedCharacter("Nott");
     character.takeDamage(10);
     save(character);
@@ -271,7 +258,7 @@ describe("condition-mutating tools syncing to an active encounter", () => {
     assert.deepEqual(encounter.combatants[0].conditions, []);
   });
 
-  test("healing a downed combatant via encounter_heal's persisted branch clears Unconscious on the snapshot immediately", () => {
+  test("healing a downed combatant via heal's persisted branch clears Unconscious on the snapshot immediately", () => {
     const character = makePersistedCharacter("Nott");
     character.takeDamage(10);
     save(character);
@@ -321,7 +308,7 @@ describe("condition-mutating tools syncing to an active encounter", () => {
     assert.equal(loadOrThrow("Nott").hasCondition("Poisoned"), true);
   });
 
-  test("does not touch an ad-hoc combatant's own conditions -- encounter_add_condition/encounter_remove_condition remain the only way to set them", () => {
+  test("does not touch an ad-hoc combatant's own conditions -- add_condition keeps them on the combatant", () => {
     const encounter = new Encounter([
       { name: "Goblin", hp: 7, maxHp: 7, ac: 12, initiative: 5, isPersistedCharacter: false, xp: 50 },
     ]);
@@ -389,7 +376,7 @@ describe("next_turn's condition-ticking sync", () => {
   });
 });
 
-describe("encounter_heal on a dead persisted character", () => {
+describe("heal on a dead persisted character", () => {
   test("throws and changes neither the saved character nor the combatant", () => {
     const character = makePersistedCharacter("Fallen Sync");
     character.takeDamage(10);

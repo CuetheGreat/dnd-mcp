@@ -104,6 +104,12 @@ export function lootLine(loot: { creature: string; items: LootedItem[]; gp: numb
   return `${loot.creature} carried: ${things.length > 0 ? things.join(", ") : "nothing of value"}${lootedBy && things.length > 0 ? ` → ${lootedBy}` : ""}`
 }
 
+/** loot_creature target "all": "Goblin 1 carried: Scimitar, 3 gp; Goblin 2 carried: nothing of value → Thorn". */
+export function lootAllLine(bodies: { creature: string; items: LootedItem[]; gp: number }[], lootedBy?: string): string {
+  const gotAnything = bodies.some(b => b.items.length > 0 || b.gp > 0)
+  return bodies.map(b => lootLine(b)).join("; ") + (lootedBy && gotAnything ? ` → ${lootedBy}` : "")
+}
+
 /** "Stash (rolled): 85 gp; A jade hairpin carved as a coiled river eel (25 gp); Cloak of Billowing (common magic item) → Thorn". */
 export function hoardLine(hoard: { size: string; sizeRolled: boolean; gp: number; valuables: { name: string }[]; items: LootedItem[] }, takenBy?: string): string {
   const things = [...(hoard.gp > 0 ? [`${hoard.gp} gp`] : []), ...hoard.valuables.map(v => v.name), ...hoard.items.map(lootedItemText)]

@@ -138,7 +138,7 @@ interface ConditionEffect {
  * disadvantage roles, auto-fail saves -- is materially unchanged from the 2024 rules). Frightened
  * is deliberately absent: its only effects are conditioned on the fear source being within line of
  * sight, which this class can't evaluate, so it stays tracked-only. Charmed is likewise tracked-only
- * (see `character_add_condition`'s description) -- its charmer-identity restriction needs a
+ * (see `add_condition`'s description) -- its charmer-identity restriction needs a
  * relationship model `Character` doesn't have. Deafened's own effect (auto-fail a hearing-based
  * check) IS mechanized below, unlike Charmed/Frightened.
  */

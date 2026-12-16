@@ -7,8 +7,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { CompanionDispatchSession } from "./companionDispatch.js"
 import { conversationOptionsSchema, sceneBlockSchema } from "./conversation.js"
-import { type Campaign, type Quest } from "./campaign.js"
-import { randomCampaignSeed, randomCampaignSeeds, seedPicks, type SeedPreview } from "./campaignSeed.js"
+import { type Campaign } from "./campaign.js"
+import { randomCampaignSeeds, seedPicks, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
@@ -37,13 +37,16 @@ import {
 import { askOracle, oracleCandidates } from "./oracle.js"
 import { type Encounter, suggestEncounterDifficulty } from "./encounter.js"
 import {
-  applyEncounterDamage,
+  applyDamage,
   castSpell,
-  concentrationText,
+  changeCondition,
+  checkFightCombatants,
+  endEncounterNotes,
+  healTarget,
+  lootAllCombatants,
   assertOwnTurn,
   attackOnTurn,
   checkTurnCost,
-  defenseAgainst,
   loadEncounterSnapshot,
   encounterAttack,
   withSavedEncounter,
@@ -60,7 +63,6 @@ import {
   PARTY_DEFEATED_GUIDANCE,
   endEncounterLogText,
   endTurn,
-  healInEncounter,
   initiativeModifier,
   markDefeatedNPCs,
   partyCombatantFilter,
@@ -96,7 +98,7 @@ import {
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
 import { HOMEBREW_KINDS, type HomebrewKind, addHomebrew, armorInput, backgroundInput, isCharacterKind, itemInput, monsterInput, removeHomebrew, speciesInput, subclassInput, weaponInput } from "./homebrew.js"
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hoardLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hoardLine, hpText, lootAllLine, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
 import { rollEncounter, rollNPC } from "./randomTables.js"
 import { TEMPOS, afterFight, encounterClockView, newClock } from "./encounterClock.js"
 import { encounterCheckPicks, runEncounterCheck } from "./threats.js"
@@ -112,6 +114,12 @@ function withCampaign<T>(fn: (campaign: Campaign) => T): T {
   const result = fn(campaign)
   saveCampaign(campaign)
   return result
+}
+
+/** upsert_*'s remove: true takes the name alone, so a stray field can't look like an update that was ignored. */
+function assertRemoveOnly(fields: Record<string, unknown>): void {
+  const extra = Object.keys(fields).filter(key => fields[key] !== undefined)
+  if (extra.length > 0) throw new Error(`remove: true takes only the name; drop ${extra.join(", ")}.`)
 }
 
 /** A result for a roll or state change: a readable line to show the player (see summary.ts), then the full JSON. */
@@ -158,16 +166,16 @@ const server = new McpServer(
       "PACING: this is a turn-based conversation, not a story written in one pass. After narrating a scene, an NPC's lines, or the outcome of " +
         "one action, stop and wait for the player. In combat, stop at every turn of a character the player controls; monster and NPC turns may " +
         "resolve back to back until the next player decision. Never decide what the player's character does, says or feels. Log events " +
-        "(add_log_entry, update_quest, ...) after the player's choice is known, not before.",
+        "(add_log_entry, upsert_quest, ...) after the player's choice is known, not before.",
       "",
       "DICE: every random or mechanical outcome comes from a tool, never from you. Tools that roll return a one-line result first " +
         "(\"d20 14 + 5 = 19 vs AC 15 → hit, 7 damage\"): show that line to the player, then narrate it.",
       "",
-      "TOOLS: Combat -- start_encounter, then encounter_attack for each attack (it reads AC, rolls, and applies damage), cast_spell for a character's spell (slots, concentration, saves), next_turn to " +
-        "advance, get_encounter for state; a downed hero's turn is character_death_save; end_encounter awards XP. award_xp pays XP for wins that " +
-        "weren't fights (a bypassed fight, a milestone, a hard social win). Characters -- character_* " +
-        "for checks, saves, damage and healing outside combat, conditions, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
-        "add_/update_ quest, npc (give NPCs a motive) and location; add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
+      "TOOLS: Combat -- start_encounter (fromCheck: true runs the last encounter_check fight), then encounter_attack for each attack (it reads AC, rolls, and applies damage), cast_spell for a character's spell (slots, concentration, saves), next_turn to " +
+        "advance, get_encounter for state; a downed hero's turn is character_death_save; loot_creature target: \"all\" searches the bodies; end_encounter awards XP (its chaosDelta and logText replace set_campaign_chaos and add_log_entry calls). award_xp pays XP for wins that " +
+        "weren't fights (a bypassed fight, a milestone, a hard social win). apply_damage, heal, add_condition and remove_condition take a combatant or a saved character, in a fight or not. Characters -- character_* " +
+        "for checks, saves, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
+        "upsert_quest, upsert_npc (give NPCs a motive) and upsert_location (remove: true deletes); add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
         "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them; encounter_check at each travel watch, exploration turn or rest decides whether a wandering encounter happens. A yes/no " +
         "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
         "party lost control, -1 if they held it).",
@@ -181,9 +189,9 @@ const server = new McpServer(
       "or verify that one ran. If unavailable, unsafe to isolate, timed out, or invalid, report the failure and " +
       "offer direct DM roleplay or waiting; obtain the player's choice. Never pretend a dispatch occurred. " +
       "For each player message call conversation_begin to choose at most two relevant speakers (direct address wins). " +
-      "Use companion_dispatch_prepare, dispatch, then companion_dispatch_complete in that order for each chosen speaker. " +
+      "Use companion_dispatch_prepare (or conversation_begin's scene/task for the first speaker), dispatch, then companion_dispatch_complete in that order for each chosen speaker. " +
       "Review dialogue for agency and secrets BEFORE completing; accepted public lines enter the next speaker's packet. " +
-      "Use conversation_render for a short scene with DM narration, named companion dialogue and actual roll results. " +
+      "Use conversation_render (or companion_dispatch_complete render: true after the last speaker) for a short scene with DM narration, named companion dialogue and actual roll results. " +
       "Relay its markdown and stop for player input. Use second-person narration; never invent the player's words/actions. " +
       "No automatic round-robin chorus or repeated 'What do you do?' prompt. Rules questions get direct rules answers. " +
       "Agents return intent only; the DM checks player agency and resolves all mechanics. Never dispatch a player character.",
@@ -447,12 +455,18 @@ const companionDispatch = new CompanionDispatchSession()
 
 server.registerTool("conversation_begin", {
   title: "Plan the next conversational scene",
-  description: "Begin one short response to the player's latest message. Select up to two relevantCompanions in supplied relevance order; addressedTo takes precedence. Empty relevance means silence. Rules questions and unresolved player actions select none. Combat selects only the active encounter's current actor. recentExchange must contain only public lines all selected companions heard. Replaces the prior scene and invalidates outstanding dispatch. Use delivery:dm only after the player chose direct-DM fallback, with fallbackConfirmed:true. Do not begin another scene to bypass the speaking budget before player input (except replanning after resolving their action).",
-  inputSchema: conversationOptionsSchema.omit({ actingCharacter: true }),
-}, async options => {
+  description: "Begin one short response to the player's latest message. Select up to two relevantCompanions in supplied relevance order; addressedTo takes precedence. Empty relevance means silence. Rules questions and unresolved player actions select none. Combat selects only the active encounter's current actor. recentExchange must contain only public lines all selected companions heard. Replaces the prior scene and invalidates outstanding dispatch. Use delivery:dm only after the player chose direct-DM fallback, with fallbackConfirmed:true. Do not begin another scene to bypass the speaking budget before player input (except replanning after resolving their action). Pass scene and task (and visibleTargets) to get the first speaker's dispatch packet in the same call, as companion_dispatch_prepare returns it.",
+  inputSchema: conversationOptionsSchema.omit({ actingCharacter: true }).extend({
+    scene: z.string().min(1).max(12000).optional().describe("With task: also prepare the first selected speaker's packet, as companion_dispatch_prepare would (facts that companion knows, never secrets)"),
+    task: z.string().min(1).max(2000).optional(),
+    visibleTargets: z.array(z.string().min(1).max(200)).max(100).default([]),
+  }),
+}, async ({ scene, task, visibleTargets, ...options }) => {
+  if ((scene === undefined) !== (task === undefined)) throw new Error("Pass scene and task together to prepare the first packet, or neither.")
   const roster = options.mode === "rules" ? [] : resolvePartyCharacters(loadCampaign().partyMembers).resolved.map(member => member.character)
   const actingCharacter = options.mode === "combat" ? (assertEncounterActive(currentEncounter), currentEncounter.getCurrentTurn().name) : undefined
-  return json(companionDispatch.beginConversation(roster, { ...options, actingCharacter }))
+  const first = scene !== undefined && task !== undefined ? { scene, task, visibleTargets } : undefined
+  return json(companionDispatch.beginWithPacket(roster, { ...options, actingCharacter }, first))
 })
 
 server.registerTool("conversation_record_line", {
@@ -491,13 +505,18 @@ server.registerTool("companion_dispatch_prepare", {
 
 server.registerTool("companion_dispatch_complete", {
   title: "Validate a host agent result or report dispatch failure",
-  description: "Consume a pending request exactly once. Before submitting, review the dialogue for player agency, hidden knowledge and invented outcomes; accepted dialogue enters the next speaker's public context. Supply the agent's response exactly as it returned it, or failure with the actual unavailable/timeout/error reason. Validates structure and identity, NOT proof of execution or natural-language legality. Only submit a response from an isolated, tool-free agent you actually launched; the DM must re-check current state and player agency before resolving anything. Invalid replies require an explicit fallback choice.",
+  description: "Consume a pending request exactly once. Before submitting, review the dialogue for player agency, hidden knowledge and invented outcomes; accepted dialogue enters the next speaker's public context. Supply the agent's response exactly as it returned it, or failure with the actual unavailable/timeout/error reason. Validates structure and identity, NOT proof of execution or natural-language legality. Only submit a response from an isolated, tool-free agent you actually launched; the DM must re-check current state and player agency before resolving anything. Invalid replies require an explicit fallback choice. render: true with blocks also renders the scene, as conversation_render would, once no other speaker is left.",
   inputSchema: z.object({
     requestId: z.string().uuid(), response: z.unknown().optional(),
     failure: z.string().trim().min(1).optional(),
+    render: z.literal(true).optional().describe("Also render the scene (as conversation_render) when the reply is accepted and no other speaker is left"),
+    blocks: z.array(sceneBlockSchema).min(1).max(12).optional().describe("With render: the scene blocks, as conversation_render takes them"),
   }).strict(),
-}, async ({ requestId, response, failure }) =>
-  json(failure ? companionDispatch.fail(requestId, failure) : companionDispatch.complete(requestId, response)))
+}, async ({ requestId, response, failure, render, blocks }) => {
+  if (!!render !== (blocks !== undefined)) throw new Error("Pass render: true and blocks together, or neither.")
+  if (failure) return json(companionDispatch.fail(requestId, failure))
+  return json(render ? companionDispatch.completeAndRender(requestId, response, blocks) : companionDispatch.complete(requestId, response))
+})
 
 server.registerTool(
   "roll",
@@ -1089,61 +1108,44 @@ server.registerTool(
 )
 
 server.registerTool(
-  "character_take_damage",
+  "apply_damage",
   {
-    title: "Apply damage to a character",
+    title: "Apply damage to a character or combatant",
     description:
-      "Load a saved character, reduce their hp (clamped at 0), and save the result. Temp hp absorbs damage first. A hit on a character already at 0 hp adds a failed death save (two on a critical); damage at or past max hp after reaching 0 kills outright (5e massive damage).",
+      "Reduce hp (clamped at 0). The name is a combatant of the current fight (persisted or ad-hoc) or, with no fight or outside it, a saved character. " +
+      "A saved character goes through their sheet's rules: temp hp absorbs damage first, a hit at 0 hp adds a failed death save (two on a critical), damage at or past max hp after reaching 0 kills outright (5e massive damage), " +
+      "and damageType is halved by their item/trait resistances. For a monster, damageType applies its stat block's resistance, vulnerability or immunity to that type. " +
+      "A conditional entry (e.g. \"from nonmagical weapons\") is reported, not applied: decide it and pass the adjusted amount without damageType.",
     inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
+      name: z.string().describe("A combatant in the current fight, or a saved character"),
       amount: z.number().int().min(0).describe("Amount of damage to apply"),
       critical: z
         .boolean()
         .default(false)
         .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
-      damageType: z.string().trim().min(3).optional().describe('Damage type, e.g. "fire": halved (rounded down) when the character resists it through an equipped item or a trait'),
+      damageType: z.string().trim().min(3).optional().describe('Damage type, e.g. "fire": scaled by the target\'s own defenses against it (a saved character\'s item/trait resistances; a monster\'s exact-type stat-block resistance, vulnerability or immunity). Pass the raw amount: don\'t halve it yourself'),
     }).strict(),
   },
   async ({ name, amount, critical, damageType }) => {
-    const character = loadOrThrow(name)
-    const resistedBy = damageType ? character.resistanceSource(damageType) : undefined
-    const newHP = character.takeDamage(amount, { critical, damageType })
-    saveAndSync(character)
-    return reply(hpText(character.name, newHP, character.maxHP) + (resistedBy ? ` (${damageType} resisted: ${resistedBy})` : "") + concentrationText(character), {
-      name: character.name,
-      ...(resistedBy ? { resistedBy } : {}),
-      hp: newHP,
-      maxHP: character.maxHP,
-      tempHP: character.tempHP,
-      deathSaveFailures: character.deathSaveFailures,
-      isDead: character.isDead(),
-    })
+    const { line, data } = applyDamage(currentEncounter, name, amount, { critical, damageType })
+    return reply(line, data)
   },
 )
 
 server.registerTool(
-  "character_heal",
+  "heal",
   {
-    title: "Heal a character",
+    title: "Heal a character or combatant",
     description:
-      "Load a saved character, increase their hp (clamped at maxHP), and save the result.",
+      "Increase hp (clamped at max hp). The name is a combatant of the current fight (persisted or ad-hoc) or a saved character; a saved character's sheet is healed and saved either way.",
     inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
+      name: z.string().describe("A combatant in the current fight, or a saved character"),
       amount: z.number().int().min(0).describe("Amount to heal"),
     }).strict(),
   },
   async ({ name, amount }) => {
-    const character = loadOrThrow(name)
-    const newHP = character.heal(amount)
-    saveAndSync(character)
-    return reply(hpText(character.name, newHP, character.maxHP), {
-      name: character.name,
-      hp: newHP,
-      maxHP: character.maxHP,
-      tempHP: character.tempHP,
-      deathSaveFailures: character.deathSaveFailures,
-      isDead: character.isDead(),
-    })
+    const { line, data } = healTarget(currentEncounter, name, amount)
+    return reply(line, data)
   },
 )
 
@@ -1183,13 +1185,14 @@ server.registerTool(
 )
 
 server.registerTool(
-  "character_add_condition",
+  "add_condition",
   {
-    title: "Add a condition to a character",
+    title: "Add a condition to a character or combatant",
     description:
-      "Load a saved character, add an active condition (e.g. \"Prone\", \"Poisoned\") by name, and save. Mechanically enforced by character_ability_check/character_attack/character_take_damage/character_heal (advantage/disadvantage, auto-fail saves, auto-crit, Exhaustion's cumulative penalty).",
+      "Add an active condition (e.g. \"Prone\", \"Poisoned\") by name. The name is a combatant of the current fight or a saved character: a saved character gets it on their sheet (and in the fight, if they're in it), an ad-hoc/monster combatant keeps it on itself. " +
+      "Mechanically enforced by character_ability_check, character_attack, encounter_attack, apply_damage and heal (advantage/disadvantage, auto-fail saves, auto-crit, Exhaustion's cumulative penalty).",
     inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
+      name: z.string().describe("A combatant in the current fight, or a saved character"),
       condition: z.string().describe('Condition name, e.g. "Poisoned"'),
       level: z
         .number()
@@ -1206,25 +1209,22 @@ server.registerTool(
         .min(1)
         .max(100)
         .optional()
-        .describe("Optional duration in rounds (1-100). Omit for an indefinite condition (removed explicitly)."),
+        .describe("Optional duration in rounds (1-100), ticked by next_turn. Omit for an indefinite condition (removed explicitly)."),
     }).strict(),
   },
   async ({ name, condition, level, roundsRemaining }) => {
-    const conditionData = findCondition(condition) as { name: string }
-    const character = loadOrThrow(name)
-    character.addCondition(conditionData.name, { level, roundsRemaining })
-    saveAndSync(character)
-    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
+    const { line, data } = changeCondition(currentEncounter, name, condition, { add: true, level, roundsRemaining })
+    return reply(line, data)
   },
 )
 
 server.registerTool(
-  "character_remove_condition",
+  "remove_condition",
   {
-    title: "Remove a condition from a character",
-    description: "Load a saved character, remove an active condition by name, and save.",
+    title: "Remove a condition from a character or combatant",
+    description: "Remove an active condition by name from a combatant of the current fight or a saved character, routed as add_condition.",
     inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
+      name: z.string().describe("A combatant in the current fight, or a saved character"),
       condition: z.string().describe('Condition name, e.g. "Poisoned"'),
       levels: z
         .number()
@@ -1237,11 +1237,8 @@ server.registerTool(
     }).strict(),
   },
   async ({ name, condition, levels }) => {
-    const conditionData = findCondition(condition) as { name: string }
-    const character = loadOrThrow(name)
-    character.removeCondition(conditionData.name, { levels })
-    saveAndSync(character)
-    return reply(conditionsText(character.name, character.conditions), { name, conditions: character.conditions })
+    const { line, data } = changeCondition(currentEncounter, name, condition, { add: false, levels })
+    return reply(line, data)
   },
 )
 
@@ -1264,7 +1261,7 @@ server.registerTool(
   {
     title: "Grant temporary hit points to a character",
     description:
-      "Load a saved character, grant temporary hit points, and save. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Absorbed by character_take_damage/character_attack damage before real hp.",
+      "Load a saved character, grant temporary hit points, and save. Doesn't stack additively -- takes the higher of the current and new value, per 5e's rule. Absorbed by apply_damage/character_attack damage before real hp.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       amount: z.number().int().min(0).max(100).describe("Amount of temporary hit points to grant"),
@@ -1725,14 +1722,19 @@ server.registerTool(
       "When a player searches a body: rolls what this creature was carrying -- the armor its stat block lists, the weapons it attacks " +
       "with (and their ammunition), coins by challenge rating, and a small chance of a magic item, or, now and then, a worthless keepsake (beasts carry nothing). During a fight, target is a downed " +
       "combatant, searched once only: loot before end_encounter. A living creature can't be looted this way -- that's a Sleight of Hand " +
-      "check. With no fight active, target is an SRD monster name (nothing records that it was searched). Pass lootedBy to put the items " +
+      "check. target: \"all\" searches every downed, unsearched creature in the fight at once. With no fight active, target is an SRD monster name (nothing records that it was searched). Pass lootedBy to put the items " +
       "and coins straight onto that character's sheet. Returns a line to show the player.",
     inputSchema: z.object({
-      target: z.string().describe("A downed combatant in the current fight, or an SRD monster name when no fight is active"),
+      target: z.string().describe('A downed combatant in the current fight, "all" for every downed one, or an SRD monster name when no fight is active'),
       lootedBy: z.string().optional().describe("Saved character who takes the loot (items into inventory, coins into gold)"),
     }).strict(),
   },
   async ({ target, lootedBy }) => {
+    if (target === "all") {
+      assertEncounterActive(currentEncounter)
+      const bodies = lootAllCombatants(currentEncounter, lootedBy)
+      return reply(lootAllLine(bodies, lootedBy), { bodies, ...(lootedBy ? { lootedBy } : {}) })
+    }
     let loot: CreatureLoot & { note?: string }
     if (currentEncounter) {
       loot = lootCombatant(currentEncounter, target, lootedBy)
@@ -1924,7 +1926,12 @@ server.registerTool(
               ),
           }),
         )
+        .default([])
         .describe("Combatants entering the encounter"),
+      fromCheck: z
+        .boolean()
+        .default(false)
+        .describe("Add the group the last encounter_check fight rolled (\"Goblin 1\", \"Goblin 2\", ... on team enemies), in addition to `combatants`. Used once; requires an active campaign. Combine with includeParty."),
       includeParty: z
         .boolean()
         .default(false)
@@ -1933,11 +1940,16 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ combatants, includeParty }) => {
-    const effectiveCombatants = expandCombatantsWithParty(combatants, includeParty, includeParty ? loadCampaign() : null)
+  async ({ combatants, fromCheck, includeParty }) => {
+    const campaign = fromCheck || includeParty ? loadCampaign() : null
+    const checked = fromCheck ? checkFightCombatants(campaign!.encounterClock?.lastFight) : []
+    const effectiveCombatants = expandCombatantsWithParty([...checked, ...combatants], includeParty, includeParty ? campaign : null)
     currentEncounter = startEncounter(currentEncounter, effectiveCombatants)
-    // Any fight, rolled or staged, resets the wandering-encounter danger and starts its lull.
-    if (campaignExists()) withCampaign(campaign => { campaign.encounterClock = afterFight(campaign.encounterClock ?? newClock()) })
+    // Any fight, rolled or staged, resets the wandering-encounter danger and starts its lull; a used check fight is spent.
+    if (campaignExists()) withCampaign(campaign => {
+      campaign.encounterClock = afterFight(campaign.encounterClock ?? newClock())
+      if (fromCheck) delete campaign.encounterClock.lastFight
+    })
     return reply(turnSummary(currentEncounter), {
             round: currentEncounter.round,
             combatants: currentEncounter.combatants,
@@ -1970,7 +1982,7 @@ server.registerTool(
     _meta: ENCOUNTER_VIEW,
     title: "Advance to the next turn",
     description:
-      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see encounter_add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
+      "Advance the current encounter to the next combatant's turn, ticking the timed conditions of the combatant whose turn just ended. For a persisted character, this calls Character.tickConditions() and saves the result (also ticking tempHP's own expiry). For an ad-hoc/monster combatant, it ticks the Combatant's own conditions list directly (see add_condition), since there's no persisted character backing them. The response includes currentTurn, combatOver, and `upcoming` -- the next few turns computed with the real turn logic. Turn order skips dead characters and downed monsters, but a persisted character at 0 hp who isn't dead still gets a turn: on it, call character_death_save (unless they're stable -- 3 successes -- which needs no roll), then next_turn.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -1983,36 +1995,6 @@ server.registerTool(
             turnIndex: currentEncounter.turnIndex,
             currentTurn: currentEncounter.getCurrentTurn(),
             upcoming: currentEncounter.upcomingTurns(),
-            combatOver: currentEncounter.isCombatOver(),
-            version: currentEncounter.version,
-          })
-  },
-)
-
-server.registerTool(
-  "encounter_apply_damage",
-  {
-    title: "Apply damage to a combatant in the current encounter",
-    description:
-      "Reduce a combatant's hp in the current encounter (clamped at 0). For a persisted character this goes through character_take_damage's rules (temp hp, death-save failures at 0 hp, massive damage, and damageType halved by the character's item/trait resistances); for a monster, damageType applies its stat block's resistance, vulnerability or immunity to that type. A conditional entry (e.g. \"from nonmagical weapons\") is reported, not applied: decide it and pass the adjusted amount without damageType.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the combatant"),
-      amount: z.number().int().min(0).describe("Amount of damage to apply"),
-      critical: z
-        .boolean()
-        .default(false)
-        .describe("Whether the hit was a critical. Only matters for a character already at 0 hp: a critical counts as two failed death saves instead of one."),
-      damageType: z.string().trim().min(3).optional().describe('Damage type, e.g. "fire": scaled by the target\'s own defenses against it (a saved character\'s item/trait resistances; a monster\'s exact-type stat-block resistance, vulnerability or immunity). Pass the raw amount: don\'t halve it yourself'),
-    }).strict(),
-  },
-  async ({ name, amount, critical, damageType }) => {
-    assertEncounterActive(currentEncounter)
-    const conditional = damageType ? defenseAgainst(currentEncounter.combatantNamed(name), damageType).conditional : undefined
-    const updatedCombatant = applyEncounterDamage(currentEncounter, name, amount, { critical, damageType })
-    const note = conditional ? ` (not applied, DM's call: ${updatedCombatant.name} has "${conditional}")` : ""
-    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp) + note + concentrationText(updatedCombatant), {
-            ...(conditional ? { conditionalDefense: conditional } : {}),
-            ...updatedCombatant,
             combatOver: currentEncounter.isCombatOver(),
             version: currentEncounter.version,
           })
@@ -2226,7 +2208,7 @@ server.registerTool(
   {
     _meta: VIEW_ONLY,
     title: "Adjust a combatant's HP (encounter view)",
-    description: "Used by the encounter view's HP buttons; the DM should use encounter_attack, encounter_apply_damage or encounter_heal instead.",
+    description: "Used by the encounter view's HP buttons; the DM should use encounter_attack, apply_damage or heal instead.",
     inputSchema: z.object({ name: z.string(), delta: z.number().int().describe("Negative for damage, positive for healing") }).strict(),
   },
   async ({ name, delta }) => {
@@ -2241,7 +2223,7 @@ server.registerTool(
   {
     _meta: VIEW_ONLY,
     title: "Toggle a combatant's condition (encounter view)",
-    description: "Used by the encounter view's condition chips; the DM should use encounter_add_condition or character_add_condition instead.",
+    description: "Used by the encounter view's condition chips; the DM should use add_condition or remove_condition instead.",
     inputSchema: z.object({ name: z.string(), condition: z.string() }).strict(),
   },
   async ({ name, condition }) => {
@@ -2252,100 +2234,11 @@ server.registerTool(
 )
 
 server.registerTool(
-  "encounter_heal",
-  {
-    title: "Heal a combatant in the current encounter",
-    description:
-      "Increase a combatant's hp in the current encounter (clamped at maxHp).",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the combatant"),
-      amount: z.number().int().min(0).describe("Amount to heal"),
-    }).strict(),
-  },
-  async ({ name, amount }) => {
-    assertEncounterActive(currentEncounter)
-
-    const updatedCombatant = healInEncounter(currentEncounter, name, amount)
-
-    return reply(hpText(updatedCombatant.name, updatedCombatant.hp, updatedCombatant.maxHp), {
-            ...updatedCombatant,
-            combatOver: currentEncounter.isCombatOver(),
-            version: currentEncounter.version,
-          })
-  },
-)
-
-server.registerTool(
-  "encounter_add_condition",
-  {
-    title: "Add a condition to an ad-hoc combatant in the current encounter",
-    description:
-      "Add an active condition (e.g. \"Prone\", \"Poisoned\") by name to an ad-hoc/monster combatant in the current encounter, mechanized the same way character_attack reads a target's conditions via targetName. Throws for a persisted character -- use character_add_condition for those instead, which next_turn/targetName already keep synced onto this same combatant.",
-    inputSchema: z.object({
-      combatantName: z.string().describe("Name of the combatant in the active encounter"),
-      condition: z.string().describe('Condition name, e.g. "Poisoned"'),
-      level: z
-        .number()
-        .int()
-        .min(1)
-        .max(6)
-        .optional()
-        .describe(
-          'Only meaningful for "Exhaustion": the level to add (default 1). Stacks onto an existing Exhaustion level, capped at 6.',
-        ),
-      roundsRemaining: z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
-        .optional()
-        .describe("Optional duration in rounds (1-100). Omit for an indefinite condition (removed explicitly)."),
-    }).strict(),
-  },
-  async ({ combatantName, condition, level, roundsRemaining }) => {
-    assertEncounterActive(currentEncounter)
-    const conditionData = findCondition(condition) as { name: string }
-    const combatant = currentEncounter.addCondition(combatantName, conditionData.name, {
-      level,
-      roundsRemaining,
-    })
-    return reply(conditionsText(combatantName, combatant.conditions), { combatantName, conditions: combatant.conditions })
-  },
-)
-
-server.registerTool(
-  "encounter_remove_condition",
-  {
-    title: "Remove a condition from an ad-hoc combatant in the current encounter",
-    description:
-      "Remove an active condition by name from an ad-hoc/monster combatant in the current encounter. Throws for a persisted character -- use character_remove_condition for those instead.",
-    inputSchema: z.object({
-      combatantName: z.string().describe("Name of the combatant in the active encounter"),
-      condition: z.string().describe('Condition name, e.g. "Poisoned"'),
-      levels: z
-        .number()
-        .int()
-        .min(1)
-        .optional()
-        .describe(
-          'Only meaningful for "Exhaustion": reduce the level by this amount instead of removing it entirely, dropping the condition once the level falls below 1. Omit to remove the condition outright.',
-        ),
-    }).strict(),
-  },
-  async ({ combatantName, condition, levels }) => {
-    assertEncounterActive(currentEncounter)
-    const conditionData = findCondition(condition) as { name: string }
-    const combatant = currentEncounter.removeCondition(combatantName, conditionData.name, { levels })
-    return reply(conditionsText(combatantName, combatant.conditions), { combatantName, conditions: combatant.conditions })
-  },
-)
-
-server.registerTool(
   "encounter_set_zone",
   {
     title: "Declare a combatant's position in the current encounter",
     description:
-      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field, so there's no restriction like encounter_add_condition's. encounter_attack treats a target in \"melee\" as within 5 ft of the attacker (Prone advantage, auto-crits on Paralyzed/Unconscious) unless its withinFiveFeet is passed; character_attack ignores zones. A zone persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
+      "Declare a combatant's zone (\"melee\"/\"near\"/\"far\") relative to whoever's turn it is right now. Works for any combatant, persisted or ad-hoc -- zone has no Character-side field. encounter_attack treats a target in \"melee\" as within 5 ft of the attacker (Prone advantage, auto-crits on Paralyzed/Unconscious) unless its withinFiveFeet is passed; character_attack ignores zones. A zone persists until re-declared -- it is NOT automatically re-anchored to the new active combatant as turns advance, so re-call this both when a combatant's position actually changes AND after the turn moves on to someone else, if the zone should still mean something relative to them.",
     inputSchema: z.object({
       combatantName: z.string().describe("Name of the combatant in the active encounter"),
       zone: z.enum(["melee", "near", "far"]).describe("The combatant's declared position"),
@@ -2363,7 +2256,7 @@ server.registerTool(
   {
     title: "Check a target's resistance to a damage type",
     description:
-      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any), or for a saved character from its equipped items and traits (resistance only; resistantDetail names the source). encounter_attack and encounter_apply_damage (with damageType) already apply both kinds themselves -- a monster's exact-type entries, never a conditional one -- so don't adjust their damage again. The booleans here are a best-effort substring match and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual SRD text. Use this outside those tools, e.g. to set character_attack's vulnerable/resistant/immune flags; it only reports.",
+      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any), or for a saved character from its equipped items and traits (resistance only; resistantDetail names the source). encounter_attack and apply_damage (with damageType) already apply both kinds themselves -- a monster's exact-type entries, never a conditional one -- so don't adjust their damage again. The booleans here are a best-effort substring match and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual SRD text. Use this outside those tools, e.g. to set character_attack's vulnerable/resistant/immune flags; it only reports.",
     inputSchema: z.object({
       targetName: z.string().describe("Name of the combatant to check"),
       damageType: z.string().min(3).describe('Damage type, e.g. "fire"'),
@@ -2380,20 +2273,23 @@ server.registerTool(
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters (down ones, at 0 HP but alive, included). partyDefeated: true means every party member is down: follow its guidance. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer update_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. Afterwards consider set_campaign_chaos (+1 if the fight went badly for the party, -1 if they controlled it). " +
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters (down ones, at 0 HP but alive, included). partyDefeated: true means every party member is down: follow its guidance. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer upsert_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. chaosDelta (+1 if the fight went badly for the party, -1 if they controlled it) and logText (how the fight actually went) save the set_campaign_chaos and add_log_entry calls. " +
       "spoils: true rolls the fight's treasure from its difficulty (medium a pocket, hard a stash, deadly a hoard; easier fights leave none) and " +
       "returns a line to show the player; don't also call generate_hoard for the same fight.",
     inputSchema: z.object({
       spoils: z.boolean().default(false).describe("Roll the fight's treasure from its difficulty, as generate_hoard does"),
       spoilsTo: z.string().optional().describe("With spoils: the saved character who takes the coins, valuables and items"),
+      chaosDelta: z.union([z.literal(-1), z.literal(1)]).optional().describe("Change the campaign's chaos by this (kept within 1-9): +1 if the party lost control, -1 if they held it"),
+      logText: z.string().trim().min(1).optional().describe("A campaign log entry on how the fight went, added after the baseline one"),
     }).strict(),
   },
-  async ({ spoils: rollSpoils, spoilsTo }) => {
+  async ({ spoils: rollSpoils, spoilsTo, chaosDelta, logText }) => {
     assertEncounterActive(currentEncounter)
     const encounter = currentEncounter
     // Load the campaign before paying anyone: a corrupt campaign file must fail before any XP is written, and
     // clearing the encounter before any XP is saved means a later failure can't be retried into a second payout.
     const campaign = campaignExists() ? loadCampaign() : null
+    if (!campaign && (chaosDelta !== undefined || logText)) throw new Error("chaosDelta and logText need an active campaign.")
     const { total, xpEach, survivors: survivingCharacters, down, partyDefeated, readyToLevel, spoils } = endEncounterRewards(encounter, {
       partyMembers: campaign?.partyMembers,
       beforeSave: () => (currentEncounter = null),
@@ -2402,9 +2298,11 @@ server.registerTool(
     })
 
     let defeatedNPCs: string[] = []
+    let notes = {}
     if (campaign) {
       defeatedNPCs = markDefeatedNPCs(encounter, campaign)
       campaign.addLogEntry(endEncounterLogText(encounter, total, defeatedNPCs, partyCombatantFilter(encounter, campaign.partyMembers)))
+      notes = endEncounterNotes(campaign, { chaosDelta, logText })
       saveCampaign(campaign)
     }
 
@@ -2417,6 +2315,7 @@ server.registerTool(
       defeatedNPCs,
       ...(readyToLevel.length > 0 ? { readyToLevel } : {}),
       ...(spoils ? { spoils } : {}),
+      ...notes,
     }
     return spoils?.hoard ? reply(hoardLine(spoils.hoard, spoilsTo), data) : json(data)
   },
@@ -2526,7 +2425,7 @@ server.registerTool(
       "On a fight it rolls a lighter-than-planned group (pass type, an SRD monster type, to fit the place), a 2d6 reaction and a distance: play the reaction, " +
       "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. Always pass type for the place. " +
       "Otherwise a d8 picks what turns up: quiet, signs (traces of signsOf -- the next fight is those creatures), a hazard or a discovery (build the scene from prompt; " +
-      "a discovery's treasure comes from generate_hoard only when searched), a stranger (voice them; add_npc if they matter), or a story thread: an active threat " +
+      "a discovery's treasure comes from generate_hoard only when searched), a stranger (voice them; upsert_npc if they matter), or a story thread: an active threat " +
       "escalates a stage, reaches its climax, or -- when none is left -- a successor threat is added to the campaign. Play every result; none is filler. " +
       "Wanderers carry only what loot_creature finds on the bodies; if the party sneaks or talks past one, award_xp. Every call changes the campaign, so never reroll.",
     inputSchema: z.object({
@@ -2570,7 +2469,7 @@ server.registerTool(
   {
     title: "Roll a random NPC",
     description:
-      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking, a quirk, a virtue, a flaw, a temperament, a look, how hard they chase the want (drive), their mood right now, and how they react when attacked, bribed, threatened, betrayed or flattered. Voice the manner, don't quote it; let the flaw show in what they do; open with the mood and the look; when the party applies pressure, play the rolled reaction. For a walk-on extra, the look and manner are enough. If they matter beyond this scene, add_npc them (the want makes a good motive).",
+      "Roll a stranger instead of inventing one: a name, an occupation, something they want, a manner of speaking, a quirk, a virtue, a flaw, a temperament, a look, how hard they chase the want (drive), their mood right now, and how they react when attacked, bribed, threatened, betrayed or flattered. Voice the manner, don't quote it; let the flaw show in what they do; open with the mood and the look; when the party applies pressure, play the rolled reaction. For a walk-on extra, the look and manner are enough. If they matter beyond this scene, upsert_npc them (the want makes a good motive).",
     inputSchema: z.object({}).strict(),
   },
   async () => {
@@ -2674,7 +2573,7 @@ server.registerTool(
       "Browse the hand-authored lore library, one page at a time: names plus a one-sentence summary. Kinds: npc, location, quest_hook, " +
       "bbeg (villains and calamities, with GM-only true goals and escalation stages), campaign_seed (premises to start a campaign from -- " +
       "pass a seed's name as start_campaign's seedId). These are reusable templates, separate from the live campaign: to bring an NPC or " +
-      "location into the story, add it with add_npc/add_location.",
+      "location into the story, add it with upsert_npc/upsert_location.",
     inputSchema: z.object({
       kind: z.enum(LORE_KINDS).describe("Which part of the library"),
       limit: z.number().int().min(1).max(100).default(20).describe("Entries per page"),
@@ -2698,32 +2597,22 @@ server.registerTool(
 )
 
 server.registerTool(
-  "lore_random_seed",
-  {
-    title: "Pick a random campaign seed",
-    description: "Pick a random premise from the campaign seed gallery, for a player who wants the DM to choose.",
-    inputSchema: z.object({}).strict(),
-  },
-  async () => {
-    const seed = randomCampaignSeed(loadRecentPicks().seeds)
-    rememberPicks(seedPicks([seed.id]))
-    return json(seed)
-  },
-)
-
-server.registerTool(
   "lore_seed_choices",
   {
     title: "Offer the player random campaign premises",
     description:
-      "Pick `count` (default 5) different campaign seeds at random and ask the player to choose one, through a form where the client supports it. Returns the chosen seedId to pass to start_campaign, or, if the player can't or doesn't pick, the choices' ids and teasers to read out in chat. Call again for a fresh set.",
+      "Pick `count` (default 5) different campaign seeds at random and ask the player to choose one, through a form where the client supports it. Returns the chosen seedId to pass to start_campaign, or, if the player can't or doesn't pick, the choices' ids and teasers to read out in chat. Call again for a fresh set. " +
+      "count: 1 asks nothing: it returns one random seed, for a player who wants the DM to choose.",
     inputSchema: z.object({
-      count: z.number().int().min(2).max(10).optional().describe("How many premises to offer. Default 5."),
+      count: z.number().int().min(1).max(10).optional().describe("How many premises to offer. Default 5; 1 picks one for the player."),
     }).strict(),
   },
   async ({ count }) => {
     const choices = randomCampaignSeeds(count ?? 5, Math.random, loadRecentPicks().seeds)
     rememberPicks(seedPicks(choices.map(c => c.id)))
+    if (choices.length === 1) {
+      return json({ asked: false, seedId: choices[0].id, seed: choices[0], next: "Call start_campaign with this seedId and a campaign name." })
+    }
     const picked = await askSeedChoice(choices)
     if (picked) {
       return json({ asked: true, seedId: picked.id, teaser: picked.teaser, next: "Call start_campaign with this seedId and a campaign name." })
@@ -2970,74 +2859,43 @@ server.registerTool(
 )
 
 server.registerTool(
-  "add_quest",
+  "upsert_quest",
   {
-    title: "Add a quest",
-    description: "Add a new quest to the campaign.",
+    title: "Add, update or remove a quest",
+    description:
+      "Write a quest in the campaign's live record. A name not yet tracked creates the quest (notes required; status defaults to active; escalationStages optional, for a quest that escalates if left unchecked). " +
+      "An existing name updates only the fields given. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range. " +
+      "A quest with a progress track (a MacGuffin's) can't be completed or failed until its milestones are all marked: pass milestone: true when the party makes real headway (finds a piece, learns a truth, beats a seeker to it). " +
+      "remove: true deletes the quest (name only).",
     inputSchema: z.object({
       name: z.string().describe("Name of the quest"),
-      status: questStatusSchema.default("active"),
-      notes: z.string().default("").describe("Any notes about the quest"),
+      status: questStatusSchema.optional(),
+      notes: z.string().optional().describe("Notes about the quest. Required to create one."),
       escalationStages: z
         .array(z.string())
         .optional()
         .describe(
-          "Ordered stages describing how this quest escalates if left unchecked. Optional -- most quests have no escalation arc.",
+          "Creation only: ordered stages describing how this quest escalates if left unchecked. Most quests have no escalation arc.",
         ),
-    }).strict(),
-  },
-  async ({ name, status, notes, escalationStages }) => {
-    return withCampaign(campaign => {
-      const quest: Quest = { name, status, notes }
-      if (escalationStages?.length) {
-        quest.escalationStages = escalationStages
-        quest.escalationStage = 1
-      }
-      campaign.addQuest(quest)
-      return json(quest)
-    })
-  },
-)
-
-server.registerTool(
-  "update_quest",
-  {
-    title: "Update a quest",
-    description:
-      "Update fields on an existing quest in the campaign's live record. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range. " +
-      "A quest with a progress track (a MacGuffin's) can't be completed or failed until its milestones are all marked: pass milestone: true when the party makes real headway (finds a piece, learns a truth, beats a seeker to it).",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the quest"),
-      status: questStatusSchema.optional(),
-      notes: z.string().optional().describe("Updated notes about the quest"),
       escalationStage: z
         .number()
         .int()
         .optional()
         .describe("1-indexed position in the quest's escalationStages the campaign has reached"),
-      milestone: z.literal(true).optional().describe("Mark one milestone on the quest's progress track"),
+      milestone: z.literal(true).optional().describe("Mark one milestone on an existing quest's progress track"),
+      remove: z.literal(true).optional().describe("Remove the quest instead"),
     }).strict(),
   },
-  async ({ name, status, notes, escalationStage, milestone }) => {
+  async ({ name, remove, ...fields }) => {
+    if (remove) {
+      assertRemoveOnly(fields)
+      withCampaign(campaign => campaign.removeQuest(name))
+      return json({ name, removed: true })
+    }
     return json(withCampaign(campaign => {
-      if (milestone) campaign.markMilestone(name)
-      return campaign.updateQuest(name, { status, notes, escalationStage })
+      const { created, quest } = campaign.upsertQuest(name, fields)
+      return { created, ...quest }
     }))
-  },
-)
-
-server.registerTool(
-  "remove_quest",
-  {
-    title: "Remove a quest",
-    description: "Remove a quest from the campaign's live record.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the quest"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    withCampaign(campaign => campaign.removeQuest(name))
-    return json({ name, removed: true })
   },
 )
 
@@ -3049,14 +2907,16 @@ const shopStockSchema = z.array(
 )
 
 server.registerTool(
-  "add_npc",
+  "upsert_npc",
   {
-    title: "Add an NPC",
-    description: "Add a new NPC to the campaign's live record.",
+    title: "Add, update or remove an NPC",
+    description:
+      "Write an NPC in the campaign's live record. A name not yet tracked creates the NPC (description and disposition required; give them a motive). " +
+      "An existing name updates only the fields given. shop makes the NPC a vendor for buy_item, or replaces their stock. remove: true deletes the NPC (name only).",
     inputSchema: z.object({
       name: z.string().describe("Name of the NPC"),
-      description: z.string().describe("Who they are"),
-      disposition: z.string().describe("How they feel about the party"),
+      description: z.string().optional().describe("Who they are. Required to create one."),
+      disposition: z.string().optional().describe("How they feel about the party. Required to create one."),
       motive: z.string().optional().describe("What they want -- gives them a reason to push back instead of agreeing to everything"),
       lastSeen: z.string().optional().describe("Where/when they were last seen"),
       statBlock: z
@@ -3066,14 +2926,22 @@ server.registerTool(
       shop: shopStockSchema
         .optional()
         .describe(
-          "Makes this NPC a vendor with this stock. Stock is infinite/always-available -- buy_item never decrements it.",
+          "This NPC's shop stock (replacing any they had), making them a vendor. Stock is infinite/always-available -- buy_item never decrements it.",
         ),
+      remove: z.literal(true).optional().describe("Remove the NPC instead"),
     }).strict(),
   },
-  async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
-    if (shop) validateShopStock(shop)
-    withCampaign(campaign => campaign.addNPC({ name, description, disposition, motive, lastSeen, statBlock, shop }))
-    return json({ name, description, disposition, motive, lastSeen, statBlock, shop })
+  async ({ name, remove, ...fields }) => {
+    if (remove) {
+      assertRemoveOnly(fields)
+      withCampaign(campaign => campaign.removeNPC(name))
+      return json({ name, removed: true })
+    }
+    if (fields.shop) validateShopStock(fields.shop)
+    return json(withCampaign(campaign => {
+      const { created, npc } = campaign.upsertNPC(name, fields)
+      return { created, ...npc }
+    }))
   },
 )
 
@@ -3116,51 +2984,11 @@ server.registerTool(
 )
 
 server.registerTool(
-  "update_npc",
-  {
-    title: "Update an NPC",
-    description: "Update fields on an existing NPC in the campaign's live record.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the NPC"),
-      description: z.string().optional(),
-      disposition: z.string().optional(),
-      motive: z.string().optional(),
-      lastSeen: z.string().optional(),
-      statBlock: z.string().optional(),
-      shop: shopStockSchema
-        .optional()
-        .describe(
-          "Replaces this NPC's shop stock, or adds one to make them a vendor. Stock is infinite/always-available -- buy_item never decrements it.",
-        ),
-    }).strict(),
-  },
-  async ({ name, description, disposition, motive, lastSeen, statBlock, shop }) => {
-    if (shop) validateShopStock(shop)
-    return json(withCampaign(campaign => campaign.updateNPC(name, { description, disposition, motive, lastSeen, statBlock, shop })))
-  },
-)
-
-server.registerTool(
-  "remove_npc",
-  {
-    title: "Remove an NPC",
-    description: "Remove an NPC from the campaign's live record.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the NPC"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    withCampaign(campaign => campaign.removeNPC(name))
-    return json({ name, removed: true })
-  },
-)
-
-server.registerTool(
   "buy_item",
   {
     title: "Buy an item from a vendor NPC",
     description:
-      "Load the campaign's vendor NPC (an NPC with shop stock, set via add_npc/update_npc) and a saved character, charge the character gold for a listed item at its listed price, add the item to their inventory (unequipped, no bonuses), and save. Vendor stock is infinite -- buying never depletes it. Throws if the NPC isn't found, has no shop stock, doesn't sell that item, or the character can't afford it.",
+      "Load the campaign's vendor NPC (an NPC with shop stock, set via upsert_npc's shop) and a saved character, charge the character gold for a listed item at its listed price, add the item to their inventory (unequipped, no bonuses), and save. Vendor stock is infinite -- buying never depletes it. Throws if the NPC isn't found, has no shop stock, doesn't sell that item, or the character can't afford it.",
     inputSchema: z.object({
       characterName: z.string().describe("Name of the buying character"),
       npcName: z.string().describe("Name of the vendor NPC"),
@@ -3235,50 +3063,28 @@ server.registerTool(
 )
 
 server.registerTool(
-  "add_location",
+  "upsert_location",
   {
-    title: "Add a location",
-    description: "Add a new location to the campaign's live record.",
+    title: "Add, update or remove a location",
+    description:
+      "Write a location in the campaign's live record. A name not yet tracked creates it (description required); an existing name updates only the fields given. remove: true deletes it (name only).",
     inputSchema: z.object({
       name: z.string().describe("Name of the location"),
-      description: z.string().describe("What it's like"),
+      description: z.string().optional().describe("What it's like. Required to create one."),
       notes: z.string().optional().describe("Anything worth remembering about it"),
+      remove: z.literal(true).optional().describe("Remove the location instead"),
     }).strict(),
   },
-  async ({ name, description, notes }) => {
-    withCampaign(campaign => campaign.addLocation({ name, description, notes }))
-    return json({ name, description, notes })
-  },
-)
-
-server.registerTool(
-  "update_location",
-  {
-    title: "Update a location",
-    description: "Update fields on an existing location in the campaign's live record.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the location"),
-      description: z.string().optional(),
-      notes: z.string().optional(),
-    }).strict(),
-  },
-  async ({ name, description, notes }) => {
-    return json(withCampaign(campaign => campaign.updateLocation(name, { description, notes })))
-  },
-)
-
-server.registerTool(
-  "remove_location",
-  {
-    title: "Remove a location",
-    description: "Remove a location from the campaign's live record.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the location"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    withCampaign(campaign => campaign.removeLocation(name))
-    return json({ name, removed: true })
+  async ({ name, remove, ...fields }) => {
+    if (remove) {
+      assertRemoveOnly(fields)
+      withCampaign(campaign => campaign.removeLocation(name))
+      return json({ name, removed: true })
+    }
+    return json(withCampaign(campaign => {
+      const { created, location } = campaign.upsertLocation(name, fields)
+      return { created, ...location }
+    }))
   },
 )
 
