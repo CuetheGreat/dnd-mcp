@@ -15,6 +15,8 @@ export interface LoreNPC {
   name: string
   description: string
   disposition: string
+  /** What they openly want (set for every BBEG's minion). */
+  motive?: string
   /** An SRD monster index (see srd.ts) to use if this NPC ever needs mechanical stats. */
   statBlock?: string
 }
@@ -43,6 +45,8 @@ export interface LoreBBEG {
   disposition: string
   /** An SRD monster index (see srd.ts) for its mechanical/combat form. */
   statBlock?: string
+  /** What it openly wants and can be seen pursuing -- never the trueGoal. */
+  motive?: string
   /** The real scheme behind the public-facing description -- GM-facing, not player-facing. */
   trueGoal: string
   /** Name of a LoreQuestHook that introduces this BBEG's plot. */

@@ -1,6 +1,7 @@
 [
   {
     "name": "The Empty Seat",
+    "mood": "grim",
     "description": "With {villain} gone, the power they held is up for grabs, and three would-be heirs are already sharpening knives.",
     "escalation": [
       "Rival claimants start buying swords and favors; small violence breaks out at markets and crossroads.",
@@ -11,6 +12,7 @@
   },
   {
     "name": "What Was Kept Locked Away",
+    "mood": "eerie",
     "description": "{villain} was keeping something worse sealed up for their own use. Without them, the seals are failing.",
     "escalation": [
       "Animals flee the old stronghold, wells near it turn bitter, and dreams of a locked door spread through nearby towns.",
@@ -21,6 +23,7 @@
   },
   {
     "name": "The Unpaid Debt",
+    "mood": "bittersweet",
     "description": "{villain} owed a great deal to someone powerful, and that creditor now expects the people who ended them to settle it.",
     "escalation": [
       "A polite emissary arrives with a ledger and a smile, asking who will be honoring {villain}'s obligations.",
@@ -31,6 +34,7 @@
   },
   {
     "name": "The Faithful Remnant",
+    "mood": "grim",
     "description": "Not everyone who followed {villain} did it for coin. The true believers survived, and they have made the fallen a martyr.",
     "escalation": [
       "Graffiti, shrines and whispered names appear where {villain} once ruled; sympathizers turn up in unexpected places.",
@@ -41,6 +45,7 @@
   },
   {
     "name": "The Hungry Neighbor",
+    "mood": "grim",
     "description": "{villain} was the only thing keeping a stronger outside power from marching in. That deterrent is gone.",
     "escalation": [
       "Scouts and 'traders' from beyond the border start mapping roads, fords and garrisons.",
@@ -51,6 +56,7 @@
   },
   {
     "name": "The Broken Bargain",
+    "mood": "eerie",
     "description": "{villain} held a pact with a patron from beyond, and the patron considers the contract transferred to whoever ended it.",
     "escalation": [
       "Omens shadow the party: mirrors show the wrong faces, and animals will not look at them.",
@@ -61,6 +67,7 @@
   },
   {
     "name": "The Price of Victory",
+    "mood": "bittersweet",
     "description": "The fight against {villain} broke something: a dam, a ward, a trade route, a harvest. The damage is still spreading.",
     "escalation": [
       "Shortages begin; prices rise, and tempers with them.",
@@ -71,6 +78,7 @@
   },
   {
     "name": "The Spoils War",
+    "mood": "funny",
     "description": "{villain}'s hoard, lands and secrets are unguarded, and every scavenger, guild and adventuring company is racing to claim them.",
     "escalation": [
       "Rival treasure-seekers arrive in numbers and start following the party's trail.",

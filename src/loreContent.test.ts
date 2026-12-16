@@ -1,0 +1,64 @@
+import { describe, test } from "node:test"
+import assert from "node:assert/strict"
+import fs from "fs"
+import path from "path"
+import { fileURLToPath } from "url"
+
+/** Content lint for the lore tables the random generators roll on: motives, table sizes and mood tags. */
+const lore = (file: string) => JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore", file), "utf-8"))
+const bbegs: { name: string; motive?: string; trueGoal: string; minions: string[] }[] = lore("bbegs.json")
+const npcs: { name: string; motive?: string }[] = lore("npcs.json")
+const npcTables = lore("npc-tables.json")
+const encounterTables: Record<"hazards" | "discoveries", { text: string; mood: string }[]> = lore("encounter-tables.json")
+const aftermathFile = lore("aftermath.json")
+// Either shape: a bare list, or { aftermath, villainWon }.
+const aftermath: { name: string; mood?: string }[] = Array.isArray(aftermathFile) ? aftermathFile : Object.values(aftermathFile).flat() as { name: string; mood?: string }[]
+const { moods: MOODS, moodsByTone } = lore("mcguffin-tables.json") as { moods: string[]; moodsByTone: Record<string, string[]> }
+
+const unique = (items: string[], label: string) => assert.equal(new Set(items).size, items.length, `${label} has duplicate entries`)
+
+describe("lore content", () => {
+  test("every BBEG has a short public motive that isn't its true goal", () => {
+    for (const b of bbegs) {
+      assert.ok(b.motive && b.motive.trim().length > 10, `${b.name} needs a motive`)
+      assert.notEqual(b.motive, b.trueGoal, b.name)
+      assert.ok(b.motive.split(/\s+/).length <= 20, `${b.name}'s motive is over 20 words`)
+    }
+    unique(bbegs.map(b => b.motive!), "BBEG motives")
+  })
+
+  test("every minion NPC has a motive", () => {
+    const byName = new Map(npcs.map(n => [n.name, n]))
+    for (const name of new Set(bbegs.flatMap(b => b.minions))) {
+      assert.ok(byName.get(name)?.motive?.trim(), `minion ${name} needs a motive in npcs.json`)
+    }
+  })
+
+  test("the NPC and hoard tables are big enough not to repeat in a few rolls", () => {
+    const sizes: Record<string, number> = { manners: 30, quirks: 30, drives: 30, firstNames: 80, surnames: 50 }
+    for (const [key, min] of Object.entries(sizes)) {
+      assert.ok(npcTables[key].length >= min, `${key} should have at least ${min} rows`)
+      unique(npcTables[key], key)
+    }
+    const valuables: Record<string, string[]> = lore("loot-tables.json").hoard.valuables
+    for (const band of ["10", "25"]) assert.ok(valuables[band].length >= 10, `${band} gp valuables should have at least 10`)
+    unique(Object.values(valuables).flat(), "hoard valuables")
+  })
+
+  test("hazards, discoveries and aftermath carry a valid mood, enough for every tone", () => {
+    for (const [kind, rows] of Object.entries(encounterTables)) {
+      for (const row of rows) assert.ok(MOODS.includes(row.mood), `${kind}: "${row.text}" has mood ${row.mood}`)
+      unique(rows.map(r => r.text), kind)
+      for (const [tone, moods] of Object.entries(moodsByTone)) {
+        for (const mood of moods) assert.ok(rows.filter(r => r.mood === mood).length >= 3, `${kind} needs 3+ ${mood} rows (${tone})`)
+      }
+    }
+    for (const a of aftermath) assert.ok(a.mood && MOODS.includes(a.mood), `aftermath ${a.name} has mood ${a.mood}`)
+  })
+
+  test("no names from published settings", () => {
+    const banned = ["Weave", "Nine Hells", "Feywild", "Shadowfell", "Astral Sea", "Faerûn", "Faerun", "Sigil", "Avernus", "Baator", "Spelljammer", "Ravenloft", "Eberron"]
+    const text = JSON.stringify([bbegs.map(b => b.motive), npcs.map(n => n.motive), npcTables, encounterTables, aftermath])
+    for (const name of banned) assert.ok(!text.includes(name), `lore mentions ${name}`)
+  })
+})

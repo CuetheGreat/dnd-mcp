@@ -153,6 +153,7 @@
     "name": "Anselm Drury",
     "description": "A bookbinder and occasional forger of official documents, careful to keep the two trades from overlapping in public.",
     "disposition": "Nervous around strangers, meticulous in his work.",
+    "motive": "To pay his debts and keep his side work with official papers quiet.",
     "statBlock": "commoner"
   },
   {
@@ -177,6 +178,7 @@
     "name": "Lord Aldous Fenwick",
     "description": "The regional tax collector, deeply unpopular and always accompanied by two guards he clearly needs.",
     "disposition": "Officious and thin-skinned, quick to threaten legal consequences.",
+    "motive": "To collect every coin of tax owed, and be shown respect while he does it.",
     "statBlock": "noble"
   },
   {
@@ -189,12 +191,14 @@
     "name": "Steward Corwin Hale",
     "description": "Manages the day-to-day business of a noble estate whose lord is rarely seen, and effectively runs it himself.",
     "disposition": "Competent and quietly overworked, resentful of being unacknowledged.",
+    "motive": "To finally get credit for running the estate himself.",
     "statBlock": "noble"
   },
   {
     "name": "Magistrate Elric Vance",
     "description": "Presides over the local court, known for rulings that favor whoever paid the largest bribe last.",
     "disposition": "Outwardly dignified, privately corrupt and easily swayed by coin.",
+    "motive": "To keep his court, his fees and his good name, and keep royal auditors away.",
     "statBlock": "noble"
   },
   {
@@ -261,24 +265,28 @@
     "name": "Deacon Wyle Ashcroft",
     "description": "A church official who has quietly diverted temple funds toward a secretive cause he insists is righteous.",
     "disposition": "Outwardly pious, privately fanatical and willing to lie for his cause.",
+    "motive": "To raise money for a cause he calls holy, and keep the temple's books closed.",
     "statBlock": "cultist"
   },
   {
     "name": "Silas Crook",
     "description": "A master thief who's never been caught, mostly because he's never been suspected -- his day job is respectable.",
     "disposition": "Charming and unassuming, coldly professional once the mask drops.",
+    "motive": "To keep stealing without ever being suspected.",
     "statBlock": "spy"
   },
   {
     "name": "\"Two-Coin\" Nadia",
     "description": "A con artist who runs the same trick under a dozen different names across a dozen different towns.",
     "disposition": "Effortlessly likable, always three steps ahead of her mark.",
+    "motive": "To pull off one big score and never have to run the same trick again.",
     "statBlock": "spy"
   },
   {
     "name": "Rurik the Knife",
     "description": "An assassin for hire who takes contracts through a chain of intermediaries and has never met a client face to face.",
     "disposition": "Cold, methodical, and utterly indifferent to his targets.",
+    "motive": "To finish every contract cleanly and never meet a client face to face.",
     "statBlock": "assassin"
   },
   {
@@ -297,6 +305,7 @@
     "name": "Grix Sootfingers",
     "description": "A goblin pickpocket who's built a small underground network of fellow goblins lifting purses in the market district.",
     "disposition": "Sly and skittish, quick to flee rather than fight.",
+    "motive": "To grow his pickpocket crew and never get caught holding the purse.",
     "statBlock": "goblin"
   },
   {
@@ -315,12 +324,14 @@
     "name": "Dagger Yune",
     "description": "A bounty hunter who tracks fugitives across county lines and isn't particular about bringing them back alive.",
     "disposition": "Businesslike and unsentimental, respects a fair fight.",
+    "motive": "To bring in the bounty, alive or not, and get paid in full.",
     "statBlock": "assassin"
   },
   {
     "name": "Cutter Voss",
     "description": "Leads a street gang that controls a few blocks of the poorer district through intimidation and small-time extortion.",
     "disposition": "Aggressive and territorial, surprisingly protective of the neighborhood he shakes down.",
+    "motive": "To keep his blocks under his thumb and other gangs out.",
     "statBlock": "bandit-captain"
   },
   {
@@ -351,6 +362,7 @@
     "name": "Berserker Ulrik Stormhand",
     "description": "A mercenary from the northern hills who fights for whoever pays best, and terrifies allies almost as much as enemies.",
     "disposition": "Volatile and intense, oddly gentle when not in combat.",
+    "motive": "To get paid well and find a fight worth his time.",
     "statBlock": "berserker"
   },
   {
@@ -363,6 +375,7 @@
     "name": "Warden Nyssa Colt",
     "description": "Runs the town's small jail with an iron routine, and knows the backstory of every prisoner she's ever held.",
     "disposition": "Stern and fair, unimpressed by excuses or bribes.",
+    "motive": "To keep her jail orderly and every prisoner where they belong.",
     "statBlock": "veteran"
   },
   {
@@ -381,6 +394,7 @@
     "name": "Mage Elandra Voss",
     "description": "A hedge wizard offering minor enchantments and identifications for a fee, self-taught and proud of it.",
     "disposition": "Curious and a little scattered, delighted by any new magical puzzle.",
+    "motive": "To prove a self-taught mage can match any wizard with a fancy teacher.",
     "statBlock": "mage"
   },
   {
@@ -393,6 +407,7 @@
     "name": "Loremaster Quillan Frey",
     "description": "Keeper of the town archive, guarding centuries of records most people never bother to read.",
     "disposition": "Precise and territorial about his archive, opens up for genuine scholars.",
+    "motive": "To protect his archive and be the one who solves its oldest puzzles.",
     "statBlock": "commoner"
   },
   {
@@ -411,6 +426,7 @@
     "name": "Enchantress Sable Vey",
     "description": "Enchants jewelry and trinkets with minor magical effects for wealthy clientele, fiercely protective of her techniques.",
     "disposition": "Elegant and businesslike, coldly professional with rivals.",
+    "motive": "To keep her enchanting methods secret and her richest clients loyal.",
     "statBlock": "mage"
   },
   {
@@ -465,6 +481,7 @@
     "name": "Nix Corbin",
     "description": "A contracted spellcaster who fulfills specific magical requests for coin, careful never to ask what the magic will be used for.",
     "disposition": "Detached and transactional, uneasy about his own lack of curiosity.",
+    "motive": "To take paying jobs and never have to ask what the magic is for.",
     "statBlock": "mage"
   },
   {
@@ -531,6 +548,7 @@
     "name": "Old Aggie",
     "description": "A reclusive hermit living at the edge of the marsh, rumored by some children to be a witch, though no one's proven it.",
     "disposition": "Suspicious of visitors, oddly knowledgeable about things she shouldn't know.",
+    "motive": "To be left alone on her patch of marsh.",
     "statBlock": "commoner"
   },
   {
@@ -549,6 +567,7 @@
     "name": "Krogar Deepstone",
     "description": "A duergar merchant who surfaces periodically to trade rare underground minerals for surface goods his kin can't get.",
     "disposition": "Shrewd and humorless, respects a hard bargain over a friendly one.",
+    "motive": "To sell his minerals at the best price and get home with surface goods.",
     "statBlock": "duergar"
   },
   {
@@ -561,6 +580,7 @@
     "name": "Mogra Bloodfist",
     "description": "An orc chieftain who has kept an uneasy peace with nearby settlements, more interested in trade than raiding these days.",
     "disposition": "Blunt and honorable by her own code, quick to punish those who break agreements.",
+    "motive": "To keep trade flowing with the towns and punish anyone who breaks a deal.",
     "statBlock": "orc"
   },
   {

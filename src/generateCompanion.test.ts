@@ -32,7 +32,7 @@ describe("generateCompanion", () => {
       assert.notEqual(character.race, "Human")
       assert.match(character.persona!.quirks!, /, but .+\. Looks: /)
       assert.match(character.persona!.quirks!, /Under pressure -- attacked: .+; flattered: /)
-      assert.match(character.persona!.motivation!, /\((idle wish|steady|driven|obsessed):/)
+      assert.match(character.persona!.motivation!, /\([a-z -]+: [^)]+\)$/)
       assert.ok(formerOccupation)
       assert.ok(exists(character.name))
       assert.ok(campaign.partyMembers.includes(character.name))
