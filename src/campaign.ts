@@ -113,7 +113,6 @@ export interface CampaignArc {
   secrets: string[]
 }
 
-/** An upsert's "not found, and too little to create it" error, naming the closest existing entry. */
 /** Index of the record named `name`: exact first, else ignoring case and spacing ("grash  ironjaw" finds "Grash Ironjaw"). */
 function indexNamed(list: { name: string }[], name: string): number {
   const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ")
@@ -121,6 +120,7 @@ function indexNamed(list: { name: string }[], name: string): number {
   return exact !== -1 ? exact : list.findIndex(r => norm(r.name) === norm(name))
 }
 
+/** An upsert's "not found, and too little to create it" error, naming the closest existing entry. */
 function missing(kind: string, name: string, names: string[], needs: string): Error {
   const near = fuzzyMatch(name, names)
   return new Error(`${kind} "${name}" not found${near ? ` (did you mean "${near}"?)` : ""}. Creating it needs ${needs}.`)
