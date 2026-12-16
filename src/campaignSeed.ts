@@ -4,13 +4,15 @@ import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { uniformPick, type Rng } from "./dice.js"
+import { pickDistinct, uniformPick, type Rng } from "./dice.js"
 import type { CampaignArc, CampaignOptions, NPC, Quest } from "./campaign.js"
-import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, type LoreBBEG } from "./lore.js"
+import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, type LoreBBEG, type LoreSecret } from "./lore.js"
 import { findMonster } from "./srd.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
-import { keepFor, type Pick } from "./recentPicks.js"
+import { keepFor, type Pick, type RecentPicks } from "./recentPicks.js"
+import { mcguffinTables } from "./mcguffin.js"
+import { byMood } from "./encounterClock.js"
 
 export { CAMPAIGN_TONES, type CampaignTone }
 
@@ -25,16 +27,16 @@ interface CampaignSeed {
   currentSummary: string
   /** Names of LoreLocation entries the campaign starts in, before any of the BBEG's own tied locations. */
   startingLocations: string[]
-  /** Name of the LoreBBEG that fills this seed's antagonist slot by default -- see loadCampaignSeed's bbegOverride. */
+  /** The LoreBBEG this seed was written around: always in the villain roll, alongside every BBEG that fits (see seedVillains). */
   bbeg: string
-  /** One of CAMPAIGN_TONES. Optional: an untagged seed just never triggers start_campaign's bbegOverride mismatch warning. */
+  /** One of CAMPAIGN_TONES: picks which villains fit and which complication moods are rolled. */
   tone?: CampaignTone
   /** Why the player's character in particular is involved: a patron, a debt, kin, a bounty. Goes into the quest notes. */
   pcHook: string
   /** The scene-sized event that opens session one. Goes into the first log entry. */
   incitingIncident: string
-  /** DM-only truths about the setting, written for the default BBEG (whose true goal is seeded as its own secret) without naming it; dropped under bbegOverride. */
-  secrets: string[]
+  /** DM-only truths about the setting, true whatever villain is rolled (a villain's own truths live on its bbegs.json entry), each with three clues. */
+  settingSecrets: LoreSecret[]
   /** Two or three leads toward different places or people. Go into the quest notes. */
   openingLeads: string[]
   /** Suggested character levels for one PC, start to finish. Goes into the quest notes. */
@@ -44,9 +46,9 @@ interface CampaignSeed {
 }
 
 /** A seed as the DM browses it with the player: everything but the secrets. */
-export type SeedPreview = Omit<CampaignSeed, "secrets">
+export type SeedPreview = Omit<CampaignSeed, "settingSecrets">
 
-function preview({ secrets: _secrets, ...rest }: CampaignSeed): SeedPreview {
+function preview({ settingSecrets: _secrets, ...rest }: CampaignSeed): SeedPreview {
   return rest
 }
 
@@ -115,15 +117,21 @@ function bbegFitsSeed(seed: CampaignSeed, bbeg: LoreBBEG): boolean {
   return (findMonster(bbeg.statBlock) as { challenge_rating: number }).challenge_rating <= seed.levelRange[1] + 5
 }
 
-/**
- * Rolls a villain for start_campaign's bbegOverride "random": any BBEG that fits the seed, default
- * included. Returns undefined when the roll lands on the default, so its written secrets survive.
- */
-export function rollBBEGForSeed(id: string, rng: Rng = Math.random): string | undefined {
+/** The villains a seed can be rolled with: its default, plus every BBEG that fits it. */
+export function seedVillains(id: string): LoreBBEG[] {
   const seed = findSeed(id)
-  const pool = listBBEGs().filter(b => b.name === seed.bbeg || bbegFitsSeed(seed, b))
-  const pick = uniformPick(pool, rng).name
-  return pick === seed.bbeg ? undefined : pick
+  return listBBEGs().filter(b => b.name === seed.bbeg || bbegFitsSeed(seed, b))
+}
+
+/** Rows whose key wasn't picked recently, or all of them if every one was. */
+const notRecent = <T>(rows: T[], key: (row: T) => string, recent: string[] = []) => {
+  const fresh = rows.filter(r => !recent.includes(key(r)))
+  return fresh.length ? fresh : rows
+}
+
+/** Rolls the seed's villain from seedVillains, skipping villains in `recent` (picked lately, in any campaign) while others remain. */
+export function rollBBEGForSeed(id: string, rng: Rng = Math.random, recent: string[] = []): string {
+  return uniformPick(notRecent(seedVillains(id), b => b.name, recent), rng).name
 }
 
 /** lore_find's view of a seed: no secrets, since it's read while pitching premises to the player. */
@@ -131,42 +139,55 @@ export function findSeedPreview(id: string): SeedPreview {
   return preview(findSeed(id))
 }
 
-/**
- * Resolves just the tone values for a seed and the BBEG that will actually fill its antagonist
- * slot (bbegOverride if given, else the seed's own default) -- loadCampaignSeed's return type has
- * no room for this (it's shaped as Omit<CampaignOptions, "name">, with no seed/BBEG object), so
- * start_campaign calls this alongside loadCampaignSeed to get a value it can compare.
- */
-export function getSeedAndBBEGTone(
-  id: string,
-  bbegOverride?: string,
-): { seedTone?: string; bbegTone?: string } {
-  const seed = findSeed(id)
-  const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
-  return { seedTone: seed.tone, bbegTone: bbeg.tone }
+/** A situational twist that fits any premise (lore/seed-complications.json), rolled onto a seed at start. */
+export interface SeedComplication {
+  name: string
+  text: string
+  /** One of the MacGuffin tables' moods, filtered by the seed's tone through moodsByTone. */
+  mood: string
+}
+
+let complicationRows: SeedComplication[] | undefined
+export function seedComplications(): SeedComplication[] {
+  complicationRows ??= readJson<SeedComplication[]>(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/seed-complications.json"))
+  return complicationRows
+}
+
+/** One or two complications in the tone's moods, skipping recent ones while others remain. */
+export function rollComplications(tone: CampaignTone | undefined, rng: Rng = Math.random, recent: string[] = []): SeedComplication[] {
+  const fitting = byMood(seedComplications(), tone ? mcguffinTables().moodsByTone[tone] : undefined)
+  return pickDistinct(notRecent(fitting, c => c.name, recent), rng() < 0.5 ? 1 : 2, rng)
 }
 
 /**
- * Compares a seed's tone against the tone of the BBEG that will actually fill its antagonist slot
- * (bbegOverride if given, else the seed's own default), returning a human-readable mismatch note
- * when both sides are tagged and differ, or undefined otherwise (nothing to compare, or they
- * match). Lives here rather than inline in index.ts's start_campaign handler per this repo's rule
- * that index.ts is MCP wiring only, with no rolling/rules logic of its own.
+ * start_campaign's roll for a seed: a villain (bbegOverride, if it names one, is taken as is, even off-tone) and
+ * one or two complications, composed by loadCampaignSeed. `picks` are for recentPicks.ts to remember once saved.
  */
-export function getBBEGToneMismatchNote(id: string, bbegOverride?: string): string | undefined {
-  const { seedTone, bbegTone } = getSeedAndBBEGTone(id, bbegOverride)
-  if (seedTone && bbegTone && seedTone !== bbegTone) {
-    return `bbegOverride's tone ("${bbegTone}") differs from seed "${id}"'s tone ("${seedTone}").`
-  }
-  return undefined
+export function rollCampaignSeed(
+  id: string,
+  bbegOverride?: string,
+  rng: Rng = Math.random,
+  recent: RecentPicks = {},
+): { options: Omit<CampaignOptions, "name">; bbeg: string; complications: SeedComplication[]; picks: Pick[] } {
+  const named = bbegOverride && bbegOverride.trim().toLowerCase() !== "random" ? findBBEG(bbegOverride).name : undefined
+  const bbeg = named ?? rollBBEGForSeed(id, rng, recent.villains)
+  const complications = rollComplications(findSeed(id).tone, rng, recent.complications)
+  const picks: Pick[] = [
+    { table: "villains", value: bbeg, keep: keepFor(listBBEGs().length) },
+    ...complications.map(c => ({ table: "complications", value: c.name, keep: keepFor(seedComplications().length) })),
+  ]
+  return { options: loadCampaignSeed(id, bbeg, complications), bbeg, complications, picks }
 }
+
+/** A secret as the campaign stores it: the truth, then its clues in the form the brief strips. */
+export const secretText = (s: LoreSecret) => `${s.text} Clues: ${s.clues.join("; ")}.`
 
 /**
  * Composes a full campaign premise: the seed's setting plus its BBEG (or
- * bbegOverride, to slot a different BBEG into this seed's setting for extra
- * replay variety) -- the BBEG's own NPC record (its true goal as its motive),
- * its minions, an optional companion, its tied locations, the BBEG's true goal
- * plus the seed's secrets as campaign secrets, a quest carrying the hook, the
+ * bbegOverride, the villain rollCampaignSeed picked) -- the BBEG's own NPC
+ * record, its minions, an optional companion, its tied locations, the seed's
+ * setting secrets plus the villain's secrets and true goal as campaign secrets
+ * (clues appended), any rolled complications, a quest carrying the hook, the
  * PC's way in, the opening leads, level range and escalation stages, and a
  * first log entry with the premise, pitch, tone and opening scene, so they
  * survive the first update_campaign_summary.
@@ -174,11 +195,11 @@ export function getBBEGToneMismatchNote(id: string, bbegOverride?: string): stri
 export function loadCampaignSeed(
   id: string,
   bbegOverride?: string,
+  complications: SeedComplication[] = [],
 ): Omit<CampaignOptions, "name"> {
   const seed = findSeed(id)
   const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
-  // Seed secrets were written for the default villain; a swapped-in one brings only its own.
-  const defaultBBEG = bbeg.name === seed.bbeg
+  const complicationText = complications.map(c => `${c.name}: ${c.text}`).join(" ")
   const arc = villainArc(bbeg)
   const companionNPCs: NPC[] = seed.companion ? [{ ...seed.companion, disposition: "friendly" }] : []
   const locations = dedupeByName([...seed.startingLocations.map(findLocation), ...arc.locations])
@@ -194,6 +215,7 @@ export function loadCampaignSeed(
       `Why the PC (offer, don't assert): ${seed.pcHook}`,
       `Opening leads:\n${numbered(seed.openingLeads)}`,
       `Suggested levels for one PC: ${minLevel}-${maxLevel}.`,
+      complications.length ? `Complications: ${complicationText}` : "",
     ].filter(Boolean).join("\n\n"),
   }
 
@@ -201,6 +223,7 @@ export function loadCampaignSeed(
     `Campaign premise (seed ${seed.id}, tone ${seed.tone ?? "untagged"}): ${seed.currentSummary}`,
     `Pitch: ${seed.teaser}`,
     `Opening scene: ${seed.incitingIncident}`,
+    ...(complications.length ? [`Complications: ${complicationText}`] : []),
   ].join("\n")
 
   return {
@@ -208,7 +231,7 @@ export function loadCampaignSeed(
     quests: [quest],
     npcs: dedupeByName([...arc.npcs, ...companionNPCs]),
     locations,
-    secrets: [...arc.secrets, ...(defaultBBEG ? seed.secrets : [])].map(text => ({ text, revealed: false })),
+    secrets: [...seed.settingSecrets.map(secretText), ...arc.secrets].map(text => ({ text, revealed: false })),
     log: [{ timestamp: new Date().toISOString(), text: premise }],
     ...(seed.tone ? { tone: seed.tone } : {}),
   }
@@ -224,7 +247,7 @@ export function levelRangeForCR(cr: number): [number, number] {
 
 /**
  * A villain as a campaign threat: its NPC (public motive; the true goal is only a secret), lieutenants (with their motives), tied places, hook quest with its
- * escalation track (gated by a level range from its CR; a calamity, which isn't fought, gets none here), and its true goal as a secret.
+ * escalation track (gated by a level range from its CR; a calamity, which isn't fought, gets none here), and its own secrets (clues appended) and true goal as secrets.
  */
 export function villainArc(bbeg: LoreBBEG): CampaignArc {
   const hook = findQuestHook(bbeg.hook)
@@ -247,6 +270,6 @@ export function villainArc(bbeg: LoreBBEG): CampaignArc {
         ? { levelRange: levelRangeForCR((findMonster(bbeg.statBlock) as { challenge_rating: number }).challenge_rating) }
         : {}),
     },
-    secrets: [bbeg.trueGoal],
+    secrets: [...(bbeg.secrets ?? []).map(secretText), bbeg.trueGoal],
   }
 }

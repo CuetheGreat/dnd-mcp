@@ -24,7 +24,9 @@ import { isDeepStrictEqual } from "util"
 import { slugifyName } from "./slug.js"
 import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Campaign, RULING_PREFIX, type CampaignOptions } from "./campaign.js"
-import { findSeed, getBBEGToneMismatchNote, loadCampaignSeed, rollBBEGForSeed } from "./campaignSeed.js"
+import { rollCampaignSeed, type SeedComplication } from "./campaignSeed.js"
+import type { Rng } from "./dice.js"
+import type { Pick, RecentPicks } from "./recentPicks.js"
 
 import { dataDir } from "./paths.js"
 
@@ -206,15 +208,17 @@ export function load(): Campaign {
 
 /**
  * start_campaign: creates a new campaign and makes it active, seeded from campaign-seeds.json when
- * seedId is given (bbegOverride swaps in a different BBEG and requires seedId). Refuses a name
- * that's already taken. toneMismatch is a non-blocking note when bbegOverride's tone differs from
- * the seed's. bbegOverride "random" rolls a villain that fits the seed (returned as bbeg).
+ * seedId is given: the villain is rolled from the seed's fitting villains (skipping `recent` ones)
+ * unless bbegOverride names one (it requires seedId), plus one or two complications. Refuses a name
+ * that's already taken. `picks` are the rolled rows, for the caller to remember after the save.
  */
 export function startCampaign(
   name: string,
   seedId?: string,
   bbegOverride?: string,
-): { campaign: Campaign; toneMismatch?: string; bbeg?: string } {
+  rng?: Rng,
+  recent?: RecentPicks,
+): { campaign: Campaign; bbeg?: string; complications?: SeedComplication[]; picks: Pick[] } {
   if (existsNamed(name)) {
     throw new Error(`A campaign named "${name}" already exists.`)
   }
@@ -223,13 +227,15 @@ export function startCampaign(
       "bbegOverride requires seedId -- pass a seedId from lore_list (kind campaign_seed), or omit bbegOverride to start blank.",
     )
   }
-  const random = bbegOverride?.trim().toLowerCase() === "random"
-  if (random) bbegOverride = rollBBEGForSeed(seedId!)
-  const seed = seedId ? loadCampaignSeed(seedId, bbegOverride) : {}
-  const campaign = new Campaign({ name, ...seed })
+  if (!seedId) {
+    const campaign = new Campaign({ name })
+    save(campaign)
+    return { campaign, picks: [] }
+  }
+  const { options, bbeg, complications, picks } = rollCampaignSeed(seedId, bbegOverride, rng, recent)
+  const campaign = new Campaign({ name, ...options })
   save(campaign)
-  const toneMismatch = seedId && bbegOverride ? getBBEGToneMismatchNote(seedId, bbegOverride) : undefined
-  return { campaign, toneMismatch, ...(random ? { bbeg: bbegOverride ?? findSeed(seedId!).bbeg } : {}) }
+  return { campaign, bbeg, complications, picks }
 }
 
 /** switch_campaign: makes a saved campaign active (by its stored name) and returns it. Throws if no campaign has that name. */

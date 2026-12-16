@@ -18,7 +18,25 @@
       "Unchecked, Kell secures a hold over the town's leadership dense enough that he no longer needs the dark to move safely."
     ],
     "archetype": "villain",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "secrets": [
+      {
+        "text": "The family vault at Blackthorn Manor holds an empty coffin carved with Kell's own name and a death date thirty years old.",
+        "clues": [
+          "A mason's old bill for a coffin lid carved with Kell's name",
+          "Dust in the vault broken by one set of boot prints that leads to the empty coffin",
+          "A portrait in the manor attic, forty years old, with Kell's face unchanged"
+        ]
+      },
+      {
+        "text": "Kell keeps a list of every guest he has hosted at Blackthorn Manor, and the ones with no one to miss them are crossed off.",
+        "clues": [
+          "A guest book in the manor library with names struck through in red ink",
+          "A stack of blank dinner invitations on heavy paper in his writing desk",
+          "A coachman who says he drives guests up to the manor but never back down"
+        ]
+      }
+    ]
   },
   {
     "name": "Ashkar Vell",
@@ -43,7 +61,33 @@
       "Unchecked, the entire town's economy and goodwill run through him personally, and questioning him becomes questioning the town's own survival."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "Vell's counting-house holds an account opened in his name sixty years ago, in the same hand as today's entries.",
+        "clues": [
+          "The account book's first page, dated sixty years back, with his signature",
+          "An old woman who remembers a merchant with the same face visiting her mother",
+          "A portrait called Vell's grandfather wearing the rings Vell wears now"
+        ]
+      },
+      {
+        "text": "Vell's reflection arrives a moment late, so he keeps no mirrors anywhere he lives.",
+        "clues": [
+          "A guest's journal describing a reflection that moved after its owner",
+          "A silversmith's bill for taking every mirror out of his house",
+          "A maid who was dismissed for hanging a looking-glass in his hall"
+        ]
+      },
+      {
+        "text": "Everyone whose debt Vell forgives dreams of the same golden hall and wakes grateful.",
+        "clues": [
+          "Two forgiven debtors who describe the same hall down to the floor tiles",
+          "A child's drawing of a gold room with a host who has a cat's face",
+          "A physician's notes on six patients with the same dream"
+        ]
+      }
+    ]
   },
   {
     "name": "Thalos Grimm",
@@ -67,7 +111,25 @@
       "Unchecked, Grimm completes his final ritual and becomes a lich, or raises a force large enough that Hollowmere's dead outnumber the living town above it."
     ],
     "archetype": "villain",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "secrets": [
+      {
+        "text": "The chalk marks Grimm leaves are a preservation rite from a banned treatise, copied out in his own hand.",
+        "clues": [
+          "Grimm's study notes written in the same script as the coffin marks",
+          "A banned book in his library with a pressed nightshade flower marking one page",
+          "Anselm Drury seen buying chalk by the box"
+        ]
+      },
+      {
+        "text": "Anselm Drury has started to doubt Grimm and keeps a record of every rite, meaning to hand it to someone.",
+        "clues": [
+          "Drury's notebook of rite dates, hidden inside a hymnal",
+          "Drury asking a stranger which church still hears confession",
+          "A half-burned letter in Drury's grate, signed but never sent"
+        ]
+      }
+    ]
   },
   {
     "name": "The Whisper",
@@ -93,7 +155,25 @@
       "Unchecked, The Whisper effectively owns every lever of power in town without ever having to hold office or show a face."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "No one has met The Whisper in person: orders pass down a chain of five go-betweens, each knowing only the next.",
+        "clues": [
+          "A message folded under five different wax seals",
+          "Silas Crook admits he only ever meets a tall woman by a well",
+          "Dagger Yune's notes listing a drop, a time and no name"
+        ]
+      },
+      {
+        "text": "The Whisper pays each go-between to watch the one above them, and anyone who asks for the next name up is reported within a day.",
+        "clues": [
+          "Cutter Voss already knows a question the PC asked yesterday",
+          "A ledger in the Umbral Market paying small sums for reports",
+          "Grix Sootfingers burns any paper with a name on it before he sleeps"
+        ]
+      }
+    ]
   },
   {
     "name": "Grash Ironjaw",
@@ -118,7 +198,25 @@
       "Unchecked, Ironjaw fields a single disciplined army large enough to take and actually hold territory instead of raiding it."
     ],
     "archetype": "villain",
-    "tone": "war-epic"
+    "tone": "war-epic",
+    "secrets": [
+      {
+        "text": "Ironjaw drills his warbands from a human military manual taken in a raid two years ago.",
+        "clues": [
+          "A torn page of drill diagrams on a dead raider",
+          "Raiders who shout their orders in Common",
+          "The manual's leather cover in Mogra Bloodfist's tent"
+        ]
+      },
+      {
+        "text": "Krogar Deepstone wants a hold of his own and would break with Ironjaw to get one.",
+        "clues": [
+          "Krogar's warriors paint his mark on their shields, not Ironjaw's",
+          "A hobgoblin envoy who spits when Krogar's name comes up",
+          "A map in the Duskmarch watchtower with one valley marked for Krogar alone"
+        ]
+      }
+    ]
   },
   {
     "name": "Archmage Voltaire Sennes",
@@ -143,7 +241,25 @@
       "Unchecked, the breach outgrows his ability to close it at all, and whatever is on the other side stops needing his permission to stay."
     ],
     "archetype": "villain",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "secrets": [
+      {
+        "text": "Sable Vey has started letting things through the tear on purpose, behind Sennes's back.",
+        "clues": [
+          "A second page of calculations in Sable Vey's handwriting",
+          "A creature from the tear found chained in a cellar near the Convergence",
+          "An apprentice who says Vey works the night watch alone now"
+        ]
+      },
+      {
+        "text": "The tear first opened in a room at the top of the Cracked Spire that appears on none of its plans.",
+        "clues": [
+          "The builder's plans show one floor fewer than the ruin's stair count",
+          "A burned staircase that climbs to empty air",
+          "A line in Sennes's journal saying the room at the top holds"
+        ]
+      }
+    ]
   },
   {
     "name": "Grizelda of the Fen",
@@ -166,7 +282,25 @@
       "Unchecked, a debt comes due against someone the party can't afford to lose, worded so precisely there's no clean way out of it."
     ],
     "archetype": "villain",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "secrets": [
+      {
+        "text": "Grizelda keeps a copy of every bargain in a ledger in her hut, which only appears in the fog.",
+        "clues": [
+          "A torn ledger page in brown ink, with a farmer's name and a price in teeth",
+          "Footprints that walk into the fog and stop",
+          "Old Aggie carrying a heavy book wrapped in oilcloth when she goes out"
+        ]
+      },
+      {
+        "text": "Old Aggie made her own bargain long ago and is working off the price by serving Grizelda.",
+        "clues": [
+          "Aggie's hands are stained green to the wrist",
+          "Aggie flinches whenever a debt is named aloud",
+          "A child's tooth on a string around Aggie's neck"
+        ]
+      }
+    ]
   },
   {
     "name": "Duchess Isolde Marrow",
@@ -189,7 +323,25 @@
       "Unchecked, Marrow consolidates enough quiet control that removing her would collapse the region's entire administration along with her."
     ],
     "archetype": "villain",
-    "tone": "political-intrigue"
+    "tone": "political-intrigue",
+    "secrets": [
+      {
+        "text": "Steward Corwin Hale keeps a second, honest copy of the treasury books as insurance against the Duchess.",
+        "clues": [
+          "Hale's ink-stained fingers on days the treasury is closed",
+          "A locked chest in Hale's quarters that he never brings to the keep",
+          "A clerk says the steward writes every entry twice"
+        ]
+      },
+      {
+        "text": "Half the gems in Marrow's court jewelry are paste, the real stones sold off years ago to cover the shortfall.",
+        "clues": [
+          "A jeweler in a nearby city remembers buying a famous necklace's stones",
+          "The Duchess's emerald looks dull beside candlelight compared with a real one",
+          "Her maid is forbidden to clean the jewelry with anything but a dry cloth"
+        ]
+      }
+    ]
   },
   {
     "name": "The Withering",
@@ -211,7 +363,25 @@
       "Left unchecked, it reaches the scale of the original catastrophe that got it sealed away in the first place, swallowing the region whole."
     ],
     "archetype": "calamity",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "secrets": [
+      {
+        "text": "The Withering spreads faster at night and slows in sunlight.",
+        "clues": [
+          "Stakes set at dusk and dawn show the edge moved further overnight",
+          "Plants at the edge blacken first on their shaded side",
+          "A lantern left on the dead ground at night is gone by morning"
+        ]
+      },
+      {
+        "text": "Metal survives the Withering: coins, nails and tools lie untouched on the dead ground.",
+        "clues": [
+          "A bright horseshoe lying on black ground",
+          "Nails standing in the dust where a fence used to be",
+          "The bell from a lost goat's collar, still shiny"
+        ]
+      }
+    ]
   },
   {
     "name": "The Deep That Waits",
@@ -232,7 +402,25 @@
       "Left unchecked, it fully wakes and does to the current age what it did to Karth Molun -- the region's power centers razed in a single catastrophic night."
     ],
     "archetype": "calamity",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "secrets": [
+      {
+        "text": "The Deep That Waits stirs in a slow rhythm like breathing, and each breath is deeper than the last.",
+        "clues": [
+          "A hanging lamp that sways on the same beat every few minutes",
+          "Water in a shaft that rises and falls on a schedule",
+          "A digger's tally of tremors, with each gap a little longer"
+        ]
+      },
+      {
+        "text": "The people who vanish near its ruins are not dragged off: they walk down on their own, humming.",
+        "clues": [
+          "Boot prints that walk evenly downward with no drag marks",
+          "A missing digger's pack left folded at a shaft mouth",
+          "A rescued digger who keeps humming the same tune and asks to go back"
+        ]
+      }
+    ]
   },
   {
     "name": "Prelate Ashur Vane",
@@ -256,7 +444,25 @@
       "Unchecked, Vane completes the rite and the god's return -- however partial, however wrong -- becomes the town's problem instead of history's footnote."
     ],
     "archetype": "villain",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "secrets": [
+      {
+        "text": "Each blood offering Vane makes at the Cracked Altar turns the daylight the color of ash for a minute, for miles around.",
+        "clues": [
+          "Dried blood worked into the altar's crack",
+          "A shepherd who saw the sky go grey at noon the day his calf went missing",
+          "Deacon Ashcroft's diary, with entries on the same dates"
+        ]
+      },
+      {
+        "text": "Vane was never buried: the tomb in his name in the Ashen Sanctum holds only his robes.",
+        "clues": [
+          "Robes folded in the coffin and no bones",
+          "Deacon Ashcroft visits the empty tomb every week",
+          "A sexton's note on the tomb saying it is not to be opened, by order"
+        ]
+      }
+    ]
   },
   {
     "name": "Corvane Ashlight",
@@ -279,7 +485,25 @@
       "Unchecked, Ashlight finds a way to survive the crown's price and becomes something considerably harder to steal from than a thief."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "The buyer said to have commissioned Ashlight's theft does not exist, and Ashlight invented him to send pursuers the wrong way.",
+        "clues": [
+          "A fence describes the buyer differently every time he tells it",
+          "A forged letter of commission in a handwriting Ashlight once used",
+          "\"Two-Coin\" Nadia laughs when the buyer's name comes up"
+        ]
+      },
+      {
+        "text": "\"Two-Coin\" Nadia carries Ashlight's messages, and she has been selling copies of them to the highest bidder on the side.",
+        "clues": [
+          "The same message turns up with two different buyers",
+          "Nadia wears a ring that matches one from a royal inventory",
+          "A message drop on Arcanum Row with a second, resealed envelope"
+        ]
+      }
+    ]
   },
   {
     "name": "Ashcaller",
@@ -300,7 +524,25 @@
       "Unchecked, Wolfden either signs away half its livelihood or loses a crew too many and finds out how she handles refusal."
     ],
     "archetype": "villain",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "Ashcaller keeps every promise she puts in writing, word for word, and nothing she only says aloud.",
+        "clues": [
+          "A merchant who had a written deal with her, honored to the copper",
+          "A bard's song about a village she lied to by speaking",
+          "Her letters always end asking for a reply in ink"
+        ]
+      },
+      {
+        "text": "Ashcaller lost a mate to hunters long ago, and she will break off any talks if she smells hunter's oil on an envoy.",
+        "clues": [
+          "An old hunter's spear scorched green in Duskwood Thicket",
+          "A trapper says she killed an envoy who wore boiled leather",
+          "Two great skeletons lying side by side in her lair, one with spear marks"
+        ]
+      }
+    ]
   },
   {
     "name": "Chancellor Petra Voss",
@@ -321,7 +563,25 @@
       "Unchecked, Voss's regency becomes the kingdom's new normal, and the real king becomes a problem she has to solve permanently instead of just postpone."
     ],
     "archetype": "villain",
-    "tone": "political-intrigue"
+    "tone": "political-intrigue",
+    "secrets": [
+      {
+        "text": "Steward Corwin Hale signs most of Voss's orders himself and has started keeping copies, in case she ever blames him.",
+        "clues": [
+          "A locked box of orders in Hale's own hand",
+          "Hale's clerk says the steward stays late copying papers",
+          "Two versions of one order with different signatures"
+        ]
+      },
+      {
+        "text": "Voss writes to the absent ruler every week and never sends the letters.",
+        "clues": [
+          "A stack of sealed, undelivered letters in her desk",
+          "Her maid says the chancellor burns nothing but keeps everything",
+          "A courier paid every week to carry nothing"
+        ]
+      }
+    ]
   },
   {
     "name": "Baroness Vesper Thorne",
@@ -342,7 +602,25 @@
       "Unchecked, Thorne finishes what her family started generations ago, and the rival house stops existing in more than name."
     ],
     "archetype": "villain",
-    "tone": "political-intrigue"
+    "tone": "political-intrigue",
+    "secrets": [
+      {
+        "text": "Rurik the Knife works for Vesper Thorne through three go-betweens and does not know who his client is.",
+        "clues": [
+          "A chain of payments that passes through three different moneylenders",
+          "Rurik's contract note names only a seal, not a person",
+          "A go-between who meets clients at a different inn each time"
+        ]
+      },
+      {
+        "text": "Vesper Thorne keeps a ledger of every slight against her house going back three generations, each one marked settled or not.",
+        "clues": [
+          "A leather book in her private chapel with dates going back eighty years",
+          "Her steward says the baroness reads it before every council",
+          "An entry marked settled the day after a rival's accident"
+        ]
+      }
+    ]
   },
   {
     "name": "High Regent Corvin Ashe",
@@ -363,7 +641,25 @@
       "Unchecked, Ashe's crackdown becomes the very uprising he was trying to prevent, and someone is going to get hurt proving a point."
     ],
     "archetype": "villain",
-    "tone": "political-intrigue"
+    "tone": "political-intrigue",
+    "secrets": [
+      {
+        "text": "Warden Nyssa Colt keeps an honest list of everyone Ashe has jailed without charge, and she has started to doubt him.",
+        "clues": [
+          "A second jail register in Colt's handwriting",
+          "Colt asks a stranger what the law says about holding a man without trial",
+          "A prisoner says the warden brings extra food to the uncharged"
+        ]
+      },
+      {
+        "text": "Ashe sleeps in a different room each night and trusts only one food taster, his own nephew.",
+        "clues": [
+          "Beds made up in five rooms of his house every evening",
+          "A cook says the nephew eats from every plate first",
+          "A floor plan with rooms crossed off night by night"
+        ]
+      }
+    ]
   },
   {
     "name": "Morvath the Collector",
@@ -384,7 +680,25 @@
       "Unchecked, Morvath's harvest spreads to a wider circle of dreamers, and the vanished village becomes the first of several."
     ],
     "archetype": "villain",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "secrets": [
+      {
+        "text": "Anyone who dies inside Morvath's dream does not wake up.",
+        "clues": [
+          "A sleeper who stopped breathing with no wound on her",
+          "A dreamer describes a man falling in the dream the night a neighbor died",
+          "A gravestone dated the same night for three people who never met"
+        ]
+      },
+      {
+        "text": "The people held in Morvath's dream forget the waking world a little more each night, and they forget fastest after a night of terror.",
+        "clues": [
+          "A dreamer's sister no longer remembers his name in the dream",
+          "Willow's Bend faces in the dream look younger and blanker each night",
+          "A night hag's bargain scratched on a bedpost, signed in a child's hand"
+        ]
+      }
+    ]
   },
   {
     "name": "The Lady in the Glass",
@@ -405,7 +719,25 @@
       "Unchecked, her grief pulls in enough of the living that Wraithhold stops being a ruin people merely avoid, and starts being one that reaches out."
     ],
     "archetype": "villain",
-    "tone": "gothic-horror"
+    "tone": "gothic-horror",
+    "secrets": [
+      {
+        "text": "Anyone who stays inside Wraithhold past dawn begins to believe the siege is still going on.",
+        "clues": [
+          "A visitor who comes out rationing his own water",
+          "Fresh chalk tallies on the walls in a living hand",
+          "A lost traveler asks if the relief ships have been sighted"
+        ]
+      },
+      {
+        "text": "The Lady shows herself only in glass, and a covered mirror inside Wraithhold leaves her blind in that room.",
+        "clues": [
+          "Every mirror in the keep's great hall turned to the wall",
+          "A cracked mirror with a woman's handprint on the inside",
+          "An old servant's note warning to cover the glass before sleeping"
+        ]
+      }
+    ]
   },
   {
     "name": "Magistrate Elric Vance",
@@ -426,7 +758,25 @@
       "Unchecked, Vance's corruption survives the one piece of evidence that could have ended it, and he's free to make sure it never happens again."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "Vance pays Dagger Yune off the books to bring in whoever he wants convicted, and Yune keeps a list of every job in case he needs it later.",
+        "clues": [
+          "A bounty notice with no court seal, paid in full",
+          "Yune's notebook with names, dates and one recurring initial",
+          "A jailer says the hunter's prisoners never see a hearing"
+        ]
+      },
+      {
+        "text": "Vance keeps a second set of court records at his own house, showing the real fines he collected.",
+        "clues": [
+          "A locked cabinet in his study with court ribbon on the files",
+          "A clerk notices fines in the public record are always round numbers",
+          "A fined farmer's receipt for twice what the court shows"
+        ]
+      }
+    ]
   },
   {
     "name": "The Rot That Walks",
@@ -447,7 +797,25 @@
       "Unchecked, Ember Hollow falls entirely, and whatever's spreading it moves with the refugees instead of staying contained."
     ],
     "archetype": "calamity",
-    "tone": "grimdark"
+    "tone": "grimdark",
+    "secrets": [
+      {
+        "text": "Anyone bitten by the Rot's dead and not treated with burning herbs within a day turns.",
+        "clues": [
+          "A healer's satchel of half-burned sage beside a survivor who never turned",
+          "A bitten man whose wound smells of smoke and stays clean",
+          "A field note in a dead healer's hand listing herbs and hours"
+        ]
+      },
+      {
+        "text": "The Rot moves fastest through standing water, and a body left in a flooded place rises within the hour.",
+        "clues": [
+          "Drowned dead climbing out of the water at The Sunken Chapel",
+          "Wet tracks leading away from every pond and well",
+          "A corpse pulled from a ditch already twitching"
+        ]
+      }
+    ]
   },
   {
     "name": "The Rootbound One",
@@ -468,7 +836,25 @@
       "Unchecked, it consumes enough of the living forest that Greenspire's canopy itself starts to wither from the ground up."
     ],
     "archetype": "calamity",
-    "tone": "grimdark"
+    "tone": "grimdark",
+    "secrets": [
+      {
+        "text": "People the Rootbound One drags under are not dead at first, and they are slowly grown into its new trees.",
+        "clues": [
+          "A sapling with a ring on one of its twigs",
+          "Warm sap and a faint heartbeat inside a young trunk",
+          "A missing patroller's voice heard from inside a tree at dusk"
+        ]
+      },
+      {
+        "text": "The Rootbound One rests in the pale wood of The Bonewood at midday, and its roots go still across the whole forest for an hour.",
+        "clues": [
+          "Roots that stop moving when the sun is highest",
+          "Fresh trails into The Bonewood that start every noon",
+          "A hunter says the forest only goes quiet at midday"
+        ]
+      }
+    ]
   },
   {
     "name": "Xaphrenne the Six-Bladed",
@@ -487,7 +873,33 @@
       "Unchecked, Xaphrenne finishes her testing and the Rift of Aeth stops being a curiosity the town lives alongside and becomes a door she's ready to walk through."
     ],
     "archetype": "villain",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "Mortals who survive her trials are trained as soldiers, and most of them still remember their homes.",
+        "clues": [
+          "A survivor with six crossed lines branded on her forearm",
+          "A recruit who counts drill steps in Abyssal in his sleep",
+          "A letter home in a familiar hand, written but never sent"
+        ]
+      },
+      {
+        "text": "Her trials are a chain of arenas, each harder than the last, and she watches every one in person.",
+        "clues": [
+          "Coarse red sand in a returned traveler's boots",
+          "A broken demon tally board listing names and numbers",
+          "A survivor who says she was always there, on the wall above"
+        ]
+      },
+      {
+        "text": "She keeps the weapon of every mortal who passes a trial, and handing one back marks a champion.",
+        "clues": [
+          "A returned sword with a notch cut for each trial survived",
+          "A lesser demon that refuses to touch a weapon with a bone tag",
+          "A pile of mortal weapons in a niche, each tagged with a name"
+        ]
+      }
+    ]
   },
   {
     "name": "The Sleepless Warden",
@@ -508,7 +920,33 @@
       "Unchecked, the fully uncovered city and its still-active defenses become a permanent, expanding hazard on Sandhaven's doorstep."
     ],
     "archetype": "calamity",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "It cannot see through blowing sand, and in a storm it fights blind until the wind drops.",
+        "clues": [
+          "Every survivor who came out alive went in during a storm",
+          "Long gouges along a corridor where it swung at empty air",
+          "A nomad song about the stone that cannot see the sand"
+        ]
+      },
+      {
+        "text": "Its makers passed it with a spoken command word, and that word is still carved in the ruins.",
+        "clues": [
+          "A worn inscription repeated three times over a gate",
+          "A scavenger's journal noting it paused when he shouted something",
+          "A servant's token stamped with the same glyph"
+        ]
+      },
+      {
+        "text": "It repairs itself from the city's own stone, so each chamber it guards grows a little smaller.",
+        "clues": [
+          "Smooth fresh patches on its body",
+          "Walls with chunks missing in the shape of its fists",
+          "Trails of stone dust leading from the walls to its resting niche"
+        ]
+      }
+    ]
   },
   {
     "name": "Ashgrave, Warden of the Threshold",
@@ -529,7 +967,33 @@
       "Unchecked, Ashgrave stops waiting politely and starts collecting from the living to make up the difference."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "Ashgrave cannot collect from anyone whose name has not been spoken aloud in its hearing.",
+        "clues": [
+          "Every survivor of its visits was never named",
+          "A crypt door scratched with names, each crossed off after a death",
+          "An old charm telling families to bury children without saying their names"
+        ]
+      },
+      {
+        "text": "Ashgrave was once a mortal priest who took up the role to save its own people, and it still remembers.",
+        "clues": [
+          "A naga scale found inside an ancient priest's robe",
+          "A faded mural at the Grey Marches of a robed man becoming a serpent",
+          "Ashgrave quoting a funeral prayer no living priest still says"
+        ]
+      },
+      {
+        "text": "A settled debt binds Ashgrave too: once paid in full, it must leave and cannot return for a generation.",
+        "clues": [
+          "A Grey Marches boundary stone carved with dates sixty years apart",
+          "A bone tablet with the old word for paid cut across it",
+          "A hermit who says it last came when his grandmother was young"
+        ]
+      }
+    ]
   },
   {
     "name": "Captain Ysolt Windrazor",
@@ -550,7 +1014,33 @@
       "Unchecked, Windrazor \"fixes\" the city just enough to own it outright, and Skyreach Bazaar trades one kind of fall for another."
     ],
     "archetype": "villain",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "Windrazor's crew has been buying up the rare components any honest repair would require, so no one else can do the job.",
+        "clues": [
+          "A broker's ledger listing the same part sold to one buyer under five names",
+          "Crates of ring fittings in her ship's hold",
+          "A crewman bragging in a tavern that nobody else can fix it now"
+        ]
+      },
+      {
+        "text": "Her first mate wants out and will trade what he knows for safe passage.",
+        "clues": [
+          "A mate who drinks alone and asks about passage south",
+          "A coded note slipped under a door at the Cloudspire Wayport",
+          "A crew roster with his name crossed out and written back in"
+        ]
+      },
+      {
+        "text": "Half the ships in her fleet are merchant vessels she raided and repainted, and their old crews would know them.",
+        "clues": [
+          "A hull with an older name showing through fresh paint",
+          "A merchant who swears one of her ships was his",
+          "A figurehead with a carved family crest chiseled half off"
+        ]
+      }
+    ]
   },
   {
     "name": "Magus Corvindale Ashthorn",
@@ -569,7 +1059,25 @@
       "Unchecked, Ashthorn reaches the final round unopposed by anyone capable of beating him honestly, and claims a prize built on a body count no one officially counted."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "He has won three earlier tournaments the same way, and every runner-up from them gave up magic for good.",
+        "clues": [
+          "Old tournament programs with his name and different opponents",
+          "A former mage turned baker who won't say why she quit",
+          "Illness notices filed before each of his past finals"
+        ]
+      },
+      {
+        "text": "His valet does the tampering for him and would talk if someone could protect him.",
+        "clues": [
+          "The valet's gloves stained with crystal dust",
+          "The valet's sister asking anyone for news of him",
+          "A purse in the valet's room stamped with Ashthorn's family crest"
+        ]
+      }
+    ]
   },
   {
     "name": "Fenwick",
@@ -590,7 +1098,25 @@
       "Unchecked, Fenwick's guest list keeps growing, and fewer and fewer of them are ever coaxed back out."
     ],
     "archetype": "villain",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "secrets": [
+      {
+        "text": "Fenwick can be bargained with if someone explains to him that mortals grow old, since no one ever has.",
+        "clues": [
+          "Fenwick asking a grey-haired guest where her younger self went",
+          "A portrait at Thistledown Grove he keeps painting the wrinkles out of",
+          "Fenwick laughing at a funeral procession as if it were a game"
+        ]
+      },
+      {
+        "text": "The pull of the revel comes from his pipe, and without it he is just a lonely satyr.",
+        "clues": [
+          "Dancers who stop dead each time he breathes between tunes",
+          "A cracked spare pipe hanging in his hollow that he cannot play",
+          "Satyr tracks that wander in circles on nights with no music"
+        ]
+      }
+    ]
   },
   {
     "name": "Sultan Kharzul of the Ember Court",
@@ -613,7 +1139,33 @@
       "Unchecked, Kharzul stops asking permission to cross and starts treating Threshold as territory already his."
     ],
     "archetype": "villain",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "Nix Corbin keeps a private list of every mortal Kharzul has bought, and would sell it to save himself.",
+        "clues": [
+          "A ledger page in Nix Corbin's hand listing names and prices",
+          "Corbin quietly asking about ships leaving for far ports",
+          "A messenger who carries Corbin's notes in the wrong direction"
+        ]
+      },
+      {
+        "text": "Kharzul's rivals at Cinderreach would oppose a mortal annexation if they learned of it before it happened.",
+        "clues": [
+          "A fire-plane merchant who refuses to honor Kharzul's seal",
+          "A scorched letter from Cinderreach complaining of his overreach",
+          "An envoy wearing a rival house's colors"
+        ]
+      },
+      {
+        "text": "Kharzul is bound by the letter of any oath sworn in brass, and he avoids swearing one.",
+        "clues": [
+          "He never promises aloud, only writes in wax",
+          "A brass oath plate he still honors to a long-dead merchant",
+          "A servant warning guests never to make him swear anything"
+        ]
+      }
+    ]
   },
   {
     "name": "Archivist Nyx Temperance",
@@ -634,7 +1186,25 @@
       "Unchecked, Nyx resets the week once too often, and the valley starts losing more than memories -- it starts losing people who were never reset back."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "Her death comes each week from a wound she took the first time she died, and it has never healed.",
+        "clues": [
+          "Bloodied bandages in the Drowned Library's rubbish each week",
+          "A physician's note dated the same day over and over",
+          "She favors her left side when she stands"
+        ]
+      },
+      {
+        "text": "She has tried to stop the resets herself and failed, and her notes say exactly how.",
+        "clues": [
+          "A burned page reading tried again, it will not hold",
+          "A smashed instrument of brass rings in the Drowned Library",
+          "A draft letter asking for help, addressed to no one"
+        ]
+      }
+    ]
   },
   {
     "name": "\"Whoever You Need\"",
@@ -655,7 +1225,25 @@
       "Unchecked, the bleed point widens, and more than one traveler starts finding out the hard way which version of the forest they actually walked into."
     ],
     "archetype": "villain",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "It remembers the other world's version of events, which is why its shared memories with the people it copies are almost, but not quite, right.",
+        "clues": [
+          "It recalls a festival on the wrong day",
+          "It speaks of a sibling who died in childhood as alive",
+          "One document signed with the wrong hand"
+        ]
+      },
+      {
+        "text": "It keeps each borrowed life for a month or more, and the real person is kept alive in the Mirrorwood until it is done.",
+        "clues": [
+          "Clothes folded neatly in a hollow tree in the Mirrorwood",
+          "Someone who suddenly paid off every debt in a single week",
+          "A pet that won't go near its owner anymore"
+        ]
+      }
+    ]
   },
   {
     "name": "General Kest Duvalier, the Unmade",
@@ -674,7 +1262,25 @@
       "Unchecked, Duvalier's war stops being a fragment of history and starts overwriting the town's present entirely, one conscripted bystander at a time."
     ],
     "archetype": "villain",
-    "tone": "war-epic"
+    "tone": "war-epic",
+    "secrets": [
+      {
+        "text": "Duvalier loses the battle the same way every time, at the same hour, because his left flank breaks.",
+        "clues": [
+          "Ghost soldiers fleeing in the same direction every night",
+          "A broken standard always found at the same spot",
+          "A returned conscript who says the left gave way again"
+        ]
+      },
+      {
+        "text": "Duvalier honors a formal parley offered under the old rules of war.",
+        "clues": [
+          "An old drill manual describing a white sash parley",
+          "Ghost soldiers lowering weapons for someone in an officer's coat",
+          "A conscript who escaped by saluting and reporting himself relieved"
+        ]
+      }
+    ]
   },
   {
     "name": "Captain Blackmoor Reyes",
@@ -693,7 +1299,25 @@
       "Unchecked, Reyes breaches the hold, and whatever the noble house sealed away that carefully becomes hers -- for better or very much worse."
     ],
     "archetype": "villain",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "Reyes keeps the signed bill of sale from the day a noble house's agent sold her ship's route to the navy, and she would trade almost anything to see it read aloud in court.",
+        "clues": [
+          "A waxed oilcloth packet Reyes never lets out of her coat",
+          "A crewman says the captain once sat through a trial just to watch a noble squirm",
+          "A navy captain's old report notes the pirates were caught on a tip"
+        ]
+      },
+      {
+        "text": "Reyes pays the families of every crewman she has lost from her own share, and her crew doesn't know it.",
+        "clues": [
+          "A ledger of names and payments in Reyes's cabin, in her own hand",
+          "A widow in a port town says a captain's money arrives every season",
+          "Reyes takes the smallest cut of every haul and tells no one why"
+        ]
+      }
+    ]
   },
   {
     "name": "The Undercity's Warden",
@@ -712,7 +1336,25 @@
       "Unchecked, the Warden's \"optimization\" spreads to neighboring districts, and the Undercity starts running a schedule none of its gnomes wrote."
     ],
     "archetype": "calamity",
-    "tone": "mystery"
+    "tone": "mystery",
+    "secrets": [
+      {
+        "text": "The Warden logs every change it makes on plates engraved along its own casing, and reading them shows the order it plans to work in.",
+        "clues": [
+          "Fresh engraving scratches on a construct's casing, in neat rows",
+          "A listed item on one plate matches a pump that stopped yesterday",
+          "A retired engineer says it was built to keep its own records, so nobody could lose them"
+        ]
+      },
+      {
+        "text": "The Warden still obeys a founder's override phrase stamped into its oldest gear, but saying it wrong marks the speaker as a fault to remove.",
+        "clues": [
+          "A worn gear on display in a guild hall, stamped with words in old gnomish",
+          "A builder's diary mentions the phrase and warns it must be exact",
+          "A construct goes still for a moment when someone says part of it"
+        ]
+      }
+    ]
   },
   {
     "name": "The Star-Fallen Mind",
@@ -733,7 +1375,25 @@
       "Unchecked, its influence spreads outward from the crater faster than anyone can quarantine it, remaking more of the region in its own alien image."
     ],
     "archetype": "calamity",
-    "tone": "cosmic-horror"
+    "tone": "cosmic-horror",
+    "secrets": [
+      {
+        "text": "Everyone it touches shares thoughts with the others and with it, so whatever one of them hears, it hears too.",
+        "clues": [
+          "Two touched villagers miles apart finish each other's sentences",
+          "A plan whispered to one touched person is met by a crowd at the right place",
+          "The touched all turn their heads at the same moment"
+        ]
+      },
+      {
+        "text": "It cannot reach into a sleeping mind, so its touched keep the people they are working on awake.",
+        "clues": [
+          "Newly touched victims have the red eyes of someone who hasn't slept in days",
+          "A family in Starfall Hollow bangs pots outside a neighbor's window all night",
+          "A victim who fainted from exhaustion woke briefly as herself"
+        ]
+      }
+    ]
   },
   {
     "name": "Ringmaster Cragspittle",
@@ -754,7 +1414,25 @@
       "Unchecked, Thornwick's patience runs out entirely, and what started as a con turns into a very lopsided fight the goblins can't actually win."
     ],
     "archetype": "villain",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "secrets": [
+      {
+        "text": "A collector from Cragspittle's home tribe is already on the road to check his books, and the season's take is short.",
+        "clues": [
+          "Cragspittle snaps at anyone who touches the strongbox",
+          "A goblin message tied to a crow's leg, announcing a visit by the next full moon",
+          "His crew counts and recounts the take every night"
+        ]
+      },
+      {
+        "text": "Grix Sootfingers has been skimming from the take and blaming the crowds, and Cragspittle doesn't know.",
+        "clues": [
+          "Grix wears new boots and a silver ring",
+          "A loose board under Grix's bunk hides a sack of coins",
+          "Grix always offers to carry the takings to the strongbox alone"
+        ]
+      }
+    ]
   },
   {
     "name": "\"Two-Coin\" Nadia",
@@ -775,7 +1453,25 @@
       "Unchecked, the gala's security tightens so much in response to the chaos that neither crew gets a clean shot at the item at all."
     ],
     "archetype": "villain",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "secrets": [
+      {
+        "text": "Silas Crook means to betray Nadia and sell her plans to the guards for a reward and a clean record.",
+        "clues": [
+          "Silas meets a guard sergeant in a tavern back room",
+          "A copy of Nadia's floor plan in Silas's handwriting",
+          "Silas asks too many questions about the exact timing"
+        ]
+      },
+      {
+        "text": "Nadia is wanted in three towns under three names, and a reward poster with her face on it is making its way along the roads.",
+        "clues": [
+          "A wanted poster with a sketch that looks a lot like her, under another name",
+          "A courier carrying a bundle of posters to the next town's watch",
+          "Nadia gets very interested in hats whenever the watch walks by"
+        ]
+      }
+    ]
   },
   {
     "name": "Wisp",
@@ -794,7 +1490,25 @@
       "Unchecked, the festival collapses into real, costly damage, and a beloved local tradition ends the year remembered for the wrong reasons entirely."
     ],
     "archetype": "villain",
-    "tone": "whimsical"
+    "tone": "whimsical",
+    "secrets": [
+      {
+        "text": "Wisp leaves a pinch of glittering pollen on everything she enchants, and the pollen trail leads back to wherever she is hiding.",
+        "clues": [
+          "A faint gold dust on a swapped sign that won't wipe off",
+          "Bees gather around enchanted objects in the middle of winter",
+          "The dust is thickest along one hedge row"
+        ]
+      },
+      {
+        "text": "Wisp will confess everything to anyone who makes her laugh harder than her own best prank did.",
+        "clues": [
+          "A tiny giggle follows anyone who trips or tells a good joke",
+          "A child says the fairy gave back her ribbon after she did a silly dance",
+          "Small sticks arranged into a crude smiling face, left near a joker's door"
+        ]
+      }
+    ]
   },
   {
     "name": "Lord Kuroga, the Iron Oni",
@@ -813,7 +1527,25 @@
       "Unchecked, Kuroga finally convinces the order to break its own oath outright, freeing him to claim the sealed blades for himself."
     ],
     "archetype": "villain",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "Kuroga never breaks a rule himself: he talks a leader into breaking it, so every broken oath he causes traces back to someone else.",
+        "clues": [
+          "A dead elder's journal records a long talk with an honorable visiting lord",
+          "Every compromise he suggested is written in another person's hand",
+          "A servant says the lord never once gave an order, only advice"
+        ]
+      },
+      {
+        "text": "Kuroga's disguise fails in running water: his reflection there shows his true horned shape.",
+        "clues": [
+          "He always crosses streams by bridge and never looks down",
+          "A fisherman swears he saw a horned giant reflected beside a lord",
+          "He refuses to wash in the stream, even after a long ride"
+        ]
+      }
+    ]
   },
   {
     "name": "Skarde Frostreaver",
@@ -834,7 +1566,25 @@
       "Unchecked, Skarde secures enough territory and strength to weather the coming winter, at the direct cost of everyone he's displaced to do it."
     ],
     "archetype": "villain",
-    "tone": "war-epic"
+    "tone": "war-epic",
+    "secrets": [
+      {
+        "text": "Berserker Ulrik Stormhand doubts the prophecy and has been sparing villages Skarde ordered burned.",
+        "clues": [
+          "A village said to be burned is still standing, its people hiding in the hills",
+          "Ulrik's warriors come back from raids with clean axes",
+          "A villager says a huge berserker told them to run and then set fire to an empty barn"
+        ]
+      },
+      {
+        "text": "Skarde's own home hold was the first to fall to the cold, and he has told his clans it was conquered, not abandoned.",
+        "clues": [
+          "Skarde's war-banner is stitched from the colors of a hold nobody has seen in years",
+          "An old raider says Skarde's people walked out of their hold in a blizzard",
+          "Skarde never speaks of his home and leaves the fire when others do"
+        ]
+      }
+    ]
   },
   {
     "name": "Pharaoh Sethrenkhar, the Undying Sovereign",
@@ -857,6 +1607,24 @@
       "Unchecked, Sethrenkhar reassembles his regalia in full and rises with all the authority -- and army -- his ancient reign once commanded."
     ],
     "archetype": "villain",
-    "tone": "high-fantasy-adventure"
+    "tone": "high-fantasy-adventure",
+    "secrets": [
+      {
+        "text": "Of the crown, scepter and funerary mask, the crown is already back in the Buried Colosseum, and the scepter and mask are still loose.",
+        "clues": [
+          "A market seller swears the crown was bought by a robed man who paid in ancient gold",
+          "Fresh tracks in the ash lead into the Buried Colosseum and none lead out",
+          "A scholar's inventory of the regalia has the crown crossed out"
+        ]
+      },
+      {
+        "text": "The scholar held by the court is the one living person who can read the binding rite carved under the tomb, and they plan to kill him once the last piece is home.",
+        "clues": [
+          "Frey's notebook has a page torn out, with an impression of the writing left on the next page",
+          "Frey watches the door every time a piece of regalia is mentioned",
+          "A servant of the court says the scholar is to be kept fed until the mask is found"
+        ]
+      }
+    ]
   }
 ]

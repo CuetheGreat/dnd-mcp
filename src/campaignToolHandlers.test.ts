@@ -18,6 +18,7 @@ import {
   startCampaign as realStartCampaign,
   switchCampaign,
 } from "./campaignStore.js";
+import { findSeed, seedComplications, seedVillains } from "./campaignSeed.js";
 
 const campaignsDir = path.join(dataDir, "campaigns");
 const activePointerFile = path.join(dataDir, "active-campaign.json");
@@ -36,9 +37,9 @@ afterEach(() => {
 });
 
 // Records each name so afterEach can delete it, then calls the real start_campaign logic.
-function startCampaign(name: string, seedId?: string, bbegOverride?: string) {
-  createdNames.push(name);
-  return realStartCampaign(name, seedId, bbegOverride);
+function startCampaign(...args: Parameters<typeof realStartCampaign>) {
+  createdNames.push(args[0]);
+  return realStartCampaign(...args);
 }
 
 const deleteCampaign = deleteNamed;
@@ -72,28 +73,54 @@ describe("start_campaign name-scoped collision check", () => {
   });
 });
 
-describe("start_campaign tone-mismatch response", () => {
-  test("no seedId/bbegOverride: no toneMismatch field", () => {
-    const { toneMismatch } = startCampaign("Blank Start");
-    assert.equal(toneMismatch, undefined);
+describe("start_campaign rolled seed", () => {
+  // A fixed rng so the roll is repeatable.
+  const seeded = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const raw = findSeed("blackthorns-secret");
+
+  test("a seeded start rolls a fitting villain, keeps the setting secrets and puts the complications in the log and notes", () => {
+    let i = 0, result;
+    // Find a seed value that lands off the default, so the test covers a swapped villain.
+    do result = startCampaign(`Rolled ${i}`, "blackthorns-secret", undefined, seeded(i++));
+    while (result.bbeg === raw.bbeg && i < 50);
+    const { campaign, bbeg, complications, picks } = result;
+    assert.notEqual(bbeg, raw.bbeg);
+    assert.ok(seedVillains("blackthorns-secret").some(b => b.name === bbeg));
+    assert.ok(campaign.npcs.some(n => n.name === bbeg));
+    for (const s of raw.settingSecrets) assert.ok(campaign.secrets.some(c => c.text.startsWith(s.text)), s.text);
+    assert.ok(complications!.length >= 1 && complications!.length <= 2);
+    for (const c of complications!) {
+      assert.ok(campaign.log[0].text.includes(`Complications: `) && campaign.log[0].text.includes(c.text), c.name);
+      assert.ok(campaign.quests[0].notes.includes(c.text), c.name);
+    }
+    assert.deepEqual(picks.map(p => p.table), ["villains", ...complications!.map(() => "complications")]);
   });
 
-  test("seedId with no bbegOverride: no toneMismatch field even though the seed has a tone", () => {
-    const { toneMismatch } = startCampaign("Seeded No Override", "blackthorns-secret");
-    assert.equal(toneMismatch, undefined);
+  test("recent villains and complications are skipped while others fit", () => {
+    const pool = seedVillains("blackthorns-secret").map(b => b.name);
+    const recent = { villains: pool.slice(1), complications: seedComplications().slice(1).map(c => c.name) };
+    for (let i = 0; i < 5; i++) {
+      const { bbeg, complications } = startCampaign(`Recent ${i}`, "blackthorns-secret", undefined, seeded(i), recent);
+      assert.equal(bbeg, pool[0]);
+      assert.deepEqual(complications!.map(c => c.name), [seedComplications()[0].name]);
+    }
   });
 
-  test("bbegOverride whose tone matches the seed's tone: no toneMismatch field", () => {
-    // blackthorns-secret and Thalos Grimm are both tone: gothic-horror.
-    const { toneMismatch } = startCampaign("Matching Tone", "blackthorns-secret", "Thalos Grimm");
-    assert.equal(toneMismatch, undefined);
+  test("bbegOverride names any villain, off-tone included, with no warning field", () => {
+    const result = startCampaign("Off Tone", "blackthorns-secret", "Ashkar Vell");
+    assert.equal(result.bbeg, "Ashkar Vell");
+    assert.equal("toneMismatch" in result, false);
   });
 
-  test("bbegOverride whose tone differs from the seed's tone: toneMismatch names both tones", () => {
-    // blackthorns-secret is gothic-horror; Ashkar Vell is mystery.
-    const { toneMismatch } = startCampaign("Mismatched Tone", "blackthorns-secret", "Ashkar Vell");
-    assert.match(toneMismatch!, /gothic-horror/);
-    assert.match(toneMismatch!, /mystery/);
+  test("a blank start rolls nothing", () => {
+    const { bbeg, picks } = startCampaign("Blank Start");
+    assert.equal(bbeg, undefined);
+    assert.deepEqual(picks, []);
   });
 });
 
