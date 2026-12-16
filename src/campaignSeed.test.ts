@@ -11,6 +11,7 @@ import {
   randomCampaignSeeds,
   rollBBEGForSeed,
   rollCampaignSeed,
+  bbegFitsSeed,
   secretText,
   seedComplications,
   seedVillains,
@@ -283,8 +284,20 @@ describe("seed content", () => {
     assert.deepEqual(bad.map(s => `${s.where}: ${s.text}`), []);
   });
 
-  test("every seed can be played with at least two villains", () => {
-    assert.deepEqual(seeds.filter(s => seedVillains(s.id).length < 2).map(s => s.id), []);
+  test("every villainPool name is a real villain, not the default, and fits the seed's tone and CR", () => {
+    const bad = seeds.flatMap(s => (findSeed(s.id).villainPool ?? [])
+      .filter(name => name === s.bbeg || !listBBEGs().some(b => b.name === name && bbegFitsSeed(findSeed(s.id), b)))
+      .map(name => `${s.id}: ${name}`));
+    assert.deepEqual(bad, []);
+  });
+
+  test("every lore location a villain's escalation names is one of its tiedLocations", () => {
+    // A leading "The" is dropped so "the Sundered Bridge's" still matches "The Sundered Bridge".
+    const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const missing = listBBEGs().flatMap(b => listLocations()
+      .filter(l => new RegExp(`\\b${escape(l.name.replace(/^The /, ""))}\\b`).test(b.escalation.join(" ")) && !b.tiedLocations.includes(l.name))
+      .map(l => `${b.name}: ${l.name}`));
+    assert.deepEqual(missing, []);
   });
 
   test("a setting or villain secret adds something the villain's true goal (already seeded as a secret) doesn't say", () => {
@@ -307,6 +320,16 @@ describe("seed content", () => {
     const counts = new Map<string, number>();
     seeds.flatMap(s => s.startingLocations).forEach(l => counts.set(l, (counts.get(l) ?? 0) + 1));
     assert.deepEqual([...counts].filter(([, n]) => n > 2), []);
+  });
+
+  test("openings don't give the PC a family or friend the hook doesn't offer", () => {
+    // Seeds whose pcHook offers this relative, so the opening may name it.
+    const ALLOW: Record<string, string> = { "the-scholars-secret": "grandmother", "parallel-worlds": "friend" };
+    const hits = seeds.flatMap(s => (["incitingIncident", "currentSummary", "teaser"] as const).flatMap(field =>
+      [...s[field].matchAll(/\byour (sister|brother|mother|father|grandmother|friend)\b/gi)]
+        .filter(m => !(ALLOW[s.id] === m[1].toLowerCase() && new RegExp(`\\byour\\b.*\\b${m[1]}\\b`, "i").test(s.pcHook)))
+        .map(m => `${s.id} ${field}: ${m[0]}`)));
+    assert.deepEqual(hits, []);
   });
 
   test("seeds speak to one player, and summaries don't share an opening", () => {
@@ -378,9 +401,16 @@ describe("rollBBEGForSeed / rollCampaignSeed", () => {
   });
 
   test("recent villains are skipped while another fits, and all-recent falls back to the whole pool", () => {
-    const pool = seedVillains("blackthorns-secret").map(b => b.name);
-    for (let i = 0; i < 10; i++) assert.equal(rollBBEGForSeed("blackthorns-secret", () => i / 10, pool.slice(1)), pool[0]);
-    assert.ok(pool.includes(rollBBEGForSeed("blackthorns-secret", Math.random, pool)));
+    const pool = seedVillains("crown-of-eternity").map(b => b.name);
+    for (let i = 0; i < 10; i++) assert.equal(rollBBEGForSeed("crown-of-eternity", () => i / 10, pool.slice(1)), pool[0]);
+    assert.ok(pool.includes(rollBBEGForSeed("crown-of-eternity", Math.random, pool)));
+  });
+
+  test("a seed with no villainPool rolls only its default; a pooled seed rolls only its pool", () => {
+    const rolls = (id: string) => new Set(Array.from({ length: 50 }, (_, i) => rollBBEGForSeed(id, () => i / 50)));
+    assert.deepEqual([...rolls("blackthorns-secret")], [findSeed("blackthorns-secret").bbeg]);
+    const crown = findSeed("crown-of-eternity");
+    assert.deepEqual([...rolls(crown.id)].sort(), [crown.bbeg, ...crown.villainPool!].sort());
   });
 
   test("a roll brings one or two complications in the seed tone's moods, into the log and the quest notes", () => {
@@ -417,6 +447,10 @@ describe("seed complications", () => {
 
   test("every mood a tone uses has at least three complications", () => {
     for (const mood of allMoods) assert.ok(rows.filter(r => r.mood === mood).length >= 3, mood);
+  });
+
+  test("no complication decides the PC's looks, past or employer", () => {
+    assert.deepEqual(rows.filter(r => /the PC looks|the PC's past|paying the PC|sent for the PC/i.test(r.text)).map(r => r.name), []);
   });
 
   test("no villain names or published-setting names", () => {

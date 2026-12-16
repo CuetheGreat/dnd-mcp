@@ -168,7 +168,7 @@
       {
         "text": "The Whisper pays each go-between to watch the one above them, and anyone who asks for the next name up is reported within a day.",
         "clues": [
-          "Cutter Voss already knows a question the PC asked yesterday",
+          "Cutter Voss already knows a question the party asked the day before",
           "A ledger in the Umbral Market paying small sums for reports",
           "Grix Sootfingers burns any paper with a name on it before he sleeps"
         ]
@@ -326,11 +326,11 @@
     "tone": "political-intrigue",
     "secrets": [
       {
-        "text": "Steward Corwin Hale keeps a second, honest copy of the treasury books as insurance against the Duchess.",
+        "text": "Steward Corwin Hale has been feeding the hungriest villages from the keep's stores and writing it off as spoilage; if the Duchess learns, he hangs.",
         "clues": [
-          "Hale's ink-stained fingers on days the treasury is closed",
-          "A locked chest in Hale's quarters that he never brings to the keep",
-          "A clerk says the steward writes every entry twice"
+          "A storeroom tally showing three times the usual spoilage this year",
+          "Farmers in the outer villages who bless the steward's name and won't say why",
+          "Empty grain sacks stamped with the keep's mark in a village barn"
         ]
       },
       {
@@ -370,7 +370,7 @@
         "clues": [
           "Stakes set at dusk and dawn show the edge moved further overnight",
           "Plants at the edge blacken first on their shaded side",
-          "A lantern left on the dead ground at night is gone by morning"
+          "A wooden stool left on the dead ground at night has crumbled to dust by morning"
         ]
       },
       {
@@ -405,7 +405,7 @@
     "tone": "cosmic-horror",
     "secrets": [
       {
-        "text": "The Deep That Waits stirs in a slow rhythm like breathing, and each breath is deeper than the last.",
+        "text": "Every few minutes the Deep That Waits shifts and the ground moves with it, and each day the gap between shifts grows longer and the shift stronger.",
         "clues": [
           "A hanging lamp that sways on the same beat every few minutes",
           "Water in a shaft that rises and falls on a schedule",
@@ -515,7 +515,8 @@
     "hook": "The Dragon's Letter",
     "minions": [],
     "tiedLocations": [
-      "Duskwood Thicket"
+      "Duskwood Thicket",
+      "Wolfden"
     ],
     "escalation": [
       "A shadow passes overhead at night, too large for any known bird -- dismissed as a traveling wyvern.",
@@ -644,10 +645,10 @@
     "tone": "political-intrigue",
     "secrets": [
       {
-        "text": "Warden Nyssa Colt keeps an honest list of everyone Ashe has jailed without charge, and she has started to doubt him.",
+        "text": "Warden Nyssa Colt has started to doubt Ashe, and lets uncharged prisoners out through the old drain at night, writing them down as dead of fever.",
         "clues": [
-          "A second jail register in Colt's handwriting",
-          "Colt asks a stranger what the law says about holding a man without trial",
+          "A jail register where every fever death falls on a moonless night",
+          "A drain grate in the jail yard with fresh scratches and loosened bolts",
           "A prisoner says the warden brings extra food to the uncharged"
         ]
       },
@@ -671,7 +672,8 @@
     "hook": "The Repeating Dream",
     "minions": [],
     "tiedLocations": [
-      "Willow's Bend"
+      "Willow's Bend",
+      "Millbrook Crossing"
     ],
     "escalation": [
       "A handful of townsfolk near Millbrook Crossing report the same vivid, unpleasant dream, dismissed as bad water or a shared fright.",
@@ -761,17 +763,17 @@
     "tone": "mystery",
     "secrets": [
       {
-        "text": "Vance pays Dagger Yune off the books to bring in whoever he wants convicted, and Yune keeps a list of every job in case he needs it later.",
+        "text": "Vance pays Dagger Yune off the books to bring in whoever he wants convicted, and Yune plants the evidence himself.",
         "clues": [
           "A bounty notice with no court seal, paid in full",
-          "Yune's notebook with names, dates and one recurring initial",
+          "The same silver candlestick listed as stolen evidence in two different trials",
           "A jailer says the hunter's prisoners never see a hearing"
         ]
       },
       {
-        "text": "Vance keeps a second set of court records at his own house, showing the real fines he collected.",
+        "text": "Vance sets fines at twice the lawful rate and pockets the difference, paid through a moneylender who is his cousin.",
         "clues": [
-          "A locked cabinet in his study with court ribbon on the files",
+          "A moneylender's sign in the market bearing Vance's mother's family name",
           "A clerk notices fines in the public record are always round numbers",
           "A fined farmer's receipt for twice what the court shows"
         ]
@@ -788,7 +790,8 @@
     "hook": "Grave Soil",
     "minions": [],
     "tiedLocations": [
-      "The Sunken Chapel"
+      "The Sunken Chapel",
+      "Ember Hollow"
     ],
     "escalation": [
       "A few graves near Ember Hollow turn up freshly disturbed, blamed on scavenging animals.",
@@ -827,7 +830,8 @@
     "hook": "Where the Trees Turn",
     "minions": [],
     "tiedLocations": [
-      "The Bonewood"
+      "The Bonewood",
+      "Greenspire"
     ],
     "escalation": [
       "Livestock and the occasional careless traveler go missing near the forest's edge, blamed on wolves.",
@@ -865,7 +869,9 @@
     "trueGoal": "Xaphrenne collects mortals who fall through unstable rifts and tests them against increasingly lethal trials, less for sport than to identify which of them might survive being turned into shock troops for an eventual push through to the Material Plane. Most don't survive the testing. The ones who do, she remembers.",
     "hook": "Taken to the Pit",
     "minions": [],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "The Rift of Aeth"
+    ],
     "escalation": [
       "The Rift of Aeth's tear widens slightly, and the local watch reports an unusually aggressive creature crossing through before being put down.",
       "A traveler pulled through the rift is \"returned\" days later -- alive, but changed, and unwilling to talk about what tested them.",
@@ -911,7 +917,8 @@
     "hook": "The Map in the Wall",
     "minions": [],
     "tiedLocations": [
-      "The Glass Dunes"
+      "The Glass Dunes",
+      "Sandhaven"
     ],
     "escalation": [
       "Glassrunners report a newly surfaced ruin, and the usual scavengers who go in don't come back out.",
@@ -972,13 +979,13 @@
       {
         "text": "Ashgrave cannot collect from anyone whose name has not been spoken aloud in its hearing.",
         "clues": [
-          "Every survivor of its visits was never named",
+          "A temple foundling, never given a name, who walked out alive from a house Ashgrave emptied",
           "A crypt door scratched with names, each crossed off after a death",
           "An old charm telling families to bury children without saying their names"
         ]
       },
       {
-        "text": "Ashgrave was once a mortal priest who took up the role to save its own people, and it still remembers.",
+        "text": "Ashgrave was once a mortal priest who took up the role to save its own people, and it still keeps that faith's funeral rites.",
         "clues": [
           "A naga scale found inside an ancient priest's robe",
           "A faded mural at the Grey Marches of a robed man becoming a serpent",
@@ -1005,7 +1012,8 @@
     "hook": "The Falling City",
     "minions": [],
     "tiedLocations": [
-      "The Cloudspire Wayport"
+      "The Cloudspire Wayport",
+      "Skyreach Bazaar"
     ],
     "escalation": [
       "One levitation ring shows early wear, chalked up to age -- the council starts quietly seeking a specialist.",
@@ -1025,9 +1033,9 @@
         ]
       },
       {
-        "text": "Her first mate wants out and will trade what he knows for safe passage.",
+        "text": "Her first mate skims from every cargo and hides the take ashore; if she finds out, she'll hang him.",
         "clues": [
-          "A mate who drinks alone and asks about passage south",
+          "A cargo tally always a few crates short of the dock receipts",
           "A coded note slipped under a door at the Cloudspire Wayport",
           "A crew roster with his name crossed out and written back in"
         ]
@@ -1070,10 +1078,10 @@
         ]
       },
       {
-        "text": "His valet does the tampering for him and would talk if someone could protect him.",
+        "text": "His valet does the tampering for him, and the crystal dust he handles is slowly poisoning him.",
         "clues": [
           "The valet's gloves stained with crystal dust",
-          "The valet's sister asking anyone for news of him",
+          "An apothecary who sells the valet a stronger cough tonic every week",
           "A purse in the valet's room stamped with Ashthorn's family crest"
         ]
       }
@@ -1130,7 +1138,8 @@
       "Nix Corbin"
     ],
     "tiedLocations": [
-      "Cinderreach"
+      "Cinderreach",
+      "Threshold"
     ],
     "escalation": [
       "The gate flickers a little longer than usual during a routine crossing, and Threshold's council files it as a maintenance concern.",
@@ -1228,11 +1237,11 @@
     "tone": "mystery",
     "secrets": [
       {
-        "text": "It remembers the other world's version of events, which is why its shared memories with the people it copies are almost, but not quite, right.",
+        "text": "Its memories come from the other world, so when it talks about the past with the people it copies, small facts come out wrong: dates, the dead, who signed what.",
         "clues": [
-          "It recalls a festival on the wrong day",
+          "It puts the harvest festival a week later than it fell",
           "It speaks of a sibling who died in childhood as alive",
-          "One document signed with the wrong hand"
+          "A contract it signed with the left hand, though the person it copies is right-handed"
         ]
       },
       {
@@ -1254,7 +1263,9 @@
     "trueGoal": "Duvalier's battle was erased from time by forces neither he nor anyone else fully understands, and he's been refighting it in fragments ever since, convinced that winning this time will undo whatever unmade him. Every bystander he conscripts into \"his\" army is, to him, just another soldier reporting for duty.",
     "hook": "The Siege That Wasn't",
     "minions": [],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "The Sundered Bridge"
+    ],
     "escalation": [
       "Figures are glimpsed crossing the Sundered Bridge's missing middle span at night, dismissed as a trick of the moonlight.",
       "A traveler goes missing near the bridge and reappears days later in old-fashioned armor, insisting they're due back at their post.",
@@ -1291,7 +1302,9 @@
     "trueGoal": "Reyes has spent years tracking rumors that the noble house responsible for her crew's ruin has a fortune hidden in the Astral Wreck's still-sealed hold, and she means to have it before anyone else -- including whoever's paying for the wards on that door to keep holding. She's not cruel by nature, but she's done waiting.",
     "hook": "The Sealed Hold",
     "minions": [],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "The Astral Wreck"
+    ],
     "escalation": [
       "Reyes's crew is spotted scouting the Astral Wreck, dismissed as idle curiosity about an old ruin.",
       "The wards on the cargo hold's door are found deliberately weakened, and rival scavengers start showing up dead.",
@@ -1406,7 +1419,9 @@
     "minions": [
       "Grix Sootfingers"
     ],
-    "tiedLocations": [],
+    "tiedLocations": [
+      "Thornwick"
+    ],
     "escalation": [
       "A few visitors notice missing coin purses after visiting the carnival, chalked up to carelessness.",
       "The town's \"wishing well\" attraction starts granting wishes disastrously, literally, drawing a bigger and more distracted crowd for the pickpockets to work.",

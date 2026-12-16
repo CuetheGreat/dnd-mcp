@@ -21,7 +21,8 @@ type PowerCell = { spell: string } | { text: string }
 
 interface Form { form: string; detail: string; mood: Mood }
 interface Purpose { name: string; truth: string; scale: string; minTier: number }
-interface SeekerRow { name: string; goal: string; motive: string; mood: Mood }
+/** `motive`: a clause that reads after "Also wants X --" ("they see it as ..."); `plural`: the name takes "move", not "moves". */
+interface SeekerRow { name: string; goal: string; motive: string; plural: boolean; mood: Mood }
 interface Curse { name: string; effect: string; kind: "mechanical" | "story" | "pull"; severity: "minor" | "major" }
 interface Twist { name: string; reveal: string; mood: Mood; needs?: { seekerGoal?: string[] }; sets?: { pieces?: number; sentient?: boolean; curseBelievedOnly?: boolean } }
 interface PowerDomain extends Record<Strength, PowerCell> { domain: string; mood: Mood }
@@ -48,7 +49,8 @@ interface McGuffinTables {
   limitGroups: BrakeGroup[]
   brakeGroups: BrakeGroup[]
   brakes: Record<BrakeGroup, string[]>
-  places: { place: string; scale: string }[]
+  /** `name`: the location's short name; `place`: its description. */
+  places: { name: string; place: string; scale: string }[]
   complications: string[]
   endings: string[]
   endingRequirements: string[]
@@ -99,6 +101,8 @@ export function mcguffinTables(): McGuffinTables {
 }
 
 export interface McGuffin {
+  /** The party level it was rolled for: its quest's stage gate starts here. */
+  partyLevel: number
   tier: number
   /** The object: a table form, or (artifactOn on artifactChance) one of the player's homebrew artifacts. */
   object: { source: "table"; form: string; detail: string } | { source: "artifact"; name: string }
@@ -122,10 +126,10 @@ export interface McGuffin {
   twist: Pick<Twist, "name" | "reveal">
   /** `known`: an NPC the campaign already had, cast as this seeker. */
   /** In the order they move: the quest's escalation stages follow it. */
-  seekers: { name: string; goal: string; motive: string; known?: true }[]
+  seekers: { name: string; goal: string; motive: string; plural: boolean; known?: true }[]
   /** What the player hears first; each legend is spread by one of the seekers. */
   legends: { distortion: string; text: string; means: string; truth: string; spreadBy: string }[]
-  location: { place: string; complication: string }
+  location: { name: string; place: string; complication: string }
   ending: { method: string; requirement: string }
   /** What studying it reveals, in order; failing by falseLegendOnFailBy or more yields a false legend. */
   facets: { facet: string; reveals: string; skills: string[]; dc: number }[]
@@ -164,8 +168,6 @@ export function recordPicks(recent: RecentPicks, m: McGuffin): RecentPicks {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 const tierFor = (partyLevel: number) => (partyLevel <= 4 ? 1 : partyLevel <= 10 ? 2 : partyLevel <= 16 ? 3 : 4)
-/** The party levels of each tier: a MacGuffin quest's stage gate. */
-const TIER_LEVELS: [number, number][] = [[1, 4], [5, 10], [11, 16], [17, 20]]
 
 /**
  * The strength dial: the tier's usual strength, nudged by the higher of two d20s (advantage, so it leans high).
@@ -253,7 +255,7 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
 
   const purpose = uniformPick(fresh(t.purposes.filter(p => p.minTier <= tier), p => p.name, options.recent?.purposes), rng)
   const seekerRows = pickDistinct(fitting(t.seekers), roll(t.seekerCount), rng)
-  const seekers = seekerRows.map(s => ({ name: s.name, goal: s.goal, motive: s.motive }))
+  const seekers = seekerRows.map(s => ({ name: s.name, goal: s.goal, motive: s.motive, plural: s.plural }))
   // A twist whose needs the seekers don't meet is rerolled (e.g. "the villain is right" needs someone who wants it gone).
   // Sentience is rolled first and the "sentient" twist kept for objects that already are, so the share stays sentienceChance.
   const sentient = rng() < t.sentienceChance
@@ -283,11 +285,13 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
       spreadBy: uniformPick(seekers, rng).name,
     }
   })
-  const location = { place: uniformPick(fresh(t.places, p => p.place, options.recent?.places), rng).place, complication: uniformPick(t.complications, rng) }
+  const { name: placeName, place } = uniformPick(fresh(t.places, p => p.place, options.recent?.places), rng)
+  const location = { name: placeName, place, complication: uniformPick(t.complications, rng) }
   const ending = { method: uniformPick(fresh(t.endings, e => e, options.recent?.endings), rng), requirement: uniformPick(t.endingRequirements, rng) }
   const clue = () => pickDistinct(t.clueVehicles, 3, rng)
 
   return {
+    partyLevel,
     tier,
     object,
     pieces: twist.sets?.pieces ?? 1,
@@ -310,14 +314,14 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
   }
 }
 
-/** How each kind of seeker moves in its turn: the quest's escalation stages are built from these. */
+/** How each kind of seeker moves in its turn, after "moves"/"move": the quest's escalation stages are built from these. */
 const SEEKER_MOVES: Record<string, string> = {
-  possess: "moves to seize it",
-  destroy: "moves to destroy it",
-  use: "moves to take it and use it",
-  sell: "arranges to sell it to the highest bidder",
-  hide: "moves to lock it away where no one will find it",
-  study: "moves to carry it off for study",
+  possess: "to seize it",
+  destroy: "to destroy it",
+  use: "to take it and use it",
+  sell: "to sell it to the highest bidder",
+  hide: "to lock it away where no one will find it",
+  study: "to carry it off for study",
 }
 
 /** The name the object goes by in the campaign: "The shard of stained glass", or an artifact's own name. */
@@ -328,10 +332,10 @@ export function mcguffinName(m: McGuffin): string {
 /** The object as a sentence names it: "the shard of stained glass", or an artifact's own name. */
 const objectPhrase = (m: McGuffin) => (m.object.source === "table" ? m.object.form.replace(/^an? /i, "the ") : m.object.name)
 
-const FRIENDLY = /\b(friend|friendly|ally|allied|loyal)\b/i
+export const FRIENDLY = /\b(friend|friendly|ally|allied|loyal)\b/i
 
 /** Each active villain's quest, with its circle: the villain and its lore lieutenants. */
-function villainCircles(quests: Quest[]): { quest: string; names: string[] }[] {
+export function villainCircles(quests: Quest[]): { quest: string; names: string[] }[] {
   return quests
     .filter(q => q.status === "active" && q.kind === "villain" && q.villain)
     .map(q => ({ quest: q.name, names: [q.villain!, ...(listBBEGs().find(b => b.name === q.villain)?.minions ?? [])] }))
@@ -339,17 +343,19 @@ function villainCircles(quests: Quest[]): { quest: string; names: string[] }[] {
 
 /**
  * 1 in 3 seekers is someone the campaign already knows, keeping the rolled goal and motive, so the object pulls the
- * story together instead of starting a parallel one. Only NPCs who aren't friendly or defeated are cast, and an
- * active villain or one of its lieutenants is three times as likely as anyone else.
+ * story together instead of starting a parallel one. Only NPCs who aren't friendly, defeated or already seeking
+ * another active MacGuffin are cast, and an active villain or one of its lieutenants is three times as likely as anyone else.
  */
 export function castExistingSeekers(m: McGuffin, npcs: NPC[], quests: Quest[], rng: Rng = Math.random): McGuffin {
   const circle = new Set(villainCircles(quests).flatMap(c => c.names))
-  const unused = npcs.filter(n => !FRIENDLY.test(n.disposition) && !isDefeatedNPC(n)).map(n => n.name)
+  // A seeker's stage starts with its name (see mcguffinArc); stage 1 is "Word of it spreads".
+  const seeking = quests.filter(q => q.status === "active" && q.kind === "mcguffin").flatMap(q => q.escalationStages?.slice(1) ?? [])
+  const unused = npcs.filter(n => !FRIENDLY.test(n.disposition) && !isDefeatedNPC(n) && !seeking.some(s => s.startsWith(`${n.name} `))).map(n => n.name)
   const seekers = m.seekers.map(s => {
     if (unused.length === 0 || rng() >= 1 / 3) return s
     const name = weightedPick(unused, n => (circle.has(n) ? 3 : 1), rng)
     unused.splice(unused.indexOf(name), 1)
-    return { ...s, name, known: true as const }
+    return { ...s, name, plural: false, known: true as const }
   })
   const renamed = new Map(m.seekers.map((s, i) => [s.name, seekers[i].name]))
   return { ...m, seekers, legends: m.legends.map(l => ({ ...l, spreadBy: renamed.get(l.spreadBy) ?? l.spreadBy })) }
@@ -399,7 +405,7 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
   ].join("\n")
   const clues = (list: string[]) => ` Clues: ${list.join("; ")}.`
   const wakes = (verb: string, g: GrowthStage) => ` ${questName} ${verb}: ${g.gains} New curse: ${g.costs.name} (${g.costs.effect})`
-  const stages = ["Word of it spreads: every seeker starts looking.", ...m.seekers.map(s => `${s.name} ${SEEKER_MOVES[s.goal] ?? "moves to take it"}.`)]
+  const stages = ["Word of it spreads: every seeker starts looking.", ...m.seekers.map(s => `${s.name} ${s.plural ? "move" : "moves"} ${SEEKER_MOVES[s.goal] ?? "to take it"}.`)]
   // The growth triggers are stage 3 and the last stage, so the escalation reply carries the change.
   stages[2] += wakes("awakens", m.growth.awakened)
   stages[stages.length - 1] += wakes("is exalted", m.growth.exalted)
@@ -410,7 +416,8 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
       notes,
       villain: m.seekers[0].name,
       kind: "mcguffin",
-      levelRange: TIER_LEVELS[m.tier - 1],
+      // Stage k+1 opens at min + k * span / stages, so starting one level below the roll lets stage 2 open now.
+      levelRange: [m.partyLevel - 1, Math.min(20, m.partyLevel + 3)],
       progress: { marked: 0, needed: t.progressNeededByTier[m.tier - 1] },
       ...(pullOf(m) && { pull: pullOf(m) }),
       escalationStage: 1,
@@ -418,8 +425,8 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
     },
     npcs: m.seekers
       .filter(s => !s.known)
-      .map(s => ({ name: s.name, description: s.motive, disposition: `Seeks ${questName}`, motive: s.motive })),
-    locations: [{ name: m.location.place, description: m.location.complication, notes: `Where ${questName} is.` }],
+      .map(s => ({ name: s.name, description: `${capitalize(s.motive)}. Seeks ${questName}.`, disposition: "wary", motive: `${capitalize(s.motive)}.` })),
+    locations: [{ name: m.location.name, description: `${m.location.place}.`, notes: `Where ${questName} is. ${m.location.complication}` }],
     secrets: [
       `${questName} -- true purpose (${m.purpose.name}): ${m.purpose.truth}${clues(m.clues.purpose)}`,
       `${questName} -- twist (${m.twist.name}): ${m.twist.reveal}${clues(m.clues.twist)}`,
@@ -445,7 +452,7 @@ export function addMcGuffinToCampaign(campaign: Campaign, m: McGuffin, rng: Rng 
   campaign.addArc(arc)
   for (const s of known) {
     const npc = campaign.npcs.find(n => n.name === s.name)!
-    const want = `Also wants ${objectPhrase(cast)} -- ${s.motive.charAt(0).toLowerCase()}${s.motive.slice(1)}`
+    const want = `Also wants ${objectPhrase(cast)} -- ${s.motive}.`
     campaign.updateNPC(s.name, { motive: npc.motive ? `${npc.motive} ${want}` : want })
   }
   campaign.addLogEntry(`MacGuffin rolled: ${quest}. ${cast.seekers.length} seekers want it.`)

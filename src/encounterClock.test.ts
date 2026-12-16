@@ -123,6 +123,9 @@ describe("clock memory", () => {
     const reloaded = Campaign.fromJSON(JSON.parse(JSON.stringify(campaign)));
     assert.deepEqual(reloaded.encounterClock, { tempo: "swingy", quietChecks: 2, lull: 0, recentTypes: [], recentEntries: [] });
     assert.equal(reloaded.log.at(-1)!.text, "Encounter tempo: steady → swingy");
+    const entries = campaign.log.length;
+    campaign.setTempo("swingy");
+    assert.equal(campaign.log.length, entries); // same tempo: nothing to log
   });
 });
 

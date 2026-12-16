@@ -19,6 +19,7 @@ import {
   switchCampaign,
 } from "./campaignStore.js";
 import { findSeed, seedComplications, seedVillains } from "./campaignSeed.js";
+import { mcguffinTables } from "./mcguffin.js";
 
 const campaignsDir = path.join(dataDir, "campaigns");
 const activePointerFile = path.join(dataDir, "active-campaign.json");
@@ -81,16 +82,16 @@ describe("start_campaign rolled seed", () => {
     x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
     return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
   };
-  const raw = findSeed("blackthorns-secret");
+  const raw = findSeed("crown-of-eternity");
 
   test("a seeded start rolls a fitting villain, keeps the setting secrets and puts the complications in the log and notes", () => {
     let i = 0, result;
     // Find a seed value that lands off the default, so the test covers a swapped villain.
-    do result = startCampaign(`Rolled ${i}`, "blackthorns-secret", undefined, seeded(i++));
+    do result = startCampaign(`Rolled ${i}`, "crown-of-eternity", undefined, seeded(i++));
     while (result.bbeg === raw.bbeg && i < 50);
     const { campaign, bbeg, complications, picks } = result;
     assert.notEqual(bbeg, raw.bbeg);
-    assert.ok(seedVillains("blackthorns-secret").some(b => b.name === bbeg));
+    assert.ok(seedVillains("crown-of-eternity").some(b => b.name === bbeg));
     assert.ok(campaign.npcs.some(n => n.name === bbeg));
     for (const s of raw.settingSecrets) assert.ok(campaign.secrets.some(c => c.text.startsWith(s.text)), s.text);
     assert.ok(complications!.length >= 1 && complications!.length <= 2);
@@ -102,12 +103,13 @@ describe("start_campaign rolled seed", () => {
   });
 
   test("recent villains and complications are skipped while others fit", () => {
-    const pool = seedVillains("blackthorns-secret").map(b => b.name);
-    const recent = { villains: pool.slice(1), complications: seedComplications().slice(1).map(c => c.name) };
+    const pool = seedVillains("crown-of-eternity").map(b => b.name);
+    const fresh = seedComplications().find(c => mcguffinTables().moodsByTone.mystery.includes(c.mood))!.name;
+    const recent = { villains: pool.slice(1), complications: seedComplications().map(c => c.name).filter(n => n !== fresh) };
     for (let i = 0; i < 5; i++) {
-      const { bbeg, complications } = startCampaign(`Recent ${i}`, "blackthorns-secret", undefined, seeded(i), recent);
+      const { bbeg, complications } = startCampaign(`Recent ${i}`, "crown-of-eternity", undefined, seeded(i), recent);
       assert.equal(bbeg, pool[0]);
-      assert.deepEqual(complications!.map(c => c.name), [seedComplications()[0].name]);
+      assert.deepEqual(complications!.map(c => c.name), [fresh]);
     }
   });
 

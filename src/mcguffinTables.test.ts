@@ -6,6 +6,7 @@ import { fileURLToPath } from "url"
 import { CAMPAIGN_TONES } from "./campaignTone.js"
 import { parseNotation } from "./dice.js"
 import { SKILL_NAMES, spellsOfLevel2024 } from "./srd2024.js"
+import { generateMcGuffin, mcguffinArc } from "./mcguffin.js"
 
 /** Content lint for lore/mcguffin-tables.json (the MacGuffin generator's tables; see reports/MacGuffin generator plan.md). */
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/mcguffin-tables.json")
@@ -139,6 +140,25 @@ describe("mcguffin tables", () => {
     for (const w of t.twists) {
       for (const goal of w.needs?.seekerGoal ?? []) assert.ok(t.seekerGoals.includes(goal), `${w.name}: unknown goal "${goal}"`)
       for (const key of Object.keys(w.sets ?? {})) assert.ok(["pieces", "sentient", "curseBelievedOnly"].includes(key), `${w.name}: unknown rule "${key}"`)
+    }
+  })
+
+  test("seekers, places and powers read cleanly once rendered", () => {
+    for (const s of t.seekers) {
+      assert.equal(typeof s.plural, "boolean", `${s.name}: plural`)
+      assert.match(s.motive, /^[a-z]/, `${s.name}: the motive is a clause that reads after "Also wants X --"`)
+      assert.ok(!s.motive.endsWith("."), `${s.name}: no closing period, the sentence adds it`)
+    }
+    for (const p of t.places) assert.ok(typeof p.name === "string" && p.name.length > 0 && p.name.length <= 40, `${p.place}: needs a name of 40 characters or fewer`)
+    const gains = t.powerDomains.flatMap((d: Record<string, { text?: string }>) => STRENGTHS.map(k => d[k].text).filter(Boolean)) as string[]
+    for (const text of gains) assert.ok(!text.endsWith("."), `"${text}": no closing period, the sentence adds it`)
+    for (const text of [...gains, ...t.curses.map((c: { effect: string }) => c.effect), ...t.seekers.map((s: { motive: string }) => s.motive)]) {
+      assert.ok(!/\byou(r|rs|rself)?\b/i.test(text), `"${text}" speaks to the player`)
+    }
+    let seed = 1
+    const rng = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+    for (let i = 0; i < 50; i++) {
+      for (const stage of mcguffinArc(generateMcGuffin(1 + (i % 20), {}, rng), "X").quest.escalationStages!) assert.ok(!stage.includes(".."), stage)
     }
   })
 

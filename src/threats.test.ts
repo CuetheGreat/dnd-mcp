@@ -59,16 +59,32 @@ describe("advanceThreats", () => {
     assert.equal(result!.kind === "escalation" && result!.quest, "Other");
   });
 
-  test("a stage waits for the party's level: a gated thread gives signs and changes nothing", () => {
+  test("a stage waits for the party's level: a gated thread gives signs and changes only their count", () => {
     const campaign = seeded("the-gathering-warbands");
     const quest = campaign.quests[0];
-    const before = JSON.stringify(campaign.toJSON());
+    const before = structuredClone(campaign.toJSON());
     const result = advanceThreats(campaign, [1], () => 0);
     assert.equal(result!.kind, "signs");
     assert.equal(result!.kind === "signs" && result!.waitsForLevel, 2);
     assert.equal(result!.text, quest.escalationStages![1]);
-    assert.equal(JSON.stringify(campaign.toJSON()), before);
+    assert.equal(quest.signsShown, 1);
+    before.quests[0].signsShown = 1;
+    assert.deepEqual(structuredClone(campaign.toJSON()), before);
     assert.equal(advanceThreats(campaign, [2], () => 0)!.kind, "escalation");
+    assert.equal(quest.signsShown, 0); // reset with the stage
+  });
+
+  test("a shut gate gives at most 2 signs per stage, then the thread is quiet", () => {
+    const campaign = new Campaign({ name: "Gated", quests: [threat("Villain", { levelRange: [1, 5] })] });
+    const results = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0));
+    assert.equal(results.filter(r => r?.kind === "signs").length, 2);
+    assert.ok(results.slice(2).every(r => r === undefined));
+  });
+
+  test("a linked MacGuffin is foreshadowed too, not only its villain", () => {
+    const campaign = new Campaign({ name: "Linked", quests: [threat("Villain", { levelRange: [1, 5] }), threat("The Box", { levelRange: [1, 5], partOf: "Villain" })] });
+    const signs = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0)).filter(r => r?.kind === "signs").map(r => r!.quest);
+    assert.deepEqual(signs, ["Villain", "The Box", "Villain", "The Box"]);
   });
 
   test("a level-1 party on a 1-5 seed never passes stage 2 in 40 checks", () => {
@@ -218,12 +234,13 @@ describe("runEncounterCheck", () => {
     assert.equal(result.thread, undefined);
   });
 
-  test("with every threat past its climax, a thread turns up a stranger instead", () => {
+  test("with every threat past its climax, a thread is quiet, never a stranger", () => {
     const campaign = new Campaign({ name: "Over", quests: [threat("Done", { escalationStage: 4, climaxed: true })] });
     const seq = [0, 0.99];
     const result = runEncounterCheck(campaign, party, {}, () => seq.shift() ?? 0);
-    assert.equal(result.outcome, "stranger");
-    assert.ok(result.stranger);
+    assert.equal(result.outcome, "quiet");
+    assert.equal(result.stranger, undefined);
+    assert.equal(result.thread, undefined);
   });
 });
 

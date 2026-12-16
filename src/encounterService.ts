@@ -253,7 +253,8 @@ export function isPartyDefeated(encounter: Encounter, isParty: (c: Combatant) =>
 /** end_encounter's guidance when the party fell: the foes' choice is the story, not a game over. */
 export const PARTY_DEFEATED_GUIDANCE =
   "The whole party is down. Don't end the story: ask the oracle what the foes do with them (capture them, rob them, " +
-  "leave them for dead), then play the result, from waking in chains to a stranger's rescue."
+  "leave them for dead), then play the result, from waking in chains to a stranger's rescue. " +
+  "Unless the foes finish them, each downed character is stable: heal 1 when they wake (it's hours later)."
 
 /** end_encounter's spoils: the hoard rolled, or why there's none. */
 export interface FightSpoils {
@@ -416,15 +417,21 @@ export function endEncounterLogText(
   const isEnemy = encounter.enemyFilter(isParty)
   const enemyName = (c: Combatant) => (defeatedNPCs.includes(c.name) ? c.name : c.monsterName ?? c.name)
   const defeatedEnemies = encounter.combatants.filter(c => isEnemy(c) && c.hp <= 0).map(enemyName)
-  const standing = [...new Set(encounter.combatants.filter(c => isEnemy(c) && c.hp > 0).map(enemyName))]
+  const counts = new Map<string, number>()
+  for (const c of encounter.combatants) if (isEnemy(c) && c.hp > 0) counts.set(enemyName(c), (counts.get(enemyName(c)) ?? 0) + 1)
+  const standing = [...counts].map(([name, n]) => (n > 1 ? `${n} ${name}${/(s|x|ch|sh)$/.test(name) ? "es" : "s"}` : name))
+  const down = party.filter(c => !c.isDead && c.hp <= 0)
+  const fallen = party.filter(c => c.isDead)
   const outcome = isPartyDefeated(encounter, isParty)
-    ? `The party fell to ${standing.length > 0 ? standing.join(", ") : "their foes"}. `
+    ? `The party fell to ${standing.length > 0 ? standing.join(", ") : "their foes"}. ` +
+      (down.length > 0 ? `Down: ${names(down)}. ` : "") +
+      (fallen.length > 0 ? `Fallen: ${names(fallen)}. ` : "")
     : `Survivors: ${names(party.filter(c => !c.isDead && c.hp > 0))}. ` +
-      (party.some(c => !c.isDead && c.hp <= 0) ? `Down: ${names(party.filter(c => !c.isDead && c.hp <= 0))}. ` : "")
+      (down.length > 0 ? `Down: ${names(down)}. ` : "") +
+      `Fallen: ${names(fallen)}. `
   return (
     `Encounter ended: ${total} XP earned. ` +
     outcome +
-    `Fallen: ${names(party.filter(c => c.isDead))}. ` +
     `Defeated: ${defeatedEnemies.length > 0 ? defeatedEnemies.join(", ") : "none"}.`
   )
 }

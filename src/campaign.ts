@@ -33,6 +33,8 @@ export interface Quest {
   climaxed?: boolean
   /** When a story thread last moved it (a counter across the campaign's quests), so threats take turns. */
   lastAdvanced?: number
+  /** Signs results given for the current stage (threats.ts stops foreshadowing after two); reset when the stage moves. */
+  signsShown?: number
   /** A parent threat quest's name: the two share one turn in the thread rotation. */
   partOf?: string
 }
@@ -113,6 +115,13 @@ export interface CampaignArc {
   secrets: string[]
 }
 
+/** Index of the record named `name`: exact first, else ignoring case and spacing ("grash  ironjaw" finds "Grash Ironjaw"). */
+function indexNamed(list: { name: string }[], name: string): number {
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ")
+  const exact = list.findIndex(r => r.name === name)
+  return exact !== -1 ? exact : list.findIndex(r => norm(r.name) === norm(name))
+}
+
 /** An upsert's "not found, and too little to create it" error, naming the closest existing entry. */
 function missing(kind: string, name: string, names: string[], needs: string): Error {
   const near = fuzzyMatch(name, names)
@@ -174,7 +183,7 @@ export class Campaign {
     const clock = this.encounterClock ?? newClock()
     const previous = clock.tempo
     this.encounterClock = { ...clock, tempo }
-    this.addLogEntry(`Encounter tempo: ${previous} → ${tempo}`)
+    if (previous !== tempo) this.addLogEntry(`Encounter tempo: ${previous} → ${tempo}`)
     return previous
   }
 
@@ -281,6 +290,7 @@ export class Campaign {
         )
       }
     }
+    if (quest.signsShown && defined.escalationStage !== undefined && defined.escalationStage !== quest.escalationStage) defined.signsShown = 0
     Object.assign(quest, defined)
     return quest
   }
@@ -295,7 +305,7 @@ export class Campaign {
   }
 
   removeQuest(name: string): void {
-    const index = this.quests.findIndex(q => q.name === name)
+    const index = indexNamed(this.quests, name)
     if (index === -1) {
       throw new Error(`Quest "${name}" not found.`)
     }
@@ -324,7 +334,7 @@ export class Campaign {
   }
 
   removeNPC(name: string): void {
-    const index = this.npcs.findIndex(n => n.name === name)
+    const index = indexNamed(this.npcs, name)
     if (index === -1) {
       throw new Error(`NPC "${name}" not found.`)
     }
@@ -359,7 +369,9 @@ export class Campaign {
     fields: { status?: Quest["status"]; notes?: string; escalationStages?: string[]; escalationStage?: number; milestone?: boolean },
   ): { created: boolean; quest: Quest } {
     const { milestone, escalationStages, ...updates } = fields
-    if (this.quests.some(q => q.name === name)) {
+    const existing = this.quests[indexNamed(this.quests, name)]
+    if (existing) {
+      name = existing.name
       if (escalationStages) throw new Error(`escalationStages is set when "${name}" is created; advance it with escalationStage.`)
       if (milestone) this.markMilestone(name)
       return { created: false, quest: this.updateQuest(name, updates) }
@@ -385,7 +397,8 @@ export class Campaign {
 
   /** upsert_npc: updates the NPC named `name` (defined fields only), or creates it when absent, which needs description and disposition. */
   upsertNPC(name: string, fields: Partial<Omit<NPC, "name">>): { created: boolean; npc: NPC } {
-    if (this.npcs.some(n => n.name === name)) return { created: false, npc: this.updateNPC(name, fields) }
+    const existing = this.npcs[indexNamed(this.npcs, name)]
+    if (existing) return { created: false, npc: this.updateNPC(existing.name, fields) }
     if (fields.description === undefined || fields.disposition === undefined) {
       throw missing("NPC", name, this.npcs.map(n => n.name), "description and disposition")
     }
@@ -396,7 +409,8 @@ export class Campaign {
 
   /** upsert_location: updates the location named `name` (defined fields only), or creates it when absent, which needs a description. */
   upsertLocation(name: string, fields: Partial<Omit<Location, "name">>): { created: boolean; location: Location } {
-    if (this.locations.some(l => l.name === name)) return { created: false, location: this.updateLocation(name, fields) }
+    const existing = this.locations[indexNamed(this.locations, name)]
+    if (existing) return { created: false, location: this.updateLocation(existing.name, fields) }
     if (fields.description === undefined) throw missing("Location", name, this.locations.map(l => l.name), "a description")
     const location = { name, ...definedOnly(fields) } as Location
     this.addLocation(location)
@@ -404,7 +418,7 @@ export class Campaign {
   }
 
   removeLocation(name: string): void {
-    const index = this.locations.findIndex(l => l.name === name)
+    const index = indexNamed(this.locations, name)
     if (index === -1) {
       throw new Error(`Location "${name}" not found.`)
     }
