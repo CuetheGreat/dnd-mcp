@@ -186,3 +186,66 @@ test("the packet carries effective ability scores, not the base", () => {
   c.addItem({ name: "Gauntlets of Ogre Power", abilityScores: { str: 19 }, equipped: true })
   assert.equal(session.prepare(c, "A door", "React", []).character.abilityScores.str, 19)
 })
+
+function readySession() {
+  const session = new CompanionDispatchSession()
+  const probe = session.probe()
+  session.complete(probe.requestId, reply(probe))
+  return session
+}
+function second() {
+  return new Character({ name: "Dispatch Test Mira", abilityScores: { str: 10, dex: 14, con: 12, int: 12, wis: 12, cha: 10 }, maxHP: 10, ac: 13,
+    persona: { voice: "Dry", quirks: "Hums" } })
+}
+
+test("conversation_begin with a scene also returns the first speaker's packet, as prepare would", () => {
+  const session = readySession()
+  const plan = session.beginWithPacket([companion()], { relevantCompanions: [companion().name], recentExchange: [{ speaker: "Player", text: "Thoughts?" }] },
+    { scene: "A rope bridge", task: "React", visibleTargets: ["bridge"] })
+  assert.ok("packet" in plan && plan.packet)
+  assert.equal(plan.packet.character.name, companion().name)
+  assert.deepEqual(plan.packet.recentExchange, [{ speaker: "Player", text: "Thoughts?" }])
+  assert.equal(session.complete(plan.packet.requestId, reply(plan.packet)).status, "ready")
+  // No scene, or nobody selected: just the plan.
+  assert.equal("packet" in session.beginWithPacket([companion()], { relevantCompanions: [companion().name] }), false)
+  assert.equal("packet" in session.beginWithPacket([companion()], { mode: "rules" }, { scene: "x", task: "y", visibleTargets: [] }), false)
+})
+
+test("a refused first packet leaves the turn begun and says why", () => {
+  const plan = new CompanionDispatchSession().beginWithPacket([companion()], { relevantCompanions: [companion().name] }, { scene: "A door", task: "React", visibleTargets: [] })
+  assert.match(String("packetError" in plan && plan.packetError), /probe/i)
+  assert.equal(plan.nextSpeaker, companion().name)
+})
+
+test("complete render: true renders once nobody else is left, and only then", () => {
+  const blocks = [{ kind: "narration", text: "The wind picks up." }, { kind: "companion", speaker: "Dispatch Test Kael" }]
+  const solo = readySession()
+  const plan = solo.beginWithPacket([companion()], { relevantCompanions: [companion().name] }, { scene: "A door", task: "React", visibleTargets: [] })
+  const packet = (plan as { packet: DispatchPacket }).packet
+  const done = solo.completeAndRender(packet.requestId, reply(packet), blocks)
+  assert.match(String("scene" in done && done.scene.markdown), /\*\*Dispatch Test Kael:\*\* I'll watch the door\./)
+  assert.throws(() => solo.renderConversation(plan.turnId, blocks), /closed/)
+
+  const duo = readySession()
+  const both = duo.beginWithPacket([companion(), second()], { relevantCompanions: [companion().name, second().name] }, { scene: "A door", task: "React", visibleTargets: [] })
+  const first = (both as { packet: DispatchPacket }).packet
+  const partial = duo.completeAndRender(first.requestId, reply(first), blocks)
+  assert.match(String("renderSkipped" in partial && partial.renderSkipped), /Dispatch Test Mira speaks next/)
+
+  // A bad block is reported, not thrown: the accepted line stays and conversation_render can still close the scene.
+  const bad = readySession()
+  const badPlan = bad.beginWithPacket([companion()], { relevantCompanions: [companion().name] }, { scene: "A door", task: "React", visibleTargets: [] })
+  const badPacket = (badPlan as { packet: DispatchPacket }).packet
+  const reported = bad.completeAndRender(badPacket.requestId, reply(badPacket), [{ kind: "narration", text: "No line." }])
+  assert.equal(reported.status, "ready")
+  assert.match(String("renderError" in reported && reported.renderError), /every accepted spoken line/)
+  assert.ok(bad.renderConversation(badPlan.turnId, blocks).markdown)
+
+  // A rejected reply never renders.
+  const wrong = readySession()
+  const wrongPlan = wrong.beginWithPacket([companion()], { relevantCompanions: [companion().name] }, { scene: "A door", task: "React", visibleTargets: [] })
+  const wrongPacket = (wrongPlan as { packet: DispatchPacket }).packet
+  const rejected = wrong.completeAndRender(wrongPacket.requestId, { ...reply(wrongPacket), target: "dragon" }, blocks)
+  assert.equal(rejected.fallbackRequired, true)
+  assert.equal("scene" in rejected, false)
+})

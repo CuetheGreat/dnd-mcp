@@ -113,6 +113,15 @@ export interface CampaignArc {
   secrets: string[]
 }
 
+/** An upsert's "not found, and too little to create it" error, naming the closest existing entry. */
+function missing(kind: string, name: string, names: string[], needs: string): Error {
+  const near = fuzzyMatch(name, names)
+  return new Error(`${kind} "${name}" not found${near ? ` (did you mean "${near}"?)` : ""}. Creating it needs ${needs}.`)
+}
+
+const definedOnly = <T extends object>(fields: T): Partial<T> =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>
+
 export class Campaign {
   name: string
   currentSummary: string
@@ -261,7 +270,7 @@ export class Campaign {
     const progress = merged.progress
     if (progress && merged.status !== "active" && quest.status === "active" && progress.marked < progress.needed) {
       throw new Error(
-        `"${name}" can't end decisively yet: ${progress.marked} of ${progress.needed} milestones marked. Mark one with update_quest milestone: true when the party makes real headway.`,
+        `"${name}" can't end decisively yet: ${progress.marked} of ${progress.needed} milestones marked. Mark one with upsert_quest milestone: true when the party makes real headway.`,
       )
     }
     if (merged.escalationStage !== undefined) {
@@ -339,6 +348,59 @@ export class Campaign {
     )
     Object.assign(location, defined)
     return location
+  }
+
+  /**
+   * upsert_quest: updates the quest named `name` (defined fields only; milestone marks one first),
+   * or creates it when absent, which needs notes. escalationStages is for creation only.
+   */
+  upsertQuest(
+    name: string,
+    fields: { status?: Quest["status"]; notes?: string; escalationStages?: string[]; escalationStage?: number; milestone?: boolean },
+  ): { created: boolean; quest: Quest } {
+    const { milestone, escalationStages, ...updates } = fields
+    if (this.quests.some(q => q.name === name)) {
+      if (escalationStages) throw new Error(`escalationStages is set when "${name}" is created; advance it with escalationStage.`)
+      if (milestone) this.markMilestone(name)
+      return { created: false, quest: this.updateQuest(name, updates) }
+    }
+    if (fields.notes === undefined || milestone) throw missing("Quest", name, this.quests.map(q => q.name), "notes")
+    const quest: Quest = { name, status: fields.status ?? "active", notes: fields.notes }
+    if (escalationStages?.length) {
+      quest.escalationStages = escalationStages
+      quest.escalationStage = 1
+    }
+    this.addQuest(quest)
+    // Validated against the new quest's stages; on failure, take the half-made quest back out.
+    if (fields.escalationStage !== undefined) {
+      try {
+        this.updateQuest(name, { escalationStage: fields.escalationStage })
+      } catch (error) {
+        this.removeQuest(name)
+        throw error
+      }
+    }
+    return { created: true, quest }
+  }
+
+  /** upsert_npc: updates the NPC named `name` (defined fields only), or creates it when absent, which needs description and disposition. */
+  upsertNPC(name: string, fields: Partial<Omit<NPC, "name">>): { created: boolean; npc: NPC } {
+    if (this.npcs.some(n => n.name === name)) return { created: false, npc: this.updateNPC(name, fields) }
+    if (fields.description === undefined || fields.disposition === undefined) {
+      throw missing("NPC", name, this.npcs.map(n => n.name), "description and disposition")
+    }
+    const npc = { name, ...definedOnly(fields) } as NPC
+    this.addNPC(npc)
+    return { created: true, npc }
+  }
+
+  /** upsert_location: updates the location named `name` (defined fields only), or creates it when absent, which needs a description. */
+  upsertLocation(name: string, fields: Partial<Omit<Location, "name">>): { created: boolean; location: Location } {
+    if (this.locations.some(l => l.name === name)) return { created: false, location: this.updateLocation(name, fields) }
+    if (fields.description === undefined) throw missing("Location", name, this.locations.map(l => l.name), "a description")
+    const location = { name, ...definedOnly(fields) } as Location
+    this.addLocation(location)
+    return { created: true, location }
   }
 
   removeLocation(name: string): void {

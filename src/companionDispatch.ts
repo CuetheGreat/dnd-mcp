@@ -84,6 +84,22 @@ export class CompanionDispatchSession {
     return turn.plan
   }
 
+  /**
+   * conversation_begin with the first speaker's scene: begins the turn, then prepares that speaker's
+   * packet exactly as prepare() would. If prepare refuses (no probe, a DM-delivered turn), the turn
+   * still stands and the reason comes back as packetError.
+   */
+  beginWithPacket(roster: Character[], options: ConversationOptions, first?: { scene: string; task: string; visibleTargets: string[] }) {
+    const plan = this.beginConversation(roster, options)
+    const speaker = plan.nextSpeaker && roster.find(c => c.name === plan.nextSpeaker)
+    if (!first || !speaker) return plan
+    try {
+      return { ...plan, packet: this.prepare(speaker, first.scene, first.task, first.visibleTargets) }
+    } catch (error) {
+      return { ...plan, packetError: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
   private currentConversation(turnId?: string) {
     if (!this.conversation || (turnId && turnId !== this.conversation.id)) {
       throw new Error("Begin a conversation turn first; stale turn IDs cannot be reused.")
@@ -140,6 +156,24 @@ export class CompanionDispatchSession {
     this.status = "unavailable"
     return { status: this.status, fallbackRequired: true, reason,
       nextStep: "Tell the player dispatch failed. Offer direct DM roleplay or waiting; get their choice before continuing. Re-probe before resuming agents." } as const
+  }
+
+  /**
+   * companion_dispatch_complete render: true. Completes as complete() does; then, only if the reply was
+   * accepted for a conversation turn and nobody else is left to speak, renders the scene. A render
+   * that can't happen yet (another speaker, a bad block) is reported, never thrown: the accepted line stays.
+   */
+  completeAndRender(requestId: string, rawResponse: unknown, blocks: unknown) {
+    const kind = this.pending?.requestId === requestId ? this.pending.kind : undefined
+    const result = this.complete(requestId, rawResponse)
+    if (result.fallbackRequired || kind !== "turn" || !this.conversation) return result
+    const next = this.conversation.plan.nextSpeaker
+    if (next) return { ...result, renderSkipped: `${next} speaks next: prepare their packet, then render with conversation_render.` }
+    try {
+      return { ...result, scene: this.renderConversation(this.conversation.id, blocks) }
+    } catch (error) {
+      return { ...result, renderError: `${error instanceof Error ? error.message : String(error)} Fix the blocks and call conversation_render.` }
+    }
   }
 
   // No receipt: the DM would write it too, so it can't prove an agent ran (see scripts/companionHostTrace.ts for real evidence).

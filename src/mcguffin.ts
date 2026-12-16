@@ -393,7 +393,7 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
     `Seekers, in the order they move: ${m.seekers.map(s => `${s.name} (${s.goal})`).join("; ")}.`,
     `Legends to voice in the world, through whoever spreads them: ${m.legends.map(l => `"${l.text}" (spread by ${l.spreadBy}; ${l.truth}: ${l.means})`).join("; ")}.`,
     `Study reveals, in order: ${m.facets.map(f => `${f.facet} (${f.skills.join(" or ")} DC ${f.dc})`).join(", ")}. Failing by ${t.falseLegendOnFailBy}+ gives a false legend.`,
-    `A decisive end (claiming it, destroying it, losing it for good) needs ${t.progressNeededByTier[m.tier - 1]} milestones first: mark one with update_quest milestone: true each time the party makes real headway.`,
+    `A decisive end (claiming it, destroying it, losing it for good) needs ${t.progressNeededByTier[m.tier - 1]} milestones first: mark one with upsert_quest milestone: true each time the party makes real headway.`,
     ...(pullOf(m) ? ["It draws trouble: while this quest is active, wandering fights come more often."] : []),
     "Tell the player a cost exists before they bond with it; bonding is their choice.",
   ].join("\n")

@@ -54,6 +54,8 @@ export interface EncounterClock {
   chainNext?: boolean
   /** A group whose signs the party has seen: the next fight is these creatures. */
   foreshadowed?: RolledEncounter
+  /** The last check's fight group, until start_encounter fromCheck uses it or the next check replaces it. */
+  lastFight?: { monster: string; count: number }
   /** Monster types of the last few rolled fights, skipped when another type fits. */
   recentTypes: string[]
   /** The last few hazards and discoveries, skipped on the next picks. */
@@ -77,6 +79,9 @@ export function normalizeClock(raw: Partial<EncounterClock> | undefined): Encoun
     lull: count(raw.lull),
     ...(raw.chainNext ? { chainNext: true } : {}),
     ...(f && typeof f.monster === "string" && typeof f.count === "number" ? { foreshadowed: f } : {}),
+    ...(typeof raw.lastFight?.monster === "string" && Number.isInteger(raw.lastFight.count) && raw.lastFight.count > 0
+      ? { lastFight: { monster: raw.lastFight.monster, count: raw.lastFight.count } }
+      : {}),
     recentTypes: strings(raw.recentTypes, RECENT_TYPES),
     recentEntries: strings(raw.recentEntries, RECENT_ENTRIES),
   }
@@ -213,10 +218,13 @@ export function checkForEncounter(
     // A chained fight never chains again; this check's chain (if any) and the foreshadowed group are spent either way.
     const { chainNext: _spent, foreshadowed: _met, ...after } = afterFight(clock, group.type)
     const chainNext = !chained && preset.chain > 0 && rng() < preset.chain
-    return { ...base, outcome: "fight", encounter, clock: chainNext ? { ...after, chainNext } : after }
+    const kept = { ...after, lastFight: { monster: group.monster, count: group.count } }
+    return { ...base, outcome: "fight", encounter, clock: chainNext ? { ...kept, chainNext } : kept }
   }
 
-  const next = clock.lull > 0 ? { ...clock, lull: clock.lull - 1 } : { ...clock, quietChecks: clock.quietChecks + 1 }
+  // A fight the party never started is gone once the next check is rolled.
+  const { lastFight: _gone, ...rest } = clock
+  const next = rest.lull > 0 ? { ...rest, lull: rest.lull - 1 } : { ...rest, quietChecks: rest.quietChecks + 1 }
   const d8 = die(8)
   const outcome = emptyCheckOutcome(d8)
   const result = { ...base, d8, outcome }

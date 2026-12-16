@@ -25,14 +25,14 @@ import {
 } from "./character.js"
 import { addItemFromCatalog } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, slugify } from "./characterStore.js"
-import { makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, rollNotation, type CheckResult, type DamageRollResult } from "./dice.js"
+import { DEFAULT_CHAOS, makeImmune, parseDamageNotation, rollCheck, rollD20, rollDamage, rollNotation, type CheckResult, type DamageRollResult } from "./dice.js"
 import { Encounter, suggestEncounterDifficulty, type Combatant, type EncounterDifficulty, type EncounterSnapshot, type TurnState } from "./encounter.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { generateHoard, inventoryName, lootCreature, lootTables, type CreatureLoot, type Hoard, type HoardSize, type LootItem } from "./loot.js"
 import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
 import { exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
-import { attackLine, checkLine, damageText, hpText } from "./summary.js"
+import { attackLine, checkLine, conditionsText, damageText, hpText } from "./summary.js"
 import { MASTERY_EFFECTS, findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
 
 /** One raw combatant as passed to start_encounter, before it's resolved to a persisted character, SRD monster, or ad-hoc entry. */
@@ -326,7 +326,7 @@ export function syncEncounterCombatant(encounter: Encounter | null, character: C
 
 
 /**
- * encounter_apply_damage. For a persisted character, Character.takeDamage() is the source of truth
+ * apply_damage. For a persisted character, Character.takeDamage() is the source of truth
  * (it absorbs tempHP first): the character is saved, then the combatant is synced to it. A monster's
  * unconditional stat-block defenses against `damageType` scale the amount (see defenseAgainst).
  */
@@ -356,7 +356,7 @@ export function concentrationText(target: { concentrationCheck?: string }): stri
 }
 
 /**
- * encounter_heal. Same order as applyEncounterDamage: heal and save the character first (which
+ * heal. Same order as applyEncounterDamage: heal and save the character first (which
  * throws for a dead one), then sync the combatant -- so a refused heal changes nothing.
  */
 export function healInEncounter(encounter: Encounter, name: string, amount: number): Combatant {
@@ -731,7 +731,7 @@ export function encounterAttack(encounter: Encounter, input: EncounterAttackInpu
     line = attackLine(attacker.name, attack, target.name)
   } else {
     const block = input.spellAction ? undefined : statBlockFor(attacker)
-    if (!input.spellAction && !block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll and apply with encounter_apply_damage.`)
+    if (!input.spellAction && !block) throw new Error(`${attacker.name} has no SRD stat block to act from -- roll with roll_check/roll and apply with apply_damage.`)
     if (!input.spellAction && !input.action) throw new Error(`Pass action, one of: ${block!.actions.map(a => a.name).join(", ")}.`)
     const action = input.spellAction ?? monsterAction(block!, input.action!)
     monsterActionText = action.desc
@@ -1189,6 +1189,128 @@ export function toggleConditionInEncounter(encounter: Encounter, name: string, c
   save(character)
   syncEncounterCombatant(encounter, character)
   return encounter.combatantNamed(name)
+}
+
+/**
+ * Where apply_damage/heal/add_condition/remove_condition send a name: true for a combatant of the
+ * active fight (exact name), false for a saved character outside it (or with no fight). A name that
+ * is neither throws the fight's "did you mean" error.
+ */
+function inFight(encounter: Encounter | null, name: string): encounter is Encounter {
+  if (!encounter) return false
+  if (encounter.combatants.some(c => c.name === name)) return true
+  if (!exists(name)) encounter.combatantNamed(name)
+  return false
+}
+
+/** A routed tool's result: the line to show the player, then the JSON. */
+export interface RoutedResult {
+  line: string
+  data: Record<string, unknown>
+}
+
+/** apply_damage: a combatant of the active fight (persisted or ad-hoc), else a saved character's sheet (synced into the fight). */
+export function applyDamage(
+  encounter: Encounter | null,
+  name: string,
+  amount: number,
+  options: { critical?: boolean; damageType?: string } = {},
+): RoutedResult {
+  if (inFight(encounter, name)) {
+    const conditional = options.damageType ? defenseAgainst(encounter.combatantNamed(name), options.damageType).conditional : undefined
+    const updated = applyEncounterDamage(encounter, name, amount, options)
+    const note = conditional ? ` (not applied, DM's call: ${updated.name} has "${conditional}")` : ""
+    return {
+      line: hpText(updated.name, updated.hp, updated.maxHp) + note + concentrationText(updated),
+      data: { ...(conditional ? { conditionalDefense: conditional } : {}), ...updated, combatOver: encounter.isCombatOver(), version: encounter.version },
+    }
+  }
+  const character = loadOrThrow(name)
+  const resistedBy = options.damageType ? character.resistanceSource(options.damageType) : undefined
+  const newHP = character.takeDamage(amount, options)
+  save(character)
+  syncEncounterCombatant(encounter, character)
+  return {
+    line: hpText(character.name, newHP, character.maxHP) + (resistedBy ? ` (${options.damageType} resisted: ${resistedBy})` : "") + concentrationText(character),
+    data: {
+      name: character.name,
+      ...(resistedBy ? { resistedBy } : {}),
+      hp: newHP,
+      maxHP: character.maxHP,
+      tempHP: character.tempHP,
+      deathSaveFailures: character.deathSaveFailures,
+      isDead: character.isDead(),
+    },
+  }
+}
+
+/** heal: same routing as applyDamage. */
+export function healTarget(encounter: Encounter | null, name: string, amount: number): RoutedResult {
+  if (inFight(encounter, name)) {
+    const updated = healInEncounter(encounter, name, amount)
+    return { line: hpText(updated.name, updated.hp, updated.maxHp), data: { ...updated, combatOver: encounter.isCombatOver(), version: encounter.version } }
+  }
+  const character = loadOrThrow(name)
+  const newHP = character.heal(amount)
+  save(character)
+  syncEncounterCombatant(encounter, character)
+  return {
+    line: hpText(character.name, newHP, character.maxHP),
+    data: { name: character.name, hp: newHP, maxHP: character.maxHP, tempHP: character.tempHP, deathSaveFailures: character.deathSaveFailures, isDead: character.isDead() },
+  }
+}
+
+/**
+ * add_condition/remove_condition: an ad-hoc combatant of the active fight keeps the condition on
+ * itself; a saved character (in a fight or not) gets it on the sheet, synced into the fight.
+ */
+export function changeCondition(
+  encounter: Encounter | null,
+  name: string,
+  condition: string,
+  change: { add: true; level?: number; roundsRemaining?: number } | { add: false; levels?: number },
+): RoutedResult {
+  const conditionName = (findCondition(condition) as { name: string }).name
+  if (inFight(encounter, name) && !encounter.combatantNamed(name).isPersistedCharacter) {
+    const combatant = change.add
+      ? encounter.addCondition(name, conditionName, { level: change.level, roundsRemaining: change.roundsRemaining })
+      : encounter.removeCondition(name, conditionName, { levels: change.levels })
+    return { line: conditionsText(combatant.name, combatant.conditions), data: { name: combatant.name, conditions: combatant.conditions } }
+  }
+  const character = loadOrThrow(name)
+  if (change.add) character.addCondition(conditionName, { level: change.level, roundsRemaining: change.roundsRemaining })
+  else character.removeCondition(conditionName, { levels: change.levels })
+  save(character)
+  syncEncounterCombatant(encounter, character)
+  return { line: conditionsText(character.name, character.conditions), data: { name: character.name, conditions: character.conditions } }
+}
+
+/** loot_creature target "all": searches every downed, unsearched non-character combatant, in turn order. Throws when there is none. */
+export function lootAllCombatants(encounter: Encounter, lootedBy?: string): (CreatureLoot & { note?: string })[] {
+  if (lootedBy) loadOrThrow(lootedBy)
+  const bodies = encounter.combatants.filter(c => !c.isPersistedCharacter && c.hp <= 0 && !c.looted)
+  if (bodies.length === 0) throw new Error("No downed, unsearched creature is left in this fight.")
+  return bodies.map(c => lootCombatant(encounter, c.name, lootedBy))
+}
+
+/**
+ * start_encounter fromCheck: the last encounter_check fight group as combatants ("Goblin 1", "Goblin 2", ...).
+ * Throws when the clock holds none (no fight rolled since, or already started).
+ */
+export function checkFightCombatants(lastFight: { monster: string; count: number } | undefined): CombatantInput[] {
+  if (!lastFight) throw new Error("No encounter_check fight is waiting: roll one with encounter_check, or list the combatants.")
+  const { monster, count } = lastFight
+  return Array.from({ length: count }, (_, i) => ({ name: count === 1 ? monster : `${monster} ${i + 1}`, modifier: 0, monster, team: "enemies" }))
+}
+
+/** end_encounter's optional chaosDelta (kept within 1-9) and logText, applied to the campaign. */
+export function endEncounterNotes(campaign: Campaign, options: { chaosDelta?: number; logText?: string }): { chaos?: number; previousChaos?: number } {
+  if (options.logText) campaign.addLogEntry(options.logText)
+  if (options.chaosDelta === undefined) return {}
+  const previousChaos = campaign.chaos ?? DEFAULT_CHAOS
+  const chaos = Math.min(9, Math.max(1, previousChaos + options.chaosDelta))
+  campaign.setChaos(chaos)
+  return { chaos, previousChaos }
 }
 
 /**

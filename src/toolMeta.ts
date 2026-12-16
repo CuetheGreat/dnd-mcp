@@ -10,13 +10,18 @@ const READ_ONLY = [
   /^roll/,
   /^(oracle|suggest_encounter_difficulty|check_damage_type|ability_score_generator|character_ability_check)$/,
 ]
-// a removed condition is trivially re-added, so *_remove_condition stays non-destructive
+// a removed condition is trivially re-added, so remove_condition stays non-destructive
 // homebrew_add_* can overwrite a saved entry with replace.
 const DESTRUCTIVE = [/(^|_)(delete|remove)_(?!condition$)/, /^homebrew_add_/, /^(trim_log|discard_encounter|sell_item)$/]
-const IDEMPOTENT = [/^(update|set)_/, /_set_/, /^switch_campaign$/]
+// upsert_* writes the same record however often it's repeated (remove: true included), and isn't marked
+// destructive, so the campaign-memory calls the DM makes every scene don't each raise a warning.
+const IDEMPOTENT = [/^(update|set|upsert)_/, /_set_/, /^switch_campaign$/]
 
 /** Tools the DM uses nearly every turn: clients that defer tool definitions load these up front. */
-export const ALWAYS_LOAD = new Set(["get_campaign", "get_encounter", "encounter_attack", "roll_check", "next_turn"])
+export const ALWAYS_LOAD = new Set([
+  "get_campaign", "get_encounter", "encounter_attack", "roll_check", "next_turn",
+  "encounter_check", "oracle", "character_ability_check",
+])
 
 export interface ToolAnnotations {
   readOnlyHint: boolean

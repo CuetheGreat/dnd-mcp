@@ -227,7 +227,7 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng, rece
     })
   }
 
-  if (options.length === 0) throw new Error("No successor threat is left to roll: every villain and aftermath is used. Add one with add_quest (with escalationStages).")
+  if (options.length === 0) throw new Error("No successor threat is left to roll: every villain and aftermath is used. Add one with upsert_quest (with escalationStages).")
   const { arc, source, villain } = weightedPick(options, o => o.weight, rng).build()
   campaign.addArc(arc)
   campaign.addLogEntry(`New threat: ${arc.quest.name}`)
