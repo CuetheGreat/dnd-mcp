@@ -9,7 +9,7 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { type Campaign, type CampaignArc, type Quest, isActiveThreat, questPull } from "./campaign.js"
+import { type Campaign, type CampaignArc, type Quest, isActiveThreat, isDefeatedNPC, questPull } from "./campaign.js"
 import { villainArc } from "./campaignSeed.js"
 import { DEFAULT_CHAOS, uniformPick, weightedPick, type Rng } from "./dice.js"
 import { checkForEncounter, newClock, type EncounterCheck } from "./encounterClock.js"
@@ -32,8 +32,6 @@ function listAftermaths(): Aftermath[] {
   aftermaths ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/aftermath.json"))
   return aftermaths!
 }
-
-const DEAD = /\b(dead|slain|killed|destroyed|executed|deceased|defeated)\b/i
 
 /** The lore villain whose hook quest this is, if any. */
 function villainOf(quest: Quest): LoreBBEG | undefined {
@@ -83,7 +81,7 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): Thr
     if (!villain || remaining.length === 0) return []
     return campaign.npcs
       // end_encounter marks a fallen NPC only in lastSeen ("Defeated in the party's last encounter.").
-      .filter(n => villain.minions.includes(n.name) && !DEAD.test(`${n.disposition} ${n.description} ${n.lastSeen ?? ""}`))
+      .filter(n => villain.minions.includes(n.name) && !isDefeatedNPC(n))
       .map(n => ({ heir: n.name, villain, remaining }))
       .filter(h => !questNames.has(`${h.heir}'s Inheritance`))
   })

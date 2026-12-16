@@ -183,7 +183,6 @@ export function loadCampaignSeed(
       `Why the PC: ${seed.pcHook}`,
       `Opening leads:\n${numbered(seed.openingLeads)}`,
       `Suggested levels for one PC: ${minLevel}-${maxLevel}.`,
-      `If unchecked:\n${numbered(bbeg.escalation)}`,
     ].filter(Boolean).join("\n\n"),
   }
 
@@ -219,7 +218,7 @@ export function villainArc(bbeg: LoreBBEG, stage = 1): CampaignArc {
     quest: {
       name: hook.name,
       status: "active",
-      notes: [hook.description, hook.notes, `If unchecked:\n${numbered(bbeg.escalation)}`].filter(Boolean).join("\n\n"),
+      notes: [hook.description, hook.notes].filter(Boolean).join("\n\n"),
       escalationStages: bbeg.escalation,
       escalationStage: stage,
       villain: bbeg.name,
