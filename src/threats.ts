@@ -13,11 +13,12 @@ import { readJson } from "./atomicWrite.js"
 import { type Campaign, type CampaignArc, type Quest, isActiveThreat, isDefeatedNPC, questPull } from "./campaign.js"
 import { levelRangeForCR, villainArc } from "./campaignSeed.js"
 import { uniformPick, weightedPick, type Rng } from "./dice.js"
-import { checkForEncounter, newClock, type EncounterCheck } from "./encounterClock.js"
+import { byMood, checkForEncounter, encounterTableSize, newClock, type EncounterCheck } from "./encounterClock.js"
 import { findQuestHook, listBBEGs, type LoreBBEG } from "./lore.js"
 import { findMonster } from "./srd.js"
 import { mcguffinTables } from "./mcguffin.js"
 import { rollNPC } from "./randomTables.js"
+import { keepFor, type Pick, type RecentPicks } from "./recentPicks.js"
 
 export type ThreadResult =
   | { kind: "escalation"; quest: string; stage: number; stages: number; text: string; guidance: string }
@@ -29,6 +30,7 @@ interface Aftermath {
   name: string
   description: string
   escalation: string[]
+  mood: string
 }
 
 let aftermaths: { aftermath: Aftermath[]; villainWon: Aftermath[] } | undefined
@@ -36,6 +38,15 @@ function aftermathTables() {
   aftermaths ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/aftermath.json"))
   return aftermaths!
 }
+
+/** Rows whose key wasn't picked recently, or all of them if every one was. */
+function notRecent<T>(rows: T[], key: (row: T) => string, recent: string[] | undefined): T[] {
+  const fresh = rows.filter(r => !recent?.includes(key(r)))
+  return fresh.length ? fresh : rows
+}
+
+/** The moods the campaign's tone allows (undefined: any). */
+const toneMoods = (campaign: Campaign) => (campaign.tone ? mcguffinTables().moodsByTone[campaign.tone] : undefined)
 
 /** The lore villain whose hook quest this is, if any. */
 function villainOf(quest: Quest): LoreBBEG | undefined {
@@ -64,9 +75,9 @@ function gateLevel(quest: Quest): number | undefined {
  * active, a successor joins the campaign; with every active threat past its climax, undefined (nothing to tell).
  * Every change is logged.
  */
-export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: Rng = Math.random): ThreadResult | undefined {
+export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: Rng = Math.random, recent: RecentPicks = {}): ThreadResult | undefined {
   const active = campaign.quests.filter(isActiveThreat)
-  if (active.length === 0) return rollSuccessor(campaign, partyLevels, rng)
+  if (active.length === 0) return rollSuccessor(campaign, partyLevels, rng, recent)
   const topLevel = Math.max(...partyLevels)
   const names = new Set(active.map(q => q.name))
   const slot = (q: Quest) => (q.partOf && names.has(q.partOf) ? q.partOf : q.name)
@@ -105,7 +116,9 @@ export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: R
   }
 }
 
-function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): ThreadResult {
+function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng, recent: RecentPicks): ThreadResult {
+  // Rows of the campaign's tone first, then ones no campaign used lately.
+  const pickRow = (rows: Aftermath[], table: string) => uniformPick(notRecent(byMood(rows, toneMoods(campaign)), a => a.name, recent[table]), rng)
   // Only a beaten villain has fallen: a claimed MacGuffin or a settled aftermath leaves no power behind.
   const finished = campaign.quests.filter(q => q.kind === "villain" && q.escalationStages?.length)
   const fallen = finished.filter(q => q.status === "completed").map(q => {
@@ -131,7 +144,7 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): Thr
     options.push({
       weight: 1,
       build: () => {
-        const a = uniformPick(won, rng)
+        const a = pickRow(won, "villainWon")
         const who = uniformPick(winners, rng).villain!
         return {
           source: "villain_won",
@@ -188,7 +201,7 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): Thr
     options.push({
       weight: 2,
       build: () => {
-        const b = uniformPick(villains, rng)
+        const b = uniformPick(notRecent(villains, v => v.name, recent.villains), rng)
         const arc = villainArc(b)
         return { source: "villain", villain: b.name, arc: { ...arc, quest: { ...arc.quest, levelRange: arc.quest.levelRange ?? fromHere } } }
       },
@@ -201,7 +214,7 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): Thr
     options.push({
       weight: 2,
       build: () => {
-        const a = uniformPick(fresh, rng)
+        const a = pickRow(fresh, "aftermath")
         // Build on someone who fell, not on an earlier aftermath ("With the power behind \"The Empty Seat\" gone...").
         const named = fallen.filter(f => f.name)
         const { quest, name: who } = uniformPick(named.length ? named : fallen, rng)
@@ -229,11 +242,31 @@ interface CampaignEncounterCheck extends EncounterCheck {
 }
 
 /** encounter_check: roll the campaign's clock, resolve a story thread against the campaign, and keep the new clock on it. */
-export function runEncounterCheck(campaign: Campaign, partyLevels: number[], options: { type?: string } = {}, rng: Rng = Math.random): CampaignEncounterCheck {
-  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { ...options, pull: questPull(campaign) }, rng)
+export function runEncounterCheck(
+  campaign: Campaign,
+  partyLevels: number[],
+  options: { type?: string; recent?: RecentPicks } = {},
+  rng: Rng = Math.random,
+): CampaignEncounterCheck {
+  const { type, recent = {} } = options
+  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { type, pull: questPull(campaign), moods: toneMoods(campaign), recent }, rng)
   campaign.encounterClock = check.clock
   if (check.outcome !== "thread") return check
-  const thread = advanceThreats(campaign, partyLevels, rng)
+  const thread = advanceThreats(campaign, partyLevels, rng, recent)
   // Every threat has had its climax: the road turns up a stranger instead.
   return thread ? { ...check, thread } : { ...check, outcome: "stranger", stranger: rollNPC(rng) }
+}
+
+/** What an encounter check picked from a cross-campaign table, for recentPicks.ts to remember. */
+export function encounterCheckPicks(check: CampaignEncounterCheck): Pick[] {
+  if ((check.outcome === "hazard" || check.outcome === "discovery") && check.prompt) {
+    const table = check.outcome === "hazard" ? "hazards" : "discoveries"
+    return [{ table, value: check.prompt, keep: keepFor(encounterTableSize(table)) }]
+  }
+  const t = check.thread
+  if (t?.kind !== "new_threat") return []
+  if (t.source === "villain") return [{ table: "villains", value: t.villain!, keep: keepFor(listBBEGs().length) }]
+  if (t.source === "aftermath") return [{ table: "aftermath", value: t.quest, keep: keepFor(aftermathTables().aftermath.length) }]
+  if (t.source === "villain_won") return [{ table: "villainWon", value: t.quest, keep: keepFor(aftermathTables().villainWon.length) }]
+  return []
 }

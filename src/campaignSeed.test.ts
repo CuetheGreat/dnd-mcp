@@ -89,11 +89,13 @@ describe("loadCampaignSeed", () => {
     assert.equal(quest!.escalationStage, 1);
   });
 
-  test("the villain's true goal becomes its motive and the first secret, after which come the seed's own secrets, all unrevealed", () => {
+  test("the villain's public motive is its motive, its true goal only the first secret, then the seed's own secrets, all unrevealed", () => {
     const raw = rawSeeds().find(s => s.id === "blackthorns-secret")!;
-    const { trueGoal } = findBBEG(raw.bbeg);
+    const { trueGoal, motive, minions } = findBBEG(raw.bbeg);
     const seed = loadCampaignSeed("blackthorns-secret");
-    assert.equal(seed.npcs!.find(npc => npc.name === raw.bbeg)!.motive, trueGoal);
+    assert.equal(seed.npcs!.find(npc => npc.name === raw.bbeg)!.motive, motive);
+    assert.notEqual(motive, trueGoal);
+    for (const name of minions) assert.ok(seed.npcs!.find(npc => npc.name === name)!.motive, `${name} carries a motive`);
     assert.deepEqual(seed.secrets!.map(s => s.text), [trueGoal, ...raw.secrets]);
     assert.ok(seed.secrets!.every(s => !s.revealed));
   });

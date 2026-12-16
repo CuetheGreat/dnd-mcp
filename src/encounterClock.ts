@@ -115,6 +115,15 @@ const REACTIONS: [max: number, attitude: string][] = [
   [12, "friendly"],
 ]
 
+/** Rows of the given moods, or every row when there are no moods or none fit. */
+export function byMood<T extends { mood: string }>(rows: T[], moods: string[] | undefined): T[] {
+  const fitting = moods ? rows.filter(r => moods.includes(r.mood)) : rows
+  return fitting.length ? fitting : rows
+}
+
+/** How many rows each hazard/discovery table has (for how many recent picks to remember). */
+export const encounterTableSize = (table: "hazards" | "discoveries") => encounterTables()[table].length
+
 let tables: { hazards: { text: string; mood: string }[]; discoveries: { text: string; mood: string }[] } | undefined
 function encounterTables() {
   tables ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/encounter-tables.json"))
@@ -167,7 +176,14 @@ export interface EncounterCheck {
 export function checkForEncounter(
   clock: EncounterClock,
   partyLevels: number[],
-  options: { type?: string; pull?: number } = {},
+  options: {
+    type?: string
+    pull?: number
+    /** The campaign tone's moods: hazards and discoveries of these moods come first (all of them, if none fit). */
+    moods?: string[]
+    /** Hazards and discoveries picked recently in any campaign, skipped while others are left. */
+    recent?: { hazards?: string[]; discoveries?: string[] }
+  } = {},
   rng: Rng = Math.random,
 ): EncounterCheck {
   const die = (sides: number) => Math.floor(rng() * sides) + 1
@@ -210,9 +226,12 @@ export function checkForEncounter(
     return { ...result, signsOf, clock: { ...next, foreshadowed: signsOf } }
   }
   if (outcome === "hazard" || outcome === "discovery") {
-    const all = encounterTables()[outcome === "hazard" ? "hazards" : "discoveries"].map(e => e.text)
-    const fresh = all.filter(e => !clock.recentEntries.includes(e))
-    const prompt = uniformPick(fresh.length ? fresh : all, rng)
+    const table = outcome === "hazard" ? "hazards" : "discoveries"
+    const fitting = byMood(encounterTables()[table], options.moods).map(e => e.text)
+    const unseen = (skip: string[]) => fitting.filter(e => !skip.includes(e))
+    // Skip this campaign's recent entries and other campaigns' recent picks; then only this campaign's; then none.
+    const pool = [unseen([...clock.recentEntries, ...(options.recent?.[table] ?? [])]), unseen(clock.recentEntries), fitting].find(p => p.length)!
+    const prompt = uniformPick(pool, rng)
     return { ...result, prompt, clock: { ...next, recentEntries: [...next.recentEntries, prompt].slice(-RECENT_ENTRIES) } }
   }
   if (outcome === "stranger") return { ...result, stranger: rollNPC(rng), clock: next }
