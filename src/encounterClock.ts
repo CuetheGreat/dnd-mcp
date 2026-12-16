@@ -115,7 +115,7 @@ const REACTIONS: [max: number, attitude: string][] = [
   [12, "friendly"],
 ]
 
-let tables: { hazards: string[]; discoveries: string[] } | undefined
+let tables: { hazards: { text: string; mood: string }[]; discoveries: { text: string; mood: string }[] } | undefined
 function encounterTables() {
   tables ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/encounter-tables.json"))
   return tables!
@@ -212,7 +212,7 @@ export function checkForEncounter(
     return { ...result, signsOf, clock: { ...next, foreshadowed: signsOf } }
   }
   if (outcome === "hazard" || outcome === "discovery") {
-    const all = encounterTables()[outcome === "hazard" ? "hazards" : "discoveries"]
+    const all = encounterTables()[outcome === "hazard" ? "hazards" : "discoveries"].map(e => e.text)
     const fresh = all.filter(e => !clock.recentEntries.includes(e))
     const prompt = uniformPick(fresh.length ? fresh : all, rng)
     return { ...result, prompt, clock: { ...next, recentEntries: [...next.recentEntries, prompt].slice(-RECENT_ENTRIES) } }
