@@ -85,6 +85,18 @@ describe("oracleCandidates", () => {
     assert.equal(c.recentEvents.length, 1);
     assert.equal(c.constraints, undefined);
   });
+
+  test("a defeated NPC can't act", () => {
+    const campaign = new Campaign({
+      name: "Oracle Dead Test",
+      npcs: [
+        { name: "Sera", description: "", disposition: "friendly" },
+        { name: "Grash", description: "", disposition: "hostile", lastSeen: "Defeated in the party's last encounter." },
+        { name: "Old Tom", description: "", disposition: "dead" },
+      ],
+    });
+    assert.deepEqual(oracleCandidates(campaign).npcs.map(n => n.name), ["Sera"]);
+  });
 });
 
 describe("pickPrices", () => {

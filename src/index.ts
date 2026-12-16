@@ -2796,16 +2796,19 @@ server.registerTool(
     description:
       "Call this at the start of every session, before anything else, to pick up where the story left off. The default brief view has " +
       "what a session needs: stakes and lines/veils (null means session zero hasn't happened -- run it), the current summary, the last " +
-      "session's recap, active quests, NPC names with disposition and motive, location names, unrevealed secrets, the party's live status " +
-      "(partyRoster), and the 5 most recent log entries. detail \"full\" returns the whole record (every quest, NPC and location in full, " +
-      "and the log paginated by limit/fullLog).",
+      "session's recap, active quests (name, escalation stage, progress, first line of notes), NPCs still standing with disposition and " +
+      "motive, location names, unrevealed secrets (clues left out), the party's live status (partyRoster), and the 5 most recent log " +
+      "entries. quest: <name> returns that one quest in full (its whole notes). detail \"full\" returns the whole record (every quest, NPC " +
+      "and location in full, secrets with their clues, and the log paginated by limit/fullLog).",
     inputSchema: z.object({
       detail: z.enum(["brief", "full"]).default("brief").describe("brief (default) for session start; full for the whole record"),
       limit: z.number().int().positive().default(20).describe("full only: max number of most-recent log entries"),
       fullLog: z.boolean().default(false).describe("full only: return every log entry, ignoring limit"),
+      quest: z.string().optional().describe("Return only this quest, in full (name matched loosely); detail is then ignored"),
     }).strict(),
   },
-  async ({ detail, limit, fullLog }) => json(campaignView(loadCampaign(), { detail, limit, fullLog })),
+  async ({ detail, limit, fullLog, quest }) =>
+    json(quest !== undefined ? loadCampaign().findQuest(quest) : campaignView(loadCampaign(), { detail, limit, fullLog })),
 )
 
 server.registerTool(
@@ -2855,7 +2858,7 @@ server.registerTool(
       "set_campaign_chaos too: +1 if the party ended the session out of control, -1 if they held it.",
     inputSchema: z.object({
       recap: z.string().describe("What happened this session, in a few sentences -- decisions made, threads opened, where things stand"),
-      summary: z.string().optional().describe("A new current summary, if the situation changed enough to rewrite it"),
+      summary: z.string().optional().describe("A new current summary: pass it whenever the situation changed, so the next session's brief isn't stale"),
     }).strict(),
   },
   async ({ recap, summary }) => {

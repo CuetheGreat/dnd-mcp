@@ -231,6 +231,13 @@ export class Campaign {
     this.quests.push(quest)
   }
 
+  /** The quest named `name`, exactly or by fuzzy match, for get_campaign's quest: view. */
+  findQuest(name: string): Quest {
+    const quest = this.quests.find(q => q.name === name) ?? this.quests.find(q => q.name === fuzzyMatch(name, this.quests.map(q => q.name)))
+    if (!quest) throw new Error(`No quest matches "${name}". Quests: ${this.quests.map(q => `"${q.name}"`).join(", ") || "none"}.`)
+    return quest
+  }
+
   updateQuest(name: string, updates: Partial<Omit<Quest, "name">>): Quest {
     const quest = this.quests.find(q => q.name === name)
     if (!quest) {
@@ -421,6 +428,13 @@ function toneFromPremise(log: LogEntry[]): CampaignTone | undefined {
   return CAMPAIGN_TONES.includes(tone as CampaignTone) ? (tone as CampaignTone) : undefined
 }
 
+const DEAD = /\b(dead|slain|killed|destroyed|executed|deceased|defeated)\b/i
+
+/** Whether an NPC is marked dead or defeated (end_encounter marks a fallen NPC only in lastSeen). */
+export function isDefeatedNPC(npc: NPC): boolean {
+  return DEAD.test(`${npc.disposition} ${npc.description} ${npc.lastSeen ?? ""}`)
+}
+
 export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLogCount = 5) {
   return {
     name: campaign.name,
@@ -436,12 +450,15 @@ export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLog
       .filter(q => q.status === "active")
       .map(q => ({
         name: q.name,
-        notes: q.notes,
         ...(q.escalationStages && q.escalationStage ? { escalation: `${q.escalationStage}/${q.escalationStages.length}: ${q.escalationStages[q.escalationStage - 1]}` } : {}),
+        ...(q.progress ? { progress: q.progress } : {}),
+        // Only the first line: seed notes split paragraphs with blank lines, MacGuffin notes with single newlines. get_campaign quest: has the rest.
+        notes: q.notes.split("\n")[0],
       })),
-    npcs: campaign.npcs.map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}), ...(n.lastSeen ? { lastSeen: n.lastSeen } : {}) })),
+    npcs: campaign.npcs.filter(n => !isDefeatedNPC(n)).map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}), ...(n.lastSeen ? { lastSeen: n.lastSeen } : {}) })),
     locations: campaign.locations.map(l => l.name),
-    unrevealedSecrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text),
+    // The clue list stays in detail "full"; the brief only needs the truth itself.
+    unrevealedSecrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text.replace(/ Clues: .*$/s, "")),
     partyRoster,
     // Rulings are an audit trail, not story: keep them out of the session brief.
     recentLog: campaign.log.filter(e => !e.text.startsWith(RULING_PREFIX)).slice(-recentLogCount),

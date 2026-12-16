@@ -8,7 +8,7 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import type { Campaign, LinesAndVeils } from "./campaign.js"
+import { isDefeatedNPC, type Campaign, type LinesAndVeils } from "./campaign.js"
 import { oracleResult, resolveOracleOdds, uniformPick, weightedPick, type OracleOdds, type OracleRoll, type Rng } from "./dice.js"
 
 /** Every event's logLine starts with this, so later events can find recent picks in the log. */
@@ -32,7 +32,7 @@ export interface OracleCandidates {
 export function oracleCandidates(campaign: Campaign): OracleCandidates {
   const limits = campaign.linesAndVeils
   return {
-    npcs: campaign.npcs.map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}) })),
+    npcs: campaign.npcs.filter(n => !isDefeatedNPC(n)).map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}) })),
     quests: campaign.quests
       .filter(q => q.status === "active")
       .map(q => {

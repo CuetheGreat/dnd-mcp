@@ -104,6 +104,7 @@ describe("loadCampaignSeed", () => {
     assert.ok(notes.includes(raw.pcHook));
     raw.openingLeads.forEach(lead => assert.ok(notes.includes(lead), lead));
     assert.ok(notes.includes(`${raw.levelRange[0]}-${raw.levelRange[1]}`));
+    assert.ok(!notes.includes("If unchecked"), "the escalation stages already hold the track");
   });
 
   test("the first log entry holds the premise, the pitch, the tone and the opening scene", () => {

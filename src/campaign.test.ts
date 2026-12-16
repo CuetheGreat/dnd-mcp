@@ -1,6 +1,9 @@
+import "./testDataDir.js";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Campaign, campaignBrief } from "./campaign.js";
+import { loadCampaignSeed } from "./campaignSeed.js";
+import { addMcGuffinToCampaign, generateMcGuffin } from "./mcguffin.js";
 
 function makeCampaign(): Campaign {
   return new Campaign({ name: "The Ember Hollow Saga" });
@@ -426,6 +429,37 @@ describe("campaignBrief", () => {
     assert.equal(brief.logTotalCount, 12);
     assert.equal(brief.stakes, null);
     assert.deepEqual(brief.partyRoster, ["roster"]);
+  });
+
+  test("leaves out defeated NPCs, clue lists and all but the first line of notes", () => {
+    const campaign = new Campaign({ name: "Brief" });
+    campaign.addQuest({ name: "Q", status: "active", notes: "First line.\n\nThe rest.", progress: { marked: 1, needed: 3 } });
+    campaign.addNPC({ name: "Mira", description: "", disposition: "wary" });
+    campaign.addNPC({ name: "Grash", description: "", disposition: "hostile", lastSeen: "Defeated in the party's last encounter." });
+    campaign.addSecret("The duke is a vampire. Clues: a pale servant; no mirrors; a fresh grave.");
+    const brief = campaignBrief(campaign, []);
+    assert.deepEqual(brief.activeQuests, [{ name: "Q", progress: { marked: 1, needed: 3 }, notes: "First line." }]);
+    assert.deepEqual(brief.npcs.map(n => n.name), ["Mira"]);
+    assert.deepEqual(brief.unrevealedSecrets, ["The duke is a vampire."]);
+  });
+
+  test("a seeded campaign with two MacGuffins stays small", () => {
+    let x = 7;
+    const rng = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const campaign = new Campaign({ name: "Brief", ...loadCampaignSeed("blackthorns-secret") });
+    for (const level of [3, 12]) addMcGuffinToCampaign(campaign, generateMcGuffin(level, {}, rng), rng);
+    assert.equal(campaign.quests.length, 3);
+    assert.ok(JSON.stringify(campaignBrief(campaign, [])).length < 8000);
+  });
+});
+
+describe("findQuest", () => {
+  test("matches exactly, then loosely, and names the quests when nothing matches", () => {
+    const campaign = new Campaign({ name: "Find" });
+    campaign.addQuest({ name: "The Shard of Stained Glass", status: "active", notes: "Full notes.\nMore." });
+    assert.equal(campaign.findQuest("The Shard of Stained Glass").notes, "Full notes.\nMore.");
+    assert.equal(campaign.findQuest("stained glass").name, "The Shard of Stained Glass");
+    assert.throws(() => campaign.findQuest("dragon egg"), /No quest matches "dragon egg". Quests: "The Shard of Stained Glass"/);
   });
 });
 
