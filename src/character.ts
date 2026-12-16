@@ -1030,11 +1030,13 @@ export class Character {
   heal(amount: number): number {
     if (amount < 0) throw new Error(`Healing can't be negative, got ${amount}.`)
     if (this.isDead()) throw new Error(`${this.name} is dead and can't be healed.`)
+    const wasDown = this.hp === 0
     this.hp = Math.min(this.hp + amount, this.maxHP)
     if (this.hp > 0) {
       this.deathSaveSuccesses = 0
       this.deathSaveFailures = 0
-      this.removeCondition("Unconscious")
+      // Only waking from 0 HP: a Sleep target stays Unconscious when healed.
+      if (wasDown) this.removeCondition("Unconscious")
     }
     return this.hp
   }

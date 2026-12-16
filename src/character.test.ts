@@ -755,6 +755,14 @@ describe("Character", () => {
       assert.equal(c.hasCondition("Unconscious"), true);
     });
 
+    test("healing above 0 hp keeps Unconscious from Sleep", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 30, hp: 20, ac: 15 });
+      c.addCondition("Unconscious");
+      c.heal(0);
+      c.heal(3);
+      assert.equal(c.hasCondition("Unconscious"), true);
+    });
+
     test("healing by 0 at 0 hp keeps death save failures", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, hp: 0, deathSaveFailures: 2 });
       c.heal(0);

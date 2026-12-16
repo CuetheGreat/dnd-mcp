@@ -113,7 +113,53 @@ describe("castSpell", () => {
   })
 })
 
+describe("spells the cache leaves without damage types or healing", () => {
+  test("Chromatic Orb deals the chosen type", () => {
+    caster("Orb Sorc", "Sorcerer", 5)
+    const encounter = new Encounter([pc("Orb Sorc"), monster("Orb Rat", { ac: 1 })])
+    assert.throws(() => castSpell(encounter, { caster: "Orb Sorc", spell: "Chromatic Orb", targets: ["Orb Rat"] }), /pass damageType/)
+    castSpell(encounter, { caster: "Orb Sorc", spell: "Chromatic Orb", targets: ["Orb Rat"], damageType: "fire" })
+    assert.ok(encounter.combatantNamed("Orb Rat").hp < 200)
+  })
+
+  test("Dragon's Breath deals the chosen type on a failed save, half on a made one", () => {
+    const spell = prepareSpell(caster("Breath Sorc", "Sorcerer", 5), "Dragon's Breath", 2, "cold")
+    assert.deepEqual(spell.action.damage, ["3d6 cold"])
+    assert.equal(spell.action.dc?.onSave, "half")
+  })
+
+  test("Sorcerous Burst deals the chosen type", () => {
+    assert.deepEqual(prepareSpell(caster("Burst Sorc", "Sorcerer", 5), "Sorcerous Burst", undefined, "psychic").action.damage, ["2d8 psychic"])
+  })
+
+  test("Heal restores 70 HP, 10 more per slot above 6th", () => {
+    const cleric = caster("Heal Big", "Cleric", 13)
+    assert.equal(prepareSpell(cleric, "Heal", 7).healing, "80")
+    caster("Heal Low", "Fighter", 1, { maxHP: 90, hp: 5 })
+    castSpell(null, { caster: "Heal Big", spell: "Heal", targets: ["Heal Low"] })
+    assert.equal(loadOrThrow("Heal Low").hp, 75)
+  })
+
+  test("Power Word Heal restores all HP", () => {
+    caster("Word Bard", "Bard", 17)
+    caster("Word Low", "Fighter", 1, { maxHP: 90, hp: 5 })
+    const { line } = castSpell(null, { caster: "Word Bard", spell: "Power Word Heal", targets: ["Word Low"] })
+    assert.equal(loadOrThrow("Word Low").hp, 90)
+    assert.match(line, /regains all its HP/)
+  })
+})
+
 describe("castSpell rules", () => {
+  test("a healing spell on a dead target is refused before the slot or action is spent", () => {
+    caster("Dead Cleric", "Cleric", 5)
+    caster("Dead Ally", "Fighter", 1, { hp: 0, deathSaveFailures: 3 })
+    const encounter = new Encounter([pc("Dead Cleric"), { ...pc("Dead Ally", 5), hp: 0, isDead: true }, monster("Dead Rat")])
+    assert.throws(() => castSpell(encounter, { caster: "Dead Cleric", spell: "Cure Wounds", targets: ["Dead Ally"] }), /is dead/)
+    assert.equal(loadOrThrow("Dead Cleric").getResource(slotResourceName(1))?.current, 4)
+    assert.equal(encounter.combatantNamed("Dead Cleric").turnState, undefined)
+  })
+
+
   test("the same cantrip twice in one turn is refused", () => {
     caster("Rule Wiz", "Wizard", 5)
     const encounter = new Encounter([pc("Rule Wiz"), monster("Rule Rat")])

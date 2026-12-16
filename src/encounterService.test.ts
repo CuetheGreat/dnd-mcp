@@ -882,6 +882,21 @@ describe("turn order and action economy", () => {
     assert.throws(() => attackOnTurn(encounter, { attacker: "Dragon", target: "A", action: "Claw" }), /already used its action/);
   });
 
+  test("a 1/day action is refused once used this fight, and the count survives a snapshot", () => {
+    const encounter = new Encounter([
+      combatant({ name: "Vrock", monsterName: "Vrock", initiative: 20, hp: 104, maxHp: 104 }),
+      combatant({ name: "Gob", monsterName: "Goblin", initiative: 1, hp: 500, maxHp: 500 }),
+    ]);
+    attackOnTurn(encounter, { attacker: "Vrock", target: "Gob", action: "Stunning Screech" });
+    endTurn(encounter);
+    endTurn(encounter);
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dnd-uses-")), "active-encounter.json");
+    saveEncounterSnapshot(encounter, file);
+    const restored = loadEncounterSnapshot(file)!;
+    assert.deepEqual(restored.combatantNamed("Vrock").uses, { "Stunning Screech": 1 });
+    assert.throws(() => attackOnTurn(restored, { attacker: "Vrock", target: "Gob", action: "Stunning Screech" }), /none left/);
+  });
+
   test("a used breath weapon waits for its recharge roll at the start of the monster's turn", () => {
     const encounter = new Encounter([
       combatant({ name: "Wyrm", monsterName: "Adult Red Dragon", initiative: 30, hp: 256, maxHp: 256 }),
@@ -954,6 +969,13 @@ describe("weapon mastery", () => {
     assert.equal(result.attack.hit, false);
     assert.equal(result.damageTotal, 3);
     assert.match(result.line, /Graze: 3 slashing/);
+  });
+
+  test("Graze on a resistant and vulnerable target halves, then doubles", () => {
+    mock.method(Math, "random", () => 0.5);
+    const c = fighter();
+    setWeaponMasteries(c, ["Greatsword"]);
+    assert.equal(weaponAttack(c, "Greatsword", 30, { resistant: true, vulnerable: true }).damageTotal, 2);
   });
 
   test("a magic weapon is stored as its base weapon", () => {
