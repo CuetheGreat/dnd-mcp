@@ -8,7 +8,7 @@ import { z } from "zod"
 import { CompanionDispatchSession } from "./companionDispatch.js"
 import { conversationOptionsSchema, sceneBlockSchema } from "./conversation.js"
 import { type Campaign, type Quest } from "./campaign.js"
-import { randomCampaignSeed, randomCampaignSeeds, type SeedPreview } from "./campaignSeed.js"
+import { randomCampaignSeed, randomCampaignSeeds, seedPicks, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
@@ -84,7 +84,7 @@ import {
 } from "./party.js"
 import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
 import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine, recordPicks } from "./mcguffin.js"
-import { loadRecentPicks, saveRecentPicks } from "./mcguffinHistory.js"
+import { loadRecentPicks, rememberPicks, saveRecentPicks, section, withSection } from "./recentPicks.js"
 import { listMagicItems2024 } from "./srd2024.js"
 import { CAMPAIGN_TONES } from "./campaignTone.js"
 import {
@@ -99,7 +99,7 @@ import { HOMEBREW_KINDS, type HomebrewKind, addHomebrew, armorInput, backgroundI
 import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hoardLine, hpText, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
 import { rollEncounter, rollNPC } from "./randomTables.js"
 import { TEMPOS, afterFight, encounterClockView, newClock } from "./encounterClock.js"
-import { runEncounterCheck } from "./threats.js"
+import { encounterCheckPicks, runEncounterCheck } from "./threats.js"
 
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
@@ -1705,14 +1705,14 @@ server.registerTool(
     }).strict(),
   },
   async ({ partyLevel, tone }) => {
-    const recent = loadRecentPicks()
+    const recent = section(loadRecentPicks(), "mcguffin")
     const { mcguffin, quest } = withCampaign(campaign => {
       const artifacts = listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
       const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent })
       return addMcGuffinToCampaign(campaign, rolled)
     })
     // Recorded only once the campaign has saved it, so a failed call doesn't use up a row.
-    saveRecentPicks(recordPicks(recent, mcguffin))
+    saveRecentPicks(withSection(loadRecentPicks(), "mcguffin", recordPicks(recent, mcguffin)))
     return reply(mcguffinLine(mcguffin), { quest, mcguffin })
   },
 )
@@ -2535,10 +2535,11 @@ server.registerTool(
     }).strict(),
   },
   async ({ partyLevels, type }) => {
-    return withCampaign(campaign => {
-      const result = runEncounterCheck(campaign, partyLevels ?? resolvePartyLevels(campaign), { type })
-      return reply(encounterCheckLine(result), result)
-    })
+    const recent = loadRecentPicks()
+    const result = withCampaign(campaign => runEncounterCheck(campaign, partyLevels ?? resolvePartyLevels(campaign), { type, recent }))
+    // Remembered only once the campaign has saved, so a failed check doesn't use up a row.
+    rememberPicks(encounterCheckPicks(result))
+    return reply(encounterCheckLine(result), result)
   },
 )
 
@@ -2703,7 +2704,11 @@ server.registerTool(
     description: "Pick a random premise from the campaign seed gallery, for a player who wants the DM to choose.",
     inputSchema: z.object({}).strict(),
   },
-  async () => json(randomCampaignSeed()),
+  async () => {
+    const seed = randomCampaignSeed(loadRecentPicks().seeds)
+    rememberPicks(seedPicks([seed.id]))
+    return json(seed)
+  },
 )
 
 server.registerTool(
@@ -2717,7 +2722,8 @@ server.registerTool(
     }).strict(),
   },
   async ({ count }) => {
-    const choices = randomCampaignSeeds(count ?? 5)
+    const choices = randomCampaignSeeds(count ?? 5, Math.random, loadRecentPicks().seeds)
+    rememberPicks(seedPicks(choices.map(c => c.id)))
     const picked = await askSeedChoice(choices)
     if (picked) {
       return json({ asked: true, seedId: picked.id, teaser: picked.teaser, next: "Call start_campaign with this seedId and a campaign name." })
@@ -2755,6 +2761,7 @@ server.registerTool(
   async ({ name, seedId, bbegOverride }) => {
     assertNoEncounterForCampaignChange()
     const { campaign, toneMismatch, bbeg } = startCampaign(name, seedId, bbegOverride)
+    if (seedId) rememberPicks(seedPicks([seedId]))
     return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}), ...(bbeg ? { bbeg } : {}) })
   },
 )

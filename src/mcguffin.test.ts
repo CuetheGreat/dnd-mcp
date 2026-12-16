@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { addMcGuffinToCampaign, generateMcGuffin, mcguffinArc, mcguffinLine, mcguffinTables, recordPicks, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
 import { Campaign, campaignBrief, isActiveThreat, questPull } from "./campaign.js"
 import { fightChance, newClock } from "./encounterClock.js"
-import { loadRecentPicks, saveRecentPicks } from "./mcguffinHistory.js"
+import { loadRecentPicks, saveRecentPicks } from "./recentPicks.js"
 import type { Rng } from "./dice.js"
 
 /** A small seeded random source, so every test sees the same rolls on every run. */

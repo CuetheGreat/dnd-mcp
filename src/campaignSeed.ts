@@ -10,6 +10,7 @@ import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, type LoreBBE
 import { findMonster } from "./srd.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
+import { keepFor, type Pick } from "./recentPicks.js"
 
 export { CAMPAIGN_TONES, type CampaignTone }
 
@@ -82,18 +83,29 @@ export function dedupeByName<T extends { name: string }>(items: T[]): T[] {
   })
 }
 
-export function randomCampaignSeed(): SeedPreview {
-  return preview(uniformPick(readSeeds()))
+export function randomCampaignSeed(recent: string[] = []): SeedPreview {
+  return randomCampaignSeeds(1, Math.random, recent)[0]
 }
 
-/** `count` different seeds in random order (every seed, if there are fewer), so each new campaign offers a fresh set of choices. */
-export function randomCampaignSeeds(count: number, rng: Rng = Math.random): SeedPreview[] {
-  const pool = readSeeds()
+/**
+ * `count` different seeds in random order (every seed, if there are fewer), so each new campaign offers a fresh set of choices.
+ * Seeds in `recent` (offered or started lately, in any campaign) are left out while enough others remain.
+ */
+export function randomCampaignSeeds(count: number, rng: Rng = Math.random, recent: string[] = []): SeedPreview[] {
+  const all = readSeeds()
+  const fresh = all.filter(s => !recent.includes(s.id))
+  const pool = fresh.length >= count ? fresh : all
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1))
     ;[pool[i], pool[j]] = [pool[j], pool[i]]
   }
   return pool.slice(0, count).map(preview)
+}
+
+/** Seeds offered or started, for recentPicks.ts to remember. */
+export function seedPicks(ids: string[]): Pick[] {
+  const keep = keepFor(readSeeds().length)
+  return ids.map(value => ({ table: "seeds", value, keep }))
 }
 
 /** A villain a seed can be played with: its tone, and (unless it's a calamity, never fought) at most 5 CR above the seed's top level. */
@@ -211,17 +223,17 @@ export function levelRangeForCR(cr: number): [number, number] {
 }
 
 /**
- * A villain as a campaign threat: its NPC (true goal as motive), lieutenants, tied places, hook quest with its
+ * A villain as a campaign threat: its NPC (public motive; the true goal is only a secret), lieutenants (with their motives), tied places, hook quest with its
  * escalation track (gated by a level range from its CR; a calamity, which isn't fought, gets none here), and its true goal as a secret.
  */
 export function villainArc(bbeg: LoreBBEG): CampaignArc {
   const hook = findQuestHook(bbeg.hook)
   const lieutenants: NPC[] = bbeg.minions.map(name => {
     const npc = findNPC(name)
-    return { name: npc.name, description: npc.description, disposition: npc.disposition, statBlock: npc.statBlock }
+    return { name: npc.name, description: npc.description, disposition: npc.disposition, statBlock: npc.statBlock, ...(npc.motive ? { motive: npc.motive } : {}) }
   })
   return {
-    npcs: dedupeByName([{ name: bbeg.name, description: bbeg.description, disposition: bbeg.disposition, statBlock: bbeg.statBlock, motive: bbeg.trueGoal }, ...lieutenants]),
+    npcs: dedupeByName([{ name: bbeg.name, description: bbeg.description, disposition: bbeg.disposition, statBlock: bbeg.statBlock, ...(bbeg.motive ? { motive: bbeg.motive } : {}) }, ...lieutenants]),
     locations: dedupeByName(bbeg.tiedLocations.map(findLocation)),
     quest: {
       name: hook.name,

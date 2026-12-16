@@ -187,6 +187,15 @@ describe("campaign tone", () => {
   });
 });
 
+describe("recent picks across campaigns", () => {
+  test("a successor villain picked lately in another campaign is skipped", () => {
+    const first = advanceThreats(new Campaign({ name: "A", tone: "mystery" }), party, () => 0)!;
+    assert.equal(first.kind === "new_threat" && first.source, "villain");
+    const second = advanceThreats(new Campaign({ name: "B", tone: "mystery" }), party, () => 0, { villains: [first.kind === "new_threat" ? first.villain! : ""] })!;
+    assert.ok(second.kind === "new_threat" && second.villain && second.villain !== (first as { villain?: string }).villain);
+  });
+});
+
 describe("runEncounterCheck", () => {
   test("a story-thread result changes the campaign and the clock is kept on it", () => {
     const campaign = seeded();
