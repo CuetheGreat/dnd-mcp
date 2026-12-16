@@ -2,7 +2,7 @@
  * One-line, human-readable summaries of tool results ("d20 14 +5 = 19 vs AC 15 → hit, 7 damage"),
  * returned as the first content block ahead of the full JSON so the DM can show the player the real
  * numbers verbatim. Pure formatting over dice.ts/character.ts/encounter.ts result shapes; no
- * MCP/transport imports. Distinct from flavor.ts, which suggests narration rather than reporting.
+ * MCP/transport imports.
  */
 
 import type { AttackResult, Condition } from "./character.js"
@@ -86,7 +86,9 @@ export function turnLine(state: {
   current: { name: string; hp: number; maxHp: number }
   upcoming: { name: string }[]
   combatOver: boolean
+  partyDefeated?: boolean
 }): string {
+  if (state.combatOver && state.partyDefeated) return `Round ${state.round}: combat is over -- the party fell. Call end_encounter, then ask the oracle what the foes do.`
   if (state.combatOver) return `Round ${state.round}: combat is over. Call end_encounter to award XP.`
   const next = state.upcoming.length > 0 ? ` Next: ${state.upcoming.map(u => u.name).join(", ")}.` : ""
   return `Round ${state.round}: ${state.current.name}'s turn (${state.current.hp}/${state.current.maxHp} HP).${next}`
@@ -100,6 +102,12 @@ export function lootLine(loot: { creature: string; items: LootedItem[]; gp: numb
   const coins = loot.gp <= 0 ? [] : [loot.gp < 1 ? `${Math.round(loot.gp * 10)} sp` : `${loot.gp} gp`]
   const things = [...loot.items.map(lootedItemText), ...coins]
   return `${loot.creature} carried: ${things.length > 0 ? things.join(", ") : "nothing of value"}${lootedBy && things.length > 0 ? ` → ${lootedBy}` : ""}`
+}
+
+/** loot_creature target "all": "Goblin 1 carried: Scimitar, 3 gp; Goblin 2 carried: nothing of value → Thorn". */
+export function lootAllLine(bodies: { creature: string; items: LootedItem[]; gp: number }[], lootedBy?: string): string {
+  const gotAnything = bodies.some(b => b.items.length > 0 || b.gp > 0)
+  return bodies.map(b => lootLine(b)).join("; ") + (lootedBy && gotAnything ? ` → ${lootedBy}` : "")
 }
 
 /** "Stash (rolled): 85 gp; A jade hairpin carved as a coiled river eel (25 gp); Cloak of Billowing (common magic item) → Thorn". */
@@ -138,6 +146,6 @@ export function encounterCheckLine(check: EncounterCheck & { thread?: ThreadResu
   if (e) return `${head} encounter, ${e.difficulty}${e.signsFirst ? ", signs first" : ""}; reaction 2d6 ${e.reaction.roll} ${e.reaction.attitude}, ${e.distanceFeet} ft`
   const lull = check.chance === 0 ? " (lull)" : ""
   const t = check.thread
-  const what = !t ? EMPTY_CHECK[check.outcome] : t.kind === "escalation" ? `a threat grows (${t.stage}/${t.stages})` : t.kind === "climax" ? "a threat comes to a head" : "a new threat stirs"
+  const what = !t ? EMPTY_CHECK[check.outcome] : t.kind === "escalation" ? `a threat grows (${t.stage}/${t.stages})` : t.kind === "climax" ? "a threat comes to a head" : t.kind === "signs" ? "signs of a gathering threat" : "a new threat stirs"
   return `${head} no fight${lull}; d8 ${check.d8}: ${what}`
 }

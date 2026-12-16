@@ -1,81 +1,164 @@
 /**
  * Keeps the story moving: an encounter check's "thread" result advances an active threat's escalation
- * on the dice, and when no threat is left (the villain is dead) rolls a successor -- a surviving
- * lieutenant taking up the plan, a new villain or calamity from lore/bbegs.json, or a consequence of
- * the victory from lore/aftermath.json -- and adds it to the campaign. runEncounterCheck ties this to
+ * (threats take turns, and each stage waits for the party's level), and when no threat is left rolls a
+ * successor -- a surviving lieutenant taking up the plan, a new villain or calamity from lore/bbegs.json,
+ * a consequence of the victory from lore/aftermath.json, or, if the villain won, the shape of their
+ * victory (aftermath.json's villainWon) -- and adds it to the campaign. runEncounterCheck ties this to
  * encounterClock.ts. No MCP/transport imports.
  */
 
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { type Campaign, type CampaignArc, type Quest, isActiveThreat, questPull } from "./campaign.js"
-import { villainArc } from "./campaignSeed.js"
-import { DEFAULT_CHAOS, uniformPick, weightedPick, type Rng } from "./dice.js"
-import { checkForEncounter, newClock, type EncounterCheck } from "./encounterClock.js"
+import { type Campaign, type CampaignArc, type Quest, isActiveThreat, isDefeatedNPC, questPull } from "./campaign.js"
+import { levelRangeForCR, villainArc } from "./campaignSeed.js"
+import { uniformPick, weightedPick, type Rng } from "./dice.js"
+import { byMood, checkForEncounter, encounterTableSize, newClock, type EncounterCheck } from "./encounterClock.js"
 import { findQuestHook, listBBEGs, type LoreBBEG } from "./lore.js"
 import { findMonster } from "./srd.js"
+import { mcguffinTables } from "./mcguffin.js"
+import { rollNPC } from "./randomTables.js"
+import { keepFor, type Pick, type RecentPicks } from "./recentPicks.js"
 
 export type ThreadResult =
   | { kind: "escalation"; quest: string; stage: number; stages: number; text: string; guidance: string }
+  | { kind: "signs"; quest: string; text: string; waitsForLevel: number; guidance: string }
   | { kind: "climax"; quest: string; text: string; guidance: string }
-  | { kind: "new_threat"; source: "lieutenant" | "villain" | "aftermath"; quest: string; villain?: string; text: string; guidance: string }
+  | { kind: "new_threat"; source: "lieutenant" | "villain" | "aftermath" | "villain_won"; quest: string; villain?: string; text: string; guidance: string }
 
 interface Aftermath {
   name: string
   description: string
   escalation: string[]
+  mood: string
 }
 
-let aftermaths: Aftermath[] | undefined
-function listAftermaths(): Aftermath[] {
+let aftermaths: { aftermath: Aftermath[]; villainWon: Aftermath[] } | undefined
+function aftermathTables() {
   aftermaths ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/aftermath.json"))
   return aftermaths!
 }
 
-const DEAD = /\b(dead|slain|killed|destroyed|executed|deceased|defeated)\b/i
+/** Rows whose key wasn't picked recently, or all of them if every one was. */
+function notRecent<T>(rows: T[], key: (row: T) => string, recent: string[] | undefined): T[] {
+  const fresh = rows.filter(r => !recent?.includes(key(r)))
+  return fresh.length ? fresh : rows
+}
+
+/** The moods the campaign's tone allows (undefined: any). */
+const toneMoods = (campaign: Campaign) => (campaign.tone ? mcguffinTables().moodsByTone[campaign.tone] : undefined)
 
 /** The lore villain whose hook quest this is, if any. */
 function villainOf(quest: Quest): LoreBBEG | undefined {
   return listBBEGs().find(b => b.hook === quest.name || findQuestHook(b.hook).name === quest.name)
 }
 
-/** A story-thread result: a random active threat moves one stage on; at the last stage it's a climax; with no active threat, a successor joins the campaign. Logs a new threat. */
-export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: Rng = Math.random): ThreadResult {
-  const active = campaign.quests.filter(isActiveThreat)
-  const growing = active.filter(q => (q.escalationStage ?? 1) < q.escalationStages!.length)
-  if (growing.length > 0) {
-    const quest = uniformPick(growing, rng)
-    const stage = (quest.escalationStage ?? 1) + 1
-    const stages = quest.escalationStages!.length
-    // No log line: the quest's stage is the record, and the brief already shows it.
-    campaign.updateQuest(quest.name, { escalationStage: stage })
-    return {
-      kind: "escalation", quest: quest.name, stage, stages, text: quest.escalationStages![stage - 1],
-      guidance: "This has now happened off-screen. Let the party feel it soon -- news, refugees, a changed place, a nervous NPC -- not as a lecture.",
-    }
-  }
-  if (active.length > 0) {
-    const quest = uniformPick(active, rng)
-    return {
-      kind: "climax", quest: quest.name, text: quest.escalationStages!.at(-1)!,
-      guidance: "The threat has run its course and acts now. Bring it to the party's door this session.",
-    }
-  }
-  return rollSuccessor(campaign, partyLevels, rng)
+// The party levels of each tier; a MacGuffin's tier is the one whose milestone count its progress track needs.
+const TIER_LEVELS: [number, number][] = [[1, 4], [5, 10], [11, 16], [17, 20]]
+function gateRange(quest: Quest): [number, number] | undefined {
+  if (quest.levelRange || quest.kind !== "mcguffin" || !quest.progress) return quest.levelRange
+  return TIER_LEVELS[mcguffinTables().progressNeededByTier.indexOf(quest.progress.needed)]
 }
 
-function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): ThreadResult {
-  const finished = campaign.quests.filter(q => q.status !== "active" && q.escalationStages?.length)
-  const fallen = finished.map(q => {
+/** The top party level stage k+1 waits for (undefined: no gate). */
+function gateLevel(quest: Quest): number | undefined {
+  const range = gateRange(quest)
+  if (!range) return undefined
+  const [min, max] = range
+  return min + ((quest.escalationStage ?? 1) * (max - min)) / quest.escalationStages!.length
+}
+
+/**
+ * A story-thread result. Threats take turns: the one that moved least recently goes (a quest and its partOf
+ * children share a turn), moving a stage on once the party's level opens the next stage's gate, or coming to a
+ * head once at its last stage. A threat whose gate is shut gives signs instead (nothing changes). With no threat
+ * active, a successor joins the campaign; with every active threat past its climax, undefined (nothing to tell).
+ * Every change is logged.
+ */
+export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: Rng = Math.random, recent: RecentPicks = {}): ThreadResult | undefined {
+  const active = campaign.quests.filter(isActiveThreat)
+  if (active.length === 0) return rollSuccessor(campaign, partyLevels, rng, recent)
+  const topLevel = Math.max(...partyLevels)
+  const names = new Set(active.map(q => q.name))
+  const slot = (q: Quest) => (q.partOf && names.has(q.partOf) ? q.partOf : q.name)
+  const moved = (q: Quest) => q.lastAdvanced ?? 0
+  const slotMoved = (q: Quest) => Math.max(...active.filter(o => slot(o) === slot(q)).map(moved))
+  // Least recently moved slot first, then the member within it; ties keep the quests' order.
+  const next = (qs: Quest[]) => qs.reduce((a, b) => (slotMoved(b) < slotMoved(a) || (slotMoved(b) === slotMoved(a) && moved(b) < moved(a)) ? b : a))
+  const atLast = (q: Quest) => (q.escalationStage ?? 1) >= q.escalationStages!.length
+  const open = (q: Quest) => atLast(q) || (gateLevel(q) ?? 0) <= topLevel
+  const waiting = active.filter(q => !q.climaxed)
+  if (waiting.length === 0) return undefined
+  const ready = waiting.filter(open)
+  if (ready.length === 0) {
+    const quest = next(waiting)
+    return {
+      kind: "signs", quest: quest.name, text: quest.escalationStages![quest.escalationStage ?? 1], waitsForLevel: Math.ceil(gateLevel(quest)!),
+      guidance: "This hasn't happened yet: the threat is gathering. Foreshadow it -- a rumor, an omen, a sign on the road -- without moving it on.",
+    }
+  }
+  const quest = next(ready)
+  const lastAdvanced = 1 + Math.max(0, ...campaign.quests.map(moved))
+  const stages = quest.escalationStages!.length
+  if (atLast(quest)) {
+    const text = quest.escalationStages!.at(-1)!
+    campaign.updateQuest(quest.name, { climaxed: true, lastAdvanced })
+    campaign.addLogEntry(`Threat came to a head: ${quest.name}: ${text}`)
+    return { kind: "climax", quest: quest.name, text, guidance: "The threat has run its course and acts now. Bring it to the party's door this session." }
+  }
+  const stage = (quest.escalationStage ?? 1) + 1
+  const text = quest.escalationStages![stage - 1]
+  campaign.updateQuest(quest.name, { escalationStage: stage, lastAdvanced })
+  campaign.addLogEntry(`Threat advanced: ${quest.name} ${stage}/${stages}: ${text}`)
+  return {
+    kind: "escalation", quest: quest.name, stage, stages, text,
+    guidance: "This has now happened off-screen. Let the party feel it soon -- news, refugees, a changed place, a nervous NPC -- not as a lecture.",
+  }
+}
+
+function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng, recent: RecentPicks): ThreadResult {
+  // Rows of the campaign's tone first, then ones no campaign used lately.
+  const pickRow = (rows: Aftermath[], table: string) => uniformPick(notRecent(byMood(rows, toneMoods(campaign)), a => a.name, recent[table]), rng)
+  // Only a beaten villain has fallen: a claimed MacGuffin or a settled aftermath leaves no power behind.
+  const finished = campaign.quests.filter(q => q.kind === "villain" && q.escalationStages?.length)
+  const fallen = finished.filter(q => q.status === "completed").map(q => {
     const villain = villainOf(q)
     return { quest: q, villain, name: q.villain ?? villain?.name }
   })
   const questNames = new Set(campaign.quests.map(q => q.name))
   const npcNames = new Set(campaign.npcs.map(n => n.name))
+  const topLevel = Math.max(...partyLevels)
+  // A threat with no CR to read is met from where the party stands now.
+  const fromHere: [number, number] = [topLevel, Math.min(20, topLevel + 4)]
+  const fill = (text: string, who: string) => text.replaceAll("{villain}", who)
 
-  type Option = { weight: number; build: () => { arc: CampaignArc; source: "lieutenant" | "villain" | "aftermath"; villain?: string } }
+  type Source = "lieutenant" | "villain" | "aftermath" | "villain_won"
+  type Option = { weight: number; build: () => { arc: CampaignArc; source: Source; villain?: string } }
   const options: Option[] = []
+
+  // A villain who won (the quest failed) and hasn't had a sequel yet: their victory is the next threat, and nothing else.
+  const winners = finished.filter(q => q.status === "failed" && !campaign.quests.some(o => o !== q && o.kind === "villain" && o.villain === q.villain))
+  const won = aftermathTables().villainWon.filter(a => !questNames.has(a.name))
+  const villainWon = winners.length > 0 && won.length > 0
+  if (villainWon) {
+    options.push({
+      weight: 1,
+      build: () => {
+        const a = pickRow(won, "villainWon")
+        const who = uniformPick(winners, rng).villain!
+        return {
+          source: "villain_won",
+          villain: who,
+          arc: {
+            npcs: [],
+            locations: [],
+            quest: { name: a.name, status: "active", notes: fill(a.description, who), escalationStages: a.escalation.map(t => fill(t, who)), escalationStage: 1, villain: who, kind: "villain", levelRange: fromHere },
+            secrets: [],
+          },
+        }
+      },
+    })
+  }
 
   // A lieutenant who outlived their master picks up the stages the master never reached.
   const heirs = fallen.flatMap(({ quest, villain }) => {
@@ -83,15 +166,16 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): Thr
     if (!villain || remaining.length === 0) return []
     return campaign.npcs
       // end_encounter marks a fallen NPC only in lastSeen ("Defeated in the party's last encounter.").
-      .filter(n => villain.minions.includes(n.name) && !DEAD.test(`${n.disposition} ${n.description} ${n.lastSeen ?? ""}`))
-      .map(n => ({ heir: n.name, villain, remaining }))
+      .filter(n => villain.minions.includes(n.name) && !isDefeatedNPC(n))
+      .map(n => ({ heir: n.name, villain, remaining, statBlock: n.statBlock }))
       .filter(h => !questNames.has(`${h.heir}'s Inheritance`))
   })
-  if (heirs.length > 0) {
+  if (heirs.length > 0 && !villainWon) {
     options.push({
       weight: 2,
       build: () => {
-        const { heir, villain, remaining } = uniformPick(heirs, rng)
+        const { heir, villain, remaining, statBlock } = uniformPick(heirs, rng)
+        const levelRange = statBlock ? levelRangeForCR((findMonster(statBlock) as { challenge_rating: number }).challenge_rating) : fromHere
         const name = `${heir}'s Inheritance`
         return {
           source: "lieutenant",
@@ -99,7 +183,7 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): Thr
           arc: {
             npcs: [],
             locations: [],
-            quest: { name, status: "active", notes: `${heir} survived ${villain.name}'s fall and means to finish the work.`, escalationStages: remaining, escalationStage: 1, villain: heir },
+            quest: { name, status: "active", notes: `${heir} survived ${villain.name}'s fall and means to finish the work.`, escalationStages: remaining, escalationStage: 1, villain: heir, kind: "villain", levelRange },
             secrets: [`${heir} is carrying out ${villain.name}'s plan: ${villain.trueGoal}`],
           },
         }
@@ -108,36 +192,42 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng): Thr
   }
 
   // A new villain or calamity of the campaign's tone (any tone if none is left), unused and not far above the party.
-  const topLevel = Math.max(...partyLevels)
   const fits = (b: LoreBBEG) =>
     !npcNames.has(b.name) && !questNames.has(findQuestHook(b.hook).name) &&
     (b.archetype === "calamity" || !b.statBlock || (findMonster(b.statBlock) as { challenge_rating: number }).challenge_rating <= topLevel + 5)
   const unused = listBBEGs().filter(fits)
   const villains = campaign.tone && unused.some(b => b.tone === campaign.tone) ? unused.filter(b => b.tone === campaign.tone) : unused
-  if (villains.length > 0) {
-    options.push({ weight: 2, build: () => { const b = uniformPick(villains, rng); return { source: "villain", villain: b.name, arc: villainArc(b) } } })
-  }
-
-  // The victory's own fallout, named after whoever fell.
-  const fresh = listAftermaths().filter(a => !questNames.has(a.name))
-  if (fallen.length > 0 && fresh.length > 0) {
+  if (villains.length > 0 && !villainWon) {
     options.push({
       weight: 2,
       build: () => {
-        const a = uniformPick(fresh, rng)
+        const b = uniformPick(notRecent(villains, v => v.name, recent.villains), rng)
+        const arc = villainArc(b)
+        return { source: "villain", villain: b.name, arc: { ...arc, quest: { ...arc.quest, levelRange: arc.quest.levelRange ?? fromHere } } }
+      },
+    })
+  }
+
+  // The victory's own fallout, named after whoever fell.
+  const fresh = aftermathTables().aftermath.filter(a => !questNames.has(a.name))
+  if (fallen.length > 0 && fresh.length > 0 && !villainWon) {
+    options.push({
+      weight: 2,
+      build: () => {
+        const a = pickRow(fresh, "aftermath")
         // Build on someone who fell, not on an earlier aftermath ("With the power behind \"The Empty Seat\" gone...").
         const named = fallen.filter(f => f.name)
         const { quest, name: who } = uniformPick(named.length ? named : fallen, rng)
-        const fill = (text: string) => text.replaceAll("{villain}", who ?? `the power behind "${quest.name}"`)
+        const byName = (text: string) => fill(text, who ?? `the power behind "${quest.name}"`)
         return {
           source: "aftermath",
-          arc: { npcs: [], locations: [], quest: { name: a.name, status: "active", notes: fill(a.description), escalationStages: a.escalation.map(fill), escalationStage: 1 }, secrets: [] },
+          arc: { npcs: [], locations: [], quest: { name: a.name, status: "active", notes: byName(a.description), escalationStages: a.escalation.map(byName), escalationStage: 1, kind: "aftermath", levelRange: fromHere }, secrets: [] },
         }
       },
     })
   }
 
-  if (options.length === 0) throw new Error("No successor threat is left to roll: every villain and aftermath is used. Add one with add_quest (with escalationStages).")
+  if (options.length === 0) throw new Error("No successor threat is left to roll: every villain and aftermath is used. Add one with upsert_quest (with escalationStages).")
   const { arc, source, villain } = weightedPick(options, o => o.weight, rng).build()
   campaign.addArc(arc)
   campaign.addLogEntry(`New threat: ${arc.quest.name}`)
@@ -152,9 +242,31 @@ interface CampaignEncounterCheck extends EncounterCheck {
 }
 
 /** encounter_check: roll the campaign's clock, resolve a story thread against the campaign, and keep the new clock on it. */
-export function runEncounterCheck(campaign: Campaign, partyLevels: number[], options: { type?: string } = {}, rng: Rng = Math.random): CampaignEncounterCheck {
-  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { ...options, chaos: campaign.chaos ?? DEFAULT_CHAOS, pull: questPull(campaign) }, rng)
-  const thread = check.outcome === "thread" ? advanceThreats(campaign, partyLevels, rng) : undefined
+export function runEncounterCheck(
+  campaign: Campaign,
+  partyLevels: number[],
+  options: { type?: string; recent?: RecentPicks } = {},
+  rng: Rng = Math.random,
+): CampaignEncounterCheck {
+  const { type, recent = {} } = options
+  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { type, pull: questPull(campaign), moods: toneMoods(campaign), recent }, rng)
   campaign.encounterClock = check.clock
-  return { ...check, ...(thread ? { thread } : {}) }
+  if (check.outcome !== "thread") return check
+  const thread = advanceThreats(campaign, partyLevels, rng, recent)
+  // Every threat has had its climax: the road turns up a stranger instead.
+  return thread ? { ...check, thread } : { ...check, outcome: "stranger", stranger: rollNPC(rng) }
+}
+
+/** What an encounter check picked from a cross-campaign table, for recentPicks.ts to remember. */
+export function encounterCheckPicks(check: CampaignEncounterCheck): Pick[] {
+  if ((check.outcome === "hazard" || check.outcome === "discovery") && check.prompt) {
+    const table = check.outcome === "hazard" ? "hazards" : "discoveries"
+    return [{ table, value: check.prompt, keep: keepFor(encounterTableSize(table)) }]
+  }
+  const t = check.thread
+  if (t?.kind !== "new_threat") return []
+  if (t.source === "villain") return [{ table: "villains", value: t.villain!, keep: keepFor(listBBEGs().length) }]
+  if (t.source === "aftermath") return [{ table: "aftermath", value: t.quest, keep: keepFor(aftermathTables().aftermath.length) }]
+  if (t.source === "villain_won") return [{ table: "villainWon", value: t.quest, keep: keepFor(aftermathTables().villainWon.length) }]
+  return []
 }

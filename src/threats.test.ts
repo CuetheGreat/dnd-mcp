@@ -1,20 +1,33 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Campaign, campaignBrief } from "./campaign.js";
+import { Campaign, campaignBrief, type Quest } from "./campaign.js";
 import { loadCampaignSeed, villainArc } from "./campaignSeed.js";
+import type { Rng } from "./dice.js";
 import { findBBEG } from "./lore.js";
 import { advanceThreats, runEncounterCheck } from "./threats.js";
 
-const party = [5];
-const seeded = () => new Campaign({ name: "Threat Test", ...loadCampaignSeed("blackthorns-secret") });
+// High enough that no stage gate is shut, unless a test says otherwise.
+const party = [20];
+const seeded = (id = "blackthorns-secret") => new Campaign({ name: "Threat Test", ...loadCampaignSeed(id) });
 /** A campaign whose only threat is Ashkar Vell (who has lieutenants), finished at `stage`. */
 function afterAshkar(stage: number, status: "completed" | "failed" = "completed") {
   const campaign = new Campaign({ name: "Heirs", tone: "mystery" });
-  const arc = villainArc(findBBEG("Ashkar Vell"), stage);
+  const arc = villainArc(findBBEG("Ashkar Vell"));
   campaign.addArc(arc);
-  campaign.updateQuest(arc.quest.name, { status });
+  campaign.updateQuest(arc.quest.name, { status, escalationStage: stage });
   return { campaign, arc };
 }
+/** A small seeded random source, so every run sees the same rolls. */
+function seededRng(seed: number): Rng {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const threat = (name: string, extra: Partial<Quest> = {}): Quest =>
+  ({ name, status: "active", notes: "", escalationStages: ["one", "two", "three", "four"], escalationStage: 1, ...extra });
 
 describe("advanceThreats", () => {
   test("an active threat moves one stage on the dice, and the log says so", () => {
@@ -25,16 +38,61 @@ describe("advanceThreats", () => {
     assert.equal(result.kind, "escalation");
     assert.equal(quest.escalationStage, before + 1);
     assert.equal(result.kind === "escalation" && result.text, quest.escalationStages![before]);
-    // The quest's stage is the record; no log line crowds the brief's recent log.
-    assert.ok(!campaign.log.some(e => e.text.includes(quest.name) && /stage/i.test(e.text)));
+    assert.equal(campaign.log.at(-1)!.text, `Threat advanced: ${quest.name} ${before + 1}/4: ${quest.escalationStages![before]}`);
   });
 
   test("a threat at its last stage comes to a head instead of growing", () => {
     const campaign = seeded();
     campaign.updateQuest(campaign.quests[0].name, { escalationStage: 4 });
     const result = advanceThreats(campaign, party, () => 0);
-    assert.equal(result.kind, "climax");
+    assert.equal(result!.kind, "climax");
     assert.equal(campaign.quests.length, 1);
+    assert.equal(campaign.quests[0].climaxed, true);
+    assert.match(campaign.log.at(-1)!.text, /^Threat came to a head: /);
+    // The climax comes once: with no other threat, a later thread has nothing to tell.
+    assert.equal(advanceThreats(campaign, party, () => 0), undefined);
+  });
+
+  test("a climaxed threat is passed by for another active one", () => {
+    const campaign = new Campaign({ name: "Two", quests: [threat("Done", { escalationStage: 4, climaxed: true }), threat("Other")] });
+    const result = advanceThreats(campaign, party, () => 0);
+    assert.equal(result!.kind === "escalation" && result!.quest, "Other");
+  });
+
+  test("a stage waits for the party's level: a gated thread gives signs and changes nothing", () => {
+    const campaign = seeded("the-gathering-warbands");
+    const quest = campaign.quests[0];
+    const before = JSON.stringify(campaign.toJSON());
+    const result = advanceThreats(campaign, [1], () => 0);
+    assert.equal(result!.kind, "signs");
+    assert.equal(result!.kind === "signs" && result!.waitsForLevel, 2);
+    assert.equal(result!.text, quest.escalationStages![1]);
+    assert.equal(JSON.stringify(campaign.toJSON()), before);
+    assert.equal(advanceThreats(campaign, [2], () => 0)!.kind, "escalation");
+  });
+
+  test("a level-1 party on a 1-5 seed never passes stage 2 in 40 checks", () => {
+    for (const id of ["the-gathering-warbands", "zombie-apocalypse", "parallel-worlds"]) {
+      const campaign = seeded(id);
+      const rng = seededRng(7);
+      for (let i = 0; i < 40; i++) runEncounterCheck(campaign, [1], {}, rng);
+      assert.ok(campaign.quests[0].escalationStage! <= 2, id);
+    }
+  });
+
+  test("a MacGuffin with no level range is gated by its tier", () => {
+    // 4 milestones is tier 2 (levels 5-10): stage 2 of 5 waits for level 6.
+    const campaign = new Campaign({ name: "Box", quests: [threat("The Box", { progress: { marked: 0, needed: 4 }, villain: "A seeker", escalationStages: ["a", "b", "c", "d", "e"] })] });
+    assert.equal(campaign.quests[0].kind, "mcguffin");
+    const result = advanceThreats(campaign, [5], () => 0);
+    assert.equal(result!.kind === "signs" && result!.waitsForLevel, 6);
+    assert.equal(advanceThreats(campaign, [6], () => 0)!.kind, "escalation");
+  });
+
+  test("threats take turns, least recently moved first, and a quest shares its turn with its partOf children", () => {
+    const campaign = new Campaign({ name: "Turns", quests: [threat("Parent"), threat("Child", { partOf: "Parent" }), threat("Other")] });
+    const order = Array.from({ length: 5 }, () => advanceThreats(campaign, party, () => 0)!.quest);
+    assert.deepEqual(order, ["Parent", "Other", "Child", "Other", "Parent"]);
   });
 
   test("with the villain beaten, a successor threat joins the campaign", () => {
@@ -44,7 +102,7 @@ describe("advanceThreats", () => {
     const result = advanceThreats(campaign, party, () => 0.3);
     assert.equal(result.kind, "new_threat");
     assert.equal(campaignBrief(campaign, []).activeThreats, 1);
-    assert.equal(campaign.log.at(-1)!.text, `New threat: ${result.quest}`);
+    assert.equal(campaign.log.at(-1)!.text, `New threat: ${result!.quest}`);
   });
 
   test("a surviving lieutenant inherits the stages the villain never reached", () => {
@@ -64,18 +122,44 @@ describe("advanceThreats", () => {
     assert.notEqual(result.kind === "new_threat" && result.source, "lieutenant");
   });
 
-  test("an aftermath is named after the fallen villain", () => {
-    const { campaign } = afterAshkar(4, "failed");
+  test("an aftermath is named after the fallen villain, and starts from the party's level", () => {
+    const { campaign } = afterAshkar(4);
     const result = advanceThreats(campaign, party, () => 0.99);
     assert.equal(result.kind === "new_threat" && result.source, "aftermath");
     const quest = campaign.quests.find(q => q.name === result.quest)!;
     assert.ok(!JSON.stringify(quest).includes("{villain}"));
     assert.ok(quest.notes.includes("Ashkar Vell"));
+    assert.equal(quest.kind, "aftermath");
+    assert.deepEqual(quest.levelRange, [20, 20]);
+  });
+
+  test("a villain who won (the quest failed) gets a sequel of their victory, once", () => {
+    const { campaign } = afterAshkar(4, "failed");
+    const result = advanceThreats(campaign, [6], () => 0);
+    assert.equal(result!.kind === "new_threat" && result!.source, "villain_won");
+    const quest = campaign.quests.find(q => q.name === result!.quest)!;
+    assert.equal(quest.villain, "Ashkar Vell");
+    assert.equal(quest.kind, "villain");
+    assert.deepEqual(quest.levelRange, [6, 10]);
+    assert.ok(quest.notes.includes("Ashkar Vell") && !JSON.stringify(quest).includes("{villain}"));
+    // Beaten at last: the next successor is an ordinary one.
+    campaign.updateQuest(quest.name, { status: "completed" });
+    const next = advanceThreats(campaign, [6], () => 0.99);
+    assert.notEqual(next!.kind === "new_threat" && next!.source, "villain_won");
+  });
+
+  test("a claimed MacGuffin is no fallen villain: no aftermath or heir follows it", () => {
+    const campaign = new Campaign({ name: "Claimed", tone: "mystery", quests: [threat("The Box", { status: "completed", progress: { marked: 3, needed: 3 }, villain: "Ashkar Vell" })] });
+    for (const r of [0, 0.5, 0.99]) {
+      const fresh = new Campaign(campaign.toJSON());
+      const result = advanceThreats(fresh, party, () => r);
+      assert.equal(result!.kind === "new_threat" && result!.source, "villain");
+    }
   });
 
   test("a later aftermath builds on the fallen villain, not on an earlier aftermath", () => {
-    const { campaign } = afterAshkar(4, "failed");
-    const first = advanceThreats(campaign, party, () => 0.99);
+    const { campaign } = afterAshkar(4);
+    const first = advanceThreats(campaign, party, () => 0.99)!;
     campaign.updateQuest(first.quest, { status: "completed" });
     const second = advanceThreats(campaign, party, () => 0.99);
     assert.equal(second.kind === "new_threat" && second.source, "aftermath");
@@ -88,8 +172,9 @@ describe("advanceThreats", () => {
     const campaign = seeded();
     campaign.updateQuest(campaign.quests[0].name, { status: "completed" });
     const result = advanceThreats(campaign, party, () => 0.1);
-    assert.equal(result.kind === "new_threat" && result.source, "villain");
+    assert.equal(result!.kind === "new_threat" && result!.source, "villain");
     assert.equal(findBBEG((result as { villain: string }).villain).tone, campaign.tone);
+    assert.ok(campaign.quests.find(q => q.name === result!.quest)!.levelRange);
   });
 });
 
@@ -99,6 +184,15 @@ describe("campaign tone", () => {
     assert.equal(campaign.tone, "gothic-horror");
     const { tone: _tone, ...old } = campaign.toJSON();
     assert.equal(new Campaign(old).tone, "gothic-horror");
+  });
+});
+
+describe("recent picks across campaigns", () => {
+  test("a successor villain picked lately in another campaign is skipped", () => {
+    const first = advanceThreats(new Campaign({ name: "A", tone: "mystery" }), party, () => 0)!;
+    assert.equal(first.kind === "new_threat" && first.source, "villain");
+    const second = advanceThreats(new Campaign({ name: "B", tone: "mystery" }), party, () => 0, { villains: [first.kind === "new_threat" ? first.villain! : ""] })!;
+    assert.ok(second.kind === "new_threat" && second.villain && second.villain !== (first as { villain?: string }).villain);
   });
 });
 
@@ -113,17 +207,47 @@ describe("runEncounterCheck", () => {
     assert.equal(campaign.quests[0].escalationStage, stage + 1);
     assert.equal(campaign.encounterClock!.quietChecks, 1);
   });
+
+  test("chaos doesn't change what an empty check turns up", () => {
+    const campaign = seeded();
+    campaign.setChaos(9);
+    // d20 1 (no fight), d8 5 (stranger), then the stranger's rolls.
+    const seq = [0, 4.5 / 8];
+    const result = runEncounterCheck(campaign, party, {}, () => seq.shift() ?? 0);
+    assert.equal(result.outcome, "stranger");
+    assert.equal(result.thread, undefined);
+  });
+
+  test("with every threat past its climax, a thread turns up a stranger instead", () => {
+    const campaign = new Campaign({ name: "Over", quests: [threat("Done", { escalationStage: 4, climaxed: true })] });
+    const seq = [0, 0.99];
+    const result = runEncounterCheck(campaign, party, {}, () => seq.shift() ?? 0);
+    assert.equal(result.outcome, "stranger");
+    assert.ok(result.stranger);
+  });
+});
+
+describe("old saves", () => {
+  test("a quest's kind is inferred from its progress track or villain", () => {
+    const campaign = new Campaign({ name: "Old", quests: [threat("Box", { progress: { marked: 0, needed: 3 } }), threat("Bad", { villain: "X" }), threat("Plain")] });
+    assert.deepEqual(campaign.quests.map(q => q.kind), ["mcguffin", "villain", undefined]);
+  });
 });
 
 describe("story content", () => {
   test("aftermaths and encounter tables are complete and unique", async () => {
     const { readJson } = await import("./atomicWrite.js");
-    const aftermath = readJson<{ name: string; description: string; escalation: string[] }[]>("lore/aftermath.json");
-    assert.equal(new Set(aftermath.map(a => a.name)).size, aftermath.length);
-    for (const a of aftermath) {
+    type Row = { name: string; description: string; escalation: string[] };
+    const { aftermath, villainWon } = readJson<{ aftermath: Row[]; villainWon: Row[] }>("lore/aftermath.json");
+    assert.ok(villainWon.length >= 3, "villainWon");
+    const all = [...aftermath, ...villainWon];
+    assert.equal(new Set(all.map(a => a.name)).size, all.length);
+    for (const a of all) {
       assert.equal(a.escalation.length, 4, a.name);
       assert.ok([a.description, ...a.escalation].every(t => t.trim().length > 20), a.name);
     }
+    // A villain's victory names the villain who won.
+    for (const a of villainWon) assert.ok(a.description.includes("{villain}"), a.name);
     const tables = readJson<Record<string, string[]>>("lore/encounter-tables.json");
     for (const [kind, entries] of Object.entries(tables)) {
       assert.ok(entries.length >= 12, kind);

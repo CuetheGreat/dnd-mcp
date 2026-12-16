@@ -22,7 +22,7 @@ describe("fightChance", () => {
 });
 
 describe("checkForEncounter", () => {
-  test("a high roll is a fight: resets the danger, starts the lull, remembers the type", () => {
+  test("a high roll is a fight: resets the danger, starts the lull, remembers the type and the group", () => {
     const result = checkForEncounter(clock({ quietChecks: 3 }), party, {}, () => 0.99);
     assert.equal(result.outcome, "fight");
     assert.equal(result.d20, 20);
@@ -30,7 +30,14 @@ describe("checkForEncounter", () => {
     assert.deepEqual(e.reaction, { roll: 12, attitude: "friendly" });
     assert.equal(e.distanceFeet, 120);
     assert.equal(e.signsFirst, e.difficulty === "hard" || e.difficulty === "deadly");
-    assert.deepEqual(result.clock, { tempo: "steady", quietChecks: 0, lull: 1, recentTypes: [e.type], recentEntries: [] });
+    assert.deepEqual(result.clock, { tempo: "steady", quietChecks: 0, lull: 1, recentTypes: [e.type], recentEntries: [], lastFight: { monster: e.monster, count: e.count } });
+  });
+
+  test("the next check forgets a fight group that was never started; a saved one survives normalizing", () => {
+    const fought = checkForEncounter(clock({ quietChecks: 3 }), party, {}, () => 0.99).clock;
+    assert.deepEqual(normalizeClock(fought)!.lastFight, fought.lastFight);
+    assert.equal(checkForEncounter(fought, party, {}, () => 0).clock.lastFight, undefined);
+    assert.equal(normalizeClock({ ...fought, lastFight: { monster: "Goblin", count: 0 } })!.lastFight, undefined);
   });
 
   test("a low roll is quiet and raises the danger", () => {
@@ -46,10 +53,8 @@ describe("checkForEncounter", () => {
     assert.deepEqual([result.clock.lull, result.clock.quietChecks], [0, 0]);
   });
 
-  test("an empty check's d8: chaos widens or narrows the story-thread band", () => {
-    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(d => emptyCheckOutcome(d, 5)), ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]);
-    assert.equal(emptyCheckOutcome(5, 7), "thread");
-    assert.equal(emptyCheckOutcome(8, 3), "quiet");
+  test("an empty check's d8 picks what turns up", () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(emptyCheckOutcome), ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]);
   });
 
   test("signs foreshadow the next fight, which is those same creatures", () => {

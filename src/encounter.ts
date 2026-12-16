@@ -293,7 +293,7 @@ export class Encounter {
   /**
    * Adds a condition to an ad-hoc/monster combatant's own tracked list (see `Combatant.conditions`
    * and `addConditionToList` for the stacking/dedupe rules). Throws for a persisted combatant --
-   * their conditions are owned by the real Character (see `character_add_condition`), and editing
+   * their conditions are owned by the real Character (see `add_condition`), and editing
    * the Combatant copy directly here would drift from it the next time next_turn re-syncs.
    */
   addCondition(
@@ -365,7 +365,7 @@ export class Encounter {
     const combatant = this.combatantNamed(name)
     if (combatant.isPersistedCharacter) {
       throw new Error(
-        `"${name}" is a persisted character -- use character_add_condition/character_remove_condition instead, which next_turn/targetName already sync onto this combatant.`,
+        `"${name}" is a persisted character -- use add_condition/remove_condition instead, which next_turn/targetName already sync onto this combatant.`,
       )
     }
     return combatant

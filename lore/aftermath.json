@@ -1,82 +1,138 @@
-[
-  {
-    "name": "The Empty Seat",
-    "description": "With {villain} gone, the power they held is up for grabs, and three would-be heirs are already sharpening knives.",
-    "escalation": [
-      "Rival claimants start buying swords and favors; small violence breaks out at markets and crossroads.",
-      "One claimant pulls ahead by striking a deal with something worse than {villain} ever was.",
-      "Open feuding closes roads and burns farms; refugees blame the people who killed {villain} for the chaos.",
-      "The strongest claimant takes the seat, and their first act is to settle accounts with those who created the vacuum."
-    ]
-  },
-  {
-    "name": "What Was Kept Locked Away",
-    "description": "{villain} was keeping something worse sealed up for their own use. Without them, the seals are failing.",
-    "escalation": [
-      "Animals flee the old stronghold, wells near it turn bitter, and dreams of a locked door spread through nearby towns.",
-      "Something slips out at night and leaves strange, deliberate damage behind.",
-      "The seal cracks open; the thing inside begins speaking to anyone desperate enough to listen.",
-      "It walks free, and it remembers who broke its jailer."
-    ]
-  },
-  {
-    "name": "The Unpaid Debt",
-    "description": "{villain} owed a great deal to someone powerful, and that creditor now expects the people who ended them to settle it.",
-    "escalation": [
-      "A polite emissary arrives with a ledger and a smile, asking who will be honoring {villain}'s obligations.",
-      "Pressure arrives: allies of the party lose contracts, homes or loved ones' safety.",
-      "The creditor seizes something precious as collateral and names a deadline.",
-      "The deadline passes, and the creditor collects in blood."
-    ]
-  },
-  {
-    "name": "The Faithful Remnant",
-    "description": "Not everyone who followed {villain} did it for coin. The true believers survived, and they have made the fallen a martyr.",
-    "escalation": [
-      "Graffiti, shrines and whispered names appear where {villain} once ruled; sympathizers turn up in unexpected places.",
-      "The remnant strikes a symbolic target and is cheered by more people than anyone expected.",
-      "A charismatic voice unites the scattered cells and claims {villain} speaks through them.",
-      "The movement rises openly, larger than {villain}'s forces ever were, with the party named as its first enemy."
-    ]
-  },
-  {
-    "name": "The Hungry Neighbor",
-    "description": "{villain} was the only thing keeping a stronger outside power from marching in. That deterrent is gone.",
-    "escalation": [
-      "Scouts and 'traders' from beyond the border start mapping roads, fords and garrisons.",
-      "A border incident, likely staged, gives the neighbor an excuse; local lords quietly start negotiating surrender terms.",
-      "An army crosses the border under a banner of 'restoring order'.",
-      "The region is annexed, and the new masters want the party either in their service or in chains."
-    ]
-  },
-  {
-    "name": "The Broken Bargain",
-    "description": "{villain} held a pact with a patron from beyond, and the patron considers the contract transferred to whoever ended it.",
-    "escalation": [
-      "Omens shadow the party: mirrors show the wrong faces, and animals will not look at them.",
-      "An agent of the patron offers the party {villain}'s old power, on the same terms.",
-      "Refused or ignored, the patron starts taking its due from the people around the party.",
-      "The patron sends its own hand to collect the debt in person."
-    ]
-  },
-  {
-    "name": "The Price of Victory",
-    "description": "The fight against {villain} broke something: a dam, a ward, a trade route, a harvest. The damage is still spreading.",
-    "escalation": [
-      "Shortages begin; prices rise, and tempers with them.",
-      "Hunger and desperation turn neighbors against each other, and bandits multiply on the roads.",
-      "Sickness follows the hunger, and the old authorities are too weak to stop it.",
-      "The region collapses into lawlessness unless someone rebuilds what was broken."
-    ]
-  },
-  {
-    "name": "The Spoils War",
-    "description": "{villain}'s hoard, lands and secrets are unguarded, and every scavenger, guild and adventuring company is racing to claim them.",
-    "escalation": [
-      "Rival treasure-seekers arrive in numbers and start following the party's trail.",
-      "A guild declares the spoils its own and hires killers to discourage competition.",
-      "Someone finds {villain}'s most dangerous possession and starts using it without understanding it.",
-      "The misused relic unleashes a disaster that makes {villain}'s reign look mild."
-    ]
-  }
-]
+{
+  "aftermath": [
+    {
+      "name": "The Empty Seat",
+      "mood": "grim",
+      "description": "With {villain} gone, the power they held is up for grabs, and three would-be heirs are already sharpening knives.",
+      "escalation": [
+        "Rival claimants start buying swords and favors; small violence breaks out at markets and crossroads.",
+        "One claimant pulls ahead by striking a deal with something worse than {villain} ever was.",
+        "Open feuding closes roads and burns farms; refugees blame the people who killed {villain} for the chaos.",
+        "The strongest claimant takes the seat, and their first act is to settle accounts with those who created the vacuum."
+      ]
+    },
+    {
+      "name": "What Was Kept Locked Away",
+      "mood": "eerie",
+      "description": "{villain} was keeping something worse sealed up for their own use. Without them, the seals are failing.",
+      "escalation": [
+        "Animals flee the old stronghold, wells near it turn bitter, and dreams of a locked door spread through nearby towns.",
+        "Something slips out at night and leaves strange, deliberate damage behind.",
+        "The seal cracks open; the thing inside begins speaking to anyone desperate enough to listen.",
+        "It walks free, and it remembers who broke its jailer."
+      ]
+    },
+    {
+      "name": "The Unpaid Debt",
+      "mood": "bittersweet",
+      "description": "{villain} owed a great deal to someone powerful, and that creditor now expects the people who ended them to settle it.",
+      "escalation": [
+        "A polite emissary arrives with a ledger and a smile, asking who will be honoring {villain}'s obligations.",
+        "Pressure arrives: allies of the party lose contracts, homes or loved ones' safety.",
+        "The creditor seizes something precious as collateral and names a deadline.",
+        "The deadline passes, and the creditor collects in blood."
+      ]
+    },
+    {
+      "name": "The Faithful Remnant",
+      "mood": "grim",
+      "description": "Not everyone who followed {villain} did it for coin. The true believers survived, and they have made the fallen a martyr.",
+      "escalation": [
+        "Graffiti, shrines and whispered names appear where {villain} once ruled; sympathizers turn up in unexpected places.",
+        "The remnant strikes a symbolic target and is cheered by more people than anyone expected.",
+        "A charismatic voice unites the scattered cells and claims {villain} speaks through them.",
+        "The movement rises openly, larger than {villain}'s forces ever were, with the party named as its first enemy."
+      ]
+    },
+    {
+      "name": "The Hungry Neighbor",
+      "mood": "grim",
+      "description": "{villain} was the only thing keeping a stronger outside power from marching in. That deterrent is gone.",
+      "escalation": [
+        "Scouts and 'traders' from beyond the border start mapping roads, fords and garrisons.",
+        "A border incident, likely staged, gives the neighbor an excuse; local lords quietly start negotiating surrender terms.",
+        "An army crosses the border under a banner of 'restoring order'.",
+        "The region is annexed, and the new masters want the party either in their service or in chains."
+      ]
+    },
+    {
+      "name": "The Broken Bargain",
+      "mood": "eerie",
+      "description": "{villain} held a pact with a patron from beyond, and the patron considers the contract transferred to whoever ended it.",
+      "escalation": [
+        "Omens shadow the party: mirrors show the wrong faces, and animals will not look at them.",
+        "An agent of the patron offers the party {villain}'s old power, on the same terms.",
+        "Refused or ignored, the patron starts taking its due from the people around the party.",
+        "The patron sends its own hand to collect the debt in person."
+      ]
+    },
+    {
+      "name": "The Price of Victory",
+      "mood": "bittersweet",
+      "description": "The fight against {villain} broke something: a dam, a ward, a trade route, a harvest. The damage is still spreading.",
+      "escalation": [
+        "Shortages begin; prices rise, and tempers with them.",
+        "Hunger and desperation turn neighbors against each other, and bandits multiply on the roads.",
+        "Sickness follows the hunger, and the old authorities are too weak to stop it.",
+        "The region collapses into lawlessness unless someone rebuilds what was broken."
+      ]
+    },
+    {
+      "name": "The Spoils War",
+      "mood": "funny",
+      "description": "{villain}'s hoard, lands and secrets are unguarded, and every scavenger, guild and adventuring company is racing to claim them.",
+      "escalation": [
+        "Rival treasure-seekers arrive in numbers and start following the party's trail.",
+        "A guild declares the spoils its own and hires killers to discourage competition.",
+        "Someone finds {villain}'s most dangerous possession and starts using it without understanding it.",
+        "The misused relic unleashes a disaster that makes {villain}'s reign look mild."
+      ]
+    }
+  ],
+  "villainWon": [
+    {
+      "name": "The New Order",
+      "mood": "grim",
+      "description": "{villain} got what they wanted, and now they rule openly; the old law is gone and the new one is enforced by people who used to be neighbors.",
+      "escalation": [
+        "Edicts in {villain}'s name go up on every door; anyone who resisted is listed by name and told to come forward.",
+        "Collaborators prosper while holdouts lose their land, their trade and their friends; the first public punishment draws a crowd.",
+        "{villain} reaches past the old borders, and towns that never fought them send gifts to stay off the list.",
+        "The new order is accepted as simply how things are; children born now will never know it was otherwise."
+      ]
+    },
+    {
+      "name": "The Price of Defeat",
+      "mood": "grim",
+      "description": "{villain} won, and the bill comes due: tribute, hostages and labor taken from everyone who stood in the way.",
+      "escalation": [
+        "Tax collectors with {villain}'s mark arrive to count every household, every animal and every able back.",
+        "The first hostages are taken from leading families, and the quiet ones start informing on the loud ones to protect their own.",
+        "Work gangs march off to build something vast for {villain}; few of the people taken come back, and none will talk about it.",
+        "Whole villages empty to meet the quotas, and what {villain} is building with that labor is nearly finished."
+      ]
+    },
+    {
+      "name": "Embers of Resistance",
+      "mood": "bittersweet",
+      "description": "{villain} holds the field, but scattered survivors refuse to kneel and are trying to find each other before they are hunted down.",
+      "escalation": [
+        "Rumors spread of a hidden camp in the hills, and of people who slipped away the night {villain} won.",
+        "{villain}'s hunters burn a farm suspected of sheltering rebels; the family's fate becomes a story told in whispers everywhere.",
+        "The resistance splits over whether to strike now or wait, and one faction quietly opens talks with {villain}.",
+        "{villain} offers a pardon to anyone who names a rebel leader, and the offer works; the movement has a single night left to act."
+      ]
+    },
+    {
+      "name": "What They Woke",
+      "mood": "eerie",
+      "description": "Whatever {villain} meant to unleash is loose now, and it answers to them less every day.",
+      "escalation": [
+        "Strange weather, sick animals and dreams shared by strangers spread outward from the place where {villain} won.",
+        "{villain}'s own servants start disappearing, and the ones left are afraid of their master's prize, not proud of it.",
+        "The thing {villain} woke acts on its own for the first time, and a town that served {villain} loyally is the first to suffer.",
+        "Even {villain} has lost control of it; anyone who wants it stopped, the villain included, has to work with whoever is left."
+      ]
+    }
+  ]
+}

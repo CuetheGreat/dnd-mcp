@@ -127,14 +127,24 @@
         "A cloudy blue quartz no bigger than a thumbnail",
         "A tin brooch shaped like a sleeping fox",
         "A glossy lump of hematite, black as wet ink",
-        "A copper thimble etched with a ring of wheat ears"
+        "A copper thimble etched with a ring of wheat ears",
+        "A polished tiger's eye on a leather cord",
+        "A chip of lapis with flecks of gold in it",
+        "A shard of obsidian knapped into an arrowhead",
+        "A pewter ring stamped with a guild mark",
+        "A turquoise bead with a hole drilled through it"
       ],
       "25": [
         "A jade hairpin carved as a coiled river eel",
         "A palm-sized cut of rose quartz",
         "A painted wooden icon of a saint with a chipped halo",
         "A string of freshwater pearls, two of them lopsided",
-        "A silver-backed hand mirror with a cracked corner"
+        "A silver-backed hand mirror with a cracked corner",
+        "A bone flute with two thin silver bands",
+        "A citrine the color of weak tea",
+        "A brass compass that still points true",
+        "A chalcedony carved into a squatting frog",
+        "A thin silver bracelet worn smooth on the inside"
       ],
       "50": [
         "A dark green bloodstone flecked with red",

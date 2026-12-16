@@ -54,6 +54,8 @@ export interface EncounterClock {
   chainNext?: boolean
   /** A group whose signs the party has seen: the next fight is these creatures. */
   foreshadowed?: RolledEncounter
+  /** The last check's fight group, until start_encounter fromCheck uses it or the next check replaces it. */
+  lastFight?: { monster: string; count: number }
   /** Monster types of the last few rolled fights, skipped when another type fits. */
   recentTypes: string[]
   /** The last few hazards and discoveries, skipped on the next picks. */
@@ -77,6 +79,9 @@ export function normalizeClock(raw: Partial<EncounterClock> | undefined): Encoun
     lull: count(raw.lull),
     ...(raw.chainNext ? { chainNext: true } : {}),
     ...(f && typeof f.monster === "string" && typeof f.count === "number" ? { foreshadowed: f } : {}),
+    ...(typeof raw.lastFight?.monster === "string" && Number.isInteger(raw.lastFight.count) && raw.lastFight.count > 0
+      ? { lastFight: { monster: raw.lastFight.monster, count: raw.lastFight.count } }
+      : {}),
     recentTypes: strings(raw.recentTypes, RECENT_TYPES),
     recentEntries: strings(raw.recentEntries, RECENT_ENTRIES),
   }
@@ -115,19 +120,26 @@ const REACTIONS: [max: number, attitude: string][] = [
   [12, "friendly"],
 ]
 
-let tables: { hazards: string[]; discoveries: string[] } | undefined
+/** Rows of the given moods, or every row when there are no moods or none fit. */
+export function byMood<T extends { mood: string }>(rows: T[], moods: string[] | undefined): T[] {
+  const fitting = moods ? rows.filter(r => moods.includes(r.mood)) : rows
+  return fitting.length ? fitting : rows
+}
+
+/** How many rows each hazard/discovery table has (for how many recent picks to remember). */
+export const encounterTableSize = (table: "hazards" | "discoveries") => encounterTables()[table].length
+
+let tables: { hazards: { text: string; mood: string }[]; discoveries: { text: string; mood: string }[] } | undefined
 function encounterTables() {
   tables ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/encounter-tables.json"))
   return tables!
 }
 
-/** What an empty check turns up, on a d8 (chaos shifts the story-thread band). */
+/** What an empty check turns up, on a d8. Chaos plays no part: it is the oracle's setting only. */
 type EmptyCheckOutcome = "quiet" | "signs" | "hazard" | "discovery" | "stranger" | "thread"
 const D8: EmptyCheckOutcome[] = ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]
 
-export function emptyCheckOutcome(d8: number, chaos: number): EmptyCheckOutcome {
-  if (d8 === 5 && chaos >= 7) return "thread"
-  if (d8 === 8 && chaos <= 3) return "quiet"
+export function emptyCheckOutcome(d8: number): EmptyCheckOutcome {
   return D8[d8 - 1]
 }
 
@@ -169,7 +181,14 @@ export interface EncounterCheck {
 export function checkForEncounter(
   clock: EncounterClock,
   partyLevels: number[],
-  options: { type?: string; chaos?: number; pull?: number } = {},
+  options: {
+    type?: string
+    pull?: number
+    /** The campaign tone's moods: hazards and discoveries of these moods come first (all of them, if none fit). */
+    moods?: string[]
+    /** Hazards and discoveries picked recently in any campaign, skipped while others are left. */
+    recent?: { hazards?: string[]; discoveries?: string[] }
+  } = {},
   rng: Rng = Math.random,
 ): EncounterCheck {
   const die = (sides: number) => Math.floor(rng() * sides) + 1
@@ -199,12 +218,15 @@ export function checkForEncounter(
     // A chained fight never chains again; this check's chain (if any) and the foreshadowed group are spent either way.
     const { chainNext: _spent, foreshadowed: _met, ...after } = afterFight(clock, group.type)
     const chainNext = !chained && preset.chain > 0 && rng() < preset.chain
-    return { ...base, outcome: "fight", encounter, clock: chainNext ? { ...after, chainNext } : after }
+    const kept = { ...after, lastFight: { monster: group.monster, count: group.count } }
+    return { ...base, outcome: "fight", encounter, clock: chainNext ? { ...kept, chainNext } : kept }
   }
 
-  const next = clock.lull > 0 ? { ...clock, lull: clock.lull - 1 } : { ...clock, quietChecks: clock.quietChecks + 1 }
+  // A fight the party never started is gone once the next check is rolled.
+  const { lastFight: _gone, ...rest } = clock
+  const next = rest.lull > 0 ? { ...rest, lull: rest.lull - 1 } : { ...rest, quietChecks: rest.quietChecks + 1 }
   const d8 = die(8)
-  const outcome = emptyCheckOutcome(d8, options.chaos ?? 5)
+  const outcome = emptyCheckOutcome(d8)
   const result = { ...base, d8, outcome }
   if (outcome === "signs") {
     // Signs of the same creatures again mean they're closer, not a second group.
@@ -212,9 +234,12 @@ export function checkForEncounter(
     return { ...result, signsOf, clock: { ...next, foreshadowed: signsOf } }
   }
   if (outcome === "hazard" || outcome === "discovery") {
-    const all = encounterTables()[outcome === "hazard" ? "hazards" : "discoveries"]
-    const fresh = all.filter(e => !clock.recentEntries.includes(e))
-    const prompt = uniformPick(fresh.length ? fresh : all, rng)
+    const table = outcome === "hazard" ? "hazards" : "discoveries"
+    const fitting = byMood(encounterTables()[table], options.moods).map(e => e.text)
+    const unseen = (skip: string[]) => fitting.filter(e => !skip.includes(e))
+    // Skip this campaign's recent entries and other campaigns' recent picks; then only this campaign's; then none.
+    const pool = [unseen([...clock.recentEntries, ...(options.recent?.[table] ?? [])]), unseen(clock.recentEntries), fitting].find(p => p.length)!
+    const prompt = uniformPick(pool, rng)
     return { ...result, prompt, clock: { ...next, recentEntries: [...next.recentEntries, prompt].slice(-RECENT_ENTRIES) } }
   }
   if (outcome === "stranger") return { ...result, stranger: rollNPC(rng), clock: next }

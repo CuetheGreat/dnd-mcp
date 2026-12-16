@@ -10,6 +10,7 @@ import { buildCharacterFromSRD } from "./characterBuilder.js"
 import { Character } from "./character.js"
 import { exists, listCharacters, save } from "./characterStore.js"
 import { generateCompanion } from "./party.js"
+import { loadCampaignSeed } from "./campaignSeed.js"
 
 describe("generateCompanion", () => {
   test("rolls a companion unlike the party, with a persona, and adds it to the party", () => {
@@ -32,7 +33,7 @@ describe("generateCompanion", () => {
       assert.notEqual(character.race, "Human")
       assert.match(character.persona!.quirks!, /, but .+\. Looks: /)
       assert.match(character.persona!.quirks!, /Under pressure -- attacked: .+; flattered: /)
-      assert.match(character.persona!.motivation!, /\((idle wish|steady|driven|obsessed):/)
+      assert.match(character.persona!.motivation!, /\([a-z -]+: [^)]+\)$/)
       assert.ok(formerOccupation)
       assert.ok(exists(character.name))
       assert.ok(campaign.partyMembers.includes(character.name))
@@ -59,5 +60,42 @@ describe("generateCompanion", () => {
     const before = listCharacters().characters.length
     assert.throws(() => generateCompanion(campaign))
     assert.equal(listCharacters().characters.length, before)
+  })
+
+  test("fromNpc turns a seed's companion into a party member and removes the NPC", () => {
+    const campaign = new Campaign({ name: "Warbands", ...loadCampaignSeed("the-gathering-warbands") })
+    saveCampaign(campaign)
+    const { character } = generateCompanion(campaign, 2, Math.random, { fromNpc: "ilse varrow" })
+    assert.equal(character.name, "Sergeant Ilse Varrow")
+    assert.equal(character.level, 2)
+    assert.ok(["Barbarian", "Fighter", "Monk", "Paladin", "Ranger", "Rogue"].includes(character.characterClass!), character.characterClass)
+    assert.match(character.persona!.motivation!, /soldiers home alive/)
+    assert.match(character.persona!.quirks!, /Looks: A scarred, practical garrison sergeant/)
+    assert.ok(character.persona!.voice)
+    assert.ok(exists(character.name))
+    assert.ok(campaign.partyMembers.includes(character.name))
+    assert.ok(!campaign.npcs.some(n => n.name === character.name))
+    // Now a saved character, so it can't be made twice.
+    campaign.addNPC({ name: "Sergeant Ilse Varrow", description: "x", disposition: "friendly" })
+    assert.throws(() => generateCompanion(campaign, 1, Math.random, { fromNpc: "Sergeant Ilse Varrow" }), /already saved as a character/)
+  })
+
+  test("fromNpc refuses with no campaign, an unknown NPC, or a defeated one", () => {
+    assert.throws(() => generateCompanion(null, 1, Math.random, { fromNpc: "Anyone" }), /needs an active campaign/)
+    const campaign = new Campaign({ name: "Refusals" })
+    campaign.addNPC({ name: "Old Bram", description: "A ferryman.", disposition: "slain by the party" })
+    assert.throws(() => generateCompanion(campaign, 1, Math.random, { fromNpc: "Zzyzx Qwvt" }), /No NPC named/)
+    assert.throws(() => generateCompanion(campaign, 1, Math.random, { fromNpc: "Old Bram" }), /dead or defeated/)
+  })
+
+  test("fromNpc keeps the NPC when the party save fails", () => {
+    const campaign = new Campaign({ name: "Brokentwo" })
+    campaign.addNPC({ name: "Wenna Fairwind", description: "A courier.", disposition: "friendly", motive: "Wants a quiet road." })
+    const target = path.join(dataDir, "campaigns", "brokentwo.json")
+    fs.mkdirSync(target, { recursive: true })
+    fs.writeFileSync(path.join(target, "keep"), "")
+    assert.throws(() => generateCompanion(campaign, 1, Math.random, { fromNpc: "Wenna Fairwind" }))
+    assert.ok(!exists("Wenna Fairwind"))
+    assert.ok(campaign.npcs.some(n => n.name === "Wenna Fairwind"))
   })
 })

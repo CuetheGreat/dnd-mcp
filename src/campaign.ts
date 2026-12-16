@@ -25,6 +25,16 @@ export interface Quest {
   pull?: string
   /** A progress track (Ironsworn-style): the quest can end decisively (completed or failed) only once `marked` reaches `needed`. */
   progress?: { marked: number; needed: number }
+  /** What kind of threat this is: whose fall (or win) decides what follows it. Older saves infer it from `progress`/`villain`. */
+  kind?: "villain" | "mcguffin" | "aftermath"
+  /** The stage gate: stage k+1 waits until the top party level reaches min + k*(max-min)/stages. */
+  levelRange?: [number, number]
+  /** The threat has had its climax: later story threads pass it by. */
+  climaxed?: boolean
+  /** When a story thread last moved it (a counter across the campaign's quests), so threats take turns. */
+  lastAdvanced?: number
+  /** A parent threat quest's name: the two share one turn in the thread rotation. */
+  partOf?: string
 }
 
 export interface NPC {
@@ -103,6 +113,15 @@ export interface CampaignArc {
   secrets: string[]
 }
 
+/** An upsert's "not found, and too little to create it" error, naming the closest existing entry. */
+function missing(kind: string, name: string, names: string[], needs: string): Error {
+  const near = fuzzyMatch(name, names)
+  return new Error(`${kind} "${name}" not found${near ? ` (did you mean "${near}"?)` : ""}. Creating it needs ${needs}.`)
+}
+
+const definedOnly = <T extends object>(fields: T): Partial<T> =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>
+
 export class Campaign {
   name: string
   currentSummary: string
@@ -126,7 +145,8 @@ export class Campaign {
 
     this.name = options.name
     this.currentSummary = options.currentSummary ?? ""
-    this.quests = options.quests ?? []
+    // Saves from before Quest.kind: a progress track is a MacGuffin's, a named villain drives a villain's quest.
+    this.quests = (options.quests ?? []).map(q => (q.kind || !(q.progress || q.villain) ? q : { ...q, kind: q.progress ? "mcguffin" : "villain" }))
     this.npcs = options.npcs ?? []
     this.locations = options.locations ?? []
     this.log = options.log ?? []
@@ -231,6 +251,13 @@ export class Campaign {
     this.quests.push(quest)
   }
 
+  /** The quest named `name`, exactly or by fuzzy match, for get_campaign's quest: view. */
+  findQuest(name: string): Quest {
+    const quest = this.quests.find(q => q.name === name) ?? this.quests.find(q => q.name === fuzzyMatch(name, this.quests.map(q => q.name)))
+    if (!quest) throw new Error(`No quest matches "${name}". Quests: ${this.quests.map(q => `"${q.name}"`).join(", ") || "none"}.`)
+    return quest
+  }
+
   updateQuest(name: string, updates: Partial<Omit<Quest, "name">>): Quest {
     const quest = this.quests.find(q => q.name === name)
     if (!quest) {
@@ -243,7 +270,7 @@ export class Campaign {
     const progress = merged.progress
     if (progress && merged.status !== "active" && quest.status === "active" && progress.marked < progress.needed) {
       throw new Error(
-        `"${name}" can't end decisively yet: ${progress.marked} of ${progress.needed} milestones marked. Mark one with update_quest milestone: true when the party makes real headway.`,
+        `"${name}" can't end decisively yet: ${progress.marked} of ${progress.needed} milestones marked. Mark one with upsert_quest milestone: true when the party makes real headway.`,
       )
     }
     if (merged.escalationStage !== undefined) {
@@ -321,6 +348,59 @@ export class Campaign {
     )
     Object.assign(location, defined)
     return location
+  }
+
+  /**
+   * upsert_quest: updates the quest named `name` (defined fields only; milestone marks one first),
+   * or creates it when absent, which needs notes. escalationStages is for creation only.
+   */
+  upsertQuest(
+    name: string,
+    fields: { status?: Quest["status"]; notes?: string; escalationStages?: string[]; escalationStage?: number; milestone?: boolean },
+  ): { created: boolean; quest: Quest } {
+    const { milestone, escalationStages, ...updates } = fields
+    if (this.quests.some(q => q.name === name)) {
+      if (escalationStages) throw new Error(`escalationStages is set when "${name}" is created; advance it with escalationStage.`)
+      if (milestone) this.markMilestone(name)
+      return { created: false, quest: this.updateQuest(name, updates) }
+    }
+    if (fields.notes === undefined || milestone) throw missing("Quest", name, this.quests.map(q => q.name), "notes")
+    const quest: Quest = { name, status: fields.status ?? "active", notes: fields.notes }
+    if (escalationStages?.length) {
+      quest.escalationStages = escalationStages
+      quest.escalationStage = 1
+    }
+    this.addQuest(quest)
+    // Validated against the new quest's stages; on failure, take the half-made quest back out.
+    if (fields.escalationStage !== undefined) {
+      try {
+        this.updateQuest(name, { escalationStage: fields.escalationStage })
+      } catch (error) {
+        this.removeQuest(name)
+        throw error
+      }
+    }
+    return { created: true, quest }
+  }
+
+  /** upsert_npc: updates the NPC named `name` (defined fields only), or creates it when absent, which needs description and disposition. */
+  upsertNPC(name: string, fields: Partial<Omit<NPC, "name">>): { created: boolean; npc: NPC } {
+    if (this.npcs.some(n => n.name === name)) return { created: false, npc: this.updateNPC(name, fields) }
+    if (fields.description === undefined || fields.disposition === undefined) {
+      throw missing("NPC", name, this.npcs.map(n => n.name), "description and disposition")
+    }
+    const npc = { name, ...definedOnly(fields) } as NPC
+    this.addNPC(npc)
+    return { created: true, npc }
+  }
+
+  /** upsert_location: updates the location named `name` (defined fields only), or creates it when absent, which needs a description. */
+  upsertLocation(name: string, fields: Partial<Omit<Location, "name">>): { created: boolean; location: Location } {
+    if (this.locations.some(l => l.name === name)) return { created: false, location: this.updateLocation(name, fields) }
+    if (fields.description === undefined) throw missing("Location", name, this.locations.map(l => l.name), "a description")
+    const location = { name, ...definedOnly(fields) } as Location
+    this.addLocation(location)
+    return { created: true, location }
   }
 
   removeLocation(name: string): void {
@@ -421,6 +501,13 @@ function toneFromPremise(log: LogEntry[]): CampaignTone | undefined {
   return CAMPAIGN_TONES.includes(tone as CampaignTone) ? (tone as CampaignTone) : undefined
 }
 
+const DEAD = /\b(dead|slain|killed|destroyed|executed|deceased|defeated)\b/i
+
+/** Whether an NPC is marked dead or defeated (end_encounter marks a fallen NPC only in lastSeen). */
+export function isDefeatedNPC(npc: NPC): boolean {
+  return DEAD.test(`${npc.disposition} ${npc.description} ${npc.lastSeen ?? ""}`)
+}
+
 export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLogCount = 5) {
   return {
     name: campaign.name,
@@ -436,12 +523,15 @@ export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLog
       .filter(q => q.status === "active")
       .map(q => ({
         name: q.name,
-        notes: q.notes,
         ...(q.escalationStages && q.escalationStage ? { escalation: `${q.escalationStage}/${q.escalationStages.length}: ${q.escalationStages[q.escalationStage - 1]}` } : {}),
+        ...(q.progress ? { progress: q.progress } : {}),
+        // Only the first line: seed notes split paragraphs with blank lines, MacGuffin notes with single newlines. get_campaign quest: has the rest.
+        notes: q.notes.split("\n")[0],
       })),
-    npcs: campaign.npcs.map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}), ...(n.lastSeen ? { lastSeen: n.lastSeen } : {}) })),
+    npcs: campaign.npcs.filter(n => !isDefeatedNPC(n)).map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}), ...(n.lastSeen ? { lastSeen: n.lastSeen } : {}) })),
     locations: campaign.locations.map(l => l.name),
-    unrevealedSecrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text),
+    // The clue list stays in detail "full"; the brief only needs the truth itself.
+    unrevealedSecrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text.replace(/ Clues: .*$/s, "")),
     partyRoster,
     // Rulings are an audit trail, not story: keep them out of the session brief.
     recentLog: campaign.log.filter(e => !e.text.startsWith(RULING_PREFIX)).slice(-recentLogCount),

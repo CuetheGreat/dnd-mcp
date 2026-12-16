@@ -50,6 +50,14 @@ describe("server smoke", () => {
     assert.deepEqual(surface, JSON.parse(fs.readFileSync(surfaceFile, "utf8")))
   })
 
+  test("roll_encounter never rolls a deadly group past the cap", async () => {
+    for (let i = 0; i < 15; i++) {
+      const text = await call("roll_encounter", { partyLevels: [1, 1], difficulty: "deadly" })
+      const result = JSON.parse(text.slice(text.indexOf("\n") + 1))
+      assert.ok(result.adjustedXP <= 1.5 * result.partyThresholds.deadly, text)
+    }
+  })
+
   test("a scripted session runs end to end", async () => {
     const read = async (uri: string) => JSON.parse(((await client.readResource({ uri })).contents[0] as { text: string }).text)
     await call("start_campaign", { name: "Smoke Campaign" })
@@ -84,14 +92,34 @@ describe("server smoke", () => {
       }
       await call("next_turn")
     }
-    await call("encounter_apply_damage", { name: "Goblin 1", amount: 100 })
-    await call("loot_creature", { target: "Goblin 1", lootedBy: "Mira" })
+    await call("apply_damage", { name: "Goblin 1", amount: 100 })
+    assert.match(await call("loot_creature", { target: "all", lootedBy: "Mira" }), /^Goblin 1 carried/)
     assert.equal((await read("dnd://encounter/current")).currentTurn.name !== undefined, true)
-    assert.match(await call("end_encounter"), /xp/i)
+    assert.match(await call("end_encounter", { chaosDelta: 1, logText: "Mira held the bridge." }), /xp/i)
+    assert.equal(JSON.parse(await call("get_campaign")).chaos, 6)
+
+    assert.match(await call("upsert_npc", { name: "Old Tam", description: "A ferryman", disposition: "wary" }), /"created":true/)
+    assert.match(await call("upsert_npc", { name: "Old Tam", disposition: "grateful" }), /"created":false.*"description":"A ferryman"/)
+    assert.match(await call("upsert_npc", { name: "Old Tam", remove: true }), /"removed":true/)
 
     assert.equal((await read("dnd://srd/2014/monster/Goblin")).name, "Goblin")
     assert.equal((await read("dnd://character/Mira")).name, "Mira")
     assert.deepEqual((await read("dnd://party")).party.map((p: { name: string }) => p.name), ["Mira"])
+
+    // A rolled fight runs straight from the check, party included, and is spent once started.
+    let fight: { monster: string; count: number } | undefined
+    for (let i = 0; i < 80 && !fight; i++) {
+      const text = await call("encounter_check", {})
+      const check = JSON.parse(text.slice(text.indexOf("\n") + 1))
+      if (check.outcome === "fight") fight = check.encounter
+    }
+    assert.ok(fight, "no fight in 80 checks")
+    const started = await call("start_encounter", { fromCheck: true, includeParty: true })
+    const names = JSON.parse(started.slice(started.indexOf("\n") + 1)).combatants.map((c: { name: string }) => c.name).sort()
+    assert.deepEqual(names, [...(fight.count === 1 ? [fight.monster] : Array.from({ length: fight.count }, (_, i) => `${fight!.monster} ${i + 1}`)), "Mira"].sort())
+    await call("discard_encounter")
+    const again = await client.callTool({ name: "start_encounter", arguments: { fromCheck: true } })
+    assert.ok(again.isError)
 
     await call("party_long_rest")
     await call("close_session", { recap: "Mira cut down a goblin and rested." })

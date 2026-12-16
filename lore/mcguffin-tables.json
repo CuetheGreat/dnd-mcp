@@ -61,11 +61,6 @@
   "artifactOn": 6,
   "seekerCount": "1d2+2",
   "sentienceChance": 0.15,
-  "clockSizes": [
-    4,
-    6,
-    8
-  ],
   "curseDCByTier": [
     13,
     15,
@@ -2983,7 +2978,7 @@
     "Moving: it changes hands or place at least once before the party arrives.",
     "In pieces: two here, a third already with a seeker.",
     "Owned by someone who loves it and will not part with it for money.",
-    "About to be auctioned or traded (a seeker's clock ticks when it happens).",
+    "About to be auctioned or traded, and a seeker will be in the room when it happens.",
     "A rival got there first and is still inside.",
     "The place is sacred, and taking it is a crime there.",
     "It's the only thing holding something else in place: remove it and something breaks.",
@@ -3296,7 +3291,7 @@
       "It hates being used for small things, and a trivial use earns a day's refusal."
     ],
     "pull": [
-      "Every use is felt by the nearest seeker, whose clock ticks once.",
+      "Every use is felt by the nearest seeker, who learns roughly where it is and sends someone to look.",
       "For a day after each use, wandering encounters are twice as likely and lean toward its hunters.",
       "Creatures of one kind (rolled at bonding) come looking for it whenever it is used.",
       "Its glow, hum or smell carries a mile at night; it cannot be hidden in the dark.",

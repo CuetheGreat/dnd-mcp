@@ -8,7 +8,7 @@ import { Character } from "./character.js";
 import { setWeaponMasteries } from "./characterBuilder.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, isPartyDefeated, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, lootAllCombatants, applyDamage, healTarget, changeCondition, checkFightCombatants, endEncounterNotes, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import { generateHoard, inventoryName } from "./loot.js";
 import os from "os";
@@ -164,7 +164,7 @@ describe("awardEncounterXP", () => {
     assert.deepEqual(result.survivors, []);
   });
 
-  test("a hero downed but alive at the end still survives and gets a share", () => {
+  test("a hero downed but alive at the end is listed as down, not a survivor, and still gets a share", () => {
     const encounter = new Encounter([
       combatant({ name: "Up", isPersistedCharacter: true, hp: 10 }),
       combatant({ name: "Down", isPersistedCharacter: true, hp: 0 }),
@@ -176,9 +176,42 @@ describe("awardEncounterXP", () => {
       name => new Character({ name, abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 }),
       c => { saved.push(c.name); },
     );
-    assert.deepEqual(result.survivors.sort(), ["Down", "Up"]);
+    assert.deepEqual(result.survivors, ["Up"]);
+    assert.deepEqual(result.down, ["Down"]);
     assert.equal(result.xpEach, 25);
     assert.deepEqual(saved.sort(), ["Down", "Up"]);
+  });
+});
+
+describe("a defeated party", () => {
+  const fight = () => new Encounter([
+    combatant({ name: "Mira", isPersistedCharacter: true, hp: 0, team: "party" }),
+    combatant({ name: "Mabry", isPersistedCharacter: true, hp: 0, isDead: true, team: "party" }),
+    combatant({ name: "Goblin 1", monsterName: "Goblin", hp: 7, xp: 50, team: "enemies" }),
+    combatant({ name: "Goblin 2", monsterName: "Goblin", hp: 3, xp: 50, team: "enemies" }),
+  ]);
+
+  test("is detected only when every party member is at 0 HP or dead", () => {
+    assert.equal(isPartyDefeated(fight()), true);
+    const standing = fight();
+    standing.combatantNamed("Mira").hp = 4;
+    assert.equal(isPartyDefeated(standing), false);
+    assert.equal(isPartyDefeated(new Encounter([combatant({ name: "Goblin" })])), false); // no party at all
+  });
+
+  test("lists the dying hero as down and logs who the party fell to", () => {
+    const encounter = fight();
+    const result = awardEncounterXP(
+      encounter,
+      name => new Character({ name, abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, maxHP: 10, ac: 10 }),
+      () => {},
+    );
+    assert.deepEqual(result.survivors, []);
+    assert.deepEqual(result.down, ["Mira"]);
+    assert.equal(
+      endEncounterLogText(encounter, 0),
+      "Encounter ended: 0 XP earned. The party fell to Goblin. Fallen: Mabry. Defeated: none.",
+    );
   });
 });
 
@@ -714,7 +747,7 @@ describe("a saved character's own resistances", () => {
     assert.equal(encounterAttack(encounter, { attacker: "Goblin", target: c.name, action: "Scimitar" }).damageTotal, 14);
   });
 
-  test("encounter_apply_damage's damageType and check_damage_type read the character's resistances", () => {
+  test("apply_damage's damageType and check_damage_type read the character's resistances", () => {
     const c = resistant("Res Apply", ["fire"]);
     const encounter = new Encounter([goblinCombatant(), hero(c)]);
     assert.equal(applyEncounterDamage(encounter, c.name, 11, { damageType: "fire" }).hp, 95);
@@ -921,5 +954,98 @@ describe("weapon mastery", () => {
     const c = fighter();
     assert.deepEqual(setWeaponMasteries(c, ["Longsword (+1)"]), [{ weapon: "Longsword", mastery: "Sap" }]);
     assert.deepEqual(c.weaponMasteries, ["Longsword"]);
+  });
+});
+
+describe("apply_damage/heal/add_condition/remove_condition routing", () => {
+  const goblin = () => combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 7, maxHp: 7 });
+
+  test("an ad-hoc combatant changes in the fight only", () => {
+    const encounter = new Encounter([goblin()]);
+    assert.equal(applyDamage(encounter, "Goblin", 3).line, "Goblin: 4/7 HP");
+    assert.equal(applyDamage(encounter, "Goblin", 3).data.version, encounter.version);
+    assert.equal(healTarget(encounter, "Goblin", 2).data.hp, 3);
+    assert.deepEqual(changeCondition(encounter, "Goblin", "poisoned", { add: true, roundsRemaining: 2 }).data, { name: "Goblin", conditions: [{ name: "Poisoned", roundsRemaining: 2 }] });
+    assert.deepEqual(changeCondition(encounter, "Goblin", "Poisoned", { add: false }).data.conditions, []);
+  });
+
+  test("a saved character in the fight goes through the sheet and the fight both", () => {
+    const hero = persisted("RT Fighter");
+    const encounter = new Encounter([goblin(), combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 10, maxHp: 10 })]);
+    const hit = applyDamage(encounter, hero.name, 4);
+    assert.equal(hit.data.combatOver, false);
+    assert.equal(load(hero.name).hp, 6);
+    assert.equal(encounter.combatantNamed(hero.name).hp, 6);
+    healTarget(encounter, hero.name, 1);
+    assert.equal(load(hero.name).hp, 7);
+    changeCondition(encounter, hero.name, "Prone", { add: true });
+    assert.ok(load(hero.name).hasCondition("Prone"));
+    assert.deepEqual(encounter.combatantNamed(hero.name).conditions, [{ name: "Prone" }]);
+    changeCondition(encounter, hero.name, "Prone", { add: false });
+    assert.equal(load(hero.name).hasCondition("Prone"), false);
+  });
+
+  test("a saved character outside the fight, or with no fight, changes on the sheet only", () => {
+    const hero = persisted("RT Bystander");
+    hero.traits.push({ name: "Fire Ward", description: "", resistances: ["fire"] } as never);
+    save(hero);
+    const encounter = new Encounter([goblin()]);
+    const hit = applyDamage(encounter, hero.name, 6, { damageType: "fire" });
+    assert.match(hit.line, /^RT Bystander: 7\/10 HP.*\(fire resisted: Fire Ward\)$/);
+    assert.deepEqual(Object.keys(hit.data).sort(), ["deathSaveFailures", "hp", "isDead", "maxHP", "name", "resistedBy", "tempHP"]);
+    assert.equal(healTarget(null, hero.name, 2).data.hp, 9);
+    assert.deepEqual(changeCondition(null, hero.name, "Exhaustion", { add: true, level: 2 }).data.conditions, [{ name: "Exhaustion", level: 2 }]);
+    assert.deepEqual(changeCondition(null, hero.name, "Exhaustion", { add: false, levels: 1 }).data.conditions, [{ name: "Exhaustion", level: 1 }]);
+    assert.equal(encounter.combatantNamed("Goblin").hp, 7);
+  });
+
+  test("a name that's neither a combatant nor a saved character gets the fight's suggestion", () => {
+    const encounter = new Encounter([goblin()]);
+    assert.throws(() => applyDamage(encounter, "Gobblin", 1), /Did you mean "Goblin"/);
+    assert.throws(() => healTarget(null, "RT Nobody", 1), /does not exist/);
+  });
+});
+
+describe("loot_creature target all", () => {
+  test("searches every downed, unsearched creature once, skipping the standing and the searched", () => {
+    const hero = persisted("LA Hero");
+    const encounter = new Encounter([
+      combatant({ name: "Goblin 1", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 }),
+      combatant({ name: "Goblin 2", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7, looted: true }),
+      combatant({ name: "Goblin 3", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 }),
+      combatant({ name: "Goblin 4", monsterName: "Goblin", ac: 15, hp: 2, maxHp: 7 }),
+      combatant({ name: hero.name, isPersistedCharacter: true, ac: 12, hp: 0, maxHp: 10 }),
+    ]);
+    mock.method(Math, "random", () => 0.99);
+    const bodies = lootAllCombatants(encounter, hero.name);
+    assert.deepEqual(bodies.map(b => b.creature), ["Goblin 1", "Goblin 3"]);
+    assert.equal(load(hero.name).gold, 6);
+    assert.throws(() => lootAllCombatants(encounter), /No downed, unsearched creature/);
+  });
+
+  test("a misspelled looter is refused before any body is searched", () => {
+    const encounter = new Encounter([combatant({ name: "Goblin", monsterName: "Goblin", ac: 15, hp: 0, maxHp: 7 })]);
+    assert.throws(() => lootAllCombatants(encounter, "LA Nobody"), /does not exist/);
+    assert.equal(encounter.combatantNamed("Goblin").looted, undefined);
+  });
+});
+
+describe("start_encounter fromCheck and end_encounter notes", () => {
+  test("the check's group becomes numbered enemies; a single creature keeps its name", () => {
+    assert.deepEqual(checkFightCombatants({ monster: "Wolf", count: 2 }).map(c => [c.name, c.monster, c.team]), [["Wolf 1", "Wolf", "enemies"], ["Wolf 2", "Wolf", "enemies"]]);
+    assert.deepEqual(checkFightCombatants({ monster: "Ogre", count: 1 }).map(c => c.name), ["Ogre"]);
+    assert.throws(() => checkFightCombatants(undefined), /No encounter_check fight is waiting/);
+    assert.equal(startEncounter(null, checkFightCombatants({ monster: "Goblin", count: 3 })).combatants.length, 3);
+  });
+
+  test("chaosDelta stays within 1-9 and logText lands in the log", () => {
+    const campaign = new Campaign({ name: "Notes" });
+    assert.deepEqual(endEncounterNotes(campaign, {}), {});
+    assert.deepEqual(endEncounterNotes(campaign, { chaosDelta: 1, logText: "They held the ford." }), { chaos: 6, previousChaos: 5 });
+    assert.equal(campaign.log.at(-1)!.text, "They held the ford.");
+    campaign.setChaos(9);
+    assert.equal(endEncounterNotes(campaign, { chaosDelta: 1 }).chaos, 9);
+    campaign.setChaos(1);
+    assert.equal(endEncounterNotes(campaign, { chaosDelta: -1 }).chaos, 1);
   });
 });

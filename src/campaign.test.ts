@@ -1,6 +1,9 @@
+import "./testDataDir.js";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Campaign, campaignBrief } from "./campaign.js";
+import { loadCampaignSeed } from "./campaignSeed.js";
+import { addMcGuffinToCampaign, generateMcGuffin } from "./mcguffin.js";
 
 function makeCampaign(): Campaign {
   return new Campaign({ name: "The Ember Hollow Saga" });
@@ -427,6 +430,37 @@ describe("campaignBrief", () => {
     assert.equal(brief.stakes, null);
     assert.deepEqual(brief.partyRoster, ["roster"]);
   });
+
+  test("leaves out defeated NPCs, clue lists and all but the first line of notes", () => {
+    const campaign = new Campaign({ name: "Brief" });
+    campaign.addQuest({ name: "Q", status: "active", notes: "First line.\n\nThe rest.", progress: { marked: 1, needed: 3 } });
+    campaign.addNPC({ name: "Mira", description: "", disposition: "wary" });
+    campaign.addNPC({ name: "Grash", description: "", disposition: "hostile", lastSeen: "Defeated in the party's last encounter." });
+    campaign.addSecret("The duke is a vampire. Clues: a pale servant; no mirrors; a fresh grave.");
+    const brief = campaignBrief(campaign, []);
+    assert.deepEqual(brief.activeQuests, [{ name: "Q", progress: { marked: 1, needed: 3 }, notes: "First line." }]);
+    assert.deepEqual(brief.npcs.map(n => n.name), ["Mira"]);
+    assert.deepEqual(brief.unrevealedSecrets, ["The duke is a vampire."]);
+  });
+
+  test("a seeded campaign with two MacGuffins stays small", () => {
+    let x = 7;
+    const rng = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const campaign = new Campaign({ name: "Brief", ...loadCampaignSeed("blackthorns-secret") });
+    for (const level of [3, 12]) addMcGuffinToCampaign(campaign, generateMcGuffin(level, {}, rng), rng);
+    assert.equal(campaign.quests.length, 3);
+    assert.ok(JSON.stringify(campaignBrief(campaign, [])).length < 8000);
+  });
+});
+
+describe("findQuest", () => {
+  test("matches exactly, then loosely, and names the quests when nothing matches", () => {
+    const campaign = new Campaign({ name: "Find" });
+    campaign.addQuest({ name: "The Shard of Stained Glass", status: "active", notes: "Full notes.\nMore." });
+    assert.equal(campaign.findQuest("The Shard of Stained Glass").notes, "Full notes.\nMore.");
+    assert.equal(campaign.findQuest("stained glass").name, "The Shard of Stained Glass");
+    assert.throws(() => campaign.findQuest("dragon egg"), /No quest matches "dragon egg". Quests: "The Shard of Stained Glass"/);
+  });
 });
 
 describe("chaos", () => {
@@ -443,5 +477,44 @@ describe("chaos", () => {
     const campaign = new Campaign({ name: "Chaos Test" });
     for (const bad of [0, 10, 2.5]) assert.throws(() => campaign.setChaos(bad), /1 to 9/);
     assert.equal(new Campaign({ name: "Chaos Test", chaos: 42 }).chaos, 9);
+  });
+});
+
+describe("upsert_quest/upsert_npc/upsert_location", () => {
+  test("a quest is created with notes, then updated field by field, milestone and stage included", () => {
+    const c = new Campaign({ name: "Upserts" });
+    assert.throws(() => c.upsertQuest("Find the Bell", { status: "completed" }), /not found.*needs notes/);
+    assert.equal(c.quests.length, 0);
+    const made = c.upsertQuest("Find the Bell", { notes: "It rang once.", escalationStages: ["a", "b", "c"], escalationStage: 2 });
+    assert.deepEqual(made, { created: true, quest: { name: "Find the Bell", status: "active", notes: "It rang once.", escalationStages: ["a", "b", "c"], escalationStage: 2 } });
+    assert.throws(() => c.upsertQuest("Find the Bel", { status: "failed" }), /did you mean "Find the Bell"/);
+    assert.deepEqual(c.upsertQuest("Find the Bell", { escalationStage: 3 }).quest.notes, "It rang once.");
+    assert.throws(() => c.upsertQuest("Find the Bell", { escalationStages: ["x"] }), /when "Find the Bell" is created/);
+    assert.throws(() => c.upsertQuest("Find the Bell", { milestone: true }), /no progress track/);
+    c.quests[0].progress = { marked: 0, needed: 1 };
+    assert.throws(() => c.upsertQuest("Find the Bell", { status: "completed" }), /milestones marked/);
+    assert.equal(c.upsertQuest("Find the Bell", { milestone: true, status: "completed" }).quest.status, "completed");
+  });
+
+  test("a new quest with an out-of-range stage isn't left half-made", () => {
+    const c = new Campaign({ name: "Upserts" });
+    assert.throws(() => c.upsertQuest("Q", { notes: "n", escalationStages: ["a"], escalationStage: 4 }), /out of range/);
+    assert.equal(c.quests.length, 0);
+  });
+
+  test("an NPC needs description and disposition to be created; updates keep untouched fields", () => {
+    const c = new Campaign({ name: "Upserts" });
+    assert.throws(() => c.upsertNPC("Tam", { description: "A ferryman" }), /needs description and disposition/);
+    assert.equal(c.upsertNPC("Tam", { description: "A ferryman", disposition: "wary", motive: undefined }).created, true);
+    assert.deepEqual(c.npcs[0], { name: "Tam", description: "A ferryman", disposition: "wary" });
+    const shop = [{ itemName: "Rope", price: 1 }];
+    assert.deepEqual(c.upsertNPC("Tam", { shop, disposition: undefined }), { created: false, npc: { name: "Tam", description: "A ferryman", disposition: "wary", shop } });
+  });
+
+  test("a location needs a description to be created", () => {
+    const c = new Campaign({ name: "Upserts" });
+    assert.throws(() => c.upsertLocation("The Ford", { notes: "cold" }), /needs a description/);
+    c.upsertLocation("The Ford", { description: "Shallow water" });
+    assert.deepEqual(c.upsertLocation("The Ford", { notes: "cold" }), { created: false, location: { name: "The Ford", description: "Shallow water", notes: "cold" } });
   });
 });

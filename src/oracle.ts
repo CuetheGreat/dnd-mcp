@@ -8,7 +8,7 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import type { Campaign, LinesAndVeils } from "./campaign.js"
+import { isDefeatedNPC, type Campaign, type LinesAndVeils } from "./campaign.js"
 import { oracleResult, resolveOracleOdds, uniformPick, weightedPick, type OracleOdds, type OracleRoll, type Rng } from "./dice.js"
 
 /** Every event's logLine starts with this, so later events can find recent picks in the log. */
@@ -32,7 +32,7 @@ export interface OracleCandidates {
 export function oracleCandidates(campaign: Campaign): OracleCandidates {
   const limits = campaign.linesAndVeils
   return {
-    npcs: campaign.npcs.map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}) })),
+    npcs: campaign.npcs.filter(n => !isDefeatedNPC(n)).map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}) })),
     quests: campaign.quests
       .filter(q => q.status === "active")
       .map(q => {
@@ -139,17 +139,17 @@ export interface OraclePrice {
 // weights, rows rewritten for D&D tools. Its two "roll again" extremes become "return two prices".
 const PRICES: (OraclePrice & { weight: number })[] = [
   { weight: 2, category: "roll_twice" },
-  { weight: 3, category: "Someone the party trusted loses faith in them, or acts against them", suggestedTool: "update_npc" },
+  { weight: 3, category: "Someone the party trusted loses faith in them, or acts against them", suggestedTool: "upsert_npc" },
   { weight: 4, category: "Someone the party cares about is exposed to danger" },
   { weight: 7, category: "The party is separated from something or someone" },
   { weight: 7, category: "Their action has an unintended effect" },
   { weight: 9, category: "Something of value is lost or destroyed", suggestedTool: "character_remove_item" },
-  { weight: 9, category: "The current situation worsens", suggestedTool: "update_quest" },
-  { weight: 9, category: "A new danger or foe is revealed", suggestedTool: "add_npc" },
+  { weight: 9, category: "The current situation worsens", suggestedTool: "upsert_quest" },
+  { weight: 9, category: "A new danger or foe is revealed", suggestedTool: "upsert_npc" },
   { weight: 9, category: "It costs time or puts them at a disadvantage" },
-  { weight: 9, category: "It is harmful", suggestedTool: "character_take_damage" },
-  { weight: 8, category: "It is stressful or draining", suggestedTool: "character_add_condition" },
-  { weight: 9, category: "A surprising development complicates a quest", suggestedTool: "update_quest" },
+  { weight: 9, category: "It is harmful", suggestedTool: "apply_damage" },
+  { weight: 8, category: "It is stressful or draining", suggestedTool: "add_condition" },
+  { weight: 9, category: "A surprising development complicates a quest", suggestedTool: "upsert_quest" },
   { weight: 5, category: "It wastes resources -- gold, supplies, spell slots or uses", suggestedTool: "character_use_resource" },
   { weight: 4, category: "It forces them to act against their best intentions" },
   { weight: 4, category: "A companion or ally is put in harm's way (or the hero, if alone)" },

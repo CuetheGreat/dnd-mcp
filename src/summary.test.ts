@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, oracleLine, rollText, turnLine } from "./summary.js";
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hpText, lootAllLine, oracleLine, rollText, turnLine } from "./summary.js";
 import type { D20RollResult } from "./dice.js";
 
 const d20 = (over: Partial<D20RollResult> = {}): D20RollResult => ({
@@ -63,6 +63,7 @@ describe("summary lines", () => {
       "Round 2: Goblin's turn (7/7 HP). Next: Thorn, Pike.",
     );
     assert.match(turnLine({ round: 3, current: { name: "Thorn", hp: 5, maxHp: 12 }, upcoming: [], combatOver: true }), /combat is over/);
+    assert.doesNotMatch(turnLine({ round: 3, current: { name: "Thorn", hp: 0, maxHp: 12 }, upcoming: [], combatOver: true, partyDefeated: true }), /award XP/);
   });
 });
 
@@ -80,3 +81,19 @@ describe("oracleLine", () => {
     assert.match(oracleLine("Q?", { ...base, eventTriggered: true, randomEvent: place }), /location shifts → Old Mill \|/);
   });
 });
+
+describe("lootAllLine", () => {
+  test("one line for every body, the taker named once when anything was found", () => {
+    const empty = { creature: "Wolf", items: [], gp: 0 };
+    assert.equal(lootAllLine([{ creature: "Goblin 1", items: [], gp: 3 }, empty], "Mira"), "Goblin 1 carried: 3 gp; Wolf carried: nothing of value → Mira");
+    assert.equal(lootAllLine([empty], "Mira"), "Wolf carried: nothing of value");
+  });
+});
+
+describe("encounterCheckLine", () => {
+  test("a level-gated thread reads as signs, not a new threat", () => {
+    const check = { tempo: "steady", chance: 4, d20: 3, chained: false, d8: 7, outcome: "thread", clock: {} as never,
+      thread: { kind: "signs", quest: "Supply Lines", text: "Raids start covering for each other.", waitsForLevel: 2, guidance: "" } } as never
+    assert.match(encounterCheckLine(check), /d8 7: signs of a gathering threat$/)
+  })
+})

@@ -7,15 +7,20 @@ import {
   dedupeByName,
   listCampaignSeeds,
   loadCampaignSeed,
-  getSeedAndBBEGTone,
-  getBBEGToneMismatchNote,
   randomCampaignSeed,
   randomCampaignSeeds,
   rollBBEGForSeed,
+  rollCampaignSeed,
+  secretText,
+  seedComplications,
+  seedVillains,
   findSeed,
+  levelRangeForCR,
+  villainArc,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
 import { loreFind } from "./catalog.js";
+import { mcguffinTables } from "./mcguffin.js";
 import { findBBEG, findQuestHook, listBBEGs, listLocations, listNPCs, listQuestHooks } from "./lore.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,10 +33,10 @@ interface RawSeed {
   bbeg: string;
   pcHook: string;
   incitingIncident: string;
-  secrets: string[];
+  settingSecrets: { text: string; clues: string[] }[];
+  tone: string;
   openingLeads: string[];
   levelRange: [number, number];
-  startingStage?: number;
   companion?: { name: string; statBlock: string };
 }
 const rawSeeds = (): RawSeed[] => JSON.parse(fs.readFileSync(path.join(root, "campaign-seeds.json"), "utf-8"));
@@ -88,12 +93,15 @@ describe("loadCampaignSeed", () => {
     assert.equal(quest!.escalationStage, 1);
   });
 
-  test("the villain's true goal becomes its motive and the first secret, after which come the seed's own secrets, all unrevealed", () => {
+  test("the villain's public motive is its motive; the secrets are the setting's, then the villain's, then its true goal, all unrevealed", () => {
     const raw = rawSeeds().find(s => s.id === "blackthorns-secret")!;
-    const { trueGoal } = findBBEG(raw.bbeg);
+    const { trueGoal, motive, minions, secrets } = findBBEG(raw.bbeg);
     const seed = loadCampaignSeed("blackthorns-secret");
-    assert.equal(seed.npcs!.find(npc => npc.name === raw.bbeg)!.motive, trueGoal);
-    assert.deepEqual(seed.secrets!.map(s => s.text), [trueGoal, ...raw.secrets]);
+    assert.equal(seed.npcs!.find(npc => npc.name === raw.bbeg)!.motive, motive);
+    assert.notEqual(motive, trueGoal);
+    for (const name of minions) assert.ok(seed.npcs!.find(npc => npc.name === name)!.motive, `${name} carries a motive`);
+    assert.deepEqual(seed.secrets!.map(s => s.text), [...raw.settingSecrets.map(secretText), ...(secrets ?? []).map(secretText), trueGoal]);
+    assert.match(seed.secrets![0].text, / Clues: [^;]+; [^;]+; [^;]+\.$/);
     assert.ok(seed.secrets!.every(s => !s.revealed));
   });
 
@@ -104,6 +112,7 @@ describe("loadCampaignSeed", () => {
     assert.ok(notes.includes(raw.pcHook));
     raw.openingLeads.forEach(lead => assert.ok(notes.includes(lead), lead));
     assert.ok(notes.includes(`${raw.levelRange[0]}-${raw.levelRange[1]}`));
+    assert.ok(!notes.includes("If unchecked"), "the escalation stages already hold the track");
   });
 
   test("the first log entry holds the premise, the pitch, the tone and the opening scene", () => {
@@ -123,21 +132,34 @@ describe("loadCampaignSeed", () => {
     assert.equal(companion.statBlock, raw.companion!.statBlock);
   });
 
-  test("under bbegOverride only the new villain's true goal is seeded as a secret, and its track starts at stage 1", () => {
+  test("under bbegOverride the setting secrets stay and the new villain brings its own, and its track starts at stage 1", () => {
     const seed = loadCampaignSeed("zombie-apocalypse", "Ashkar Vell");
-    assert.deepEqual(seed.secrets!.map(s => s.text), [findBBEG("Ashkar Vell").trueGoal]);
+    const raw = rawSeeds().find(s => s.id === "zombie-apocalypse")!;
+    const ashkar = findBBEG("Ashkar Vell");
+    assert.deepEqual(seed.secrets!.map(s => s.text), [...raw.settingSecrets.map(secretText), ...(ashkar.secrets ?? []).map(secretText), ashkar.trueGoal]);
     assert.equal(seed.quests![0].escalationStage, 1);
   });
 
-  test("a seed whose opening is already past stage 1 starts its quest there", () => {
+  test("the seed's villain quest is a villain threat gated by the seed's level range", () => {
     const raw = rawSeeds().find(s => s.id === "zombie-apocalypse")!;
-    assert.ok(raw.startingStage! > 1);
-    assert.equal(loadCampaignSeed("zombie-apocalypse").quests![0].escalationStage, raw.startingStage);
+    const quest = loadCampaignSeed("zombie-apocalypse").quests![0];
+    assert.equal(quest.escalationStage, 1);
+    assert.equal(quest.kind, "villain");
+    assert.deepEqual(quest.levelRange, raw.levelRange);
+  });
+
+  test("a villain arc on its own takes its level range from the villain's CR; a calamity gets none", () => {
+    assert.deepEqual(villainArc(findBBEG("Ashkar Vell")).quest.levelRange, [9, 13]);
+    assert.deepEqual(levelRangeForCR(0.125), [1, 4]);
+    assert.deepEqual(levelRangeForCR(30), [16, 20]);
+    assert.equal(villainArc(findBBEG("The Deep That Waits")).quest.levelRange, undefined);
+    assert.equal(villainArc(findBBEG("Ashkar Vell")).quest.kind, "villain");
   });
 
     test("the views used while pitching a seed to the player leave out its secrets", () => {
-    assert.equal("secrets" in (loreFind("campaign_seed", "blackthorns-secret") as object), false);
-    assert.equal("secrets" in randomCampaignSeed(), false);
+    for (const view of [loreFind("campaign_seed", "blackthorns-secret"), randomCampaignSeed(), ...randomCampaignSeeds(5)]) {
+      assert.ok(!/secrets|Clues/i.test(JSON.stringify(view)));
+    }
   });
 
   test("bbegOverride slots a different BBEG into the seed's setting", () => {
@@ -161,26 +183,7 @@ describe("loadCampaignSeed", () => {
   });
 });
 
-describe("getSeedAndBBEGTone / bbegOverride tone-mismatch check", () => {
-  test("bbegOverride with a tone matching the seed's tone produces no mismatch note", () => {
-    // blackthorns-secret is tone: gothic-horror (its default BBEG, Lord Varnas Kell); Thalos Grimm is also gothic-horror.
-    const { seedTone, bbegTone } = getSeedAndBBEGTone("blackthorns-secret", "Thalos Grimm");
-    assert.equal(seedTone, "gothic-horror");
-    assert.equal(bbegTone, "gothic-horror");
-    assert.equal(getBBEGToneMismatchNote("blackthorns-secret", "Thalos Grimm"), undefined);
-  });
-
-  test("bbegOverride with a tone differing from the seed's tone produces a mismatch note naming both tones", () => {
-    // Ashkar Vell is tone: mystery, differing from blackthorns-secret's gothic-horror.
-    const note = getBBEGToneMismatchNote("blackthorns-secret", "Ashkar Vell");
-    assert.match(note!, /mystery/);
-    assert.match(note!, /gothic-horror/);
-  });
-
-  test("a seed's own default BBEG pairing (no override) never triggers a mismatch note", () => {
-    assert.equal(getBBEGToneMismatchNote("blackthorns-secret"), undefined);
-  });
-
+describe("tones", () => {
   test("every BBEG in lore/bbegs.json has a tone value from CAMPAIGN_TONES", () => {
     for (const bbeg of listBBEGs()) {
       assert.ok(bbeg.tone, `${bbeg.name} has no tone`);
@@ -240,43 +243,63 @@ describe("seed content", () => {
   test("every seed has a PC hook, an opening scene, at least three secrets, two or three leads and a level range", () => {
     for (const seed of seeds) {
       assert.ok(seed.pcHook?.trim() && seed.incitingIncident?.trim(), seed.id);
-      assert.ok(seed.secrets?.length >= 3, `${seed.id} secrets`);
+      assert.ok(seed.settingSecrets?.length >= 3, `${seed.id} settingSecrets`);
       assert.ok(seed.openingLeads?.length >= 2 && seed.openingLeads.length <= 3, `${seed.id} leads`);
       const [min, max] = seed.levelRange ?? [];
       assert.ok(Number.isInteger(min) && Number.isInteger(max) && min >= 1 && min <= max && max <= 20, `${seed.id} levelRange`);
     }
   });
 
-  test("a teaser or a seed secret never names the default villain", () => {
+  const nameWords = (name: string) => [...words(name)].filter(w => w.length >= 4 && !NOT_NAMES.has(w));
+
+  test("a teaser never names the default villain", () => {
     const named: string[] = [];
     for (const seed of seeds) {
-      const name = [...words(seed.bbeg)].filter(w => w.length >= 4 && !NOT_NAMES.has(w));
-      for (const [field, text] of [["teaser", seed.teaser], ["secrets", seed.secrets.join(" ")]]) {
-        const hits = name.filter(w => words(text).has(w));
-        if (hits.length) named.push(`${seed.id} ${field}: ${hits.join(", ")}`);
-      }
+      const hits = nameWords(seed.bbeg).filter(w => words(seed.teaser).has(w));
+      if (hits.length) named.push(`${seed.id}: ${hits.join(", ")}`);
     }
     assert.deepEqual(named, []);
   });
 
-  test("a starting stage is a real stage of the default villain's escalation", () => {
-    for (const seed of seeds.filter(s => s.startingStage !== undefined)) {
-      const stage = seed.startingStage!;
-      assert.ok(Number.isInteger(stage) && stage >= 1 && stage <= findBBEG(seed.bbeg).escalation.length, seed.id);
+  test("a setting secret (or its clues) names no villain and no villain's lieutenant, since any fitting villain may be rolled", () => {
+    const villains = listBBEGs().map(b => ({ name: b.name, words: nameWords(b.name) }));
+    const lieutenants = listBBEGs().flatMap(b => b.minions);
+    const named: string[] = [];
+    for (const seed of seeds) {
+      const text = seed.settingSecrets.map(s => [s.text, ...s.clues].join(" ")).join(" ");
+      for (const v of villains) if (v.words.some(w => words(text).has(w))) named.push(`${seed.id}: ${v.name}`);
+      for (const m of lieutenants) if (text.includes(m)) named.push(`${seed.id}: ${m}`);
     }
+    assert.deepEqual(named, []);
   });
 
-  test("a seed secret adds something the villain's true goal (already seeded as a secret) doesn't say", () => {
+  test("every setting secret and every villain secret has exactly three non-empty clues, in a form the brief can strip", () => {
+    const all = [
+      ...seeds.flatMap(s => s.settingSecrets.map(x => ({ where: s.id, ...x }))),
+      ...listBBEGs().flatMap(b => (b.secrets ?? []).map(x => ({ where: b.name, ...x }))),
+    ];
+    const bad = all.filter(s =>
+      s.clues?.length !== 3 || s.clues.some(c => !c.trim() || c.includes(";")) || !s.text.trim() || s.text.includes("Clues:"));
+    assert.deepEqual(bad.map(s => `${s.where}: ${s.text}`), []);
+  });
+
+  test("every seed can be played with at least two villains", () => {
+    assert.deepEqual(seeds.filter(s => seedVillains(s.id).length < 2).map(s => s.id), []);
+  });
+
+  test("a setting or villain secret adds something the villain's true goal (already seeded as a secret) doesn't say", () => {
     const STOP = new Set("about after again their there these those which while would could should every other being where still since never someone something anyone nobody people years before under along night nights first three until whose seems whole".split(" "));
     const content = (text: string) => [...words(text)].filter(w => w.length >= 5 && !STOP.has(w));
     const repeats: string[] = [];
-    for (const seed of seeds) {
-      const goal = new Set(content(findBBEG(seed.bbeg).trueGoal));
-      for (const secret of seed.secrets) {
+    const check = (goalText: string, texts: string[], where: string) => {
+      const goal = new Set(content(goalText));
+      for (const secret of texts) {
         const own = content(secret);
-        if (own.filter(w => goal.has(w)).length / Math.max(1, own.length) > 0.55) repeats.push(`${seed.id}: ${secret}`);
+        if (own.filter(w => goal.has(w)).length / Math.max(1, own.length) > 0.55) repeats.push(`${where}: ${secret}`);
       }
-    }
+    };
+    for (const seed of seeds) check(findBBEG(seed.bbeg).trueGoal, seed.settingSecrets.map(s => s.text), seed.id);
+    for (const b of listBBEGs()) check(b.trueGoal, (b.secrets ?? []).map(s => s.text), b.name);
     assert.deepEqual(repeats, []);
   });
 
@@ -343,15 +366,63 @@ describe("randomCampaignSeeds", () => {
   });
 });
 
-describe("rollBBEGForSeed", () => {
-  test("every roll fits the seed's tone; landing on the default returns undefined so its secrets survive", () => {
+describe("rollBBEGForSeed / rollCampaignSeed", () => {
+  test("every roll is the default or fits the seed's tone, and the default can still be rolled", () => {
     for (const { id } of listCampaignSeeds()) {
       const seed = findSeed(id);
-      const seen = new Set<string | undefined>();
+      const seen = new Set<string>();
       for (let i = 0; i < 20; i++) seen.add(rollBBEGForSeed(id, () => i / 20));
-      for (const name of seen) if (name) assert.equal(findBBEG(name).tone, seed.tone, `${id} rolled ${name}`);
-      assert.ok(seen.has(undefined), `${id}: the default villain is never rolled`);
+      for (const name of seen) if (name !== seed.bbeg) assert.equal(findBBEG(name).tone, seed.tone, `${id} rolled ${name}`);
+      assert.ok(seen.has(seed.bbeg), `${id}: the default villain is never rolled`);
     }
+  });
+
+  test("recent villains are skipped while another fits, and all-recent falls back to the whole pool", () => {
+    const pool = seedVillains("blackthorns-secret").map(b => b.name);
+    for (let i = 0; i < 10; i++) assert.equal(rollBBEGForSeed("blackthorns-secret", () => i / 10, pool.slice(1)), pool[0]);
+    assert.ok(pool.includes(rollBBEGForSeed("blackthorns-secret", Math.random, pool)));
+  });
+
+  test("a roll brings one or two complications in the seed tone's moods, into the log and the quest notes", () => {
+    const moods = mcguffinTables().moodsByTone["gothic-horror"];
+    for (let i = 0; i < 20; i++) {
+      const { options, complications, picks } = rollCampaignSeed("blackthorns-secret", undefined, () => ((i * 0.37) % 1));
+      assert.ok(complications.length >= 1 && complications.length <= 2);
+      assert.equal(new Set(complications.map(c => c.name)).size, complications.length);
+      for (const c of complications) {
+        assert.ok(moods.includes(c.mood), c.name);
+        assert.ok(options.log![0].text.includes(c.text) && options.quests![0].notes.includes(c.text));
+      }
+      assert.ok(picks.some(p => p.table === "villains"));
+    }
+  });
+
+  test("bbegOverride names the villain as is, even off-tone; \"random\" rolls", () => {
+    assert.equal(rollCampaignSeed("blackthorns-secret", "ashkar vell").bbeg, "Ashkar Vell");
+    const rolled = rollCampaignSeed("blackthorns-secret", "random").bbeg;
+    assert.ok(seedVillains("blackthorns-secret").some(b => b.name === rolled));
+  });
+});
+
+describe("seed complications", () => {
+  const rows = seedComplications();
+  const allMoods = new Set(Object.values(mcguffinTables().moodsByTone).flat());
+
+  test("at least 25 rows, unique names and texts, each with a valid mood", () => {
+    assert.ok(rows.length >= 25, `${rows.length} rows`);
+    assert.equal(new Set(rows.map(r => r.name)).size, rows.length);
+    assert.equal(new Set(rows.map(r => r.text)).size, rows.length);
+    assert.deepEqual(rows.filter(r => !allMoods.has(r.mood) || !r.text.trim()).map(r => r.name), []);
+  });
+
+  test("every mood a tone uses has at least three complications", () => {
+    for (const mood of allMoods) assert.ok(rows.filter(r => r.mood === mood).length >= 3, mood);
+  });
+
+  test("no villain names or published-setting names", () => {
+    const text = JSON.stringify(rows);
+    for (const b of listBBEGs()) assert.ok(!text.includes(b.name), b.name);
+    assert.ok(!/forgotten realms|waterdeep|baldur|neverwinter|greyhawk|eberron|faer[uû]n/i.test(text));
   });
 });
 

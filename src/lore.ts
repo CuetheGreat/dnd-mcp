@@ -15,6 +15,8 @@ export interface LoreNPC {
   name: string
   description: string
   disposition: string
+  /** What they openly want (set for every BBEG's minion). */
+  motive?: string
   /** An SRD monster index (see srd.ts) to use if this NPC ever needs mechanical stats. */
   statBlock?: string
 }
@@ -43,6 +45,8 @@ export interface LoreBBEG {
   disposition: string
   /** An SRD monster index (see srd.ts) for its mechanical/combat form. */
   statBlock?: string
+  /** What it openly wants and can be seen pursuing -- never the trueGoal. */
+  motive?: string
   /** The real scheme behind the public-facing description -- GM-facing, not player-facing. */
   trueGoal: string
   /** Name of a LoreQuestHook that introduces this BBEG's plot. */
@@ -55,8 +59,16 @@ export interface LoreBBEG {
   escalation: string[]
   /** Defaults to "villain" -- a schemer with lieutenants. "calamity" is an impersonal force with no lieutenants to negotiate with. */
   archetype?: "villain" | "calamity"
-  /** One of CAMPAIGN_TONES (campaignTone.js) -- lets start_campaign warn (never block) when bbegOverride pairs this BBEG with a tonally mismatched seed. Optional: an untagged BBEG just never triggers that warning. */
+  /** One of CAMPAIGN_TONES (campaignTone.js): start_campaign rolls this BBEG only for a seed of the same tone. */
   tone?: CampaignTone
+  /** DM-only truths about this villain wherever it is played (not tied to one seed), each with three clues the party can find. */
+  secrets?: LoreSecret[]
+}
+
+/** A campaign secret as hand-authored lore: the truth, plus exactly three concrete clues to it. */
+export interface LoreSecret {
+  text: string
+  clues: string[]
 }
 
 const categories = new Map<string, unknown[]>()

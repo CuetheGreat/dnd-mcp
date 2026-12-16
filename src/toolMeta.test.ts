@@ -13,18 +13,18 @@ describe("toolAnnotations", () => {
   });
 
   test("deletes and removals are destructive", () => {
-    for (const name of ["delete_character", "delete_campaign", "remove_quest", "remove_homebrew", "trim_log", "discard_encounter", "character_remove_item", "character_remove_trait", "sell_item", "homebrew_add_weapon"]) {
+    for (const name of ["delete_character", "delete_campaign", "remove_party_member", "remove_homebrew", "trim_log", "discard_encounter", "character_remove_item", "character_remove_trait", "sell_item", "homebrew_add_weapon"]) {
       assert.equal(toolAnnotations(name).destructiveHint, true, name);
     }
-    for (const name of ["character_remove_condition", "encounter_remove_condition"]) {
-      assert.equal(toolAnnotations(name).destructiveHint, false, name);
-    }
+    assert.equal(toolAnnotations("remove_condition").destructiveHint, false);
   });
 
   test("ordinary writers are neither read-only nor destructive; setters are idempotent", () => {
-    assert.deepEqual(toolAnnotations("character_take_damage"), { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
-    for (const name of ["character_remove_condition", "encounter_remove_condition"]) {
-      assert.equal(toolAnnotations(name).destructiveHint, false, name);
+    for (const name of ["apply_damage", "heal", "add_condition", "remove_condition"]) {
+      assert.deepEqual(toolAnnotations(name), { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, name);
+    }
+    for (const name of ["upsert_quest", "upsert_npc", "upsert_location"]) {
+      assert.deepEqual(toolAnnotations(name), { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, name);
     }
     assert.equal(toolAnnotations("update_campaign_summary").idempotentHint, true);
     assert.equal(toolAnnotations("encounter_set_zone").idempotentHint, true);
@@ -32,6 +32,6 @@ describe("toolAnnotations", () => {
   });
 
   test("the always-load set names per-turn tools", () => {
-    assert.ok(ALWAYS_LOAD.has("get_campaign") && ALWAYS_LOAD.has("next_turn"));
+    for (const name of ["get_campaign", "next_turn", "encounter_check", "oracle", "character_ability_check"]) assert.ok(ALWAYS_LOAD.has(name), name);
   });
 });

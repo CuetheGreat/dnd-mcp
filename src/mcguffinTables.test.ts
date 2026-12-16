@@ -108,6 +108,13 @@ describe("mcguffin tables", () => {
     }
   })
 
+  test("no row leans on a seeker clock: the quest's escalation stages are the only clock", () => {
+    assert.equal(t.clockSizes, undefined)
+    for (const row of [...Object.values(t.brakes as Record<string, string[]>).flat(), ...t.complications]) {
+      assert.ok(!/\bclock\b|\bticks?\b/i.test(row), `"${row}" needs a tracker`)
+    }
+  })
+
   test("legends read as something a character would say, with the DM's note kept apart", () => {
     for (const d of t.distortions) {
       assert.equal(d.says.split("{form}").length, 2, `${d.name}: names the object exactly once`)
