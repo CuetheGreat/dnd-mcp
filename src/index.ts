@@ -1705,7 +1705,7 @@ server.registerTool(
     const recent = section(loadRecentPicks(), "mcguffin")
     const { mcguffin, quest } = withCampaign(campaign => {
       const artifacts = listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
-      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent })
+      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent, npcNames: campaign.npcs.map(n => n.name) })
       return addMcGuffinToCampaign(campaign, rolled)
     })
     // Recorded only once the campaign has saved it, so a failed call doesn't use up a row.

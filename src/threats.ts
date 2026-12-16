@@ -183,7 +183,9 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng, rece
       weight: 2,
       build: () => {
         const { heir, villain, remaining, statBlock } = uniformPick(heirs, rng)
-        const levelRange = statBlock ? levelRangeForCR((findMonster(statBlock) as { challenge_rating: number }).challenge_rating) : fromHere
+        let levelRange = fromHere
+        // A DM-written statBlock may name no SRD monster (findMonster throws): met from here, then.
+        try { if (statBlock) levelRange = levelRangeForCR((findMonster(statBlock) as { challenge_rating: number }).challenge_rating) } catch {}
         const name = `${heir}'s Inheritance`
         return {
           source: "lieutenant",
@@ -210,7 +212,7 @@ function rollSuccessor(campaign: Campaign, partyLevels: number[], rng: Rng, rece
       weight: 2,
       build: () => {
         const b = uniformPick(notRecent(villains, v => v.name, recent.villains), rng)
-        const arc = villainArc(b)
+        const arc = villainArc(b, campaign.npcs)
         return { source: "villain", villain: b.name, arc: { ...arc, quest: { ...arc.quest, levelRange: arc.quest.levelRange ?? fromHere } } }
       },
     })

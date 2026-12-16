@@ -387,3 +387,15 @@ describe("pull, progress and recent picks", () => {
     assert.deepEqual(loadRecentPicks(), recent)
   })
 })
+
+describe("seekers the campaign already knows", () => {
+  test("a seeker row the campaign has an NPC of (maybe a dead one) isn't rolled again while others are left", () => {
+    const all = mcguffinTables().seekers.map(s => s.name)
+    for (let i = 0; i < 20; i++) {
+      const rolled = generateMcGuffin(5, { npcNames: all.slice(0, 15) }, seeded(i))
+      assert.ok(rolled.seekers.every(s => !all.slice(0, 15).includes(s.name)), rolled.seekers.map(s => s.name).join(", "))
+    }
+    // Fewer new rows than seekers: every row is fair game again, so the count holds.
+    assert.ok(generateMcGuffin(5, { npcNames: all.slice(1) }, seeded(1)).seekers.length >= 3)
+  })
+})

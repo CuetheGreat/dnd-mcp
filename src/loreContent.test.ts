@@ -3,11 +3,12 @@ import assert from "node:assert/strict"
 import fs from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
+import { isDefeatedNPC } from "./campaign.js"
 
 /** Content lint for the lore tables the random generators roll on: motives, table sizes and mood tags. */
 const lore = (file: string) => JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore", file), "utf-8"))
-const bbegs: { name: string; motive?: string; trueGoal: string; minions: string[] }[] = lore("bbegs.json")
-const npcs: { name: string; motive?: string }[] = lore("npcs.json")
+const bbegs: { name: string; description: string; disposition: string; motive?: string; trueGoal: string; minions: string[] }[] = lore("bbegs.json")
+const npcs: { name: string; description: string; disposition: string; motive?: string }[] = lore("npcs.json")
 const npcTables = lore("npc-tables.json")
 const encounterTables: Record<"hazards" | "discoveries", { text: string; mood: string }[]> = lore("encounter-tables.json")
 const aftermathFile = lore("aftermath.json")
@@ -18,6 +19,10 @@ const { moods: MOODS, moodsByTone } = lore("mcguffin-tables.json") as { moods: s
 const unique = (items: string[], label: string) => assert.equal(new Set(items).size, items.length, `${label} has duplicate entries`)
 
 describe("lore content", () => {
+  test("no villain or NPC reads as defeated when it enters a campaign", () => {
+    for (const n of [...bbegs, ...npcs]) assert.ok(!isDefeatedNPC(n), `${n.name} reads as defeated: "${n.disposition}"`)
+  })
+
   test("every BBEG has a short public motive that isn't its true goal", () => {
     for (const b of bbegs) {
       assert.ok(b.motive && b.motive.trim().length > 10, `${b.name} needs a motive`)
