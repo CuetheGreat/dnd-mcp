@@ -86,6 +86,17 @@ describe("oracleCandidates", () => {
     assert.equal(c.constraints, undefined);
   });
 
+  test("a quest held by the level gate is only foreshadowed; an open one may move", () => {
+    const campaign = new Campaign({
+      name: "Oracle Gate Test",
+      quests: [{ name: "Stop the cult", status: "active", notes: "", escalationStages: ["Rumors", "Abductions", "Ritual", "End"], escalationStage: 1, levelRange: [1, 5] }],
+    });
+    const gated = rollOracleEvent(oracleCandidates(campaign, [1]), seq(0)); // focus roll 0 → quests, the only non-empty list
+    assert.equal(gated.guidance, `Show a sign that "Stop the cult" is gathering (next: Abductions): don't move it on.`);
+    assert.match(rollOracleEvent(oracleCandidates(campaign, [2]), seq(0)).guidance, /^Move "Stop the cult" forward/);
+    assert.match(rollOracleEvent(oracleCandidates(campaign), seq(0)).guidance, /^Move /);
+  });
+
   test("a defeated NPC can't act", () => {
     const campaign = new Campaign({
       name: "Oracle Dead Test",

@@ -9,6 +9,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { isDefeatedNPC, type Campaign, type LinesAndVeils } from "./campaign.js"
+import { isGated } from "./threats.js"
 import { oracleResult, resolveOracleOdds, uniformPick, weightedPick, type OracleOdds, type OracleRoll, type Rng } from "./dice.js"
 
 /** Every event's logLine starts with this, so later events can find recent picks in the log. */
@@ -20,7 +21,8 @@ const RECENT_PENALTY = 0.6
 
 export interface OracleCandidates {
   npcs: { name: string; disposition: string; motive?: string }[]
-  quests: { name: string; nextStage?: string }[]
+  /** gated: the next stage waits for the party's level (threats.ts), so the oracle only foreshadows it. */
+  quests: { name: string; nextStage?: string; gated?: true }[]
   secrets: string[]
   locations: string[]
   /** Text of the last few log entries starting with ORACLE_EVENT_PREFIX. */
@@ -28,8 +30,8 @@ export interface OracleCandidates {
   constraints?: LinesAndVeils
 }
 
-/** What the oracle may draw on from a campaign: who and what exists, recent oracle picks, and hard limits. */
-export function oracleCandidates(campaign: Campaign): OracleCandidates {
+/** What the oracle may draw on from a campaign: who and what exists, recent oracle picks, and hard limits. Without partyLevels no quest counts as gated. */
+export function oracleCandidates(campaign: Campaign, partyLevels: number[] = []): OracleCandidates {
   const limits = campaign.linesAndVeils
   return {
     npcs: campaign.npcs.filter(n => !isDefeatedNPC(n)).map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}) })),
@@ -38,7 +40,8 @@ export function oracleCandidates(campaign: Campaign): OracleCandidates {
       .map(q => {
         // escalationStage is 1-indexed and counts stages reached, so it is also the next stage's 0-based index.
         const nextStage = q.escalationStages?.[q.escalationStage ?? 0]
-        return { name: q.name, ...(nextStage ? { nextStage } : {}) }
+        const gated = partyLevels.length > 0 && isGated(q, Math.max(...partyLevels))
+        return { name: q.name, ...(nextStage ? { nextStage } : {}), ...(gated ? { gated: true as const } : {}) }
       }),
     secrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text),
     locations: campaign.locations.map(l => l.name),
@@ -51,7 +54,7 @@ export type OracleFocus = "npc_acts" | "quest_moves" | "secret_foreshadowed" | "
 
 export type OracleReferent =
   | { kind: "npc"; name: string; disposition: string; motive?: string }
-  | { kind: "quest"; name: string; nextStage?: string }
+  | { kind: "quest"; name: string; nextStage?: string; gated?: true }
   | { kind: "secret"; text: string }
   | { kind: "location"; name: string }
 
@@ -103,7 +106,8 @@ function guidanceFor(focus: OracleFocus, r?: OracleReferent): string {
   const spark = "read the spark as direction, not a literal object"
   switch (r?.kind) {
     case "npc": return `Show ${r.name} acting on their own agenda${r.motive ? ` (${r.motive})` : ""} right now; ${spark}.`
-    case "quest": return `Move "${r.name}" forward or toward its next threat${r.nextStage ? ` (${r.nextStage})` : ""} -- a suggestion: don't close it or advance its stage unless play earns it.`
+    case "quest": if (r.gated) return `Show a sign that "${r.name}" is gathering (next: ${r.nextStage}): don't move it on.`
+      return `Move "${r.name}" forward or toward its next threat${r.nextStage ? ` (${r.nextStage})` : ""} -- a suggestion: don't close it or advance its stage unless play earns it.`
     case "secret": return `Hint at this secret through a clue, rumor or detail; do not reveal it.`
     case "location": return `Something changes at ${r.name}; ${spark}.`
   }

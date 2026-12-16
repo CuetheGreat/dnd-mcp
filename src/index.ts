@@ -598,7 +598,7 @@ server.registerTool(
   },
   async ({ question, likelihood }) => {
     const campaign = campaignExists() ? loadCampaign() : null
-    const result = askOracle(likelihood, campaign?.chaos ?? DEFAULT_CHAOS, campaign ? oracleCandidates(campaign) : undefined)
+    const result = askOracle(likelihood, campaign?.chaos ?? DEFAULT_CHAOS, campaign ? oracleCandidates(campaign, campaignParty(campaign).flatMap(c => c.level ?? [])) : undefined)
     return reply(oracleLine(question, result), { question, ...result })
   },
 )
