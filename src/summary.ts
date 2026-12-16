@@ -2,7 +2,7 @@
  * One-line, human-readable summaries of tool results ("d20 14 +5 = 19 vs AC 15 → hit, 7 damage"),
  * returned as the first content block ahead of the full JSON so the DM can show the player the real
  * numbers verbatim. Pure formatting over dice.ts/character.ts/encounter.ts result shapes; no
- * MCP/transport imports. Distinct from flavor.ts, which suggests narration rather than reporting.
+ * MCP/transport imports.
  */
 
 import type { AttackResult, Condition } from "./character.js"
@@ -86,7 +86,9 @@ export function turnLine(state: {
   current: { name: string; hp: number; maxHp: number }
   upcoming: { name: string }[]
   combatOver: boolean
+  partyDefeated?: boolean
 }): string {
+  if (state.combatOver && state.partyDefeated) return `Round ${state.round}: combat is over -- the party fell. Call end_encounter, then ask the oracle what the foes do.`
   if (state.combatOver) return `Round ${state.round}: combat is over. Call end_encounter to award XP.`
   const next = state.upcoming.length > 0 ? ` Next: ${state.upcoming.map(u => u.name).join(", ")}.` : ""
   return `Round ${state.round}: ${state.current.name}'s turn (${state.current.hp}/${state.current.maxHp} HP).${next}`

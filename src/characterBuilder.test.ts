@@ -86,7 +86,7 @@ describe("buildCharacterFromSRD", () => {
   });
 
   test("computes unarmored AC as 10 + dex modifier", () => {
-    const built = buildCharacterFromSRD(baseOptions);
+    const built = buildCharacterFromSRD({ ...baseOptions, classEquipmentChoice: "C" }); // the gold-only kit: no armor
     // dex 14 -> modifier +2
     assert.equal(built.ac, 12);
   });
@@ -130,6 +130,12 @@ describe("buildCharacterFromSRD", () => {
     });
     // 10 + dex 2 + con 1 + shield 2
     assert.equal(barbarian.ac, 15);
+  });
+
+  test("wears the class kit's armor when armor is omitted", () => {
+    const built = buildCharacterFromSRD({ ...baseOptions, abilityScores: { ...baseOptions.abilityScores, str: 15 }, classEquipmentChoice: "A" });
+    assert.equal(built.ac, 16); // Chain Mail, no Dex
+    assert.ok(built.inventory?.some(i => i.name === "Chain Mail" && i.equipped && i.slot === "armor"));
   });
 
   test("computes AC with armor", () => {
@@ -294,7 +300,8 @@ describe("buildCharacterFromSRD", () => {
       assert.deepEqual(
         built.inventory,
         [
-          "Studded Leather Armor",
+          { name: "Studded Leather Armor", equipped: true, slot: "armor" },
+          ...[
           "Scimitar",
           "Shortsword",
           "Longbow",
@@ -306,7 +313,8 @@ describe("buildCharacterFromSRD", () => {
           "Holy Symbol",
           "Parchment (10 sheets)",
           "Robe",
-        ].map(name => ({ name, equipped: false })),
+          ].map(name => ({ name, equipped: false })),
+        ],
       );
       assert.equal(built.gold, 19);
     });

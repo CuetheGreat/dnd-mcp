@@ -180,7 +180,7 @@ export function loadCampaignSeed(
     notes: [
       hook.description,
       hook.notes,
-      `Why the PC: ${seed.pcHook}`,
+      `Why the PC (offer, don't assert): ${seed.pcHook}`,
       `Opening leads:\n${numbered(seed.openingLeads)}`,
       `Suggested levels for one PC: ${minLevel}-${maxLevel}.`,
     ].filter(Boolean).join("\n\n"),

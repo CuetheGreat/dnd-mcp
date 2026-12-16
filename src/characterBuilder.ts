@@ -67,8 +67,9 @@ export interface BuildCharacterOptions {
    * eligible abilities to choose from (validated against the background's own data below).
    */
   abilityScoreIncrease: Partial<Record<Ability, number>>
-  /** SRD 2024 armor name, e.g. "Leather Armor". Omit for unarmored (10 + dex modifier). */
+  /** SRD 2024 armor name, e.g. "Leather Armor". Omit to wear the class kit's armor (unarmored without one). */
   armor?: string
+  /** Omit to carry the class kit's shield, if it has one. */
   shield?: boolean
   /** Skill names chosen from the class's eligible list -- must match its required count exactly. */
   skillProficiencies: string[]
@@ -507,10 +508,6 @@ export function rollBuildOptions(
   const backgroundEquipment = background.benefits.find(b => b.type === "equipment")
   const backgroundEquipmentChoice = backgroundEquipment ? rollEquipmentLetter(parseEquipmentChoice(backgroundEquipment.desc), rng) : "A"
 
-  // Wear the armor and shield the rolled gear comes with.
-  const gear = splitEquipmentItems(classOptions[classEquipmentChoice]).map(repairSplitWords).map(i => i.toLowerCase())
-  const armor = listArmorNames2024().find(a => a !== "Shield" && gear.includes(a.toLowerCase()))
-
   const toolKind = backgroundToolKind(background)
   const toolOptions = toolKind ? listEquipment2024().map(e => e.name).filter(n => n.toLowerCase().startsWith(toolKind.toLowerCase() + ",")) : []
   const backgroundToolChoice = toolKind ? (toolOptions.length ? uniformPick(toolOptions, rng) : toolKind) : undefined
@@ -526,8 +523,6 @@ export function rollBuildOptions(
     background: background.name,
     abilityScores,
     abilityScoreIncrease,
-    armor,
-    shield: gear.includes("shield"),
     skillProficiencies,
     backgroundToolChoice,
     expertise,
@@ -568,14 +563,6 @@ export function buildCharacterFromSRD(
     abilityKeyFromName(s.name),
   )
 
-  const armorData = options.armor
-    ? (findArmor2024(options.armor) as Open5eArmor)
-    : undefined
-  const shieldData = options.shield
-    ? (findArmor2024("Shield") as Open5eArmor)
-    : undefined
-  const ac = computeArmorClass(classData, finalScores, armorData, shieldData)
-
   const traits = coreTraitsTable(classData)
   const skillChoice = parseSkillChoice(traits["Skill Proficiencies"])
   const chosenSkills = resolveSkillProficiencies(options.skillProficiencies, skillChoice)
@@ -609,6 +596,12 @@ export function buildCharacterFromSRD(
     options.classEquipmentChoice,
     parseEquipmentChoice(traits["Starting Equipment"]),
   )
+  // Unless told otherwise, wear the armor and shield the class kit comes with.
+  const gear = splitEquipmentItems(classEquipment).map(repairSplitWords).map(i => i.toLowerCase())
+  const armorName = options.armor ?? listArmorNames2024().find(a => a !== "Shield" && gear.includes(a.toLowerCase()))
+  const armorData = armorName ? (findArmor2024(armorName) as Open5eArmor) : undefined
+  const shieldData = (options.shield ?? gear.includes("shield")) ? (findArmor2024("Shield") as Open5eArmor) : undefined
+  const ac = computeArmorClass(classData, finalScores, armorData, shieldData)
   const backgroundEquipmentBenefit = background.benefits.find(b => b.type === "equipment")
   if (!backgroundEquipmentBenefit) {
     throw new Error(`Background "${background.name}" has no equipment benefit`)
