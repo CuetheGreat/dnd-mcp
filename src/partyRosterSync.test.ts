@@ -316,7 +316,7 @@ describe("party_long_rest and the dead", () => {
     makePersistedCharacter("Rest Down", { hp: 0, deathSaveFailures: 1 });
     const result = partyLongRest(makeCampaign(["Rest Up", "Rest Down"]));
 
-    assert.deepEqual(result.skipped, ["Rest Down (at 0 HP)"]);
+    assert.deepEqual(result.skipped, ["Rest Down (at 0 HP: heal 1 first)"]);
     assert.equal(loadOrThrow("Rest Down").hp, 0);
   });
 });

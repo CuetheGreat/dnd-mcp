@@ -517,4 +517,19 @@ describe("upsert_quest/upsert_npc/upsert_location", () => {
     c.upsertLocation("The Ford", { description: "Shallow water" });
     assert.deepEqual(c.upsertLocation("The Ford", { notes: "cold" }), { created: false, location: { name: "The Ford", description: "Shallow water", notes: "cold" } });
   });
+
+  test("upserts and removes find a record whatever its case and spacing, keeping the first-written name", () => {
+    const c = new Campaign({ name: "Upserts" });
+    c.upsertNPC("Grash Ironjaw", { description: "A warlord", disposition: "hostile" });
+    assert.deepEqual(c.upsertNPC(" grash  ironjaw", { disposition: "wounded" }).created, false);
+    assert.deepEqual(c.npcs, [{ name: "Grash Ironjaw", description: "A warlord", disposition: "wounded" }]);
+    c.upsertQuest("Supply Lines", { notes: "Cut them" });
+    assert.equal(c.upsertQuest("supply lines", { notes: "Cut" }).quest.name, "Supply Lines");
+    c.upsertLocation("The Ford", { description: "Shallow water" });
+    assert.equal(c.upsertLocation("THE FORD", { notes: "cold" }).location.name, "The Ford");
+    c.removeNPC("GRASH IRONJAW");
+    c.removeQuest("supply  lines");
+    c.removeLocation("the ford");
+    assert.deepEqual([c.npcs, c.quests, c.locations], [[], [], []]);
+  });
 });

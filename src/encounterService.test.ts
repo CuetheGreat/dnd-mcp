@@ -8,7 +8,7 @@ import { Character } from "./character.js";
 import { setWeaponMasteries } from "./characterBuilder.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, isPartyDefeated, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, lootAllCombatants, applyDamage, healTarget, changeCondition, checkFightCombatants, endEncounterNotes, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, isPartyDefeated, PARTY_DEFEATED_GUIDANCE, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, lootAllCombatants, applyDamage, healTarget, changeCondition, checkFightCombatants, endEncounterNotes, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import { generateHoard, inventoryName } from "./loot.js";
 import os from "os";
@@ -210,8 +210,14 @@ describe("a defeated party", () => {
     assert.deepEqual(result.down, ["Mira"]);
     assert.equal(
       endEncounterLogText(encounter, 0),
-      "Encounter ended: 0 XP earned. The party fell to Goblin. Fallen: Mabry. Defeated: none.",
+      "Encounter ended: 0 XP earned. The party fell to 2 Goblins. Down: Mira. Fallen: Mabry. Defeated: none.",
     );
+    encounter.combatantNamed("Mabry").isDead = false;
+    assert.equal(
+      endEncounterLogText(encounter, 0),
+      "Encounter ended: 0 XP earned. The party fell to 2 Goblins. Down: Mira, Mabry. Defeated: none.",
+    );
+    assert.match(PARTY_DEFEATED_GUIDANCE, /each downed character is stable: heal 1 when they wake/);
   });
 });
 

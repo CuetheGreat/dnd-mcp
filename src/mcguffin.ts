@@ -328,10 +328,10 @@ export function mcguffinName(m: McGuffin): string {
 /** The object as a sentence names it: "the shard of stained glass", or an artifact's own name. */
 const objectPhrase = (m: McGuffin) => (m.object.source === "table" ? m.object.form.replace(/^an? /i, "the ") : m.object.name)
 
-const FRIENDLY = /\b(friend|friendly|ally|allied|loyal)\b/i
+export const FRIENDLY = /\b(friend|friendly|ally|allied|loyal)\b/i
 
 /** Each active villain's quest, with its circle: the villain and its lore lieutenants. */
-function villainCircles(quests: Quest[]): { quest: string; names: string[] }[] {
+export function villainCircles(quests: Quest[]): { quest: string; names: string[] }[] {
   return quests
     .filter(q => q.status === "active" && q.kind === "villain" && q.villain)
     .map(q => ({ quest: q.name, names: [q.villain!, ...(listBBEGs().find(b => b.name === q.villain)?.minions ?? [])] }))
