@@ -25,6 +25,16 @@ export interface Quest {
   pull?: string
   /** A progress track (Ironsworn-style): the quest can end decisively (completed or failed) only once `marked` reaches `needed`. */
   progress?: { marked: number; needed: number }
+  /** What kind of threat this is: whose fall (or win) decides what follows it. Older saves infer it from `progress`/`villain`. */
+  kind?: "villain" | "mcguffin" | "aftermath"
+  /** The stage gate: stage k+1 waits until the top party level reaches min + k*(max-min)/stages. */
+  levelRange?: [number, number]
+  /** The threat has had its climax: later story threads pass it by. */
+  climaxed?: boolean
+  /** When a story thread last moved it (a counter across the campaign's quests), so threats take turns. */
+  lastAdvanced?: number
+  /** A parent threat quest's name: the two share one turn in the thread rotation. */
+  partOf?: string
 }
 
 export interface NPC {
@@ -126,7 +136,8 @@ export class Campaign {
 
     this.name = options.name
     this.currentSummary = options.currentSummary ?? ""
-    this.quests = options.quests ?? []
+    // Saves from before Quest.kind: a progress track is a MacGuffin's, a named villain drives a villain's quest.
+    this.quests = (options.quests ?? []).map(q => (q.kind || !(q.progress || q.villain) ? q : { ...q, kind: q.progress ? "mcguffin" : "villain" }))
     this.npcs = options.npcs ?? []
     this.locations = options.locations ?? []
     this.log = options.log ?? []

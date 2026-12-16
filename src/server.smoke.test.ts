@@ -50,6 +50,14 @@ describe("server smoke", () => {
     assert.deepEqual(surface, JSON.parse(fs.readFileSync(surfaceFile, "utf8")))
   })
 
+  test("roll_encounter never rolls a deadly group past the cap", async () => {
+    for (let i = 0; i < 15; i++) {
+      const text = await call("roll_encounter", { partyLevels: [1, 1], difficulty: "deadly" })
+      const result = JSON.parse(text.slice(text.indexOf("\n") + 1))
+      assert.ok(result.adjustedXP <= 1.5 * result.partyThresholds.deadly, text)
+    }
+  })
+
   test("a scripted session runs end to end", async () => {
     const read = async (uri: string) => JSON.parse(((await client.readResource({ uri })).contents[0] as { text: string }).text)
     await call("start_campaign", { name: "Smoke Campaign" })

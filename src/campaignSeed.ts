@@ -38,8 +38,6 @@ interface CampaignSeed {
   openingLeads: string[]
   /** Suggested character levels for one PC, start to finish. Goes into the quest notes. */
   levelRange: [number, number]
-  /** The default BBEG's escalation stage the opening fiction has already reached (1-indexed). Defaults to 1; ignored under bbegOverride, whose track is its own. */
-  startingStage?: number
   /** An optional ally the DM can field beside a solo PC; seeded as a friendly NPC. statBlock is an SRD monster index. */
   companion?: { name: string; description: string; statBlock: string; motive: string }
 }
@@ -167,9 +165,9 @@ export function loadCampaignSeed(
 ): Omit<CampaignOptions, "name"> {
   const seed = findSeed(id)
   const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
-  // Seed secrets and the starting stage were written for the default villain; a swapped-in one brings only its own.
+  // Seed secrets were written for the default villain; a swapped-in one brings only its own.
   const defaultBBEG = bbeg.name === seed.bbeg
-  const arc = villainArc(bbeg, defaultBBEG ? seed.startingStage ?? 1 : 1)
+  const arc = villainArc(bbeg)
   const companionNPCs: NPC[] = seed.companion ? [{ ...seed.companion, disposition: "friendly" }] : []
   const locations = dedupeByName([...seed.startingLocations.map(findLocation), ...arc.locations])
 
@@ -177,6 +175,7 @@ export function loadCampaignSeed(
   const [minLevel, maxLevel] = seed.levelRange
   const quest: Quest = {
     ...arc.quest,
+    levelRange: seed.levelRange,
     notes: [
       hook.description,
       hook.notes,
@@ -206,8 +205,17 @@ export function loadCampaignSeed(
 
 const numbered = (items: string[]) => items.map((item, i) => `${i + 1}. ${item}`).join("\n")
 
-/** A villain as a campaign threat: its NPC (true goal as motive), lieutenants, tied places, hook quest with its escalation track, and its true goal as a secret. */
-export function villainArc(bbeg: LoreBBEG, stage = 1): CampaignArc {
+/** The levels a villain of this CR is met at: up to its CR (at least 4), five levels wide. */
+export function levelRangeForCR(cr: number): [number, number] {
+  const top = Math.min(20, Math.max(4, Math.round(cr)))
+  return [Math.max(1, top - 4), top]
+}
+
+/**
+ * A villain as a campaign threat: its NPC (true goal as motive), lieutenants, tied places, hook quest with its
+ * escalation track (gated by a level range from its CR; a calamity, which isn't fought, gets none here), and its true goal as a secret.
+ */
+export function villainArc(bbeg: LoreBBEG): CampaignArc {
   const hook = findQuestHook(bbeg.hook)
   const lieutenants: NPC[] = bbeg.minions.map(name => {
     const npc = findNPC(name)
@@ -221,8 +229,12 @@ export function villainArc(bbeg: LoreBBEG, stage = 1): CampaignArc {
       status: "active",
       notes: [hook.description, hook.notes, `If unchecked:\n${numbered(bbeg.escalation)}`].filter(Boolean).join("\n\n"),
       escalationStages: bbeg.escalation,
-      escalationStage: stage,
+      escalationStage: 1,
       villain: bbeg.name,
+      kind: "villain",
+      ...(bbeg.archetype !== "calamity" && bbeg.statBlock
+        ? { levelRange: levelRangeForCR((findMonster(bbeg.statBlock) as { challenge_rating: number }).challenge_rating) }
+        : {}),
     },
     secrets: [bbeg.trueGoal],
   }

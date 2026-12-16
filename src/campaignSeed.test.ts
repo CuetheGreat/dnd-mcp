@@ -13,6 +13,8 @@ import {
   randomCampaignSeeds,
   rollBBEGForSeed,
   findSeed,
+  levelRangeForCR,
+  villainArc,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
 import { loreFind } from "./catalog.js";
@@ -31,7 +33,6 @@ interface RawSeed {
   secrets: string[];
   openingLeads: string[];
   levelRange: [number, number];
-  startingStage?: number;
   companion?: { name: string; statBlock: string };
 }
 const rawSeeds = (): RawSeed[] => JSON.parse(fs.readFileSync(path.join(root, "campaign-seeds.json"), "utf-8"));
@@ -129,10 +130,20 @@ describe("loadCampaignSeed", () => {
     assert.equal(seed.quests![0].escalationStage, 1);
   });
 
-  test("a seed whose opening is already past stage 1 starts its quest there", () => {
+  test("the seed's villain quest is a villain threat gated by the seed's level range", () => {
     const raw = rawSeeds().find(s => s.id === "zombie-apocalypse")!;
-    assert.ok(raw.startingStage! > 1);
-    assert.equal(loadCampaignSeed("zombie-apocalypse").quests![0].escalationStage, raw.startingStage);
+    const quest = loadCampaignSeed("zombie-apocalypse").quests![0];
+    assert.equal(quest.escalationStage, 1);
+    assert.equal(quest.kind, "villain");
+    assert.deepEqual(quest.levelRange, raw.levelRange);
+  });
+
+  test("a villain arc on its own takes its level range from the villain's CR; a calamity gets none", () => {
+    assert.deepEqual(villainArc(findBBEG("Ashkar Vell")).quest.levelRange, [9, 13]);
+    assert.deepEqual(levelRangeForCR(0.125), [1, 4]);
+    assert.deepEqual(levelRangeForCR(30), [16, 20]);
+    assert.equal(villainArc(findBBEG("The Deep That Waits")).quest.levelRange, undefined);
+    assert.equal(villainArc(findBBEG("Ashkar Vell")).quest.kind, "villain");
   });
 
     test("the views used while pitching a seed to the player leave out its secrets", () => {
@@ -257,13 +268,6 @@ describe("seed content", () => {
       }
     }
     assert.deepEqual(named, []);
-  });
-
-  test("a starting stage is a real stage of the default villain's escalation", () => {
-    for (const seed of seeds.filter(s => s.startingStage !== undefined)) {
-      const stage = seed.startingStage!;
-      assert.ok(Number.isInteger(stage) && stage >= 1 && stage <= findBBEG(seed.bbeg).escalation.length, seed.id);
-    }
   });
 
   test("a seed secret adds something the villain's true goal (already seeded as a secret) doesn't say", () => {

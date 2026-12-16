@@ -171,8 +171,7 @@
     "levelRange": [
       4,
       9
-    ],
-    "startingStage": 2
+    ]
   },
   {
     "id": "the-fens-bargain",
@@ -421,8 +420,7 @@
     "levelRange": [
       1,
       5
-    ],
-    "startingStage": 2
+    ]
   },
   {
     "id": "the-vanishing-village",
@@ -531,7 +529,6 @@
       1,
       5
     ],
-    "startingStage": 3,
     "companion": {
       "name": "Tamsin Holt",
       "description": "A hard-faced miner with a pickaxe and a burned hand, who got out and is going back in.",
@@ -564,8 +561,7 @@
     "levelRange": [
       3,
       7
-    ],
-    "startingStage": 2
+    ]
   },
   {
     "id": "escape-from-the-abyss",
@@ -592,8 +588,7 @@
     "levelRange": [
       6,
       12
-    ],
-    "startingStage": 2
+    ]
   },
   {
     "id": "the-lost-city-of-gold",
@@ -701,8 +696,7 @@
     "levelRange": [
       2,
       6
-    ],
-    "startingStage": 2
+    ]
   },
   {
     "id": "the-enchanted-forest",
@@ -1086,7 +1080,6 @@
     "levelRange": [
       5,
       11
-    ],
-    "startingStage": 2
+    ]
   }
 ]
