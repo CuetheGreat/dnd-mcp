@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, hpText, lootAllLine, oracleLine, rollText, turnLine } from "./summary.js";
+import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hpText, lootAllLine, oracleLine, rollText, turnLine } from "./summary.js";
 import type { D20RollResult } from "./dice.js";
 
 const d20 = (over: Partial<D20RollResult> = {}): D20RollResult => ({
@@ -89,3 +89,11 @@ describe("lootAllLine", () => {
     assert.equal(lootAllLine([empty], "Mira"), "Wolf carried: nothing of value");
   });
 });
+
+describe("encounterCheckLine", () => {
+  test("a level-gated thread reads as signs, not a new threat", () => {
+    const check = { tempo: "steady", chance: 4, d20: 3, chained: false, d8: 7, outcome: "thread", clock: {} as never,
+      thread: { kind: "signs", quest: "Supply Lines", text: "Raids start covering for each other.", waitsForLevel: 2, guidance: "" } } as never
+    assert.match(encounterCheckLine(check), /d8 7: signs of a gathering threat$/)
+  })
+})
