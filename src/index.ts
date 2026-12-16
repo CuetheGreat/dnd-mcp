@@ -176,9 +176,9 @@ const server = new McpServer(
         "weren't fights (a bypassed fight, a milestone, a hard social win). apply_damage, heal, add_condition and remove_condition take a combatant or a saved character, in a fight or not. Characters -- character_* " +
         "for checks, saves, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
         "upsert_quest, upsert_npc (give NPCs a motive) and upsert_location (remove: true deletes); add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
-        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them; encounter_check at each travel watch, exploration turn or rest decides whether a wandering encounter happens. A yes/no " +
+        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them; generate_companion makes a party companion (fromNpc for a campaign NPC joining); encounter_check (always pass type for the place) at each travel watch, exploration turn or rest decides whether a wandering encounter happens: a thread of kind signs is foreshadowing that changed nothing. A yes/no " +
         "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
-        "party lost control, -1 if they held it).",
+        "party lost control, -1 if they held it; chaos affects only the oracle).",
       "",
       "STYLE: write dialogue the way people actually talk: short, practical, saying less than they know. State the point directly, and never " +
         "have a character tell the listener what they already know. Give each NPC their own voice.",
@@ -633,7 +633,7 @@ server.registerTool(
   {
     title: "Create a new character",
     description:
-      "Create a new character with a name, ability scores, and hit points.",
+      "Create a new character with a name, ability scores, and hit points. Rarely the right tool: it builds a bare sheet with no class, species, gear or proficiencies; prefer create_character_from_srd for a player character, and generate_companion for a companion.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       abilityScores: abilityScoresSchema
@@ -1635,7 +1635,7 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. With a campaign active, magic items lean toward what its party can use (weapons and armor they are trained with, items their classes attune to) and partyLevel defaults to its average level. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); a spell scroll comes with its spell rolled (spell, and its inventory name is "Spell Scroll: <spell>"); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. With a campaign active, magic items lean toward what its party can use (weapons and armor they are trained with, items their classes attune to) and partyLevel defaults to its average level. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); a spell scroll comes with its spell rolled (spell, and its inventory name is "Spell Scroll: <spell>"); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing. Rarely the right tool for treasure: a won fight\'s comes from end_encounter spoils: true, and a lair, chest or quest reward from generate_hoard; use this for one stray item.',
     inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20) -- narrows which rarities can be rolled; defaults to the campaign party's average level"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
@@ -2848,7 +2848,7 @@ server.registerTool(
   {
     title: "Trim the campaign's log",
     description:
-      "Discards all but the most recent keepLastN log entries. This is never automatic -- call update_campaign_summary first to capture what matters about the entries you're about to discard, since trim_log's removal is permanent.",
+      "Discards all but the most recent keepLastN log entries. This is never automatic -- call update_campaign_summary (or close_session with summary) first to capture what matters about the entries you're about to discard, since trim_log's removal is permanent. Rarely needed: the brief already shows only the most recent entries, so trim only a log grown too large to save or read.",
     inputSchema: z.object({
       keepLastN: z.number().int().min(0).describe("Number of most-recent log entries to keep"),
     }).strict(),
