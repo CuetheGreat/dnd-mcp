@@ -5,7 +5,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { pickDistinct, uniformPick, type Rng } from "./dice.js"
-import type { CampaignArc, CampaignOptions, NPC, Quest } from "./campaign.js"
+import { isDefeatedNPC, type CampaignArc, type CampaignOptions, type NPC, type Quest } from "./campaign.js"
 import { findBBEG, findLocation, findNPC, findQuestHook, listBBEGs, type LoreBBEG, type LoreSecret } from "./lore.js"
 import { findMonster } from "./srd.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
@@ -106,10 +106,10 @@ export function randomCampaignSeeds(count: number, rng: Rng = Math.random, recen
   return pool.slice(0, count).map(preview)
 }
 
-/** Seeds offered or started, for recentPicks.ts to remember. */
+/** Seeds offered or started, for recentPicks.ts to remember, by their real id (start_campaign's seedId is as typed). */
 export function seedPicks(ids: string[]): Pick[] {
   const keep = keepFor(readSeeds().length)
-  return ids.map(value => ({ table: "seeds", value, keep }))
+  return ids.map(id => ({ table: "seeds", value: findSeed(id).id, keep }))
 }
 
 /** A villain a seed can be played with: its tone, and (unless it's a calamity, never fought) at most 5 CR above the seed's top level. */
@@ -251,9 +251,11 @@ export function levelRangeForCR(cr: number): [number, number] {
  * A villain as a campaign threat: its NPC (public motive; the true goal is only a secret), lieutenants (with their motives), tied places, hook quest with its
  * escalation track (gated by a level range from its CR; a calamity, which isn't fought, gets none here), and its own secrets (clues appended) and true goal as secrets.
  */
-export function villainArc(bbeg: LoreBBEG): CampaignArc {
+export function villainArc(bbeg: LoreBBEG, campaignNpcs: NPC[] = []): CampaignArc {
   const hook = findQuestHook(bbeg.hook)
-  const lieutenants: NPC[] = bbeg.minions.map(name => {
+  // A lieutenant this campaign already saw fall stays out of the new circle.
+  const fallen = (name: string) => campaignNpcs.some(n => n.name === name && isDefeatedNPC(n))
+  const lieutenants: NPC[] = bbeg.minions.filter(name => !fallen(name)).map(name => {
     const npc = findNPC(name)
     return { name: npc.name, description: npc.description, disposition: npc.disposition, statBlock: npc.statBlock, ...(npc.motive ? { motive: npc.motive } : {}) }
   })

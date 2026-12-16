@@ -31,7 +31,7 @@ import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { generateHoard, inventoryName, lootCreature, lootTables, type CreatureLoot, type Hoard, type HoardSize, type LootItem } from "./loot.js"
 import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
-import { exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { MAX_COMBATANT_XP, exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, conditionsText, damageText, hpText } from "./summary.js"
 import { MASTERY_EFFECTS, findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
 
@@ -81,9 +81,6 @@ function isSavedName(name: string): boolean {
     return false
   }
 }
-
-/** XP of a CR 30 creature: no defeated combatant is worth more. */
-export const MAX_COMBATANT_XP = 155_000
 
 /** Caller-supplied stats for an ad-hoc combatant stay inside what any SRD creature could have. */
 function assertAdHocStats(c: CombatantInput): void {
@@ -662,7 +659,7 @@ export function weaponAttack(
   let mastery: string | undefined
   if (mastered === "Graze" && !attack.hit && mod(ability) > 0) {
     const { vulnerable, resistant, immune } = defended(base.type)
-    damageTotal = immune ? 0 : resistant ? Math.floor(mod(ability) / 2) : vulnerable ? mod(ability) * 2 : mod(ability)
+    damageTotal = immune ? 0 : rollDamage(String(mod(ability)), false, vulnerable, resistant).total
     mastery = `Graze: ${damageTotal} ${base.type} on the miss`
     line += `; ${mastery}`
   } else if (mastered && mastered !== "Graze" && (attack.hit || mastered === "Nick")) {
@@ -921,15 +918,23 @@ export function attackOnTurn(
   const attacker = encounter.combatantNamed(input.attacker)
   const action = namedMonsterAction(attacker, input.action)
   const recharge = action?.usage && /^recharge (\d)/.exec(action.usage)
+  // "N/day" allows N uses a fight; "recharge after rest" one.
+  const perFight = action?.usage ? Number(/^(\d+)\/day/.exec(action.usage)?.[1] ?? (action.usage === "recharge after rest" ? 1 : 0)) : 0
   // A breath weapon used this turn may still hit its other targets; otherwise it must recharge first.
-  if (recharge && attacker.recharging?.includes(action.name) && attacker.turnState?.actionName !== action.name && !input.dmOverride) {
+  const sameAction = attacker.turnState?.actionName === action?.name
+  if (recharge && attacker.recharging?.includes(action.name) && !sameAction && !input.dmOverride) {
     throw new Error(`${attacker.name}'s ${action.name} hasn't recharged (${action.usage}): it rolls to recharge at the start of each of its turns.`)
+  }
+  const used = attacker.uses?.[action!.name] ?? 0
+  if (perFight && used >= perFight && !sameAction && !input.dmOverride) {
+    throw new Error(`${attacker.name} has used ${action!.name} ${used} time${used === 1 ? "" : "s"} this fight (${action!.usage}): none left.`)
   }
   const commit = input.dmOverride ? undefined : checkTurnCost(encounter, input.attacker, ...turnCostOf(encounter, input))
   const outcome = encounterAttack(encounter, input)
   if (commit) commit()
   else logRuling(`${input.attacker} attacked ${input.target} outside the turn rules: ${input.dmOverride}`)
   if (recharge && !attacker.recharging?.includes(action.name)) encounter.setRecharging(attacker.name, [...(attacker.recharging ?? []), action.name])
+  if (perFight && !sameAction) encounter.setUses(attacker.name, { ...attacker.uses, [action!.name]: used + 1 })
   return outcome
 }
 
@@ -1001,7 +1006,10 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
   if (targets.length > 0 && resolvesAgainstTargets && !inFight) {
     throw new Error(`${spell.name} resolves against combatants: cast it in an encounter that includes ${caster.name}, or roll its dice with roll and apply them yourself.`)
   }
-  for (const t of targets) inFight ? encounter!.combatantNamed(t) : loadOrThrow(t)
+  for (const t of targets) {
+    const saved = inFight ? encounter!.combatantNamed(t).isPersistedCharacter && loadOrThrow(encounter!.combatantNamed(t).name) : loadOrThrow(t)
+    if (spell.healing && saved && saved.isDead()) throw new Error(`${saved.name} is dead: ${spell.name} can't heal them.`)
+  }
 
   // Turn cost: checked now, spent only once the cast is known to go through.
   let commitTurn: (() => void) | undefined
@@ -1044,9 +1052,10 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
 
   for (const target of targets) {
     if (spell.healing) {
-      const healed = rollNotation(spell.healing)
-      const after = inFight ? healInEncounter(encounter!, target, healed.total) : healSaved(target, healed.total)
-      lines.push(`${target} regains ${healed.total} (${spell.healing}) → ${hpText(after.name, after.hp, after.maxHp)}`)
+      const full = spell.healing === "all"
+      const amount = full ? (inFight ? encounter!.combatantNamed(target).maxHp : loadOrThrow(target).maxHP) : rollDamage(spell.healing).total
+      const after = inFight ? healInEncounter(encounter!, target, amount) : healSaved(target, amount)
+      lines.push(`${target} regains ${full ? "all its HP" : `${amount} (${spell.healing})`} → ${hpText(after.name, after.hp, after.maxHp)}`)
     } else if (spell.action.toHit !== undefined || spell.action.dc) {
       lines.push(encounterAttack(encounter!, { attacker: caster.name, target, spellAction: spell.action }).line)
     } else if (spell.action.damage.length) {

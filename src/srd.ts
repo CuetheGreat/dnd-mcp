@@ -172,7 +172,7 @@ export function findCondition(name: string): unknown {
   return findResource("conditions", name, false)
 }
 
-const CP_PER_UNIT: Record<string, number> = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 }
+export const CP_PER_UNIT: Record<string, number> = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 }
 
 /**
  * Converts a cached equipment entry's `cost` (e.g. `{ quantity: 15, unit: "gp" }`) to a flat gp
@@ -287,13 +287,18 @@ export function salePrice(itemName: string, requested?: number): number {
   return requested ?? fair
 }
 
-/** Vendor prices: never free, and within half to triple the catalog value when there is one. */
+/** XP of a CR 30 creature: no defeated combatant is worth more. */
+export const MAX_COMBATANT_XP = 155_000
+
+/** Vendor prices: never free, and from the item's sale price (so nothing sells back for more) to triple the catalog value. */
 export function validateShopStock(stock: Array<{ itemName: string; price: number }>): void {
   for (const { itemName, price } of stock) {
     if (!(price > 0)) throw new Error(`"${itemName}" needs a price above 0 gp, got ${price}.`)
     const value = itemValueInGold(itemName)
-    if (value !== undefined && (price < value / 2 || price > value * 3)) {
-      throw new Error(`"${itemName}" is worth ${value} gp, so a shop price must be from ${value / 2} to ${value * 3} gp; got ${price}.`)
+    if (value === undefined) continue
+    const floor = salePrice(itemName)
+    if (price < floor || price > value * 3) {
+      throw new Error(`"${itemName}" is worth ${value} gp, so a shop price must be from ${floor} to ${value * 3} gp; got ${price}.`)
     }
   }
 }

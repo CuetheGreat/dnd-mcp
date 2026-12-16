@@ -23,6 +23,7 @@ import {
 } from "./campaignStore.js"
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
 import { addSheetSpell, syncSpellSlots } from "./spellcasting.js"
+import { buyItem, sellItem } from "./shop.js"
 import { addItemFromCatalog, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize, setWeaponMasteries } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
@@ -92,7 +93,6 @@ import { CAMPAIGN_TONES } from "./campaignTone.js"
 import {
   findCondition,
   findMonsterExact,
-  salePrice,
   validateShopStock,
 } from "./srd.js"
 import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
@@ -1705,7 +1705,7 @@ server.registerTool(
     const recent = section(loadRecentPicks(), "mcguffin")
     const { mcguffin, quest } = withCampaign(campaign => {
       const artifacts = listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
-      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent })
+      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent, npcNames: campaign.npcs.map(n => n.name) })
       return addMcGuffinToCampaign(campaign, rolled)
     })
     // Recorded only once the campaign has saved it, so a failed call doesn't use up a row.
@@ -2080,7 +2080,7 @@ server.registerTool(
       "Add or remove gold outside buying, selling and looting: a reward, a fine, a bribe, coins spent in the story, or a correction. A negative amount removes gold and is refused if they don't have enough. Logged as a DM ruling.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
-      amount: z.number().finite().refine(n => n !== 0, "amount can't be 0").describe("Gold to add, or remove if negative; 0.1 is a silver piece"),
+      amount: z.number().finite().max(1_000_000).refine(n => n !== 0, "amount can't be 0").describe("Gold to add, or remove if negative; 0.1 is a silver piece"),
       reason: z.string().trim().min(3).describe('Why, e.g. "paid the ferryman" or "sheet correction"'),
     }).strict(),
   },
@@ -2995,34 +2995,7 @@ server.registerTool(
       itemName: z.string().describe("Name of the item to buy, as listed in the NPC's shop stock"),
     }).strict(),
   },
-  async ({ characterName, npcName, itemName }) => {
-    const campaign = loadCampaign()
-    const npc = campaign.npcs.find(n => n.name === npcName)
-    if (!npc) {
-      throw new Error(`NPC "${npcName}" not found in the campaign.`)
-    }
-    const listing = npc.shop?.find(s => s.itemName === itemName)
-    if (!listing) {
-      throw new Error(`"${npcName}" doesn't sell "${itemName}".`)
-    }
-    // Shop stock saved before prices were checked may list an item for free.
-    validateShopStock([listing])
-    const character = loadOrThrow(characterName)
-    if (!character.spendGold(listing.price)) {
-      throw new Error(
-        `${characterName} can't afford "${itemName}" (${listing.price}gp, has ${character.gold}gp).`,
-      )
-    }
-    withArmorRefresh(character, itemName, () => addItemFromCatalog(character, { name: itemName }))
-    saveAndSync(character)
-    return json({
-            characterName,
-            itemName,
-            price: listing.price,
-            goldRemaining: character.gold,
-            inventory: character.inventory,
-          })
-  },
+  async ({ characterName, npcName, itemName }) => json(buyItem(characterName, npcName, itemName, saveAndSync)),
 )
 
 server.registerTool(
@@ -3044,22 +3017,7 @@ server.registerTool(
         ),
     }).strict(),
   },
-  async ({ name, itemName, price }) => {
-    const character = loadOrThrow(name)
-
-    const resolvedPrice = salePrice(itemName, price)
-
-    withArmorRefresh(character, itemName, () => character.removeItem(itemName))
-    character.addGold(resolvedPrice)
-    saveAndSync(character)
-    return json({
-            name,
-            itemName,
-            price: resolvedPrice,
-            gold: character.gold,
-            inventory: character.inventory,
-          })
-  },
+  async ({ name, itemName, price }) => json(sellItem(name, itemName, price, saveAndSync)),
 )
 
 server.registerTool(
