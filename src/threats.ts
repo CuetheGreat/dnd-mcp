@@ -17,7 +17,6 @@ import { byMood, checkForEncounter, encounterTableSize, newClock, type Encounter
 import { findQuestHook, listBBEGs, type LoreBBEG } from "./lore.js"
 import { findMonster } from "./srd.js"
 import { mcguffinTables } from "./mcguffin.js"
-import { rollNPC } from "./randomTables.js"
 import { keepFor, type Pick, type RecentPicks } from "./recentPicks.js"
 
 export type ThreadResult =
@@ -68,12 +67,19 @@ function gateLevel(quest: Quest): number | undefined {
   return min + ((quest.escalationStage ?? 1) * (max - min)) / quest.escalationStages!.length
 }
 
+const atLast = (q: Quest) => (q.escalationStage ?? 1) >= q.escalationStages!.length
+
+/** The quest's next stage waits for a higher top party level (the oracle shares this, so it never moves a held stage). */
+export function isGated(quest: Quest, topLevel: number): boolean {
+  return !!quest.escalationStages?.length && !atLast(quest) && (gateLevel(quest) ?? 0) > topLevel
+}
+
 /**
  * A story-thread result. Threats take turns: the one that moved least recently goes (a quest and its partOf
  * children share a turn), moving a stage on once the party's level opens the next stage's gate, or coming to a
- * head once at its last stage. A threat whose gate is shut gives signs instead (nothing changes). With no threat
- * active, a successor joins the campaign; with every active threat past its climax, undefined (nothing to tell).
- * Every change is logged.
+ * head once at its last stage. While every gate is shut, the least-foreshadowed threat gives signs (nothing else
+ * changes), at most twice per stage. With no threat active, a successor joins the campaign; with every active threat
+ * past its climax or out of signs, undefined (nothing to tell). Every change is logged.
  */
 export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: Rng = Math.random, recent: RecentPicks = {}): ThreadResult | undefined {
   const active = campaign.quests.filter(isActiveThreat)
@@ -85,13 +91,15 @@ export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: R
   const slotMoved = (q: Quest) => Math.max(...active.filter(o => slot(o) === slot(q)).map(moved))
   // Least recently moved slot first, then the member within it; ties keep the quests' order.
   const next = (qs: Quest[]) => qs.reduce((a, b) => (slotMoved(b) < slotMoved(a) || (slotMoved(b) === slotMoved(a) && moved(b) < moved(a)) ? b : a))
-  const atLast = (q: Quest) => (q.escalationStage ?? 1) >= q.escalationStages!.length
-  const open = (q: Quest) => atLast(q) || (gateLevel(q) ?? 0) <= topLevel
   const waiting = active.filter(q => !q.climaxed)
   if (waiting.length === 0) return undefined
-  const ready = waiting.filter(open)
+  const ready = waiting.filter(q => !isGated(q, topLevel))
   if (ready.length === 0) {
-    const quest = next(waiting)
+    const shown = (q: Quest) => q.signsShown ?? 0
+    const fewest = Math.min(...waiting.map(shown))
+    const quest = next(waiting.filter(q => shown(q) === fewest))
+    if (fewest >= 2) return undefined
+    campaign.updateQuest(quest.name, { signsShown: fewest + 1 })
     return {
       kind: "signs", quest: quest.name, text: quest.escalationStages![quest.escalationStage ?? 1], waitsForLevel: Math.ceil(gateLevel(quest)!),
       guidance: "This hasn't happened yet: the threat is gathering. Foreshadow it -- a rumor, an omen, a sign on the road -- without moving it on.",
@@ -104,7 +112,7 @@ export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: R
     const text = quest.escalationStages!.at(-1)!
     campaign.updateQuest(quest.name, { climaxed: true, lastAdvanced })
     campaign.addLogEntry(`Threat came to a head: ${quest.name}: ${text}`)
-    return { kind: "climax", quest: quest.name, text, guidance: "The threat has run its course and acts now. Bring it to the party's door this session." }
+    return { kind: "climax", quest: quest.name, text, guidance: "The threat has run its course and acts now. Bring it to the party's door this session. When the party settles it, set it with upsert_quest status: completed (or failed); the next story thread brings what follows." }
   }
   const stage = (quest.escalationStage ?? 1) + 1
   const text = quest.escalationStages![stage - 1]
@@ -253,8 +261,8 @@ export function runEncounterCheck(
   campaign.encounterClock = check.clock
   if (check.outcome !== "thread") return check
   const thread = advanceThreats(campaign, partyLevels, rng, recent)
-  // Every threat has had its climax: the road turns up a stranger instead.
-  return thread ? { ...check, thread } : { ...check, outcome: "stranger", stranger: rollNPC(rng) }
+  // Every threat has had its climax or its signs: nothing stirs.
+  return thread ? { ...check, thread } : { ...check, outcome: "quiet" }
 }
 
 /** What an encounter check picked from a cross-campaign table, for recentPicks.ts to remember. */

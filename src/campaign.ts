@@ -33,6 +33,8 @@ export interface Quest {
   climaxed?: boolean
   /** When a story thread last moved it (a counter across the campaign's quests), so threats take turns. */
   lastAdvanced?: number
+  /** Signs results given for the current stage (threats.ts stops foreshadowing after two); reset when the stage moves. */
+  signsShown?: number
   /** A parent threat quest's name: the two share one turn in the thread rotation. */
   partOf?: string
 }
@@ -288,6 +290,7 @@ export class Campaign {
         )
       }
     }
+    if (quest.signsShown && defined.escalationStage !== undefined && defined.escalationStage !== quest.escalationStage) defined.signsShown = 0
     Object.assign(quest, defined)
     return quest
   }
