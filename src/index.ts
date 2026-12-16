@@ -2634,7 +2634,7 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player five random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it (setting, BBEG, central conflict); omit seedId to start blank. Pass bbegOverride (a name from lore_list kind bbeg) to slot a different BBEG into the seed's setting instead of its default pairing -- if bbegOverride's tone differs from the seed's tone, the response includes a non-blocking toneMismatch field naming both. Pass bbegOverride \"random\" to let the dice pick a villain that fits the seed's tone and level range (the default included); the reply's bbeg field names it -- keep it from the player. A rolled villain other than the default starts without the seed's written secrets.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it; omit seedId to start blank. A seed is a setting: the villain is rolled from every BBEG that fits its tone and level range (its usual villain included, recent ones skipped), and one or two complications are rolled into the first log entry and the quest notes. Pass bbegOverride (a name from lore_list kind bbeg, any tone) to choose the villain instead. The reply's bbeg field names the villain and complications lists the twists -- keep the villain from the player.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
@@ -2644,14 +2644,14 @@ server.registerTool(
       bbegOverride: z
         .string()
         .optional()
-        .describe('Name of a BBEG from lore_list (kind bbeg) to slot into the seed instead of its default, or "random" to roll one.'),
+        .describe("Name of a BBEG from lore_list (kind bbeg) to use instead of a rolled one. Omit to roll."),
     }).strict(),
   },
   async ({ name, seedId, bbegOverride }) => {
     assertNoEncounterForCampaignChange()
-    const { campaign, toneMismatch, bbeg } = startCampaign(name, seedId, bbegOverride)
-    if (seedId) rememberPicks(seedPicks([seedId]))
-    return json({ ...campaign.toJSON(), ...(toneMismatch ? { toneMismatch } : {}), ...(bbeg ? { bbeg } : {}) })
+    const { campaign, bbeg, complications, picks } = startCampaign(name, seedId, bbegOverride, Math.random, loadRecentPicks())
+    if (seedId) rememberPicks([...seedPicks([seedId]), ...picks])
+    return json({ ...campaign.toJSON(), ...(bbeg ? { bbeg, complications } : {}) })
   },
 )
 
