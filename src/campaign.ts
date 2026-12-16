@@ -516,10 +516,19 @@ function toneFromPremise(log: LogEntry[]): CampaignTone | undefined {
 }
 
 const DEAD = /\b(dead|slain|killed|destroyed|executed|deceased|defeated)\b/i
+const LEADS_DEAD = /^\s*(dead|slain|killed|destroyed|executed|deceased|defeated)\b/i
 
-/** Whether an NPC is marked dead or defeated (end_encounter marks a fallen NPC only in lastSeen). */
+/**
+ * Whether an NPC is marked dead or defeated: a death word anywhere in lastSeen (where end_encounter writes one), or
+ * leading the disposition ("slain by the party"). The description is backstory ("rather than killed by it"), never read.
+ */
 export function isDefeatedNPC(npc: NPC): boolean {
-  return DEAD.test(`${npc.disposition} ${npc.description} ${npc.lastSeen ?? ""}`)
+  return DEAD.test(npc.lastSeen ?? "") || LEADS_DEAD.test(npc.disposition)
+}
+
+/** Whether a disposition leads with a friendly word; "guarded ..., loyal to regulars" or "no friend of the crown" doesn't. */
+export function isFriendly(disposition: string): boolean {
+  return /^\s*(friend|friendly|ally|allied|loyal)\b/i.test(disposition)
 }
 
 export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLogCount = 5) {

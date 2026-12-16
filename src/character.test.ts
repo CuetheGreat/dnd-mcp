@@ -755,6 +755,14 @@ describe("Character", () => {
       assert.equal(c.hasCondition("Unconscious"), true);
     });
 
+    test("healing above 0 hp keeps Unconscious from Sleep", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 30, hp: 20, ac: 15 });
+      c.addCondition("Unconscious");
+      c.heal(0);
+      c.heal(3);
+      assert.equal(c.hasCondition("Unconscious"), true);
+    });
+
     test("healing by 0 at 0 hp keeps death save failures", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, hp: 0, deathSaveFailures: 2 });
       c.heal(0);
@@ -1672,6 +1680,13 @@ describe("Character", () => {
     test("addGold throws on a negative amount", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
       assert.throws(() => c.addGold(-1), /non-negative/);
+    });
+
+    test("addGold refuses a total that would overflow to Infinity, keeping the balance", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addGold(1e306);
+      assert.throws(() => c.addGold(1e306), /overflow/);
+      assert.equal(c.gold, 1e306);
     });
 
     test("spendGold decrements the balance and returns true when affordable", () => {

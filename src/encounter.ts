@@ -58,6 +58,8 @@ export interface Combatant {
   turnState?: TurnState
   /** Recharge actions (a breath weapon) used and not yet recharged; each rolls to come back at the start of this combatant's turn. */
   recharging?: string[]
+  /** Per-day actions ("1/day", "recharge after rest") used this fight, by name; each allows its number of uses per fight. */
+  uses?: Record<string, number>
 }
 
 /** One turn's action economy (see encounterService's spendTurnCost). */
@@ -191,6 +193,14 @@ export class Encounter {
   setRecharging(name: string, recharging: string[]): Combatant {
     const combatant = this.combatantNamed(name)
     combatant.recharging = recharging.length ? recharging : undefined
+    this.version++
+    return combatant
+  }
+
+  /** Records how many times a combatant has used each limited action this fight. */
+  setUses(name: string, uses: Record<string, number>): Combatant {
+    const combatant = this.combatantNamed(name)
+    combatant.uses = uses
     this.version++
     return combatant
   }

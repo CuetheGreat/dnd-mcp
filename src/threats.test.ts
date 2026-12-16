@@ -272,3 +272,23 @@ describe("story content", () => {
     }
   });
 });
+
+describe("heirs and successors", () => {
+  test("a lieutenant heir whose statBlock names no SRD monster is met from the party's level instead of crashing", () => {
+    const { campaign, arc } = afterAshkar(2);
+    const heir = arc.npcs.find(n => n.name !== "Ashkar Vell")!;
+    campaign.upsertNPC(heir.name, { statBlock: "cult boss (homebrew, see notes)" });
+    for (const n of campaign.npcs) if (n.name !== heir.name) campaign.updateNPC(n.name, { lastSeen: "Slain." });
+    const result = advanceThreats(campaign, [5], () => 0);
+    assert.equal(result.kind === "new_threat" && result.source, "lieutenant");
+    assert.deepEqual(campaign.quests.find(q => q.name === result.quest)!.levelRange, [5, 9]);
+  });
+
+  test("a villain arc leaves out lieutenants this campaign already saw fall", () => {
+    const bbeg = findBBEG("Ashkar Vell");
+    const [fallen, ...others] = bbeg.minions;
+    const arc = villainArc(bbeg, [{ name: fallen, description: "", disposition: "hostile", lastSeen: "Slain by the party at the mill." }]);
+    assert.ok(!arc.npcs.some(n => n.name === fallen));
+    assert.deepEqual(arc.npcs.filter(n => n.name !== bbeg.name).map(n => n.name), others);
+  });
+});

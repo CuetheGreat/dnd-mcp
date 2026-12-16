@@ -1,7 +1,7 @@
 import "./testDataDir.js";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Campaign, campaignBrief } from "./campaign.js";
+import { Campaign, campaignBrief, isDefeatedNPC, isFriendly } from "./campaign.js";
 import { loadCampaignSeed } from "./campaignSeed.js";
 import { addMcGuffinToCampaign, generateMcGuffin } from "./mcguffin.js";
 
@@ -531,5 +531,23 @@ describe("upsert_quest/upsert_npc/upsert_location", () => {
     c.removeQuest("supply  lines");
     c.removeLocation("the ford");
     assert.deepEqual([c.npcs, c.quests, c.locations], [[], [], []]);
+  });
+});
+
+describe("isDefeatedNPC / isFriendly", () => {
+  const npc = (disposition: string, description = "", lastSeen?: string) => ({ name: "N", description, disposition, ...(lastSeen ? { lastSeen } : {}) });
+
+  test("a death in lastSeen or leading the disposition counts; backstory in the description doesn't", () => {
+    assert.ok(isDefeatedNPC(npc("hostile", "", "Defeated in the party's last encounter.")));
+    assert.ok(isDefeatedNPC(npc("Slain by the party")));
+    assert.ok(!isDefeatedNPC(npc("hostile", "Chose to serve the plague rather than be killed by it.")));
+    assert.ok(!isDefeatedNPC(npc("Hungry; it spreads from a dead patch of ground")));
+  });
+
+  test("only a disposition that leads with a friendly word is friendly", () => {
+    assert.ok(isFriendly("Friendly, if wary of strangers"));
+    assert.ok(!isFriendly("Guarded and suspicious of new faces, loyal to regulars"));
+    assert.ok(!isFriendly("No friend of the crown"));
+    assert.ok(!isFriendly("Gruff; respects a hard bargain over a friendly one"));
   });
 });

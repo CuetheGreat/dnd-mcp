@@ -10,7 +10,7 @@ import { fileURLToPath } from "url"
 import { z } from "zod"
 import { atomicWriteFileSync, readJson } from "./atomicWrite.js"
 import { parseDamageNotation, parseNotation } from "./dice.js"
-import { homebrewDir, srdFileFor, srdSlugify } from "./srd.js"
+import { CP_PER_UNIT, MAX_COMBATANT_XP, homebrewDir, srdFileFor, srdSlugify } from "./srd.js"
 import { listCharacters } from "./characterStore.js"
 import { abilityKeyFromName, baseArmor, baseWeaponProfile, findSpeciesHPTrait, itemMechanicsSchema, listClasses2024, parseEquipmentChoice, parseHPIncreaseTrait, parseSizeCategory, parseSpeedFeet } from "./srd2024.js"
 
@@ -43,7 +43,10 @@ const parses = (parse: (notation: string) => unknown) =>
 const dice = parses(parseNotation)
 const named = z.object({ name: z.string().min(1) }).passthrough()
 const rarity = z.object({ name: z.enum(["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact", "Varies"]) }).passthrough()
-const cost = z.object({ quantity: z.number().min(0), unit: z.enum(["cp", "sp", "ep", "gp", "pp"]) })
+const MAX_COST_GP = 50_000
+const cost = z
+  .object({ quantity: z.number().min(0), unit: z.enum(["cp", "sp", "ep", "gp", "pp"]) })
+  .refine(c => c.quantity * CP_PER_UNIT[c.unit] <= MAX_COST_GP * 100, { message: `cost must be at most ${MAX_COST_GP} gp` })
 /** Damage may also be a flat number ("1"), as some SRD creatures deal. */
 const damage = z.object({ damage_dice: parses(parseDamageNotation), damage_type: named }).passthrough()
 const ability = z.object({ name: z.string().min(1), desc: z.string() }).passthrough()
@@ -91,7 +94,7 @@ export const monsterInput = z
     wisdom: score,
     charisma: score,
     challenge_rating: z.number().min(0).max(30),
-    xp: z.number().int().min(0),
+    xp: z.number().int().min(0).max(MAX_COMBATANT_XP),
     proficiencies: z.array(z.object({ value: z.number().int(), proficiency: z.object({ index: z.string() }).passthrough() }).passthrough()).default([]),
     damage_vulnerabilities: z.array(z.string()).default([]),
     damage_resistances: z.array(z.string()).default([]),
