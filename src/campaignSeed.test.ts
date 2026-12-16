@@ -322,6 +322,16 @@ describe("seed content", () => {
     assert.deepEqual([...counts].filter(([, n]) => n > 2), []);
   });
 
+  test("openings don't give the PC a family or friend the hook doesn't offer", () => {
+    // Seeds whose pcHook offers this relative, so the opening may name it.
+    const ALLOW: Record<string, string> = { "the-scholars-secret": "grandmother", "parallel-worlds": "friend" };
+    const hits = seeds.flatMap(s => (["incitingIncident", "currentSummary", "teaser"] as const).flatMap(field =>
+      [...s[field].matchAll(/\byour (sister|brother|mother|father|grandmother|friend)\b/gi)]
+        .filter(m => !(ALLOW[s.id] === m[1].toLowerCase() && new RegExp(`\\byour\\b.*\\b${m[1]}\\b`, "i").test(s.pcHook)))
+        .map(m => `${s.id} ${field}: ${m[0]}`)));
+    assert.deepEqual(hits, []);
+  });
+
   test("seeds speak to one player, and summaries don't share an opening", () => {
     assert.deepEqual(seeds.filter(s => /\bthe party\b/i.test(JSON.stringify(s))).map(s => s.id), []);
     const openings = new Map<string, number>();
@@ -437,6 +447,10 @@ describe("seed complications", () => {
 
   test("every mood a tone uses has at least three complications", () => {
     for (const mood of allMoods) assert.ok(rows.filter(r => r.mood === mood).length >= 3, mood);
+  });
+
+  test("no complication decides the PC's looks, past or employer", () => {
+    assert.deepEqual(rows.filter(r => /the PC looks|the PC's past|paying the PC|sent for the PC/i.test(r.text)).map(r => r.name), []);
   });
 
   test("no villain names or published-setting names", () => {

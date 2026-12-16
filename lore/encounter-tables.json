@@ -91,6 +91,18 @@
     {
       "text": "A swarm of bees follows the party, drawn to something sweet in one of the packs.",
       "mood": "funny"
+    },
+    {
+      "text": "A meadow of tall flowers turns to watch the travelers, and its pollen makes anyone who breathes it speak only in rhyme until sundown.",
+      "mood": "wondrous"
+    },
+    {
+      "text": "A patch of fog where sounds arrive a moment before the things that make them: footsteps, voices and falling rocks all come early.",
+      "mood": "wondrous"
+    },
+    {
+      "text": "A magpie learns one traveler's voice and repeats their last sentence, loudly, at the worst possible moments.",
+      "mood": "funny"
     }
   ],
   "discoveries": [

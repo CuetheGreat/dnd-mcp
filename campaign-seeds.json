@@ -421,13 +421,13 @@
         "clues": [
           "A headstone carved with the guild's mark",
           "An old sexton who remembers the coffin was as heavy as iron",
-          "A line in the journal saying she took the tools with her"
+          "The guild's tool rack in the abandoned hall, one row of pegs empty under her name"
         ]
       },
       {
         "text": "A second, smaller vault exists beneath the town chapel, built as a fallback, and nobody alive remembers it.",
         "clues": [
-          "The journal's mention of a second vault",
+          "A builder's mark on the chapel foundation that matches the one on the mine vault's door",
           "A stone in the chapel floor with a keyhole in it",
           "Cold air coming up through cracks in the chapel crypt"
         ]
@@ -718,11 +718,11 @@
         ]
       },
       {
-        "text": "The captain of the palace guard is loyal to the king and has been waiting for someone to trust.",
+        "text": "The captain of the palace guard is loyal to the king and has quietly moved every guard who serves the chancellor out to the walls.",
         "clues": [
           "Guards posted at odd doors all answer to the captain alone",
           "The captain wears the king's old campaign medal under his collar",
-          "He asks a stranger one careful question about the king's health"
+          "The duty roster, rewritten in the captain's hand two days ago, puts every new recruit on the outer wall"
         ]
       }
     ],
@@ -819,7 +819,7 @@
         "text": "The guard faction has two leaders who disagree about whether to spare the regent's life.",
         "clues": [
           "Two different passwords in use at the secret meetings",
-          "A guard says one leader wants a trial and one wants a rope",
+          "Two guards from the same faction refuse to stand watch together",
           "Two kinds of message knots on notes left in the barracks"
         ]
       },
@@ -860,7 +860,7 @@
     "bbeg": "Morvath the Collector",
     "tone": "gothic-horror",
     "pcHook": "Your oldest friend married into Willow's Bend last spring, and in last night's dream they looked straight at you and said your name. Or: the river trade guild has hired you because its warehouses were in Willow's Bend.",
-    "incitingIncident": "You wake from the shared dream holding a pebble from Willow's Bend's well, which was not in your hand when you fell asleep.",
+    "incitingIncident": "The morning after your first night in Millbrook Crossing, a pebble from Willow's Bend's well lies beside your pillow, though it wasn't there when you lay down. The whole town woke from the same dream; offer it to the PC too.",
     "settingSecrets": [
       {
         "text": "A peddler sold charms in Willow's Bend the week before it vanished, and every house bought one.",
@@ -1145,7 +1145,7 @@
     "bbeg": "Xaphrenne the Six-Bladed",
     "tone": "high-fantasy-adventure",
     "pcHook": "Your sister was one of the three pulled through, and she has not come back. Or: the planar scholars studying the rift have hired you to go through and bring back a measurement.",
-    "incitingIncident": "The rift flares while you stand at its edge, and a hand reaches out of it holding a ring you gave your sister, then pulls back.",
+    "incitingIncident": "The rift flares while you stand at its edge, and a hand reaches out of it holding a plain silver ring, then pulls back. If someone the PC knows went through, offer it as their ring.",
     "settingSecrets": [
       {
         "text": "The returned traveler was let go on purpose, to carry a message to the town that she is too frightened to deliver.",
@@ -1417,7 +1417,7 @@
     "bbeg": "Fenwick",
     "tone": "whimsical",
     "pcHook": "The missing child is your niece, and she left a crayon drawing of a dancing goat-man on her pillow. Or: the village has hired you because you are the only one who has ever been to the fey woods and come back.",
-    "incitingIncident": "On the first night of your search, you hear a reed pipe playing in the woods, and your feet start moving toward it before you've decided to follow.",
+    "incitingIncident": "On the first night of your search, you hear a reed pipe playing in the woods, and the tune tugs at anyone who hears it, as if it wants them to follow.",
     "settingSecrets": [
       {
         "text": "Bells rung at the mushroom ring at dawn open the revel's door for exactly as long as they keep ringing.",
@@ -1520,7 +1520,7 @@
   {
     "id": "the-fractured-hourglass",
     "teaser": "A vineyard valley is living the same week over and over, and it's coming apart a little more each time.",
-    "currentSummary": "Suncrest Vale is a terraced vineyard valley living the same week on repeat. Most people notice only small wrongnesses, such as wine that tastes of next year or a stranger who greets them like an old friend. You remember a little more each time the week resets, and the wrongnesses are getting bigger.",
+    "currentSummary": "Suncrest Vale is a terraced vineyard valley living the same week on repeat. Most people notice only small wrongnesses, such as wine that tastes of next year or a stranger who greets them like an old friend. A few people remember a little more each time the week resets, and the wrongnesses are getting bigger.",
     "startingLocations": [
       "Suncrest Vale"
     ],
@@ -1554,7 +1554,7 @@
         ]
       },
       {
-        "text": "The guest who gave the PC the key is the only other person who remembers, and they are running out of time.",
+        "text": "One wedding guest remembers every loop, and they are running out of time.",
         "clues": [
           "The guest's hands shake a little more each loop",
           "The guest writes their own name on their wrist every morning",
@@ -1588,7 +1588,7 @@
     "incitingIncident": "You meet your friend at the docks, and halfway through the conversation they mention something only you and they could know, then refer to a shared memory that never happened.",
     "settingSecrets": [
       {
-        "text": "The doubled woods are a thin place where another world bleeds through.",
+        "text": "Deep in the doubled woods the ground belongs to two worlds at once, and far enough in, the trees, the sky and the paths are the other world's.",
         "clues": [
           "A woodland pool that reflects two moons",
           "A tree carrying spring and autumn leaves at once",
@@ -1805,7 +1805,7 @@
     "bbeg": "The Star-Fallen Mind",
     "tone": "cosmic-horror",
     "pcHook": "Your brother is one of the temple's astronomers, and his last letter said he had seen the star move. Or: a crater village has sent you, its best hunter, to find out what's wrong with your neighbors.",
-    "incitingIncident": "At the temple observatory, the astronomer on duty looks through the great lens, turns to you, and speaks in your brother's voice, though your brother is three days away.",
+    "incitingIncident": "At the temple observatory, the astronomer on duty looks through the great lens, turns to you, and speaks in another man's voice, though that man is three days away. If the PC has kin among the astronomers, offer it as his voice.",
     "settingSecrets": [
       {
         "text": "Those affected for less than a week can be brought back, and after that very little of them is left.",
@@ -1852,7 +1852,7 @@
     "bbeg": "Ringmaster Cragspittle",
     "tone": "whimsical",
     "pcHook": "Your grandmother's lucky coin purse, an heirloom, was stolen at the carnival on the first night. Or: the halfling council has hired you to 'gently' find out whether the carnival is honest.",
-    "incitingIncident": "At the ring-toss stall, you win a prize, and the goblin running it pays you with a coin purse you recognize as your grandmother's.",
+    "incitingIncident": "At the ring-toss stall, you win a prize, and the goblin running it pays you with an embroidered coin purse, an heirloom stolen on the carnival's first night.",
     "settingSecrets": [
       {
         "text": "Most of the stolen purses are hidden, unopened, inside the carnival's stuffed prize animals.",
@@ -1871,11 +1871,11 @@
         ]
       },
       {
-        "text": "The carnival's strongman is running from a debt back home and would help anyone who promised him safe passage.",
+        "text": "The carnival's strongman is running from a debt back home, and the goblins bought his marker, so he does whatever they tell him.",
         "clues": [
-          "The strongman drinks alone and asks travelers about roads out of the region",
+          "The strongman's wagon is the only one bolted from the outside at night",
           "A torn notice with his face on it, offering a reward, in goblin script",
-          "He flinches whenever a new wagon pulls into town"
+          "He throws the strongman contest whenever a goblin barker whistles twice"
         ]
       },
       {

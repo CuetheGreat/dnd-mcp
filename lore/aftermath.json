@@ -87,6 +87,17 @@
         "Someone finds {villain}'s most dangerous possession and starts using it without understanding it.",
         "The misused relic unleashes a disaster that makes {villain}'s reign look mild."
       ]
+    },
+    {
+      "name": "The Loosened Wonders",
+      "mood": "wondrous",
+      "description": "With {villain} gone, the magic they kept bottled up spills out across the land, and not all of it is bad.",
+      "escalation": [
+        "Odd blessings turn up near {villain}'s old seat: a well that sings, an orchard that fruits twice, a hen that lays silver-shelled eggs.",
+        "Collectors, priests and fortune-seekers flock to the wonders and quarrel over who owns them.",
+        "One wonder grows too big: a garden that spreads a mile a day, swallowing roads and fields in flowers.",
+        "The last of {villain}'s bottled magic wakes all at once, and the land stays strange for a generation unless someone gives it a place to settle."
+      ]
     }
   ],
   "villainWon": [
@@ -132,6 +143,28 @@
         "{villain}'s own servants start disappearing, and the ones left are afraid of their master's prize, not proud of it.",
         "The thing {villain} woke acts on its own for the first time, and a town that served {villain} loyally is the first to suffer.",
         "Even {villain} has lost control of it; anyone who wants it stopped, the villain included, has to work with whoever is left."
+      ]
+    },
+    {
+      "name": "The Victory Parade",
+      "mood": "funny",
+      "description": "{villain} won, and now insists on being celebrated: festivals, statues and compulsory cheering, with fines for anyone who looks bored.",
+      "escalation": [
+        "Heralds announce a week of festivities in {villain}'s honor; every household must send a dish, a song or a dancer.",
+        "A statue of {villain} goes up in each town square, and the sculptors who got the nose wrong are quietly replaced.",
+        "{villain} tours the land to hear the cheering in person, and towns ruin themselves competing to put on the best show.",
+        "The grandest celebration yet is set for midsummer, and {villain} means to be crowned at it in front of every guest of note."
+      ]
+    },
+    {
+      "name": "The Kept Promise",
+      "mood": "bittersweet",
+      "description": "{villain} won, and kept every promise made to their followers; the people who backed them are better off, and everyone else pays for it.",
+      "escalation": [
+        "{villain}'s followers get land, work and pardons, all taken from the families who stood against them.",
+        "Some who suffered under the old order start to say {villain} isn't so bad, and they mean it.",
+        "The dispossessed crowd the roads with nowhere to go, and the towns that took {villain}'s gifts close their gates to them.",
+        "{villain} offers the holdouts one bargain, for one season only: a pardon for anyone who names someone who fought."
       ]
     }
   ]
