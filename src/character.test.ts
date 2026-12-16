@@ -1674,6 +1674,13 @@ describe("Character", () => {
       assert.throws(() => c.addGold(-1), /non-negative/);
     });
 
+    test("addGold refuses a total that would overflow to Infinity, keeping the balance", () => {
+      const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15 });
+      c.addGold(1e306);
+      assert.throws(() => c.addGold(1e306), /overflow/);
+      assert.equal(c.gold, 1e306);
+    });
+
     test("spendGold decrements the balance and returns true when affordable", () => {
       const c = new Character({ name: "T", abilityScores: baseAbilityScores, maxHP: 10, ac: 15, gold: 100 });
       assert.equal(c.spendGold(40), true);

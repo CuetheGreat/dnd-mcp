@@ -31,7 +31,7 @@ import { fuzzyMatch } from "./fuzzyMatch.js"
 import { dataDir } from "./paths.js"
 import { generateHoard, inventoryName, lootCreature, lootTables, type CreatureLoot, type Hoard, type HoardSize, type LootItem } from "./loot.js"
 import { prepareSpell, slotResourceName, spellSlotsFor, syncSpellSlots } from "./spellcasting.js"
-import { exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
+import { MAX_COMBATANT_XP, exactName, findCondition, findMonsterExact, monsterStatBlock, srdSlugify, type MonsterAction, type MonsterStatBlock } from "./srd.js"
 import { attackLine, checkLine, conditionsText, damageText, hpText } from "./summary.js"
 import { MASTERY_EFFECTS, findClass2024, findSpecies2024, parseSizeCategory, weaponProfile, type WeaponProfile } from "./srd2024.js"
 
@@ -81,9 +81,6 @@ function isSavedName(name: string): boolean {
     return false
   }
 }
-
-/** XP of a CR 30 creature: no defeated combatant is worth more. */
-export const MAX_COMBATANT_XP = 155_000
 
 /** Caller-supplied stats for an ad-hoc combatant stay inside what any SRD creature could have. */
 function assertAdHocStats(c: CombatantInput): void {

@@ -1388,7 +1388,10 @@ export class Character {
     if (amount < 0) {
       throw new Error(`addGold amount must be non-negative, got ${amount}.`)
     }
-    this.gold = roundGold(this.gold + amount)
+    const gold = roundGold(this.gold + amount)
+    // JSON saves Infinity/NaN as null, which loads back as 0 gp.
+    if (!Number.isFinite(gold)) throw new Error(`${this.name}'s gold would overflow (${this.gold} + ${amount}).`)
+    this.gold = gold
   }
 
   /**

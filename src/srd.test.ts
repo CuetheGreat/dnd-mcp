@@ -204,6 +204,13 @@ describe("item pricing", () => {
     assert.throws(() => validateShopStock([{ itemName: "Longsword", price: 7 }]), /from 7.5 to 45/);
     assert.throws(() => validateShopStock([{ itemName: "Longsword", price: 46 }]), /from 7.5 to 45/);
   });
+
+  test("a gem or art object is never stocked below what it sells back for", () => {
+    const gem = "A violet amethyst cut into a teardrop (100 gp)";
+    assert.equal(salePrice(gem), 100);
+    assert.throws(() => validateShopStock([{ itemName: gem, price: 50 }]), /from 100 to 300/);
+    assert.doesNotThrow(() => validateShopStock([{ itemName: gem, price: 100 }]));
+  });
 });
 
 describe("equipmentCostInGold", () => {
