@@ -303,121 +303,141 @@
     {
       "name": "The Iron Inquisition",
       "goal": "hide",
-      "motive": "Wants to lock it in an impenetrable vault forever.",
+      "motive": "they want to lock it in an impenetrable vault forever",
+      "plural": true,
       "mood": "grim"
     },
     {
       "name": "The Ashen Cult",
       "goal": "use",
-      "motive": "Believes using it will begin a glorious end of the world.",
+      "motive": "they believe using it will begin a glorious end of the world",
+      "plural": false,
       "mood": "grim"
     },
     {
       "name": "The Gilded Syndicate",
       "goal": "sell",
-      "motive": "Plans to auction it to the highest bidder on the black market.",
+      "motive": "they plan to auction it to the highest bidder on the black market",
+      "plural": false,
       "mood": "funny"
     },
     {
       "name": "The Crown's Shadow-Guard",
       "goal": "hide",
-      "motive": "Needs it to bury a royal dynasty's darkest secret.",
+      "motive": "they need it to bury a royal dynasty's darkest secret",
+      "plural": false,
       "mood": "grim"
     },
     {
       "name": "The Sundered Circle",
       "goal": "destroy",
-      "motive": "Druids who want it destroyed to restore the natural order.",
+      "motive": "they want it destroyed to restore the natural order",
+      "plural": false,
       "mood": "bittersweet"
     },
     {
       "name": "An archlich's envoys",
       "goal": "use",
-      "motive": "Need it to finish a century-long ritual of ascension.",
+      "motive": "they need it to finish a century-long ritual of ascension",
+      "plural": true,
       "mood": "grim"
     },
     {
       "name": "The Free-Blade mercenaries",
       "goal": "possess",
-      "motive": "Hired by a hidden patron who pays in uncut starstones.",
+      "motive": "a hidden patron pays them in uncut starstones to bring it in",
+      "plural": true,
       "mood": "funny"
     },
     {
       "name": "The Starward Cartographers",
       "goal": "study",
-      "motive": "Want to study it and map the planar rift it opens.",
+      "motive": "they want to study it and map the planar rift it opens",
+      "plural": true,
       "mood": "wondrous"
     },
     {
       "name": "A desperate rebel cell",
       "goal": "use",
-      "motive": "Believe it is their only weapon against a tyrant.",
+      "motive": "they believe it is their only weapon against a tyrant",
+      "plural": false,
       "mood": "bittersweet"
     },
     {
       "name": "The Thornbright Court",
       "goal": "possess",
-      "motive": "Fey nobles who claim it was stolen from their realm a thousand years ago.",
+      "motive": "they claim it was stolen from a fey realm a thousand years ago",
+      "plural": false,
       "mood": "wondrous"
     },
     {
       "name": "The Clockwork Guild",
       "goal": "study",
-      "motive": "Want to take it apart to copy its impossible magic.",
+      "motive": "they want to take it apart to copy its impossible magic",
+      "plural": false,
       "mood": "funny"
     },
     {
       "name": "A dragon's tribute-cult",
       "goal": "possess",
-      "motive": "Collecting it as the centrepiece offering for an ancient wyrm.",
+      "motive": "they mean to make it the centrepiece offering for an ancient wyrm",
+      "plural": false,
       "mood": "grim"
     },
     {
       "name": "The Silent Monks",
       "goal": "hide",
-      "motive": "Swore an oath to erase all knowledge that it exists.",
+      "motive": "they swore an oath to erase all knowledge that it exists",
+      "plural": true,
       "mood": "eerie"
     },
     {
       "name": "A rival adventuring party",
       "goal": "possess",
-      "motive": "Always one step ahead or behind, hired by a competing noble.",
+      "motive": "a competing noble hired them to get it first",
+      "plural": false,
       "mood": "funny"
     },
     {
       "name": "The Planar Tax-Collectors",
       "goal": "possess",
-      "motive": "Claim it is overdue property of a bank beyond the planes.",
+      "motive": "they claim it is overdue property of a bank beyond the planes",
+      "plural": true,
       "mood": "funny"
     },
     {
       "name": "The Flesh-Sculptors",
       "goal": "use",
-      "motive": "Want to fuse it into a living host to make a perfect being.",
+      "motive": "they want to fuse it into a living host to make a perfect being",
+      "plural": true,
       "mood": "grim"
     },
     {
       "name": "A fallen paladin order",
       "goal": "use",
-      "motive": "Believe using it will redeem their disgraced name.",
+      "motive": "they believe using it will redeem their disgraced name",
+      "plural": false,
       "mood": "bittersweet"
     },
     {
       "name": "The Sea-Wraith pirates",
       "goal": "use",
-      "motive": "Need it to lift a curse binding their fleet to ghost waters.",
+      "motive": "they need it to lift a curse binding their fleet to ghost waters",
+      "plural": true,
       "mood": "eerie"
     },
     {
       "name": "An awakened construct army",
       "goal": "possess",
-      "motive": "See it as their creator's missing soul.",
+      "motive": "they see it as their creator's missing soul",
+      "plural": false,
       "mood": "bittersweet"
     },
     {
       "name": "Its original maker",
       "goal": "possess",
-      "motive": "Back from exile and wants their property back.",
+      "motive": "they say they made it, and want their property back",
+      "plural": false,
       "mood": "eerie"
     }
   ],
@@ -785,7 +805,7 @@
         "spell": "Legend Lore"
       },
       "mythic": {
-        "text": "Once, witness any moment of the past as if standing there."
+        "text": "Once, witness any moment of the past as if standing there"
       }
     },
     {
@@ -952,7 +972,7 @@
       "domain": "Shape",
       "mood": "funny",
       "minor": {
-        "text": "Change your own face and voice for an hour."
+        "text": "Change its bearer's face and voice for an hour"
       },
       "major": {
         "spell": "Polymorph"
@@ -993,7 +1013,7 @@
         "spell": "Sequester"
       },
       "mythic": {
-        "text": "Once, make you and up to six companions unfindable by any magic for a year."
+        "text": "Once, make its bearer and up to six companions unfindable by any magic for a year"
       }
     },
     {
@@ -1016,61 +1036,61 @@
       "domain": "Rewriting a fact",
       "mood": "eerie",
       "minor": {
-        "text": "Once, make one creature forget one specific thing it saw."
+        "text": "Once, make one creature forget one specific thing it saw"
       },
       "major": {
-        "text": "Once, change one detail of a written record so that every copy agrees."
+        "text": "Once, change one detail of a written record so that every copy agrees"
       },
       "legendary": {
-        "text": "Once, make one creature have always held a belief you choose; it keeps its own will and is never forced to act."
+        "text": "Once, make one creature have always held a belief its bearer chooses; it keeps its own will and is never forced to act"
       },
       "mythic": {
-        "text": "Once, make one event of the past day not have happened, for everyone but you."
+        "text": "Once, make one event of the past day not have happened, for everyone but its bearer"
       }
     },
     {
       "domain": "Owning by right",
       "mood": "grim",
       "minor": {
-        "text": "Doors you have a key-right to open for you."
+        "text": "Doors its bearer has a key-right to open for them"
       },
       "major": {
-        "text": "A building you stand in counts as legally yours until you leave."
+        "text": "A building its bearer stands in counts as legally theirs until they leave"
       },
       "legendary": {
-        "text": "Everyone in a settlement treats your claim to one place as lawful for a season."
+        "text": "Everyone in a settlement treats its bearer's claim to one place as lawful for a season"
       },
       "mythic": {
-        "text": "A domain's land obeys you: roads open, rivers part, walls close."
+        "text": "A domain's land obeys its bearer: roads open, rivers part, walls close"
       }
     },
     {
       "domain": "Mastery of one kind",
       "mood": "wondrous",
       "minor": {
-        "text": "Beasts of one kind won't attack you first."
+        "text": "Beasts of one kind won't attack its bearer first"
       },
       "major": {
-        "text": "Creatures of one type make a Wisdom save or obey a one-word order."
+        "text": "Creatures of one type make a Wisdom save or obey a one-word order"
       },
       "legendary": {
-        "text": "One kind of creature for a mile around knows where you are and comes when called."
+        "text": "One kind of creature for a mile around knows where its bearer is and comes when called"
       },
       "mythic": {
-        "text": "Every creature of one type you can see is Charmed by you until you harm one of them."
+        "text": "Every creature of one type its bearer can see is Charmed by its bearer until the bearer harms one of them"
       }
     },
     {
       "domain": "Bending time",
       "mood": "wondrous",
       "minor": {
-        "text": "Once per day, reroll a d20 after seeing the result."
+        "text": "Once per day, reroll a d20 after seeing the result"
       },
       "major": {
-        "text": "Once per day, take one extra action."
+        "text": "Once per day, take one extra action"
       },
       "legendary": {
-        "text": "Once, stop the world for one round, as Time Stop lasting a single turn."
+        "text": "Once, stop the world for one round, as Time Stop lasting a single turn"
       },
       "mythic": {
         "spell": "Time Stop"
@@ -1089,83 +1109,103 @@
   ],
   "places": [
     {
+      "name": "Under a busy tavern's floor",
       "place": "Under the floor of a busy tavern, in a box nobody remembers burying",
       "scale": "local"
     },
     {
+      "name": "The drowned chapel",
       "place": "In a drowned chapel, reachable only at the lowest tide",
       "scale": "local"
     },
     {
+      "name": "A noble's display cabinet",
       "place": "In a noble's display cabinet, labelled as something else",
       "scale": "local"
     },
     {
+      "name": "A sleeping creature's hoard",
       "place": "In the hoard of a creature that sleeps on it",
       "scale": "regional"
     },
     {
+      "name": "A wandering pilgrim's pack",
       "place": "Carried by a pilgrim who doesn't know what it is",
       "scale": "personal"
     },
     {
+      "name": "The city watch's evidence locker",
       "place": "In a city watch's evidence locker, three cases behind",
       "scale": "local"
     },
     {
+      "name": "The plague village's well",
       "place": "At the bottom of a well in a village emptied by plague",
       "scale": "local"
     },
     {
+      "name": "A travelling performer's coat",
       "place": "Sewn into the lining of a coat now worn by a travelling performer",
       "scale": "personal"
     },
     {
+      "name": "The monastery that denies it",
       "place": "In a monastery that guards it and denies it exists",
       "scale": "regional"
     },
     {
+      "name": "The belly of a wandering beast",
       "place": "In the stomach of something large, alive and travelling",
       "scale": "regional"
     },
     {
+      "name": "The ship that never docks",
       "place": "On a ship that never docks, trading at sea",
       "scale": "regional"
     },
     {
+      "name": "A rival city's museum",
       "place": "In a rival city's museum, behind glass and guards",
       "scale": "regional"
     },
     {
+      "name": "Three shrines on the pilgrim road",
       "place": "In pieces, spread across three shrines along a pilgrim road",
       "scale": "regional"
     },
     {
+      "name": "The self-sealed tomb",
       "place": "In a tomb whose builders sealed themselves inside with it",
       "scale": "local"
     },
     {
+      "name": "The fortress keystone",
       "place": "Set into a fortress wall as its keystone",
       "scale": "regional"
     },
     {
+      "name": "A pawnshop's junk shelf",
       "place": "In a pawnshop, priced as junk, with a buyer on the way",
       "scale": "local"
     },
     {
+      "name": "A child's favourite toy",
       "place": "In the hands of a child who has made it their favourite toy",
       "scale": "personal"
     },
     {
+      "name": "The creeping glacier",
       "place": "Inside a glacier that carries it a few feet each year",
       "scale": "world"
     },
     {
+      "name": "The place of certain nights",
       "place": "In a place that is only there on certain nights",
       "scale": "planar"
     },
     {
-      "place": "Already in the party's possession, unrecognised",
+      "name": "Among the party's own things",
+      "place": "Among the party's own things, picked up along the way and not yet recognised",
       "scale": "personal"
     }
   ],
