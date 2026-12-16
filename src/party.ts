@@ -5,14 +5,14 @@
  * No MCP/transport imports.
  */
 
-import { isDefeatedNPC, type Campaign, type NPC } from "./campaign.js"
+import { isDefeatedNPC, isFriendly, type Campaign, type NPC } from "./campaign.js"
 import { save as saveCampaign } from "./campaignStore.js"
 import { Character, xpThresholdForLevel, type Resource } from "./character.js"
 import { buildCharacterFromSRD, rollBuildOptions, rollLevelUps, rollWeaponMasteries, setWeaponMasteries } from "./characterBuilder.js"
 import { deleteCharacter, exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import type { Rng } from "./dice.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
-import { FRIENDLY, villainCircles } from "./mcguffin.js"
+import { villainCircles } from "./mcguffin.js"
 import { listSpecies2024 } from "./srd2024.js"
 import { PRESSURE_SITUATIONS, rollNPC } from "./randomTables.js"
 import { addSheetSpell, rollSpells, syncSpellSlots } from "./spellcasting.js"
@@ -293,8 +293,8 @@ function companionSourceNpc(campaign: Campaign | null, name: string): NPC {
   if (!npc) throw new Error(`No NPC named "${name}" in campaign "${campaign.name}". Known NPCs: ${campaign.npcs.map(n => n.name).join(", ") || "none"}.`)
   if (isDefeatedNPC(npc)) throw new Error(`${npc.name} is dead or defeated and can't join the party.`)
   const villain = villainCircles(campaign.quests).find(c => c.names.includes(npc.name))?.names[0]
-  // A plotter only passes once turned, i.e. its disposition now leads with a friendly word; "respects a hard bargain over a friendly one" doesn't.
-  if (villain ? FRIENDLY.exec(npc.disposition.trim())?.index !== 0 : !FRIENDLY.test(npc.disposition)) {
+  // A plotter only passes once turned, i.e. its disposition now leads with a friendly word.
+  if (!isFriendly(npc.disposition)) {
     throw new Error(
       `${npc.name} ${villain ? `is part of ${villain}'s plot` : `isn't friendly (disposition: "${npc.disposition}")`}; ` +
         "turn them first in play (upsert_npc disposition), then try again.",

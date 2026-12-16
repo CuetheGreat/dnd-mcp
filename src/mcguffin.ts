@@ -8,7 +8,7 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { isDefeatedNPC, type Campaign, type CampaignArc, type NPC, type Quest } from "./campaign.js"
+import { isDefeatedNPC, isFriendly, type Campaign, type CampaignArc, type NPC, type Quest } from "./campaign.js"
 import type { CampaignTone } from "./campaignTone.js"
 import { pickDistinct, rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
 import { listBBEGs } from "./lore.js"
@@ -144,6 +144,8 @@ export interface McGuffinOptions {
   artifacts?: string[]
   /** Recently used one-use rows (see recordPicks), skipped while the column has others left. */
   recent?: RecentPicks
+  /** The campaign's NPC names: a seeker row of one of them is not rolled while others are left. */
+  npcNames?: string[]
 }
 
 /** Rows whose key isn't recent, or all of them if every one is. */
@@ -254,7 +256,10 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
       : (({ form, detail }) => ({ source: "table" as const, form, detail }))(uniformPick(fresh(fitting(t.forms), f => f.form, options.recent?.forms), rng))
 
   const purpose = uniformPick(fresh(t.purposes.filter(p => p.minTier <= tier), p => p.name, options.recent?.purposes), rng)
-  const seekerRows = pickDistinct(fitting(t.seekers), roll(t.seekerCount), rng)
+  // Seekers the campaign already has an NPC of (maybe a dead one) are skipped while enough others are left.
+  const count = roll(t.seekerCount)
+  const newSeekers = fitting(t.seekers).filter(s => !options.npcNames?.includes(s.name))
+  const seekerRows = pickDistinct(newSeekers.length >= count ? newSeekers : fitting(t.seekers), count, rng)
   const seekers = seekerRows.map(s => ({ name: s.name, goal: s.goal, motive: s.motive, plural: s.plural }))
   // A twist whose needs the seekers don't meet is rerolled (e.g. "the villain is right" needs someone who wants it gone).
   // Sentience is rolled first and the "sentient" twist kept for objects that already are, so the share stays sentienceChance.
@@ -332,8 +337,6 @@ export function mcguffinName(m: McGuffin): string {
 /** The object as a sentence names it: "the shard of stained glass", or an artifact's own name. */
 const objectPhrase = (m: McGuffin) => (m.object.source === "table" ? m.object.form.replace(/^an? /i, "the ") : m.object.name)
 
-export const FRIENDLY = /\b(friend|friendly|ally|allied|loyal)\b/i
-
 /** Each active villain's quest, with its circle: the villain and its lore lieutenants. */
 export function villainCircles(quests: Quest[]): { quest: string; names: string[] }[] {
   return quests
@@ -350,7 +353,7 @@ export function castExistingSeekers(m: McGuffin, npcs: NPC[], quests: Quest[], r
   const circle = new Set(villainCircles(quests).flatMap(c => c.names))
   // A seeker's stage starts with its name (see mcguffinArc); stage 1 is "Word of it spreads".
   const seeking = quests.filter(q => q.status === "active" && q.kind === "mcguffin").flatMap(q => q.escalationStages?.slice(1) ?? [])
-  const unused = npcs.filter(n => !FRIENDLY.test(n.disposition) && !isDefeatedNPC(n) && !seeking.some(s => s.startsWith(`${n.name} `))).map(n => n.name)
+  const unused = npcs.filter(n => !isFriendly(n.disposition) && !isDefeatedNPC(n) && !seeking.some(s => s.startsWith(`${n.name} `))).map(n => n.name)
   const seekers = m.seekers.map(s => {
     if (unused.length === 0 || rng() >= 1 / 3) return s
     const name = weightedPick(unused, n => (circle.has(n) ? 3 : 1), rng)

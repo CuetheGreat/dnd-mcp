@@ -58,7 +58,8 @@ describe("recentPicks", () => {
     const offered = randomCampaignSeeds(5, () => 0).map(s => s.id);
     const next = randomCampaignSeeds(5, () => 0, offered).map(s => s.id);
     assert.ok(next.every(id => !offered.includes(id)));
-    assert.equal(seedPicks(["x"])[0].table, "seeds");
+    // start_campaign's seedId is as typed: the real id is what's remembered.
+    assert.deepEqual(seedPicks(["Blackthorns-Secret"]).map(p => [p.table, p.value]), [["seeds", "blackthorns-secret"]]);
     const all = randomCampaignSeeds(1000).map(s => s.id);
     assert.equal(randomCampaignSeeds(5, Math.random, all).length, 5, "with every seed recent, any seed is fine");
   });
