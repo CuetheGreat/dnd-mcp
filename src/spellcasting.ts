@@ -125,13 +125,20 @@ export function syncSpellSlots(character: Character): void {
  * scales with the first unless fixed), Ice Knife's hit (its cold burst is a separate save the DM
  * resolves), and the Prismatic spells' 12d6 (the cache has the colour roll's 1d8).
  */
-const SPELL_DAMAGE_FIXES: Record<string, { dice?: string; type?: string; second?: (dice: string) => string }> = {
+const SPELL_DAMAGE_FIXES: Record<string, { dice?: string; type?: string; types?: string[]; second?: (dice: string) => string; heal?: (slot: number) => string }> = {
   "Flame Strike": { second: dice => `${dice} radiant` },
   "Meteor Swarm": { second: dice => `${dice} bludgeoning` },
   "Ice Storm": { second: () => "4d6 cold" },
   "Ice Knife": { type: "piercing" },
   "Prismatic Spray": { dice: "12d6" },
   "Prismatic Wall": { dice: "12d6" },
+  // The cache lists no damage types or healing for these; taken from each spell's text.
+  "Chromatic Orb": { types: ["acid", "cold", "fire", "lightning", "poison", "thunder"] },
+  "Dragon's Breath": { types: ["acid", "cold", "fire", "lightning", "poison"] },
+  "Sorcerous Burst": { types: ["acid", "cold", "fire", "lightning", "poison", "psychic", "thunder"] },
+  "Heal": { heal: slot => String(70 + 10 * (slot - 6)) },
+  // "all": castSpell heals the target to its maximum.
+  "Power Word Heal": { heal: () => "all" },
 }
 
 interface SpellData {
@@ -157,7 +164,7 @@ export interface PreparedSpell {
   concentration: boolean
   /** What encounterAttack resolves per target: toHit for a spell attack, dc for a save, damage dice with their type. */
   action: MonsterAction
-  /** Healing dice per target, e.g. "2d8+3", for a spell that restores hit points. */
+  /** Healing dice per target, e.g. "2d8+3" or a flat "70", for a spell that restores hit points; "all" heals to full. */
   healing?: string
   attackBonus: number
   saveDC: number
@@ -209,13 +216,14 @@ export function prepareSpell(character: Character, spellName: string, slotLevel?
   const attackBonus = character.proficiencyBonus + modifier
   const saveDC = 8 + character.proficiencyBonus + modifier
   // A spell offering a choice of types (Spirit Guardians' radiant or necrotic) needs the caster's pick.
-  const types = spell.damage_types.map(t => t.toLowerCase())
+  const types = (fix.types ?? spell.damage_types).map(t => t.toLowerCase())
   const picked = damageType?.trim().toLowerCase()
   if (picked && !types.includes(picked)) throw new Error(`${spell.name} deals ${types.join(" or ") || "no"} damage, not ${picked}.`)
   if (!picked && !fix.type && !fix.second && types.length > 1) throw new Error(`${spell.name} deals ${types.join(" or ")} damage: pass damageType with the one this casting uses.`)
   const mainType = fix.type ?? picked ?? types[0]
   const damage = dice && mainType ? [`${dice} ${mainType}`, ...(fix.second ? [fix.second(dice)] : [])] : []
-  const heals = !mainType && dice && /regains? .*hit points/i.test(spell.desc)
+  // Fixed healing (Regenerate's "4d8 + 15") already carries its bonus; the rest add the casting modifier.
+  const healing = fix.heal?.(slot) ?? (!mainType && dice && /regains? .*hit points/i.test(spell.desc) ? (dice.includes("+") ? dice : `${dice}${modifier >= 0 ? "+" : ""}${modifier}`) : undefined)
   const saveAbility = spell.saving_throw_ability?.slice(0, 3).toLowerCase()
 
   return {
@@ -232,8 +240,7 @@ export function prepareSpell(character: Character, spellName: string, slotLevel?
       damage,
       ...(saveAbility ? { dc: { ability: saveAbility, value: saveDC, onSave: /half as much damage/i.test(spell.desc) ? "half" : "none" } } : {}),
     },
-    // Fixed healing (Regenerate's "4d8 + 15") already carries its bonus; the rest add the casting modifier.
-    ...(heals ? { healing: dice.includes("+") ? dice : `${dice}${modifier >= 0 ? "+" : ""}${modifier}` } : {}),
+    ...(healing ? { healing } : {}),
     attackBonus,
     saveDC,
     offList: !sheet && !spell.classes.some(c => c.name.toLowerCase() === className),
