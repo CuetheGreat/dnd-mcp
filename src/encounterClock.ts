@@ -121,13 +121,11 @@ function encounterTables() {
   return tables!
 }
 
-/** What an empty check turns up, on a d8 (chaos shifts the story-thread band). */
+/** What an empty check turns up, on a d8. Chaos plays no part: it is the oracle's setting only. */
 type EmptyCheckOutcome = "quiet" | "signs" | "hazard" | "discovery" | "stranger" | "thread"
 const D8: EmptyCheckOutcome[] = ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]
 
-export function emptyCheckOutcome(d8: number, chaos: number): EmptyCheckOutcome {
-  if (d8 === 5 && chaos >= 7) return "thread"
-  if (d8 === 8 && chaos <= 3) return "quiet"
+export function emptyCheckOutcome(d8: number): EmptyCheckOutcome {
   return D8[d8 - 1]
 }
 
@@ -169,7 +167,7 @@ export interface EncounterCheck {
 export function checkForEncounter(
   clock: EncounterClock,
   partyLevels: number[],
-  options: { type?: string; chaos?: number; pull?: number } = {},
+  options: { type?: string; pull?: number } = {},
   rng: Rng = Math.random,
 ): EncounterCheck {
   const die = (sides: number) => Math.floor(rng() * sides) + 1
@@ -204,7 +202,7 @@ export function checkForEncounter(
 
   const next = clock.lull > 0 ? { ...clock, lull: clock.lull - 1 } : { ...clock, quietChecks: clock.quietChecks + 1 }
   const d8 = die(8)
-  const outcome = emptyCheckOutcome(d8, options.chaos ?? 5)
+  const outcome = emptyCheckOutcome(d8)
   const result = { ...base, d8, outcome }
   if (outcome === "signs") {
     // Signs of the same creatures again mean they're closer, not a second group.

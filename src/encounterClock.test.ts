@@ -46,10 +46,8 @@ describe("checkForEncounter", () => {
     assert.deepEqual([result.clock.lull, result.clock.quietChecks], [0, 0]);
   });
 
-  test("an empty check's d8: chaos widens or narrows the story-thread band", () => {
-    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(d => emptyCheckOutcome(d, 5)), ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]);
-    assert.equal(emptyCheckOutcome(5, 7), "thread");
-    assert.equal(emptyCheckOutcome(8, 3), "quiet");
+  test("an empty check's d8 picks what turns up", () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(emptyCheckOutcome), ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]);
   });
 
   test("signs foreshadow the next fight, which is those same creatures", () => {

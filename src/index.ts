@@ -2500,7 +2500,7 @@ server.registerTool(
   {
     title: "Roll a random encounter",
     description:
-      "Roll a fight instead of choosing one: the dice pick the difficulty (unless you pass one), the group size and a monster type that lands exactly on that difficulty for the party (2014 DMG XP math, same as suggest_encounter_difficulty). Pass type (an SRD monster type such as undead, beast, humanoid, fiend) to keep it fitting the place. Only suggests -- start_encounter runs it. Omit partyLevels to use the active campaign's party.",
+      "Roll a fight instead of choosing one: the dice pick the difficulty (unless you pass one), the group size and a monster type that lands exactly on that difficulty for the party (2014 DMG XP math, same as suggest_encounter_difficulty); a deadly group stays under 1.5x the party's deadly threshold. Pass type (an SRD monster type such as undead, beast, humanoid, fiend) to keep it fitting the place. Only suggests -- start_encounter runs it. Omit partyLevels to use the active campaign's party.",
     inputSchema: z.object({
       partyLevels: z.array(z.number().int()).min(1).optional().describe("Each party member's level. Omit to derive from the active campaign's partyMembers."),
       difficulty: z.enum(["easy", "medium", "hard", "deadly"]).optional().describe("Omit to let the dice decide"),
@@ -2508,7 +2508,7 @@ server.registerTool(
     }).strict(),
   },
   async ({ partyLevels, difficulty, type }) => {
-    const result = rollEncounter(partyLevels ?? resolvePartyLevels(loadCampaign()), { difficulty, type })
+    const result = rollEncounter(partyLevels ?? resolvePartyLevels(loadCampaign()), { difficulty, type, capDeadly: true })
     return reply(`Encounter (${result.difficultyRolled ? "rolled: " : ""}${result.difficulty}): ${result.count} × ${result.monster}`, result)
   },
 )
@@ -2547,7 +2547,9 @@ server.registerTool(
     description:
       "Set how encounter_check paces wandering fights. Ask the player at session zero; change it only when the player asks, never on your own " +
       "(you may suggest a change at close_session). steady (default): rarely long gaps, never back-to-back. gentle: fewer fights, longer breathers. " +
-      "swingy: same average as steady but streaky -- long lulls, follow-up fights, harder mixes. The danger counter carries over; the change is logged.",
+      "swingy: same average as steady but streaky -- long lulls, follow-up fights, harder mixes. Tempo changes only how often fights come: the other checks still turn up signs, " +
+      "hazards, discoveries, strangers and story threads, so a gentler tempo brings more of those between fights (a threat's stages still wait for the party's level). " +
+      "The danger counter carries over; the change is logged.",
     inputSchema: z.object({
       tempo: z.enum(TEMPOS).describe("steady, gentle or swingy"),
     }).strict(),
@@ -2871,7 +2873,7 @@ server.registerTool(
     description:
       "Set the campaign's chaos, 1-9 (default 5): the percent chance each oracle roll also triggers a random event. Mythic-style pacing: " +
       "at the end of a scene or fight, raise it by 1 if things slipped out of the party's control, lower it by 1 if they held control. " +
-      "Takes the new absolute value, not a change. Shown as chaos in get_campaign.",
+      "It affects only the oracle: encounter_check and threat pacing ignore it. Takes the new absolute value, not a change. Shown as chaos in get_campaign.",
     inputSchema: z.object({
       chaos: z.number().int().min(1).max(9).describe("New chaos: 1 calm, 5 default, 9 spiralling"),
     }).strict(),
