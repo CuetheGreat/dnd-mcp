@@ -88,6 +88,27 @@ describe("generateCompanion", () => {
     assert.throws(() => generateCompanion(campaign, 1, Math.random, { fromNpc: "Old Bram" }), /dead or defeated/)
   })
 
+  test("fromNpc refuses the villain's circle and unfriendly NPCs until they're turned", () => {
+    const campaign = new Campaign({ name: "Plotters", ...loadCampaignSeed("the-gathering-warbands") })
+    // "respects a hard bargain over a friendly one" says friendly, but not as a disposition.
+    assert.throws(
+      () => generateCompanion(campaign, 1, Math.random, { fromNpc: "Krogar Deepstone" }),
+      /^Error: Krogar Deepstone is part of Grash Ironjaw's plot; turn them first in play \(upsert_npc disposition\), then try again\.$/,
+    )
+    campaign.addNPC({ name: "Sour Tollman", description: "A gate warden.", disposition: "hostile" })
+    assert.throws(() => generateCompanion(campaign, 1, Math.random, { fromNpc: "Sour Tollman" }), /isn't friendly \(disposition: "hostile"\); turn them first/)
+    campaign.updateNPC("Krogar Deepstone", { disposition: "friendly, after the party spared his kin" })
+    saveCampaign(campaign)
+    assert.equal(generateCompanion(campaign, 1, Math.random, { fromNpc: "Krogar Deepstone" }).character.name, "Krogar Deepstone")
+  })
+
+  test("fromNpc takes the species its description names", () => {
+    const campaign = new Campaign({ name: "Kin" })
+    campaign.addNPC({ name: "Tolla Brask", description: "A soot-stained dwarf smith.", disposition: "friendly" })
+    saveCampaign(campaign)
+    assert.equal(generateCompanion(campaign, 1, Math.random, { fromNpc: "Tolla Brask" }).character.race, "Dwarf")
+  })
+
   test("fromNpc keeps the NPC when the party save fails", () => {
     const campaign = new Campaign({ name: "Brokentwo" })
     campaign.addNPC({ name: "Wenna Fairwind", description: "A courier.", disposition: "friendly", motive: "Wants a quiet road." })

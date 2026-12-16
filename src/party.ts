@@ -12,6 +12,8 @@ import { buildCharacterFromSRD, rollBuildOptions, rollLevelUps, rollWeaponMaster
 import { deleteCharacter, exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import type { Rng } from "./dice.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
+import { FRIENDLY, villainCircles } from "./mcguffin.js"
+import { listSpecies2024 } from "./srd2024.js"
 import { PRESSURE_SITUATIONS, rollNPC } from "./randomTables.js"
 import { addSheetSpell, rollSpells, syncSpellSlots } from "./spellcasting.js"
 import { XP_THRESHOLDS_BY_LEVEL, type Encounter } from "./encounter.js"
@@ -78,7 +80,7 @@ export function partyLongRest(campaign: Campaign, encounter: Encounter | null = 
       continue
     }
     if (character.hp === 0) {
-      skipped.push(`${name} (at 0 HP)`)
+      skipped.push(`${name} (at 0 HP: heal 1 first)`)
       continue
     }
     character.longRest()
@@ -213,7 +215,7 @@ export function awardXP(
  *
  * `fromNpc` turns an existing campaign NPC (e.g. a seed's companion) into the companion instead:
  * its name, its motive as the motivation and its description as the look (voice and the rest still
- * rolled), a martial class when its stat block is a fighter's, and the NPC entry is removed once
+ * rolled), the species its description names, a martial class when its stat block is a fighter's, and the NPC entry is removed once
  * it's in the party, so it isn't both.
  */
 export function generateCompanion(
@@ -236,6 +238,8 @@ export function generateCompanion(
     classes: martial ? [...partyClasses, ...NON_MARTIAL_CLASSES] : partyClasses,
     species: party.flatMap(c => c.race ?? []),
   }, rng)
+  const named = source && speciesNamedIn(source.description)
+  if (named) options.species = named
   const character = new Character({ ...buildCharacterFromSRD(options), isPlayerCharacter: false })
   const temperament = npc.temperament[0].toUpperCase() + npc.temperament.slice(1)
   character.setPersona({
@@ -271,11 +275,30 @@ export function generateCompanion(
 const MARTIAL_STAT_BLOCKS = new Set(["guard", "veteran", "thug", "berserker", "knight", "gladiator", "bandit-captain", "scout", "spy"])
 const NON_MARTIAL_CLASSES = ["Bard", "Cleric", "Druid", "Sorcerer", "Warlock", "Wizard"]
 
-/** The campaign NPC generate_companion's fromNpc names, by exact or fuzzy name; refuses a defeated one. */
+/**
+ * A 2024 or homebrew species the text names as a whole word, longest name first ("Half-Elf" before "Elf").
+ * shortcut: exact names only, so "elven" or "dwarves" don't count; add adjective forms if NPC prose needs them.
+ */
+export function speciesNamedIn(text: string): string | undefined {
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return listSpecies2024()
+    .sort((a, b) => b.length - a.length)
+    .find(s => new RegExp(`\\b${escape(s)}\\b`, "i").test(text))
+}
+
+/** The campaign NPC generate_companion's fromNpc names, by exact or fuzzy name; refuses a defeated, unfriendly or plotting one. */
 function companionSourceNpc(campaign: Campaign | null, name: string): NPC {
   if (!campaign) throw new Error("fromNpc needs an active campaign, since the NPC comes from it.")
   const npc = campaign.npcs.find(n => n.name === name) ?? campaign.npcs.find(n => n.name === fuzzyMatch(name, campaign.npcs.map(c => c.name)))
   if (!npc) throw new Error(`No NPC named "${name}" in campaign "${campaign.name}". Known NPCs: ${campaign.npcs.map(n => n.name).join(", ") || "none"}.`)
   if (isDefeatedNPC(npc)) throw new Error(`${npc.name} is dead or defeated and can't join the party.`)
+  const villain = villainCircles(campaign.quests).find(c => c.names.includes(npc.name))?.names[0]
+  // A plotter only passes once turned, i.e. its disposition now leads with a friendly word; "respects a hard bargain over a friendly one" doesn't.
+  if (villain ? FRIENDLY.exec(npc.disposition.trim())?.index !== 0 : !FRIENDLY.test(npc.disposition)) {
+    throw new Error(
+      `${npc.name} ${villain ? `is part of ${villain}'s plot` : `isn't friendly (disposition: "${npc.disposition}")`}; ` +
+        "turn them first in play (upsert_npc disposition), then try again.",
+    )
+  }
   return npc
 }
