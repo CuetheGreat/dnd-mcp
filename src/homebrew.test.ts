@@ -129,6 +129,13 @@ describe("adding homebrew", () => {
     assert.throws(() => addHomebrew("monster", candleGolem({ hit_dice: "104" })), /hit_dice: invalid dice notation/)
   })
 
+  test("a monster's xp and an item's cost are capped", () => {
+    assert.throws(() => addHomebrew("monster", candleGolem({ xp: 155_001 })), /xp/)
+    assert.throws(() => addHomebrew("item", { name: "Gilded Brick", cost: { quantity: 50_001, unit: "gp" } }), /at most 50000 gp/)
+    assert.throws(() => addHomebrew("item", { name: "Gilded Brick", cost: { quantity: 5_000_001, unit: "cp" } }), /at most 50000 gp/)
+    assert.equal(fs.existsSync(path.join(tmp, "homebrew", "equipment", "gilded-brick.json")), false)
+  })
+
   test("a saving_throws key is refused, pointing at proficiencies, where saves are read", () => {
     assert.throws(() => addHomebrew("monster", candleGolem({ saving_throws: { con: 6 } })), /saving_throws: put saves in proficiencies/)
   })
