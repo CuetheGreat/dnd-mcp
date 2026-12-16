@@ -752,15 +752,17 @@ server.registerTool(
   {
     title: "Generate a random companion",
     description:
-      "Roll a whole companion instead of designing one, at the party's level unless `level` says otherwise (hit points, a random subclass and Ability Score Improvements rolled on the way up): species and class (preferring ones the party doesn't have yet), any background (homebrew included), 4d6-drop-lowest scores rerolled if weak (the highest in the class's primary ability, Con kept at 10+ when it can be, the rest in rolled order), the background's +2 in that ability when allowed, skills, a real starting kit (never the gold-only option), a caster's cantrips and prepared spells from its class list (not its subclass's always-prepared ones), weapon masteries, and a persona from the NPC tables (name, voice, want, motivation with its drive, and in quirks: a quirk, temperament, virtue, flaw, look and reactions to pressure). Saves it with that persona and, when a campaign is active, adds it to the party. Play the result as rolled -- an odd combination is the point, don't reroll toward something typical. Call once per companion.",
+      "Roll a whole companion instead of designing one, at the party's level unless `level` says otherwise (hit points, a random subclass and Ability Score Improvements rolled on the way up): species and class (preferring ones the party doesn't have yet), any background (homebrew included), 4d6-drop-lowest scores rerolled if weak (the highest in the class's primary ability, Con kept at 10+ when it can be, the rest in rolled order), the background's +2 in that ability when allowed, skills, a real starting kit (never the gold-only option), a caster's cantrips and prepared spells from its class list (not its subclass's always-prepared ones), weapon masteries, and a persona from the NPC tables (name, voice, want, motivation with its drive, and in quirks: a quirk, temperament, virtue, flaw, look and reactions to pressure). Saves it with that persona and, when a campaign is active, adds it to the party. Play the result as rolled -- an odd combination is the point, don't reroll toward something typical. Call once per companion. With `fromNpc`, an existing campaign NPC (such as the seed's companion) becomes the companion instead: same rolled build, but its name, its motive as the motivation and its description as the look, and the NPC entry is removed once it joins the party.",
     inputSchema: z.object({
       level: z.number().int().min(1).max(20).optional()
         .describe("Level to build them at. Omit to match the party's highest level (1 with no party)."),
+      fromNpc: z.string().optional()
+        .describe("Name of a living campaign NPC to turn into this companion (needs an active campaign)."),
     }).strict(),
   },
-  async ({ level }) => {
+  async ({ level, fromNpc }) => {
     const campaign = campaignExists() ? loadCampaign() : null
-    const { character, formerOccupation } = generateCompanion(campaign, level)
+    const { character, formerOccupation } = generateCompanion(campaign, level, undefined, { fromNpc })
     return reply(
       `${character.name}: ${character.race} ${character.characterClass} (${character.background}), once a ${formerOccupation}`,
       { ...character.toJSON(), formerOccupation, ...(campaign ? { partyMembers: campaign.partyMembers } : {}) },

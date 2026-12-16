@@ -5,12 +5,13 @@
  * No MCP/transport imports.
  */
 
-import type { Campaign } from "./campaign.js"
+import { isDefeatedNPC, type Campaign, type NPC } from "./campaign.js"
 import { save as saveCampaign } from "./campaignStore.js"
 import { Character, xpThresholdForLevel, type Resource } from "./character.js"
 import { buildCharacterFromSRD, rollBuildOptions, rollLevelUps, rollWeaponMasteries, setWeaponMasteries } from "./characterBuilder.js"
 import { deleteCharacter, exists, loadOrThrow, save, slugify } from "./characterStore.js"
 import type { Rng } from "./dice.js"
+import { fuzzyMatch } from "./fuzzyMatch.js"
 import { PRESSURE_SITUATIONS, rollNPC } from "./randomTables.js"
 import { addSheetSpell, rollSpells, syncSpellSlots } from "./spellcasting.js"
 import { XP_THRESHOLDS_BY_LEVEL, type Encounter } from "./encounter.js"
@@ -209,28 +210,39 @@ export function awardXP(
  * else 1; rollLevelUps rolls the subclass and ASIs), rolls its spells and weapon masteries at that
  * level, saves it and, with a campaign, adds it to the party. A failed party save deletes the new sheet again, so a retry
  * never leaves a stray companion behind.
+ *
+ * `fromNpc` turns an existing campaign NPC (e.g. a seed's companion) into the companion instead:
+ * its name, its motive as the motivation and its description as the look (voice and the rest still
+ * rolled), a martial class when its stat block is a fighter's, and the NPC entry is removed once
+ * it's in the party, so it isn't both.
  */
 export function generateCompanion(
   campaign: Campaign | null,
   level?: number,
   rng: Rng = Math.random,
+  { fromNpc }: { fromNpc?: string } = {},
 ): { character: Character; formerOccupation: string } {
+  const source = fromNpc ? companionSourceNpc(campaign, fromNpc) : undefined
   let npc = rollNPC(rng)
-  for (let tries = 0; exists(npc.name) && tries < 20; tries++) npc = rollNPC(rng)
-  if (exists(npc.name)) throw new Error("Could not roll an unused companion name; try again.")
+  if (source) npc = { ...npc, name: source.name }
+  else for (let tries = 0; exists(npc.name) && tries < 20; tries++) npc = rollNPC(rng)
+  if (exists(npc.name)) throw new Error(source ? `"${source.name}" is already saved as a character.` : "Could not roll an unused companion name; try again.")
 
   const party = campaign ? resolvePartyCharacters(campaign.partyMembers).resolved.map(m => m.character) : []
+  const partyClasses = party.flatMap(c => c.characterClass ?? [])
+  const martial = source?.statBlock && MARTIAL_STAT_BLOCKS.has(source.statBlock)
   const options = rollBuildOptions(npc.name, {
-    classes: party.flatMap(c => c.characterClass ?? []),
+    // Avoiding every non-martial class leaves the martial ones; pickAvoiding falls back if all are taken.
+    classes: martial ? [...partyClasses, ...NON_MARTIAL_CLASSES] : partyClasses,
     species: party.flatMap(c => c.race ?? []),
   }, rng)
   const character = new Character({ ...buildCharacterFromSRD(options), isPlayerCharacter: false })
   const temperament = npc.temperament[0].toUpperCase() + npc.temperament.slice(1)
   character.setPersona({
     voice: npc.manner,
-    quirks: `${npc.quirk}. ${temperament}; ${npc.virtue}, but ${npc.flaw}. Looks: ${npc.look}. ` +
+    quirks: `${npc.quirk}. ${temperament}; ${npc.virtue}, but ${npc.flaw}. Looks: ${source?.description.replace(/\.$/, "") ?? npc.look}. ` +
       `Under pressure -- ${PRESSURE_SITUATIONS.map(s => `${s}: ${npc.reactions[s]}`).join("; ")}.`,
-    motivation: `${npc.wants} (${npc.drive})`,
+    motivation: source?.motive ?? `${npc.wants} (${npc.drive})`,
   })
   const partyLevel = Math.max(1, ...party.map(c => c.level ?? 1))
   rollLevelUps(character, level ?? partyLevel, rng)
@@ -243,11 +255,27 @@ export function generateCompanion(
   if (campaign) {
     try {
       campaign.addPartyMember(character.name)
+      if (source) campaign.removeNPC(source.name)
       saveCampaign(campaign)
     } catch (err) {
       deleteCharacter(character.name)
+      // The save failed, so the NPC stays: put it back on the caller's copy too.
+      if (source && !campaign.npcs.includes(source)) campaign.npcs.push(source)
       throw err
     }
   }
   return { character, formerOccupation: npc.occupation }
+}
+
+/** SRD stat blocks a seed companion might carry that read as a fighter, not a caster. */
+const MARTIAL_STAT_BLOCKS = new Set(["guard", "veteran", "thug", "berserker", "knight", "gladiator", "bandit-captain", "scout", "spy"])
+const NON_MARTIAL_CLASSES = ["Bard", "Cleric", "Druid", "Sorcerer", "Warlock", "Wizard"]
+
+/** The campaign NPC generate_companion's fromNpc names, by exact or fuzzy name; refuses a defeated one. */
+function companionSourceNpc(campaign: Campaign | null, name: string): NPC {
+  if (!campaign) throw new Error("fromNpc needs an active campaign, since the NPC comes from it.")
+  const npc = campaign.npcs.find(n => n.name === name) ?? campaign.npcs.find(n => n.name === fuzzyMatch(name, campaign.npcs.map(c => c.name)))
+  if (!npc) throw new Error(`No NPC named "${name}" in campaign "${campaign.name}". Known NPCs: ${campaign.npcs.map(n => n.name).join(", ") || "none"}.`)
+  if (isDefeatedNPC(npc)) throw new Error(`${npc.name} is dead or defeated and can't join the party.`)
+  return npc
 }
