@@ -174,7 +174,7 @@ export interface PreparedSpell {
   sheet?: SheetSpell
 }
 
-/** character_add_spell: records an exact SRD spell on the sheet, with its own ability and free uses if a feature grants them. */
+/** character_spell: records an exact SRD spell on the sheet, with its own ability and free uses if a feature grants them. */
 export function addSheetSpell(
   character: Character,
   input: { spell: string; ability?: Ability; source?: SheetSpell["source"]; freeUses?: number; recharge?: Resource["recharge"] },
@@ -197,7 +197,7 @@ export function prepareSpell(character: Character, spellName: string, slotLevel?
   const sheet = character.spells.find(s => srdSlugify(s.name) === srdSlugify(spell.name))
   const ability = sheet?.ability ?? CASTING_ABILITY[className]
   if (!ability) {
-    throw new Error(`${character.name} (${character.characterClass ?? "no class"}) has no Spellcasting feature to cast ${spell.name} with. If a species or feat grants it, add it with character_add_spell and its ability.`)
+    throw new Error(`${character.name} (${character.characterClass ?? "no class"}) has no Spellcasting feature to cast ${spell.name} with. If a species or feat grants it, add it with character_spell and its ability.`)
   }
 
   const level = spell.level

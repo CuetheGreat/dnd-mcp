@@ -71,502 +71,614 @@
     {
       "form": "A cracked astrolabe",
       "detail": "Its rings spin on their own near places where the planes wear thin.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A sealed urn of glass",
       "detail": "Luminous smoke swirls inside and forms faces.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A severed statue hand",
       "detail": "Warm to the touch; it twitches its fingers now and then.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A leaden puzzle cube",
       "detail": "Covered in runes that rearrange themselves at midnight.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A book of pressed petals",
       "detail": "Written in sap that glows faintly in total darkness.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A key without a bow",
       "detail": "Forged from a metal that swallows all nearby sound.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A caged mechanical songbird",
       "detail": "Whistles a melody that once unlocked a forgotten vault.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A coin of shifting faces",
       "detail": "The profile stamped on it changes to match whoever holds it.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A vial of liquid shadow",
       "detail": "Weighs nothing, yet casts a huge shadow on the walls.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A shard of stained glass",
       "detail": "Looking through it shows the world as it was a thousand years ago.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A signet ring of bone",
       "detail": "Leaves a wax seal no one but a royal hand can break.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A music box missing a gear",
       "detail": "Plays half a lullaby; finishing the tune wakes its magic.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A blindfolded porcelain mask",
       "detail": "Cries black tears whenever a lie is spoken within 30 feet.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A living sprout in a jar",
       "detail": "Its roots grow toward the nearest source of divine magic.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A lantern with a black flame",
       "detail": "Shows invisible creatures and hidden doors, but not ordinary objects.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A deed written on dragonhide",
       "detail": "Indestructible; it grants legal ownership of a fortress that walks.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A compass with three needles",
       "detail": "They point to danger, to wealth, and to the bearer's greatest fear.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A broken crown of salt",
       "detail": "Never dissolves in water; tastes of old ocean storms.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A bottled echo",
       "detail": "Uncorking it replays the last words of a murdered god.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A deck of blank cards",
       "detail": "Pictures appear on them only under a blood moon.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A notched greatsword",
       "detail": "Every notch is a name, and a new one appears after each kill.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A rusted helm with its visor welded shut",
       "detail": "Something inside it still breathes.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A child's wooden sword",
       "detail": "Painted with a crest no herald recognises; it has never splintered.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A left gauntlet of blackened steel",
       "detail": "It clenches into a fist whenever someone nearby tells a lie.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A shield painted with a smiling sun",
       "detail": "The sun frowns when enemies are within a mile.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A chain shirt of silver rings",
       "detail": "One ring is missing, and the gap is always cold.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A spear with a fishbone point",
       "detail": "Always damp, and smelling of a sea no one can name.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A crossbow with a lacquered stock",
       "detail": "Bolts that miss come back on their own, slowly, as if sulking.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A pair of iron spurs",
       "detail": "They jingle a war march when danger rides near.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A dagger of green glass",
       "detail": "Its blade shows the reflection of whoever it last cut.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A breastplate dented in the shape of a hand",
       "detail": "The handprint grows a little warmer every year.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A warhammer with a cracked haft",
       "detail": "Bound with a braid of a widow's hair that has never come loose.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A longbow strung with harp wire",
       "detail": "Plucked, it sounds a note that makes horses kneel.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A tin soldier missing its head",
       "detail": "It marches to the edge of whatever table it's left on, every night.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A wax seal with an unknown crest",
       "detail": "It softens as if freshly poured whenever a promise breaks nearby.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A glass eye",
       "detail": "It rolls to face whoever is about to speak.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A spool of red thread",
       "detail": "It never runs out, and it always pulls toward someone who is lost.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A drum of grey hide",
       "detail": "When struck, everyone nearby hears their own heartbeat stop for a moment.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A pocket watch with no hands",
       "detail": "It ticks louder near people who will die within the day.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A jar of pickled stars",
       "detail": "They still twinkle; one goes out every year.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A wedding veil of spider silk",
       "detail": "It weeps dew on the anniversary of a wedding that never happened.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": [
+        "spiders"
+      ]
     },
     {
       "form": "A copper kettle",
       "detail": "It whistles a different song for every guest it serves.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A cloak of crow feathers",
       "detail": "Crows bow their heads when it passes.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A sundial carved from a tooth",
       "detail": "Its shadow points to noon, even at midnight.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A horn carved from a whale's earbone",
       "detail": "Blown, its call carries across a whole ocean.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A rag doll with button eyes",
       "detail": "One eye is a coin from a kingdom that fell two centuries ago.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A tiny iron anchor on a chain",
       "detail": "No one who has broken an oath can lift it.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A painting of an empty room",
       "detail": "Someone different stands in it each time it's uncovered.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A bronze bell with no clapper",
       "detail": "It rings anyway, once, before every disaster.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A pair of mismatched boots",
       "detail": "The left one always walks toward home; the right one never does.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A wooden leg with a hidden drawer",
       "detail": "The drawer holds a letter that rewrites itself every week.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A spindle of bone",
       "detail": "Wool spun on it comes out the colour of the spinner's mood.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A crown of antlers",
       "detail": "Moss and tiny flowers grow on it in any season.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A rusted executioner's axe",
       "detail": "The block it served is long gone, but the blade still drips.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": [
+        "gore"
+      ]
     },
     {
       "form": "A gold tooth",
       "detail": "It hums faintly in any mouth but its first owner's.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A map drawn on a sail",
       "detail": "Its coastlines shift as storms reshape them.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A birdcage of woven reeds",
       "detail": "The bird inside can only be seen in mirrors.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A bundle of letters tied with ribbon",
       "detail": "Every letter is addressed to whoever unties it.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A quill that needs no ink",
       "detail": "It writes in the handwriting of whoever nearby is thinking hardest.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "An hourglass of black sand",
       "detail": "The sand falls upward when no one is watching.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A brass plate from a war grave",
       "detail": "The name on it changes to the last person who wept over it.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A cooking pot of heavy iron",
       "detail": "Anything stewed in it tastes like the eater's childhood.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A silver-headed pickaxe",
       "detail": "It hums near veins of anything precious, and louder near graves.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A jester's cap of faded motley",
       "detail": "Its bells jingle on their own after a bad joke.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A mirror wrapped in mourning cloth",
       "detail": "Uncovered, it shows the room with one more person in it.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A lute with a cracked belly",
       "detail": "Left alone, it plays itself, badly.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A seed the size of a fist",
       "detail": "Heavy as stone, and it beats slowly like a heart.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A family tree drawn on vellum",
       "detail": "One branch is scraped off so hard the vellum is thin there.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A scrimshaw tusk crusted with salt",
       "detail": "It shows a sea battle that hasn't happened yet.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A heavy iron collar",
       "detail": "Whoever wore it last left their shadow behind in it.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": [
+        "slavery"
+      ]
     },
     {
       "form": "A teacup with a chipped rim",
       "detail": "Tea drunk from it tells the drinker's fortune, wrongly, with total confidence.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A locket holding a curl of golden hair",
       "detail": "The hair stays warm, and it keeps growing.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A suit of scale armour from a single fish",
       "detail": "It smells faintly of the tide and never rusts.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A flail with one head missing",
       "detail": "The lost head can be heard rattling somewhere far off.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A crystal ball with a crack",
       "detail": "Through the crack, everything is upside down and honest.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A sack of glass marbles",
       "detail": "Each holds a tiny storm, and they fight when poured together.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A stone tablet bearing one word",
       "detail": "Nobody who reads the word can say it aloud afterward.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A rope of braided hair",
       "detail": "It knots itself into a ladder when someone falls.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A banner torn from its pole",
       "detail": "It flutters in still air, always toward an old battlefield.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A wooden mask of a laughing face",
       "detail": "Whoever wears it speaks in a stranger's voice.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A whetstone shaped like a heart",
       "detail": "Blades sharpened on it won't cut anyone their wielder loves.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A small locked coffin",
       "detail": "It rattles when someone in the room is hiding a crime.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": [
+        "harm-to-children"
+      ]
     },
     {
       "form": "A pair of smoked-glass spectacles",
       "detail": "Through them, footprints glow for a day after they're made.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A cracked clay pipe",
       "detail": "Its smoke takes the shapes of places the smoker has never been.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A mace shaped like a sleeping lion",
       "detail": "The lion wakes and roars when the mace is raised in anger.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A coif of golden mail",
       "detail": "Words whispered inside it come out as loud as a herald's.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "An archer's leather bracer",
       "detail": "Stitched with the names of every target it ever missed.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A tarnished trumpet",
       "detail": "Blown, it plays the last sound its previous owner heard.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "form": "A pouch of teeth",
       "detail": "Each belonged to someone who promised to come back.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": [
+        "gore"
+      ]
     },
     {
       "form": "A lantern full of moths",
       "detail": "They never die, and they glow brighter around grief.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": [
+        "insects"
+      ]
     },
     {
       "form": "A gnawed bone flute",
       "detail": "Played, it calls every dog within a mile, eventually.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A sealed bottle of wine",
       "detail": "The label claims it's a hundred years old; it's a thousand.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A cradle carved from driftwood",
       "detail": "It rocks by itself when a storm is coming.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A single silver glove",
       "detail": "Its pair is still being worn, by someone.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A rusted padlock",
       "detail": "Locked shut around nothing, and always warm.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "form": "A paper crane",
       "detail": "Each night it refolds itself and flies a little way north.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "form": "A quiver of white-fletched arrows",
       "detail": "Each arrow names its target aloud when nocked.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "form": "A red leather saddle",
       "detail": "No horse refuses it, and none forgets who rode in it.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A scrap of a flag no nation flies",
       "detail": "Soldiers' ghosts stand and salute when it passes.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "form": "A chess piece of a weeping queen",
       "detail": "By morning it has moved on its board, and it's winning.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     }
   ],
   "purposes": [
@@ -1065,327 +1177,411 @@
       "goal": "hide",
       "motive": "they want to lock it in an impenetrable vault forever",
       "plural": true,
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "The Ashen Cult",
       "goal": "use",
       "motive": "they believe using it will begin a glorious end of the world",
       "plural": false,
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "The Gilded Syndicate",
       "goal": "sell",
       "motive": "they plan to auction it to the highest bidder on the black market",
       "plural": false,
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "The Crown's Shadow-Guard",
       "goal": "hide",
       "motive": "they need it to bury a royal dynasty's darkest secret",
       "plural": false,
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "The Sundered Circle",
       "goal": "destroy",
       "motive": "they want it destroyed to restore the natural order",
       "plural": false,
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "An archlich's envoys",
       "goal": "use",
       "motive": "they need it to finish a century-long ritual of ascension",
       "plural": true,
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "The Free-Blade mercenaries",
       "goal": "possess",
       "motive": "a hidden patron pays them in uncut starstones to bring it in",
       "plural": true,
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "The Starward Cartographers",
       "goal": "study",
       "motive": "they want to study it and map the planar rift it opens",
       "plural": true,
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "A desperate rebel cell",
       "goal": "use",
       "motive": "they believe it is their only weapon against a tyrant",
       "plural": false,
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "The Thornbright Court",
       "goal": "possess",
       "motive": "they claim it was stolen from a fey realm a thousand years ago",
       "plural": false,
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "The Clockwork Guild",
       "goal": "study",
       "motive": "they want to take it apart to copy its impossible magic",
       "plural": false,
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "A dragon's tribute-cult",
       "goal": "possess",
       "motive": "they mean to make it the centrepiece offering for an ancient wyrm",
       "plural": false,
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "The Silent Monks",
       "goal": "hide",
       "motive": "they swore an oath to erase all knowledge that it exists",
       "plural": true,
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "A rival adventuring party",
       "goal": "possess",
       "motive": "a competing noble hired them to get it first",
       "plural": false,
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "The Planar Tax-Collectors",
       "goal": "possess",
       "motive": "they claim it is overdue property of a bank beyond the planes",
       "plural": true,
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "The Flesh-Sculptors",
       "goal": "use",
       "motive": "they want to fuse it into a living host to make a perfect being",
       "plural": true,
-      "mood": "grim"
+      "mood": "grim",
+      "topics": [
+        "body-horror"
+      ]
     },
     {
       "name": "A fallen paladin order",
       "goal": "use",
       "motive": "they believe using it will redeem their disgraced name",
       "plural": false,
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "The Sea-Wraith pirates",
       "goal": "use",
       "motive": "they need it to lift a curse binding their fleet to ghost waters",
       "plural": true,
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "An awakened construct army",
       "goal": "possess",
       "motive": "they see it as their creator's missing soul",
       "plural": false,
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Its original maker",
       "goal": "possess",
       "motive": "they say they made it, and want their property back",
       "plural": false,
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "The Order of the Last Lamp",
       "goal": "destroy",
-      "motive": "Paladins who lost a city to it and swore it would never work again.",
-      "mood": "bittersweet"
+      "motive": "they are paladins who lost a city to it and swore it would never work again",
+      "mood": "bittersweet",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "A widowed smith",
       "goal": "destroy",
-      "motive": "It killed her husband; she wants to break it on her own anvil.",
-      "mood": "bittersweet"
+      "motive": "she lost her husband to it and wants to break it on her own anvil",
+      "mood": "bittersweet",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Hollow Choir",
       "goal": "destroy",
-      "motive": "Ghost singers who believe its destruction will let them finally rest.",
-      "mood": "eerie"
+      "motive": "they are ghost singers who believe destroying it will let them finally rest",
+      "mood": "eerie",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Greywater Wardens",
       "goal": "destroy",
-      "motive": "Rangers who blame it for a blight spreading through their forest.",
-      "mood": "wondrous"
+      "motive": "they are rangers who blame it for a blight spreading through their forest",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": true
     },
     {
       "name": "A reformed thief",
       "goal": "destroy",
-      "motive": "Stole it once, saw what it did, and wants to undo her mistake.",
-      "mood": "bittersweet"
+      "motive": "she stole it once, saw what it did, and wants to undo her mistake",
+      "mood": "bittersweet",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Unwritten",
       "goal": "destroy",
-      "motive": "Scribes who want every trace of it erased, the object first.",
-      "mood": "eerie"
+      "motive": "they are scribes who want every trace of it erased, the object first",
+      "mood": "eerie",
+      "topics": [],
+      "plural": true
     },
     {
       "name": "A clockwork knight",
       "goal": "destroy",
-      "motive": "Built centuries ago with one order: find it and smash it.",
-      "mood": "funny"
+      "motive": "a knight built centuries ago with one order, it means to find the thing and smash it",
+      "mood": "funny",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Sky-Burners",
       "goal": "destroy",
-      "motive": "Star-watchers who say it is pulling a comet toward the world.",
-      "mood": "wondrous"
+      "motive": "they are star-watchers who say it is pulling a comet toward the world",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": true
     },
     {
       "name": "A goblin auctioneer",
       "goal": "sell",
-      "motive": "Already sold it three times and hasn't delivered once.",
-      "mood": "funny"
+      "motive": "they have already sold it three times and haven't delivered once",
+      "mood": "funny",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Velvet Exchange",
       "goal": "sell",
-      "motive": "Brokers who trade only in objects with a body count.",
-      "mood": "grim"
+      "motive": "they are brokers who trade only in objects with a body count",
+      "mood": "grim",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "A bankrupt prince",
       "goal": "sell",
-      "motive": "Needs the money to buy back his own throne.",
-      "mood": "bittersweet"
+      "motive": "he needs the money to buy back his own throne",
+      "mood": "bittersweet",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Moth Market",
       "goal": "sell",
-      "motive": "Night traders who sell to anyone, including things that aren't people.",
-      "mood": "eerie"
+      "motive": "they are night traders who sell to anyone, including things that aren't people",
+      "mood": "eerie",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "A pawnbroker's ghost",
       "goal": "sell",
-      "motive": "Died owed money for it and won't move on until the sale goes through.",
-      "mood": "funny"
+      "motive": "they died owed money for it and won't move on until the sale goes through",
+      "mood": "funny",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Lantern Caravan",
       "goal": "sell",
-      "motive": "Merchants who plan to sell it to a distant empire and retire.",
-      "mood": "wondrous"
+      "motive": "they are merchants who plan to sell it to a distant empire and retire",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "A fence with a famous memory",
       "goal": "sell",
-      "motive": "Remembers every buyer who ever wanted it, and has a list.",
-      "mood": "funny"
+      "motive": "they remember every buyer who ever wanted it, and keep a list",
+      "mood": "funny",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Quiet Daughters",
       "goal": "hide",
-      "motive": "Nuns whose order has moved it from hiding place to hiding place for six hundred years.",
-      "mood": "bittersweet"
+      "motive": "they are nuns whose order has moved it from hiding place to hiding place for six hundred years",
+      "mood": "bittersweet",
+      "topics": [],
+      "plural": true
     },
     {
       "name": "A frightened dragon",
       "goal": "hide",
-      "motive": "The only creature it ever hurt badly, she wants it where no one will find it.",
-      "mood": "wondrous"
+      "motive": "she is the only creature it ever hurt badly, and wants it where no one will find it",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Deep Keepers",
       "goal": "hide",
-      "motive": "Cave dwellers who think it belongs underground, far from daylight.",
-      "mood": "eerie"
+      "motive": "they are cave dwellers who think it belongs underground, far from daylight",
+      "mood": "eerie",
+      "topics": [],
+      "plural": true
     },
     {
       "name": "A court jester",
       "goal": "hide",
-      "motive": "Knows exactly what it does and hides it in plain sight, as a prop.",
-      "mood": "funny"
+      "motive": "they know exactly what it does and hide it in plain sight, as a prop",
+      "mood": "funny",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Cartwright family",
       "goal": "hide",
-      "motive": "Ordinary farmers who swore to a dying stranger they'd keep it safe.",
-      "mood": "bittersweet"
+      "motive": "they are ordinary farmers who swore to a dying stranger they'd keep it safe",
+      "mood": "bittersweet",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "A sea witch",
       "goal": "hide",
-      "motive": "Wants it under the waves, where the land folk can't misuse it.",
-      "mood": "wondrous"
+      "motive": "she wants it under the waves, where the land folk can't misuse it",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Glass Academy",
       "goal": "study",
-      "motive": "Scholars who'll test it to destruction to write one paper about it.",
-      "mood": "wondrous"
+      "motive": "they are scholars who'll test it to destruction to write one paper about it",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "A blind sage",
       "goal": "study",
-      "motive": "Believes it can show him the world one last time.",
-      "mood": "bittersweet"
+      "motive": "he believes it can show him the world one last time",
+      "mood": "bittersweet",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Wonderers",
       "goal": "study",
-      "motive": "A travelling circus of enthusiastic amateur scholars.",
-      "mood": "wondrous"
+      "motive": "they are a travelling circus of amateur scholars who want to see what it does",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": true
     },
     {
       "name": "A living library",
       "goal": "study",
-      "motive": "A creature made of books that wants to add its story to itself.",
-      "mood": "eerie"
+      "motive": "a creature made of books, it wants to add the object's story to itself",
+      "mood": "eerie",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Gravediggers' Guild",
       "goal": "study",
-      "motive": "Want to know why their dead have started climbing out.",
-      "mood": "grim"
+      "motive": "they want to know why their dead have started climbing out",
+      "mood": "grim",
+      "topics": [
+        "body-horror"
+      ],
+      "plural": false
     },
     {
       "name": "A curious young celestial",
       "goal": "study",
-      "motive": "Wants to understand how mortals made something gods fear.",
-      "mood": "wondrous"
+      "motive": "they want to understand how mortals made something gods fear",
+      "mood": "wondrous",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "The Mirror Masks",
       "goal": "use",
-      "motive": "A conspiracy that wants it to replace a ruler with a perfect copy.",
-      "mood": "eerie"
+      "motive": "they are a conspiracy that wants it to replace a ruler with a perfect copy",
+      "mood": "eerie",
+      "topics": [],
+      "plural": true
     },
     {
       "name": "A starving village",
       "goal": "use",
-      "motive": "Believe it will end the famine; they might be right.",
-      "mood": "grim"
+      "motive": "they believe it will end the famine, and they might be right",
+      "mood": "grim",
+      "topics": [],
+      "plural": false
     },
     {
       "name": "An exiled queen",
       "goal": "possess",
-      "motive": "Says it's part of her crown jewels, and has the paperwork.",
-      "mood": "eerie"
+      "motive": "she says it's part of her crown jewels, and has the paperwork",
+      "mood": "eerie",
+      "topics": [],
+      "plural": false
     }
   ],
   "curses": [
     {
       "name": "Beacon of greed",
-      "effect": "Anyone within 60 feet who sees it makes a Wisdom save or wants it for themselves until the next dawn.",
-      "kind": "mechanical",
+      "effect": "Coins left within 10 feet of it overnight vanish into it, and anyone who has lost coin to it can sense which way it lies.",
+      "kind": "pull",
       "severity": "major"
     },
     {
@@ -1687,17 +1883,20 @@
     {
       "name": "It's a decoy",
       "reveal": "The real one was swapped out decades ago, and the thief is still alive.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "It's alive",
       "reveal": "It is a dormant, shape-changed creature waiting to hatch.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "Split in pieces",
       "reveal": "This is one of three parts; alone, it does the exact opposite of its legend.",
       "mood": "wondrous",
+      "topics": [],
       "sets": {
         "pieces": 3
       }
@@ -1706,6 +1905,7 @@
       "name": "The villain is right",
       "reveal": "Using or destroying it the way the party's patron wants will cause a disaster.",
       "mood": "grim",
+      "topics": [],
       "needs": {
         "seekerGoal": [
           "destroy",
@@ -1716,27 +1916,32 @@
     {
       "name": "It chose someone",
       "reveal": "It bonds for good to one character present (rolled), and can't be handed over; the player decides how they respond.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Ticking clock",
       "reveal": "It has a built-in countdown that speeds up every time magic is cast near it.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Moral trap",
       "reveal": "Activating it takes the sacrifice of an innocent soul, or a willing hero.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Wrong world",
       "reveal": "The vault it opens isn't in this world; it's on another plane.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Sentient and opinionated",
       "reveal": "It wakes, speaks, and refuses to work unless convinced.",
       "mood": "funny",
+      "topics": [],
       "sets": {
         "sentient": true
       }
@@ -1744,57 +1949,68 @@
     {
       "name": "Self-destructing",
       "reveal": "Once used, it explodes, and the party is at ground zero.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Patron betrayal",
       "reveal": "The quest-giver leads the very faction they warned the party about.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Parasitic",
       "reveal": "It isn't a tool; it's a seed that feeds on conflict and grows stronger.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "Reverse effect",
       "reveal": "Instead of locking the monster away, using it summons it.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Price on every head",
       "reveal": "Every major realm declares the bearer an enemy of the state at once.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Time-locked",
       "reveal": "It can only be opened or used during an eclipse; the next one is 1d4 weeks away.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Shared custody",
       "reveal": "Two rival factions must work together to use it safely.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Hollow inside",
       "reveal": "The object is worthless; the secret is written inside its lining.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Monster magnet",
       "reveal": "Every time it is moved, a random monster appears in the room.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Already activated",
       "reveal": "Its ritual began the moment the party picked it up.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "Nothing special",
       "reveal": "It has no magic at all; its power comes from everyone believing it does.",
       "mood": "bittersweet",
+      "topics": [],
       "sets": {
         "curseBelievedOnly": true
       }
@@ -1802,87 +2018,106 @@
     {
       "name": "Watched",
       "reveal": "Someone has been seeing through it all along, and has heard every plan made near it.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "Copied",
       "reveal": "Each time it's used, a perfect duplicate appears somewhere in the world.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "Hungry",
       "reveal": "It has been eating its bearers' shadows, a little at a time.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "Maker inside",
       "reveal": "Its maker died the day it was finished, and is bound inside it.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "From after",
       "reveal": "It came back from the future, and the future it came from is a ruin.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "It is the prison",
       "reveal": "It isn't the key to a prison; it is one, and something is still inside.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": []
     },
     {
       "name": "The guardian was its bearer",
       "reveal": "The monster guarding it was once its owner, changed by it.",
-      "mood": "eerie"
+      "mood": "eerie",
+      "topics": [
+        "body-horror"
+      ]
     },
     {
       "name": "Older than gods",
       "reveal": "It predates the gods; they found it, they didn't make it.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "It's a seed",
       "reveal": "Planted, it grows into something far greater than itself.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Only a signpost",
       "reveal": "Its real worth is that it points to something much bigger.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Wrong sky",
       "reveal": "It works perfectly, just not here: it was made for another world's stars.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Message for the finder",
       "reveal": "It carries a message from its maker, meant for whoever finally holds it.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "It has kin",
       "reveal": "Others like it exist, and they answer when it calls.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Living vault",
       "reveal": "A tiny realm lies inside it, with people living there.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Spare part",
       "reveal": "It's the missing piece of a vast engine that is still running somewhere.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "Every story true",
       "reveal": "Every legend about it is true, even the ones that contradict each other.",
-      "mood": "wondrous"
+      "mood": "wondrous",
+      "topics": []
     },
     {
       "name": "The scholars were right",
       "reveal": "Studying it, not using it, is the only way to stop what's coming.",
       "mood": "wondrous",
+      "topics": [],
       "needs": {
         "seekerGoal": [
           "study"
@@ -1892,37 +2127,44 @@
     {
       "name": "It started the war",
       "reveal": "The conflict around it began because someone used it once before.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Bait",
       "reveal": "Someone planted its legend to lure heroes into a trap.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "The cure is worse",
       "reveal": "It does what it promises, at a cost in lives no one has counted.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Marked as prey",
       "reveal": "Whoever holds it is marked as quarry by something ancient.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Blood-bound",
       "reveal": "It works only for the bloodline that made it, and one of that blood is a seeker.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "No clean end",
       "reveal": "Every way of ending it harms someone innocent.",
-      "mood": "grim"
+      "mood": "grim",
+      "topics": []
     },
     {
       "name": "Two halves",
       "reveal": "This is half of it; the other half is already with a seeker.",
       "mood": "bittersweet",
+      "topics": [],
       "sets": {
         "pieces": 2
       }
@@ -1931,6 +2173,7 @@
       "name": "The thief was right",
       "reveal": "The seeker who wants to sell it would put it in the safest hands of all.",
       "mood": "bittersweet",
+      "topics": [],
       "needs": {
         "seekerGoal": [
           "sell"
@@ -1940,72 +2183,86 @@
     {
       "name": "It wants to rest",
       "reveal": "It is tired, and only asks to be put down for good.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Love token",
       "reveal": "It was made as a gift, and its power is a love that outlived both lovers.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Last of a people",
       "reveal": "It's the last of a vanished people, who became an object to survive.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "A goodbye",
       "reveal": "The quest-giver needs it only to say goodbye to someone.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Promised away",
       "reveal": "It was promised to someone long ago, and they're still waiting.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Given away once",
       "reveal": "The seeker hunting it hardest once gave it away freely, and regrets it.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Small purpose",
       "reveal": "All its power was made for one small, kind task, and it's still trying to do it.",
-      "mood": "bittersweet"
+      "mood": "bittersweet",
+      "topics": []
     },
     {
       "name": "Better fake",
       "reveal": "It's a forgery, and it works better than the original ever did.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Under warranty",
       "reveal": "Its maker sold it with a guarantee, and the shop is still open.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Upside down",
       "reveal": "Everyone has been using it the wrong way up for centuries.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Local god",
       "reveal": "A whole town worships it as a god, and it enjoys this very much.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Lost property",
       "reveal": "Its real owner just wants it back, and offers a modest reward.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Overdue",
       "reveal": "It was borrowed from a library, and the late fees are now legendary.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     },
     {
       "name": "Running commentary",
       "reveal": "It wakes up and remarks on every decision made near it.",
       "mood": "funny",
+      "topics": [],
       "sets": {
         "sentient": true
       }
@@ -2013,7 +2270,8 @@
     {
       "name": "Sold to everyone",
       "reveal": "A con artist has been selling copies of it, and every seeker bought one.",
-      "mood": "funny"
+      "mood": "funny",
+      "topics": []
     }
   ],
   "legendCount": "1d2+1",
@@ -2175,6 +2433,7 @@
     {
       "domain": "Seeing far",
       "mood": "eerie",
+      "topics": [],
       "minor": {
         "spell": "Clairvoyance"
       },
@@ -2191,6 +2450,7 @@
     {
       "domain": "Knowing the past",
       "mood": "eerie",
+      "topics": [],
       "minor": {
         "spell": "Speak with Dead"
       },
@@ -2207,6 +2467,7 @@
     {
       "domain": "Warding",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "spell": "Shield"
       },
@@ -2223,6 +2484,7 @@
     {
       "domain": "Passage",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "spell": "Misty Step"
       },
@@ -2239,6 +2501,7 @@
     {
       "domain": "Command",
       "mood": "grim",
+      "topics": [],
       "minor": {
         "spell": "Charm Person"
       },
@@ -2255,6 +2518,7 @@
     {
       "domain": "Binding",
       "mood": "grim",
+      "topics": [],
       "minor": {
         "spell": "Hold Person"
       },
@@ -2271,6 +2535,7 @@
     {
       "domain": "Mending",
       "mood": "bittersweet",
+      "topics": [],
       "minor": {
         "spell": "Cure Wounds"
       },
@@ -2287,6 +2552,7 @@
     {
       "domain": "Return from death",
       "mood": "bittersweet",
+      "topics": [],
       "minor": {
         "spell": "Revivify"
       },
@@ -2303,6 +2569,7 @@
     {
       "domain": "Fire and storm",
       "mood": "grim",
+      "topics": [],
       "minor": {
         "spell": "Fireball"
       },
@@ -2319,6 +2586,7 @@
     {
       "domain": "Weather and sea",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "spell": "Gust of Wind"
       },
@@ -2335,6 +2603,7 @@
     {
       "domain": "Earth and stone",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "spell": "Shatter"
       },
@@ -2351,6 +2620,7 @@
     {
       "domain": "The dead",
       "mood": "grim",
+      "topics": [],
       "minor": {
         "spell": "Animate Dead"
       },
@@ -2367,6 +2637,7 @@
     {
       "domain": "Shape",
       "mood": "funny",
+      "topics": [],
       "minor": {
         "text": "Change its bearer's face and voice for an hour"
       },
@@ -2383,6 +2654,7 @@
     {
       "domain": "Illusion",
       "mood": "eerie",
+      "topics": [],
       "minor": {
         "spell": "Major Image"
       },
@@ -2399,6 +2671,7 @@
     {
       "domain": "Hiding",
       "mood": "eerie",
+      "topics": [],
       "minor": {
         "spell": "Invisibility"
       },
@@ -2415,6 +2688,7 @@
     {
       "domain": "Summoning",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "spell": "Find Familiar"
       },
@@ -2431,6 +2705,7 @@
     {
       "domain": "Rewriting a fact",
       "mood": "eerie",
+      "topics": [],
       "minor": {
         "text": "Once, make one creature forget one specific thing it saw"
       },
@@ -2447,6 +2722,7 @@
     {
       "domain": "Owning by right",
       "mood": "grim",
+      "topics": [],
       "minor": {
         "text": "Doors its bearer has a key-right to open for them"
       },
@@ -2463,6 +2739,7 @@
     {
       "domain": "Mastery of one kind",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "text": "Beasts of one kind won't attack its bearer first"
       },
@@ -2479,6 +2756,7 @@
     {
       "domain": "Bending time",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "text": "Once per day, reroll a d20 after seeing the result"
       },
@@ -2495,6 +2773,7 @@
     {
       "domain": "Dawnlight",
       "mood": "bittersweet",
+      "topics": [],
       "minor": {
         "spell": "Daylight"
       },
@@ -2511,6 +2790,7 @@
     {
       "domain": "Holding a place",
       "mood": "bittersweet",
+      "topics": [],
       "minor": {
         "spell": "Arcane Lock"
       },
@@ -2521,12 +2801,13 @@
         "spell": "Guards and Wards"
       },
       "mythic": {
-        "text": "Once, raise a stone keep from bare ground overnight."
+        "text": "Once, raise a stone keep from bare ground overnight"
       }
     },
     {
       "domain": "Green growth",
       "mood": "bittersweet",
+      "topics": [],
       "minor": {
         "spell": "Plant Growth"
       },
@@ -2537,12 +2818,13 @@
         "spell": "Transport via Plants"
       },
       "mythic": {
-        "text": "Once, grow a living forest across a valley in a single night."
+        "text": "Once, grow a living forest across a valley in a single night"
       }
     },
     {
       "domain": "Talking to everything",
       "mood": "funny",
+      "topics": [],
       "minor": {
         "spell": "Speak with Animals"
       },
@@ -2553,12 +2835,13 @@
         "spell": "Commune"
       },
       "mythic": {
-        "text": "For a day, stones, doors and rivers answer your questions honestly."
+        "text": "For a day, stones, doors and rivers answer its bearer's questions honestly"
       }
     },
     {
       "domain": "Plenty",
       "mood": "funny",
+      "topics": [],
       "minor": {
         "spell": "Goodberry"
       },
@@ -2569,12 +2852,13 @@
         "spell": "Heroes' Feast"
       },
       "mythic": {
-        "text": "Once, no one in a kingdom goes hungry for a year."
+        "text": "Once, no one in a kingdom goes hungry for a year"
       }
     },
     {
       "domain": "Wind",
       "mood": "funny",
+      "topics": [],
       "minor": {
         "spell": "Feather Fall"
       },
@@ -2585,12 +2869,15 @@
         "spell": "Wind Walk"
       },
       "mythic": {
-        "text": "Once, lift a castle into the sky for a day."
+        "text": "Once, lift a castle into the sky for a day"
       }
     },
     {
       "domain": "Rot",
       "mood": "grim",
+      "topics": [
+        "animal-harm"
+      ],
       "minor": {
         "spell": "Blindness/Deafness"
       },
@@ -2601,12 +2888,13 @@
         "spell": "Harm"
       },
       "mythic": {
-        "text": "Once, wither every crop and herd across a province in a single night."
+        "text": "Once, wither every crop and herd across a province in a single night"
       }
     },
     {
       "domain": "Dread",
       "mood": "grim",
+      "topics": [],
       "minor": {
         "spell": "Fear"
       },
@@ -2617,12 +2905,13 @@
         "spell": "Eyebite"
       },
       "mythic": {
-        "text": "Once, an army that sees you breaks and flees, and won't return for a season."
+        "text": "Once, an army that sees its bearer breaks and flees, and won't return for a season"
       }
     },
     {
       "domain": "Beasts",
       "mood": "wondrous",
+      "topics": [],
       "minor": {
         "spell": "Animal Friendship"
       },
@@ -2639,6 +2928,7 @@
     {
       "domain": "Minds",
       "mood": "eerie",
+      "topics": [],
       "minor": {
         "spell": "Detect Thoughts"
       },
@@ -2773,242 +3063,302 @@
       "scale": "personal"
     },
     {
+      "name": "A sailor's sea chest",
       "place": "Wrapped in an unwashed shirt in a sailor's sea chest",
       "scale": "personal"
     },
     {
+      "name": "A stray dog's collar",
       "place": "Hanging from the collar of a stray dog that wandered into town last week",
       "scale": "personal"
     },
     {
+      "name": "A jailed smuggler's stomach",
       "place": "Swallowed by a smuggler who is now sitting in a cell",
       "scale": "personal"
     },
     {
+      "name": "A beggar's alms bowl",
       "place": "In a beggar's alms bowl, mistaken for a coin",
       "scale": "personal"
     },
     {
+      "name": "A bride's 'something old'",
       "place": "Worn by a bride on her wedding day as her 'something old'",
       "scale": "personal"
     },
     {
+      "name": "A disguised diplomat's luggage",
       "place": "In the luggage of a diplomat travelling under a false name",
       "scale": "personal"
     },
     {
+      "name": "A hanged man's boot",
       "place": "Tucked into a dead man's boot at a roadside gallows",
       "scale": "personal"
     },
     {
+      "name": "A retired adventurer's mantel",
       "place": "Kept by a retired adventurer who swears it's a fake",
       "scale": "personal"
     },
     {
+      "name": "A statue's stone hand",
       "place": "Clutched in the hand of a statue that used to be a person",
       "scale": "personal"
     },
     {
+      "name": "A hermit's soup pot",
       "place": "In a hermit's soup pot, used as a weight for the lid",
       "scale": "personal"
     },
     {
+      "name": "A seeker's own baggage",
       "place": "Carried, unknowingly, by one of the seekers",
       "scale": "personal"
     },
     {
+      "name": "A scarecrow's hat",
       "place": "Pinned to a scarecrow's hat in a farmer's field",
       "scale": "personal"
     },
     {
+      "name": "The temple bell tower",
       "place": "Hung as the clapper in a temple's bell tower",
       "scale": "local"
     },
     {
+      "name": "The bathhouse's hottest pool",
       "place": "Set into the floor of a bathhouse's hottest pool",
       "scale": "local"
     },
     {
+      "name": "Under a burned theatre's stage",
       "place": "Under the stage of a theatre that closed after a fire",
       "scale": "local"
     },
     {
+      "name": "A forty-year cheese wheel",
       "place": "Sealed inside a wheel of cheese aging for forty years",
       "scale": "local"
     },
     {
+      "name": "A cult altar behind a bakery",
       "place": "On the altar of a cult that meets in a bakery's back room",
       "scale": "local"
     },
     {
+      "name": "A bank vault, before the robbery",
       "place": "In the vault of a bank that someone plans to rob this week",
       "scale": "local"
     },
     {
+      "name": "An orphanage hiding place",
       "place": "Hidden in an orphanage by a matron who died last winter",
       "scale": "local"
     },
     {
+      "name": "The village's oldest tree",
       "place": "Grown into the trunk of a village's oldest tree",
       "scale": "local"
     },
     {
+      "name": "A sewer nest of shiny things",
       "place": "In a sewer nest of something that collects shiny things",
       "scale": "local"
     },
     {
+      "name": "A wreck off the cliff coast",
       "place": "In a wreck off a cliff coast, guarded by its drowned crew",
       "scale": "regional"
     },
     {
+      "name": "A mad noble's hedge maze",
       "place": "At the centre of a hedge maze on a mad noble's estate",
       "scale": "regional"
     },
     {
+      "name": "A wandering mercenary strongbox",
       "place": "In the strongbox of a mercenary company that moves camp every month",
       "scale": "regional"
     },
     {
+      "name": "A battlefield of ten thousand dead",
       "place": "Buried somewhere on a battlefield among ten thousand dead",
       "scale": "regional"
     },
     {
+      "name": "The desert caravan race prize",
       "place": "Offered as the prize of a yearly desert caravan race",
       "scale": "regional"
     },
     {
+      "name": "The library of the dead",
       "place": "In a library that only lends to the dead",
       "scale": "regional"
     },
     {
+      "name": "A giant's coat button",
       "place": "Sewn onto a giant's coat as a button",
       "scale": "regional"
     },
     {
+      "name": "A walking swamp witch's hut",
       "place": "In a swamp witch's hut, which walks",
       "scale": "regional"
     },
     {
+      "name": "The top of a lonely lighthouse",
       "place": "Atop a lighthouse whose keeper hasn't come down in years",
       "scale": "regional"
     },
     {
+      "name": "The tallest mountain's summit",
       "place": "Frozen into a dead climber's hand at the top of the tallest mountain",
       "scale": "world"
     },
     {
+      "name": "The deepest ocean trench",
       "place": "At the bottom of the deepest ocean trench",
       "scale": "world"
     },
     {
+      "name": "The eye of the endless hurricane",
       "place": "In the eye of a hurricane that has never stopped turning",
       "scale": "world"
     },
     {
+      "name": "The city on a turtle's back",
       "place": "In a city built on the back of a giant turtle",
       "scale": "world"
     },
     {
+      "name": "A drifting flying island",
       "place": "On a flying island that drifts wherever the wind goes",
       "scale": "world"
     },
     {
+      "name": "An empire buried under sand",
       "place": "In the ruins of an empire buried under a desert",
       "scale": "world"
     },
     {
+      "name": "The slow-time forest",
       "place": "In a forest where time runs ten times slower",
       "scale": "world"
     },
     {
+      "name": "A ledge inside a volcano",
       "place": "On a ledge inside a volcano, just above the lava",
       "scale": "world"
     },
     {
+      "name": "Caverns under three kingdoms",
       "place": "In a cavern network running beneath three kingdoms",
       "scale": "world"
     },
     {
+      "name": "A fast-drifting iceberg",
       "place": "On an iceberg drifting south faster than any current",
       "scale": "world"
     },
     {
+      "name": "A petrified titan's chest",
       "place": "In the chest of a petrified titan lying across a valley",
       "scale": "world"
     },
     {
+      "name": "The moon's reflection on a lake",
       "place": "Inside the moon's reflection on a lake that never ripples",
       "scale": "world"
     },
     {
+      "name": "The wandering nomad city",
       "place": "In a nomad city that never camps in the same place twice",
       "scale": "world"
     },
     {
+      "name": "A sea vault that drains once a century",
       "place": "In a sea vault that drains only once a century",
       "scale": "world"
     },
     {
+      "name": "A ledge in a bottomless pit",
       "place": "On a ledge halfway down a pit that has no bottom",
       "scale": "world"
     },
     {
+      "name": "The library of one book",
       "place": "In a library on another plane where every book is the same book",
       "scale": "planar"
     },
     {
+      "name": "A town-sized raft on an endless sea",
       "place": "On a plane of endless sea, aboard a raft the size of a town",
       "scale": "planar"
     },
     {
+      "name": "A glass palace on the plane of light",
       "place": "In a palace of glass on a plane of pure light",
       "scale": "planar"
     },
     {
+      "name": "A dream thousands share",
       "place": "Inside a dream that thousands of sleepers share",
       "scale": "planar"
     },
     {
+      "name": "The dusk market between worlds",
       "place": "In a market at a crossroads between worlds, open only at dusk",
       "scale": "planar"
     },
     {
+      "name": "The ferryman's fee",
       "place": "In a land of the dead, held by a ferryman as his fee",
       "scale": "planar"
     },
     {
+      "name": "A pocket world in a painting",
       "place": "In a pocket world inside a painting",
       "scale": "planar"
     },
     {
+      "name": "A forge-city on the plane of fire",
       "place": "In a forge-city on the plane of fire, ruled by fire spirits",
       "scale": "planar"
     },
     {
+      "name": "A frozen hell's prison keystone",
       "place": "In a frozen hell, as the keystone of a demon's prison",
       "scale": "planar"
     },
     {
+      "name": "The gods' overgrown garden",
       "place": "In an overgrown garden where the gods once rested",
       "scale": "planar"
     },
     {
+      "name": "A prison plane for one creature",
       "place": "In a prison plane built to hold a single creature",
       "scale": "planar"
     },
     {
+      "name": "The tower in every world",
       "place": "On the top floor of a tower that stands in every world at once",
       "scale": "planar"
     },
     {
+      "name": "The world behind the mirrors",
       "place": "In the mirror world behind every mirror",
       "scale": "planar"
     },
     {
+      "name": "The shore of a sea of memories",
       "place": "On the shore of a sea made of memories",
       "scale": "planar"
     },
     {
+      "name": "A city drifting between planes",
       "place": "In a ruined city drifting through the void between planes",
       "scale": "planar"
     }

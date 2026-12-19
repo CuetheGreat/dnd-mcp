@@ -12,6 +12,7 @@ import {
   rollWeaponMasteries,
   classFeatureProgressionsAtLevel,
   resolveLevelUp,
+  levelUpTo,
   resolveHitDieSize,
   seedClassResource,
   type BuildCharacterOptions,
@@ -1057,3 +1058,26 @@ describe("rollWeaponMasteries", () => {
     assert.deepEqual(rollWeaponMasteries(rolledCharacter("Wizard")), [])
   })
 })
+
+describe("levelUpTo (create_character_from_srd's level)", () => {
+  const feats = [{ level: 4, featChoice: "Ability Score Improvement", abilityScoreIncrease: { str: 2 } }];
+
+  test("a level-5 Fighter is the same sheet as level 1 plus four level-ups with the same choices", () => {
+    const direct = new Character(buildCharacterFromSRD(baseOptions));
+    levelUpTo(direct, 5, { subclass: "Champion", feats });
+    const stepwise = new Character(buildCharacterFromSRD(baseOptions));
+    for (let level = 2; level <= 5; level++) {
+      resolveLevelUp(stepwise, { roll: false, ...(level === 3 ? { subclass: "Champion" } : {}), ...(level === 4 ? { featChoice: "Ability Score Improvement", abilityScoreIncrease: { str: 2 } } : {}) });
+    }
+    assert.equal(direct.level, 5);
+    assert.deepEqual(direct.toJSON(), stepwise.toJSON());
+  });
+
+  test("names every open choice instead of guessing, before changing the sheet", () => {
+    const character = new Character(buildCharacterFromSRD(baseOptions));
+    assert.throws(() => levelUpTo(character, 6), (e: Error) => /subclass \(level 3\): one of .*Champion/.test(e.message) && /level 4/.test(e.message) && /level 6/.test(e.message));
+    assert.equal(character.level, 1);
+    assert.throws(() => levelUpTo(character, 2, { subclass: "Champion" }), /takes one at level 3/);
+    assert.throws(() => levelUpTo(character, 5, { subclass: "Champion", feats: [...feats, { level: 5, featChoice: "Alert" }] }), /level 5 grants no feat choice/);
+  });
+});

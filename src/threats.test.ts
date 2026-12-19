@@ -1,10 +1,12 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Campaign, campaignBrief, type Quest } from "./campaign.js";
+import { Campaign, campaignBrief, wanderersFor, type Quest } from "./campaign.js";
 import { loadCampaignSeed, villainArc } from "./campaignSeed.js";
 import type { Rng } from "./dice.js";
 import { findBBEG } from "./lore.js";
-import { advanceThreats, runEncounterCheck } from "./threats.js";
+import { newClock } from "./encounterClock.js";
+import { assertWanderers, fitsWanderers, rollEncounter } from "./randomTables.js";
+import { SPACING_LATE, advanceThreats, runEncounterCheck, waitsForLevel } from "./threats.js";
 
 // High enough that no stage gate is shut, unless a test says otherwise.
 const party = [20];
@@ -64,8 +66,8 @@ describe("advanceThreats", () => {
     const quest = campaign.quests[0];
     const before = structuredClone(campaign.toJSON());
     const result = advanceThreats(campaign, [1], () => 0);
-    assert.equal(result!.kind, "signs");
-    assert.equal(result!.kind === "signs" && result!.waitsForLevel, 2);
+    assert.equal(result!.kind, "gathering");
+    assert.equal(result!.kind === "gathering" && result!.waitsForLevel, 2);
     assert.equal(result!.text, quest.escalationStages![1]);
     assert.equal(quest.signsShown, 1);
     before.quests[0].signsShown = 1;
@@ -77,13 +79,13 @@ describe("advanceThreats", () => {
   test("a shut gate gives at most 2 signs per stage, then the thread is quiet", () => {
     const campaign = new Campaign({ name: "Gated", quests: [threat("Villain", { levelRange: [1, 5] })] });
     const results = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0));
-    assert.equal(results.filter(r => r?.kind === "signs").length, 2);
+    assert.equal(results.filter(r => r?.kind === "gathering").length, 2);
     assert.ok(results.slice(2).every(r => r === undefined));
   });
 
   test("a linked MacGuffin is foreshadowed too, not only its villain", () => {
     const campaign = new Campaign({ name: "Linked", quests: [threat("Villain", { levelRange: [1, 5] }), threat("The Box", { levelRange: [1, 5], partOf: "Villain" })] });
-    const signs = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0)).filter(r => r?.kind === "signs").map(r => r!.quest);
+    const signs = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0)).filter(r => r?.kind === "gathering").map(r => r!.quest);
     assert.deepEqual(signs, ["Villain", "The Box", "Villain", "The Box"]);
   });
 
@@ -101,7 +103,7 @@ describe("advanceThreats", () => {
     const campaign = new Campaign({ name: "Box", quests: [threat("The Box", { progress: { marked: 0, needed: 4 }, villain: "A seeker", escalationStages: ["a", "b", "c", "d", "e"] })] });
     assert.equal(campaign.quests[0].kind, "mcguffin");
     const result = advanceThreats(campaign, [5], () => 0);
-    assert.equal(result!.kind === "signs" && result!.waitsForLevel, 6);
+    assert.equal(result!.kind === "gathering" && result!.waitsForLevel, 6);
     assert.equal(advanceThreats(campaign, [6], () => 0)!.kind, "escalation");
   });
 
@@ -113,6 +115,7 @@ describe("advanceThreats", () => {
 
   test("with the villain beaten, a successor threat joins the campaign", () => {
     const campaign = seeded();
+    campaign.setMcGuffinChance(0);
     campaign.updateQuest(campaign.quests[0].name, { status: "completed" });
     assert.equal(campaignBrief(campaign, []).activeThreats, 0);
     const result = advanceThreats(campaign, party, () => 0.3);
@@ -290,5 +293,118 @@ describe("heirs and successors", () => {
     const arc = villainArc(bbeg, [{ name: fallen, description: "", disposition: "hostile", lastSeen: "Slain by the party at the mill." }]);
     assert.ok(!arc.npcs.some(n => n.name === fallen));
     assert.deepEqual(arc.npcs.filter(n => n.name !== bbeg.name).map(n => n.name), others);
+  });
+});
+
+describe("pacing: the gate shows, and threats are spaced and capped per session", () => {
+  test("the brief says when a gated threat's next stage opens", () => {
+    const campaign = seeded("silence-from-karth-molun");
+    const quest = campaign.quests[0];
+    const brief = campaignBrief(campaign, [], 5, q => waitsForLevel(q, 1));
+    assert.match(brief.activeQuests[0].escalation!, /^1\/\d+: .* \(next stage at level 7\)$/);
+    // Ungated (a high party), or no party to read: no note.
+    assert.doesNotMatch(campaignBrief(campaign, [], 5, q => waitsForLevel(q, 20)).activeQuests[0].escalation!, /next stage/);
+    assert.equal(waitsForLevel(quest, 1), 7);
+  });
+
+  test("an escalation says when the stage after it opens", () => {
+    const campaign = new Campaign({ name: "Gate Reply", quests: [threat("Gated", { levelRange: [1, 9] })] });
+    const result = advanceThreats(campaign, [3], () => 0)!;
+    assert.equal(result.kind, "escalation");
+    assert.equal(result.kind === "escalation" && result.waitsForLevel, 5);
+  });
+
+  test("levelled from 1 to 12 at once, no threat moves twice in a session or within the spacing", () => {
+    const campaign = seeded("silence-from-karth-molun");
+    campaign.addQuest(threat("Second Front", { levelRange: [1, 12] }));
+    const rng = seededRng(7);
+    const moves: { quest: string; check: number; session: number }[] = [];
+    let session = 0;
+    for (let check = 1; check <= 120; check++) {
+      campaign.encounterClock = { ...(campaign.encounterClock ?? newClock()), checks: check };
+      const result = advanceThreats(campaign, [12], rng);
+      if (result?.kind === "escalation" || result?.kind === "climax") moves.push({ quest: result.quest, check, session });
+      if (check % 6 === 0) {
+        campaign.closeSession(`Session ${session}`);
+        session++;
+      }
+    }
+    assert.ok(moves.length >= 4, "threats still move");
+    for (const name of new Set(moves.map(m => m.quest))) {
+      const mine = moves.filter(m => m.quest === name);
+      for (let i = 1; i < mine.length; i++) {
+        assert.notEqual(mine[i].session, mine[i - 1].session, `${name} moved twice in session ${mine[i].session}`);
+        assert.ok(mine[i].check - mine[i - 1].check > SPACING_LATE, `${name} moved within the spacing`);
+      }
+    }
+  });
+
+  test("with the spacing and cap off, a threat may move on consecutive checks (the simulation's switch)", () => {
+    const campaign = new Campaign({ name: "No Brakes", quests: [threat("Fast")] });
+    const off = { gate: true, spacing: false, sessionCap: false };
+    assert.equal(advanceThreats(campaign, [20], () => 0, {}, off)!.kind, "escalation");
+    assert.equal(advanceThreats(campaign, [20], () => 0, {}, off)!.kind, "escalation");
+    assert.equal(advanceThreats(campaign, [20], () => 0)!.kind, "gathering");
+  });
+});
+
+describe("wanderers", () => {
+  test("a seeded campaign's wandering fights stay within its wanderers", () => {
+    const campaign = seeded("silence-from-karth-molun");
+    const wanderers = campaign.wanderers!;
+    assert.ok(wanderers.length > 0);
+    const rng = seededRng(11);
+    let fights = 0;
+    for (let i = 0; i < 1000 && fights < 100; i++) {
+      const check = runEncounterCheck(campaign, [5], {}, rng);
+      if (check.outcome === "fight") {
+        fights++;
+        assert.ok(fitsWanderers({ name: check.encounter!.monster, type: check.encounter!.type }, wanderers), `${check.encounter!.monster} (${check.encounter!.type})`);
+      }
+    }
+    assert.equal(fights, 100);
+  });
+
+  test("a location's wanderers win over the campaign's, a type wins over both, and an unknown location is refused", () => {
+    const campaign = new Campaign({
+      name: "Places", wanderers: ["beast"],
+      locations: [{ name: "The Crypt", description: "Cold.", wanderers: ["undead"] }, { name: "Plain Field", description: "Open." }],
+    });
+    assert.deepEqual(wanderersFor(campaign, "the crypt"), ["undead"]);
+    assert.deepEqual(wanderersFor(campaign, "Plain Field"), ["beast"]);
+    assert.deepEqual(wanderersFor(campaign), ["beast"]);
+    assert.throws(() => wanderersFor(campaign, "Nowhere"), /isn't in the campaign/);
+    const rng = seededRng(3);
+    for (let i = 0; i < 20; i++) {
+      assert.equal(rollEncounter([3], { wanderers: ["undead"] }, rng).type, "undead");
+      assert.equal(rollEncounter([3], { wanderers: ["undead"], type: "beast" }, rng).type, "beast");
+    }
+  });
+
+  test("a pinned story creature joins the pool, and wanderers that fit no fight fall back to anything", () => {
+    const rng = seededRng(5);
+    const pinned = Array.from({ length: 30 }, () => rollEncounter([5], { wanderers: ["monster:Troll"] }, rng).monster);
+    assert.ok(pinned.includes("Troll"));
+    // A lone level-1 hero can't face any Tarrasque group: the roll still succeeds, from any type.
+    assert.ok(rollEncounter([1], { wanderers: ["monster:Tarrasque"] }, rng).monster);
+    assert.doesNotThrow(() => assertWanderers(["undead", "swarm of Tiny beasts", "monster:Troll"]));
+    assert.throws(() => assertWanderers(["undeed", "monster:Trolll"]), /Unknown wanderers "undeed", "monster:Trolll"/);
+  });
+
+  test("an old save without wanderers rolls from any type", () => {
+    const campaign = Campaign.fromJSON(JSON.parse(JSON.stringify({ name: "Old Save" })));
+    assert.equal(campaign.wanderers, undefined);
+    assert.equal(wanderersFor(campaign), undefined);
+    const types = new Set(Array.from({ length: 60 }, (_, i) => rollEncounter([5], {}, seededRng(i)).type));
+    assert.ok(types.size > 3);
+  });
+});
+
+describe("lines and veils on encounter checks", () => {
+  test("every check of a campaign with limits carries them as constraints; one without, none", () => {
+    const campaign = seeded();
+    assert.equal(runEncounterCheck(campaign, [5], {}, seededRng(1)).constraints, undefined);
+    campaign.setStakes({ lines: ["spiders"], veils: ["no talking animals"] });
+    for (let i = 0; i < 10; i++) assert.deepEqual(runEncounterCheck(campaign, [5], {}, seededRng(i)).constraints, campaign.linesAndVeils);
   });
 });

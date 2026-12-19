@@ -16,11 +16,13 @@ import {
   seedComplications,
   seedVillains,
   findSeed,
+  findSeedPreview,
   levelRangeForCR,
   villainArc,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
 import { loreFind } from "./catalog.js";
+import { assertWanderers } from "./randomTables.js";
 import { mcguffinTables } from "./mcguffin.js";
 import { findBBEG, findQuestHook, listBBEGs, listLocations, listNPCs, listQuestHooks } from "./lore.js";
 
@@ -32,8 +34,8 @@ interface RawSeed {
   currentSummary: string;
   startingLocations: string[];
   bbeg: string;
-  pcHook: string;
-  incitingIncident: string;
+  pcHooks: string[];
+  incitingIncidents: string[];
   settingSecrets: { text: string; clues: string[] }[];
   tone: string;
   openingLeads: string[];
@@ -110,7 +112,7 @@ describe("loadCampaignSeed", () => {
     const raw = rawSeeds().find(s => s.id === "blackthorns-secret")!;
     const notes = loadCampaignSeed("blackthorns-secret").quests![0].notes;
     assert.ok(notes.includes(findQuestHook(findBBEG(raw.bbeg).hook).notes!));
-    assert.ok(notes.includes(raw.pcHook));
+    assert.ok(notes.includes(raw.pcHooks[0]));
     raw.openingLeads.forEach(lead => assert.ok(notes.includes(lead), lead));
     assert.ok(notes.includes(`${raw.levelRange[0]}-${raw.levelRange[1]}`));
     assert.ok(!notes.includes("If unchecked"), "the escalation stages already hold the track");
@@ -120,7 +122,7 @@ describe("loadCampaignSeed", () => {
     const raw = rawSeeds().find(s => s.id === "blackthorns-secret")!;
     const { log } = loadCampaignSeed("blackthorns-secret");
     assert.equal(log!.length, 1);
-    for (const part of [raw.currentSummary, raw.teaser, "gothic-horror", raw.incitingIncident]) {
+    for (const part of [raw.currentSummary, raw.teaser, "gothic-horror", raw.incitingIncidents[0]]) {
       assert.ok(log![0].text.includes(part), part);
     }
     assert.ok(!Number.isNaN(Date.parse(log![0].timestamp)));
@@ -239,11 +241,12 @@ describe("seed content", () => {
   const seeds = rawSeeds();
   const words = (text: string) => new Set(text.toLowerCase().match(/[a-z]+/g) ?? []);
   // Titles and place words in villain names that a teaser may use without naming the villain.
-  const NOT_NAMES = new Set("lord lady captain magistrate duchess chancellor baroness high regent archmage archivist ringmaster magus general prelate pharaoh sultan warden whoever need unmade undying sovereign court that walks waits deep fallen mind star sleepless rootbound withering collector glass threshold iron oni bladed coin undercity".split(" "));
+  const NOT_NAMES = new Set("lord lady captain magistrate duchess chancellor baroness high regent archmage archivist ringmaster magus general prelate pharaoh sultan warden whoever need unmade undying sovereign court that walks waits deep fallen mind star sleepless rootbound withering collector glass threshold iron oni bladed coin undercity knife".split(" "));
 
-  test("every seed has a PC hook, an opening scene, at least three secrets, two or three leads and a level range", () => {
+  test("every seed has three or four PC hooks, two or three opening scenes, at least three secrets, two or three leads and a level range", () => {
     for (const seed of seeds) {
-      assert.ok(seed.pcHook?.trim() && seed.incitingIncident?.trim(), seed.id);
+      assert.ok(seed.pcHooks?.length >= 3 && seed.pcHooks.length <= 4 && seed.pcHooks.every(h => h.trim()), `${seed.id} pcHooks`);
+      assert.ok(seed.incitingIncidents?.length >= 2 && seed.incitingIncidents.length <= 3 && seed.incitingIncidents.every(i => i.trim()), `${seed.id} openings`);
       assert.ok(seed.settingSecrets?.length >= 3, `${seed.id} settingSecrets`);
       assert.ok(seed.openingLeads?.length >= 2 && seed.openingLeads.length <= 3, `${seed.id} leads`);
       const [min, max] = seed.levelRange ?? [];
@@ -252,6 +255,15 @@ describe("seed content", () => {
   });
 
   const nameWords = (name: string) => [...words(name)].filter(w => w.length >= 4 && !NOT_NAMES.has(w));
+
+  test("a seed that can roll more than one villain names none of them, or their lieutenants, in its setting secrets", () => {
+    const people = listBBEGs().flatMap(b => [b.name, ...b.minions]);
+    const hits = seeds.filter(s => seedVillains(s.id).length > 1).flatMap(s => findSeed(s.id).settingSecrets.flatMap(secret => {
+      const text = words(`${secret.text} ${secret.clues.join(" ")}`);
+      return people.filter(name => nameWords(name).some(w => text.has(w))).map(name => `${s.id}: ${name}`);
+    }));
+    assert.deepEqual(hits, []);
+  });
 
   test("a teaser never names the default villain", () => {
     const named: string[] = [];
@@ -322,14 +334,17 @@ describe("seed content", () => {
     assert.deepEqual([...counts].filter(([, n]) => n > 2), []);
   });
 
-  test("openings don't give the PC a family or friend the hook doesn't offer", () => {
-    // Seeds whose pcHook offers this relative, so the opening may name it.
-    const ALLOW: Record<string, string> = { "the-scholars-secret": "grandmother", "parallel-worlds": "friend" };
-    const hits = seeds.flatMap(s => (["incitingIncident", "currentSummary", "teaser"] as const).flatMap(field =>
-      [...s[field].matchAll(/\byour (sister|brother|mother|father|grandmother|friend)\b/gi)]
-        .filter(m => !(ALLOW[s.id] === m[1].toLowerCase() && new RegExp(`\\byour\\b.*\\b${m[1]}\\b`, "i").test(s.pcHook)))
-        .map(m => `${s.id} ${field}: ${m[0]}`)));
+  test("openings, leads and summaries give the PC no family, friend or contact, since any hook may be the one rolled", () => {
+    const hits = seeds.flatMap(s => [...s.incitingIncidents, ...s.openingLeads, s.currentSummary, s.teaser].flatMap(text =>
+      [...text.matchAll(/\byour (sister|brother|sibling|mother|father|grandmother|grandfather|aunt|uncle|niece|nephew|cousin|friend|family|mentor|contact)\b/gi)]
+        .map(m => `${s.id}: ${m[0]}`)));
     assert.deepEqual(hits, []);
+  });
+
+  test("every PC hook is an offer or a question, never a fact about the hero", () => {
+    const OFFER = /^(Perhaps|Maybe|What if)\b/;
+    const bad = seeds.flatMap(s => s.pcHooks.filter(h => !OFFER.test(h) && !h.trim().endsWith("?")).map(h => `${s.id}: ${h}`));
+    assert.deepEqual(bad, []);
   });
 
   test("seeds speak to one player, and summaries don't share an opening", () => {
@@ -365,7 +380,7 @@ describe("seed content", () => {
     for (const seed of seeds) {
       const hook = findQuestHook(findBBEG(seed.bbeg).hook);
       const hookWords = content(`${hook.name} ${hook.description} ${hook.notes ?? ""}`);
-      const seedWords = content([seed.teaser, seed.currentSummary, seed.incitingIncident, seed.pcHook, ...seed.openingLeads].join(" "));
+      const seedWords = content([seed.teaser, seed.currentSummary, ...seed.incitingIncidents, ...seed.pcHooks, ...seed.openingLeads].join(" "));
       if (![...hookWords].some(w => seedWords.has(w))) unrelated.push(`${seed.id}: ${hook.name}`);
     }
     assert.deepEqual(unrelated, []);
@@ -406,11 +421,16 @@ describe("rollBBEGForSeed / rollCampaignSeed", () => {
     assert.ok(pool.includes(rollBBEGForSeed("crown-of-eternity", Math.random, pool)));
   });
 
-  test("a seed with no villainPool rolls only its default; a pooled seed rolls only its pool", () => {
+  test("a fixedVillain seed rolls only its default, a pooled seed only its pool, and an open seed any villain of its tone that fits", () => {
     const rolls = (id: string) => new Set(Array.from({ length: 50 }, (_, i) => rollBBEGForSeed(id, () => i / 50)));
+    assert.equal(findSeed("blackthorns-secret").fixedVillain, true);
     assert.deepEqual([...rolls("blackthorns-secret")], [findSeed("blackthorns-secret").bbeg]);
     const crown = findSeed("crown-of-eternity");
     assert.deepEqual([...rolls(crown.id)].sort(), [crown.bbeg, ...crown.villainPool!].sort());
+    const festival = findSeed("festival-of-fools");
+    const fitting = listBBEGs().filter(b => b.name === festival.bbeg || bbegFitsSeed(festival, b)).map(b => b.name);
+    assert.deepEqual(seedVillains(festival.id).map(b => b.name).sort(), fitting.sort());
+    assert.ok(fitting.length > 1);
   });
 
   test("a roll brings one or two complications in the seed tone's moods, into the log and the quest notes", () => {
@@ -424,6 +444,27 @@ describe("rollBBEGForSeed / rollCampaignSeed", () => {
         assert.ok(options.log![0].text.includes(c.text) && options.quests![0].notes.includes(c.text));
       }
       assert.ok(picks.some(p => p.table === "villains"));
+    }
+  });
+
+  test("a roll picks one of the seed's hooks and opening scenes, skips recent ones, and reports both as picks", () => {
+    const raw = findSeed("blackthorns-secret");
+    const hooks = new Set<string>(), scenes = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const { options, picks } = rollCampaignSeed(raw.id, undefined, () => (i * 0.137) % 1);
+      const hook = picks.find(p => p.table === "pcHooks")!.value, scene = picks.find(p => p.table === "openings")!.value;
+      assert.ok(raw.pcHooks.includes(hook) && options.quests![0].notes.includes(hook));
+      assert.ok(raw.incitingIncidents.includes(scene) && options.log![0].text.includes(scene));
+      hooks.add(hook);
+      scenes.add(scene);
+    }
+    assert.equal(hooks.size, raw.pcHooks.length);
+    assert.equal(scenes.size, raw.incitingIncidents.length);
+    const recent = { pcHooks: raw.pcHooks.slice(1), openings: raw.incitingIncidents.slice(1) };
+    for (let i = 0; i < 5; i++) {
+      const { picks } = rollCampaignSeed(raw.id, undefined, () => i / 5, recent);
+      assert.equal(picks.find(p => p.table === "pcHooks")!.value, raw.pcHooks[0]);
+      assert.equal(picks.find(p => p.table === "openings")!.value, raw.incitingIncidents[0]);
     }
   });
 
@@ -464,4 +505,17 @@ test("findSeed tolerates typos and partial ids, as lore_find promises", () => {
   assert.equal(findSeed("generous-lord").id, "the-generous-lord");
   assert.equal(findSeed("blackthorns-secrte").id, "blackthorns-secret");
   assert.throws(() => findSeed("zzzzzzzz"), /not found/);
+});
+
+describe("seed wanderers", () => {
+  test("every seed lists real SRD monster types to wander, and its campaign carries them plus the villain circle's", () => {
+    for (const { id } of listCampaignSeeds()) {
+      const seed = findSeedPreview(id);
+      assert.ok(seed.wanderTypes?.length, `${id}: wanderTypes`);
+      assertWanderers(seed.wanderTypes!);
+      const wanderers = loadCampaignSeed(id).wanderers!;
+      for (const type of seed.wanderTypes!) assert.ok(wanderers.includes(type), `${id}: ${type}`);
+      assertWanderers(wanderers);
+    }
+  });
 });

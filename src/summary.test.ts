@@ -93,7 +93,7 @@ describe("lootAllLine", () => {
 describe("encounterCheckLine", () => {
   test("a level-gated thread reads as signs, not a new threat", () => {
     const check = { tempo: "steady", chance: 4, d20: 3, chained: false, d8: 7, outcome: "thread", clock: {} as never,
-      thread: { kind: "signs", quest: "Supply Lines", text: "Raids start covering for each other.", waitsForLevel: 2, guidance: "" } } as never
+      thread: { kind: "gathering", quest: "Supply Lines", text: "Raids start covering for each other.", waitsForLevel: 2, guidance: "" } } as never
     assert.match(encounterCheckLine(check), /d8 7: signs of a gathering threat$/)
   })
 })

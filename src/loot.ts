@@ -5,6 +5,7 @@ import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import type { Character } from "./character.js"
 import { rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
+import { keepFor, type Pick as RecentPick } from "./recentPicks.js"
 import type { EncounterDifficulty } from "./encounter.js"
 import { findEquipment, listEquipment, listMagicItems } from "./srd.js"
 import { ammunitionFor, findEquipment2024, listArmorNames2024, listEquipment2024, listMagicItems2024, listWeapons2024, magicItemUseLookup, spellsOfLevel2024, type ArmorKind, type MagicItemUse } from "./srd2024.js"
@@ -240,7 +241,7 @@ function coinsForCR(cr: number): number {
  * chance of a magic item. Beasts and swarms carry nothing; any other empty body has trinketChance of a worthless trinket. Takes the raw SRD monster (findMonster),
  * since the trimmed stat block doesn't keep armor.
  */
-export function lootCreature(raw: unknown): CreatureLoot {
+export function lootCreature(raw: unknown, recentTrinkets: string[] = []): CreatureLoot {
   const monster = raw as RawLootMonster
   const weaponsAndArmor = new Map([...listWeapons2024(), ...listArmorNames2024()].map(n => [n.toLowerCase(), n]))
   const gear = new Set<string>()
@@ -259,7 +260,9 @@ export function lootCreature(raw: unknown): CreatureLoot {
     const type = monster.type.toLowerCase()
     const { trinketChance, trinkets } = lootTables()
     if (type !== "beast" && !type.startsWith("swarm") && Math.random() < trinketChance) {
-      items.push({ name: uniformPick(trinkets, Math.random), ruleset: "2024", trinket: true })
+      // Trinkets picked lately in any campaign are skipped while others are left.
+      const fresh = trinkets.filter(t => !recentTrinkets.includes(t))
+      items.push({ name: uniformPick(fresh.length ? fresh : trinkets, Math.random), ruleset: "2024", trinket: true })
     }
     return { creature: monster.name, items, gp: 0 }
   }
@@ -269,6 +272,18 @@ export function lootCreature(raw: unknown): CreatureLoot {
     items.push(item)
   }
   return { creature: monster.name, items, gp: Math.round(coinsForCR(cr) * 100) / 100 }
+}
+
+/** The trinkets a search turned up, for recentPicks.ts to remember. */
+export function trinketPicks(items: { name: string; trinket?: true }[]): RecentPick[] {
+  const keep = keepFor(lootTables().trinkets.length)
+  return items.filter(i => i.trinket).map(i => ({ table: "trinkets", value: i.name, keep }))
+}
+
+/** A hoard's gem and art descriptions, for recentPicks.ts to remember. */
+export function valuablePicks(hoard: Pick<Hoard, "valuables">): RecentPick[] {
+  const keep = keepFor(Object.values(lootTables().hoard.valuables).flat().length)
+  return hoard.valuables.map(v => ({ table: "valuables", value: v.name.replace(/ \(\d+ gp\)$/, ""), keep }))
 }
 
 export const HOARD_SIZES = ["pocket", "stash", "hoard", "legendary"] as const
@@ -291,7 +306,7 @@ export interface Hoard {
  */
 export function generateHoard(
   partyLevel: number,
-  { size, ruleset = "2024", party = [] }: { size?: HoardSize; ruleset?: MagicItemRuleset; party?: Character[] } = {},
+  { size, ruleset = "2024", party = [], recent = [] }: { size?: HoardSize; ruleset?: MagicItemRuleset; party?: Character[]; /** Valuable descriptions picked lately in any campaign. */ recent?: string[] } = {},
   rng: Rng = Math.random,
 ): Hoard {
   if (partyLevel < 1 || partyLevel > 20) throw new Error(`partyLevel must be between 1 and 20, got ${partyLevel}.`)
@@ -304,8 +319,9 @@ export function generateHoard(
   const valuables = Array.from({ length: count(table.valuableCount[chosen]) }, () => {
     const value = uniformPick(tier.valuableValues, rng)
     const all = table.valuables[value]
-    const fresh = all.filter(d => !used.has(d))
-    const description = uniformPick(fresh.length > 0 ? fresh : all, rng)
+    // Unused in this pile and not picked lately, else unused here, else any.
+    const pool = [all.filter(d => !used.has(d) && !recent.includes(d)), all.filter(d => !used.has(d)), all].find(p => p.length)!
+    const description = uniformPick(pool, rng)
     used.add(description)
     return { name: `${description} (${value} gp)`, gp: value }
   })

@@ -73,7 +73,7 @@ describe("server smoke", () => {
       backgroundEquipmentChoice: "A",
       isPlayerCharacter: true,
     })
-    await call("add_party_member", { name: "Mira" })
+    await call("party_member", { name: "Mira" })
     assert.match(await call("character_ability_check", { name: "Mira", ability: "str", skill: "Athletics", dc: 10 }), /Mira Athletics check/)
 
     await call("start_encounter", { combatants: [{ name: "Goblin 1", monster: "Goblin", team: "enemies" }], includeParty: true })

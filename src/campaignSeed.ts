@@ -13,6 +13,7 @@ import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
 import { keepFor, type Pick, type RecentPicks } from "./recentPicks.js"
 import { mcguffinTables } from "./mcguffin.js"
 import { byMood } from "./encounterClock.js"
+import { withinLimits, type TopicLimits } from "./topics.js"
 
 export { CAMPAIGN_TONES, type CampaignTone }
 
@@ -29,20 +30,24 @@ interface CampaignSeed {
   startingLocations: string[]
   /** The LoreBBEG this seed was written around: always in the villain roll, alongside villainPool's (see seedVillains). */
   bbeg: string
-  /** Exact bbegs.json names besides the default that the seed's text also fits. Missing or empty: the default only. */
+  /** Exact bbegs.json names besides the default that the seed's text also fits. Missing: every villain of the seed's tone that fits it. */
   villainPool?: string[]
+  /** The seed's text is its default villain's own scheme: only that villain is rolled. */
+  fixedVillain?: boolean
   /** One of CAMPAIGN_TONES: picks which villains fit and which complication moods are rolled. */
   tone?: CampaignTone
-  /** Why the player's character in particular is involved: a patron, a debt, kin, a bounty. Goes into the quest notes. */
-  pcHook: string
-  /** The scene-sized event that opens session one. Goes into the first log entry. */
-  incitingIncident: string
+  /** Ways the player's character might be involved (a patron, a debt, kin, a bounty), each an offer, not a fact: one is rolled into the quest notes. */
+  pcHooks: string[]
+  /** Scene-sized events that could open session one, none assuming a hook: one is rolled into the first log entry. */
+  incitingIncidents: string[]
   /** DM-only truths about the setting, true whatever villain is rolled (a villain's own truths live on its bbegs.json entry), each with three clues. */
   settingSecrets: LoreSecret[]
   /** Two or three leads toward different places or people. Go into the quest notes. */
   openingLeads: string[]
   /** Suggested character levels for one PC, start to finish. Goes into the quest notes. */
   levelRange: [number, number]
+  /** SRD monster types that wander the setting: with the villain's and lieutenants' own types, the campaign's wanderers. */
+  wanderTypes?: string[]
   /** An optional ally the DM can field beside a solo PC; seeded as a friendly NPC. statBlock is an SRD monster index. */
   companion?: { name: string; description: string; statBlock: string; motive: string }
 }
@@ -119,10 +124,11 @@ export function bbegFitsSeed(seed: CampaignSeed, bbeg: LoreBBEG): boolean {
   return (findMonster(bbeg.statBlock) as { challenge_rating: number }).challenge_rating <= seed.levelRange[1] + 5
 }
 
-/** The villains a seed can be rolled with: its default, plus the villainPool names that fit it. */
+/** The villains a seed can be rolled with: its default, plus (unless fixedVillain) its villainPool, or without one every villain of its tone, that fits it. */
 export function seedVillains(id: string): LoreBBEG[] {
   const seed = findSeed(id)
-  return listBBEGs().filter(b => b.name === seed.bbeg || (seed.villainPool?.includes(b.name) && bbegFitsSeed(seed, b)))
+  const pooled = (b: LoreBBEG) => !seed.fixedVillain && (seed.villainPool ? seed.villainPool.includes(b.name) : true) && bbegFitsSeed(seed, b)
+  return listBBEGs().filter(b => b.name === seed.bbeg || pooled(b))
 }
 
 /** Rows whose key wasn't picked recently, or all of them if every one was. */
@@ -147,6 +153,10 @@ export interface SeedComplication {
   text: string
   /** One of the MacGuffin tables' moods, filtered by the seed's tone through moodsByTone. */
   mood: string
+  /** lore/content-topics.json ids this row touches, for lines and veils (topics.ts). */
+  topics?: string[]
+  /** Rolled though it touches a veil: narrate around it. */
+  offscreen?: true
 }
 
 let complicationRows: SeedComplication[] | undefined
@@ -155,9 +165,9 @@ export function seedComplications(): SeedComplication[] {
   return complicationRows
 }
 
-/** One or two complications in the tone's moods, skipping recent ones while others remain. */
-export function rollComplications(tone: CampaignTone | undefined, rng: Rng = Math.random, recent: string[] = []): SeedComplication[] {
-  const fitting = byMood(seedComplications(), tone ? mcguffinTables().moodsByTone[tone] : undefined)
+/** One or two complications in the tone's moods, none touching a line, skipping recent ones while others remain. */
+export function rollComplications(tone: CampaignTone | undefined, rng: Rng = Math.random, recent: string[] = [], limits?: TopicLimits): SeedComplication[] {
+  const fitting = byMood(withinLimits(seedComplications(), limits), tone ? mcguffinTables().moodsByTone[tone] : undefined)
   return pickDistinct(notRecent(fitting, c => c.name, recent), rng() < 0.5 ? 1 : 2, rng)
 }
 
@@ -170,15 +180,24 @@ export function rollCampaignSeed(
   bbegOverride?: string,
   rng: Rng = Math.random,
   recent: RecentPicks = {},
+  limits?: TopicLimits,
 ): { options: Omit<CampaignOptions, "name">; bbeg: string; complications: SeedComplication[]; picks: Pick[] } {
   const named = bbegOverride && bbegOverride.trim().toLowerCase() !== "random" ? findBBEG(bbegOverride).name : undefined
   const bbeg = named ?? rollBBEGForSeed(id, rng, recent.villains)
-  const complications = rollComplications(findSeed(id).tone, rng, recent.complications)
+  const seed = findSeed(id)
+  const complications = rollComplications(seed.tone, rng, recent.complications, limits)
+  const opening = {
+    pcHook: uniformPick(notRecent(seed.pcHooks, h => h, recent.pcHooks), rng),
+    incitingIncident: uniformPick(notRecent(seed.incitingIncidents, i => i, recent.openings), rng),
+  }
+  const all = readSeeds()
   const picks: Pick[] = [
     { table: "villains", value: bbeg, keep: keepFor(listBBEGs().length) },
     ...complications.map(c => ({ table: "complications", value: c.name, keep: keepFor(seedComplications().length) })),
+    { table: "pcHooks", value: opening.pcHook, keep: keepFor(all.flatMap(s => s.pcHooks).length) },
+    { table: "openings", value: opening.incitingIncident, keep: keepFor(all.flatMap(s => s.incitingIncidents).length) },
   ]
-  return { options: loadCampaignSeed(id, bbeg, complications), bbeg, complications, picks }
+  return { options: loadCampaignSeed(id, bbeg, complications, opening), bbeg, complications, picks }
 }
 
 /** A secret as the campaign stores it: the truth, then its clues in the form the brief strips. */
@@ -192,14 +211,18 @@ export const secretText = (s: LoreSecret) => `${s.text} Clues: ${s.clues.join(";
  * (clues appended), any rolled complications, a quest carrying the hook, the
  * PC's way in, the opening leads, level range and escalation stages, and a
  * first log entry with the premise, pitch, tone and opening scene, so they
- * survive the first update_campaign_summary.
+ * survive the first close_session summary.
  */
 export function loadCampaignSeed(
   id: string,
   bbegOverride?: string,
   complications: SeedComplication[] = [],
+  /** The rolled hook and opening scene; each defaults to the seed's first. */
+  opening: { pcHook?: string; incitingIncident?: string } = {},
 ): Omit<CampaignOptions, "name"> {
   const seed = findSeed(id)
+  const pcHook = opening.pcHook ?? seed.pcHooks[0]
+  const incitingIncident = opening.incitingIncident ?? seed.incitingIncidents[0]
   const bbeg = findBBEG(bbegOverride ?? seed.bbeg)
   const complicationText = complications.map(c => `${c.name}: ${c.text}`).join(" ")
   const arc = villainArc(bbeg)
@@ -214,7 +237,7 @@ export function loadCampaignSeed(
     notes: [
       hook.description,
       hook.notes,
-      `Why the PC (offer, don't assert): ${seed.pcHook}`,
+      `Why the PC (offer, don't assert): ${pcHook}`,
       `Opening leads:\n${numbered(seed.openingLeads)}`,
       `Suggested levels for one PC: ${minLevel}-${maxLevel}.`,
       complications.length ? `Complications: ${complicationText}` : "",
@@ -224,12 +247,23 @@ export function loadCampaignSeed(
   const premise = [
     `Campaign premise (seed ${seed.id}, tone ${seed.tone ?? "untagged"}): ${seed.currentSummary}`,
     `Pitch: ${seed.teaser}`,
-    `Opening scene (offer it; adapt it to the PC): ${seed.incitingIncident}`,
+    `Opening scene (offer it; adapt it to the PC): ${incitingIncident}`,
     ...(complications.length ? [`Complications: ${complicationText}`] : []),
   ].join("\n")
 
+  // The villain's circle walks these lands too; a lore statBlock naming no SRD monster adds nothing.
+  const circleTypes = arc.npcs.flatMap(n => {
+    try {
+      return n.statBlock ? [(findMonster(n.statBlock) as { type: string }).type.toLowerCase()] : []
+    } catch {
+      return []
+    }
+  })
+  const wanderers = [...new Set([...(seed.wanderTypes ?? []), ...circleTypes])]
+
   return {
     currentSummary: seed.currentSummary,
+    ...(wanderers.length ? { wanderers } : {}),
     quests: [quest],
     npcs: dedupeByName([...arc.npcs, ...companionNPCs]),
     locations,

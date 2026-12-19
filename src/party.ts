@@ -5,7 +5,10 @@
  * No MCP/transport imports.
  */
 
-import { isDefeatedNPC, isFriendly, type Campaign, type NPC } from "./campaign.js"
+import path from "path"
+import { fileURLToPath } from "url"
+import { readJson } from "./atomicWrite.js"
+import { XP_AWARD_PREFIX, isDefeatedNPC, isFriendly, type Campaign, type NPC, type Quest } from "./campaign.js"
 import { save as saveCampaign } from "./campaignStore.js"
 import { Character, xpThresholdForLevel, type Resource } from "./character.js"
 import { buildCharacterFromSRD, rollBuildOptions, rollLevelUps, rollWeaponMasteries, setWeaponMasteries } from "./characterBuilder.js"
@@ -13,7 +16,7 @@ import { deleteCharacter, exists, loadOrThrow, save, slugify } from "./character
 import type { Rng } from "./dice.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { villainCircles } from "./mcguffin.js"
-import { listSpecies2024 } from "./srd2024.js"
+import { listClasses2024, listSpecies2024 } from "./srd2024.js"
 import { PRESSURE_SITUATIONS, rollNPC } from "./randomTables.js"
 import { addSheetSpell, rollSpells, syncSpellSlots } from "./spellcasting.js"
 import { XP_THRESHOLDS_BY_LEVEL, type Encounter } from "./encounter.js"
@@ -200,10 +203,61 @@ export function awardXP(
   characters.forEach(persist)
 
   const logEntry = campaign
-    ? `XP award (${difficulty ?? "fixed"}): ${awards.map(a => `${a.name} +${a.xpGained}`).join(", ")} -- ${reason}`
+    ? `${XP_AWARD_PREFIX}${difficulty ?? "fixed"}): ${awards.map(a => `${a.name} +${a.xpGained}`).join(", ")} -- ${reason}`
     : undefined
   if (campaign && logEntry) campaign.addLogEntry(logEntry)
   return { awards, ...(logEntry ? { logEntry } : {}) }
+}
+
+type QuestKind = NonNullable<Quest["kind"]> | "plain"
+
+let xpAwards: { completion: Record<QuestKind, XPAwardDifficulty>; stagePushedBack: XPAwardDifficulty } | undefined
+/** lore/xp-awards.json: the difficulty a completed quest pays by kind, and a stage pushed back. */
+export function xpAwardsTable() {
+  xpAwards ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/xp-awards.json"))
+  return xpAwards!
+}
+
+/**
+ * The XP a recorded quest change earns, by lore/xp-awards.json: completing it (from active) pays once by its kind, and pushing
+ * its threat back pays per stage below the lowest stage already paid, so raising and lowering it again pays nothing.
+ * A stage that advances, or a failed quest, pays nothing. Marks the quest so it never pays twice.
+ */
+export function questXP(
+  campaign: Campaign,
+  quest: Quest,
+  before: Pick<Quest, "status" | "escalationStage">,
+): { difficulty: XPAwardDifficulty; reason: string }[] {
+  if (before.status !== "active") return []
+  const table = xpAwardsTable()
+  const pay: { difficulty: XPAwardDifficulty; reason: string }[] = []
+  if (quest.status === "completed" && !quest.xpPaid) {
+    pay.push({ difficulty: table.completion[quest.kind ?? "plain"], reason: `completed "${quest.name}"` })
+    campaign.updateQuest(quest.name, { xpPaid: true })
+  }
+  const stage = quest.escalationStage
+  const floor = Math.min(before.escalationStage ?? 0, quest.lowestStagePaid ?? Infinity)
+  if (stage !== undefined && stage < floor) {
+    for (let s = floor - 1; s >= stage; s--) pay.push({ difficulty: table.stagePushedBack, reason: `pushed "${quest.name}" back to stage ${s}` })
+    campaign.updateQuest(quest.name, { lowestStagePaid: stage })
+  }
+  return pay
+}
+
+/** upsert_quest's pay: questXP's awards paid to the living campaign party through awardXP (each logged), or why nobody was paid. */
+export function payQuestXP(
+  campaign: Campaign,
+  quest: Quest,
+  before: Pick<Quest, "status" | "escalationStage">,
+  load: (name: string) => Character = loadOrThrow,
+  persist: (character: Character) => void = save,
+): { paid: { reason: string; difficulty: XPAwardDifficulty; awards: XPAward[] }[]; skipped?: string } {
+  const due = questXP(campaign, quest, before)
+  if (due.length === 0) return { paid: [] }
+  if (!resolvePartyCharacters(campaign.partyMembers).resolved.some(({ character }) => !character.isDead())) {
+    return { paid: [], skipped: "The campaign's party is empty or all dead: no XP paid." }
+  }
+  return { paid: due.map(({ difficulty, reason }) => ({ reason, difficulty, awards: awardXP(campaign, { difficulty, reason }, load, persist).awards })) }
 }
 
 /**
@@ -223,7 +277,7 @@ export function generateCompanion(
   level?: number,
   rng: Rng = Math.random,
   { fromNpc }: { fromNpc?: string } = {},
-): { character: Character; formerOccupation: string } {
+): { character: Character; formerOccupation?: string } {
   const source = fromNpc ? companionSourceNpc(campaign, fromNpc) : undefined
   let npc = rollNPC(rng)
   if (source) npc = { ...npc, name: source.name }
@@ -232,10 +286,10 @@ export function generateCompanion(
 
   const party = campaign ? resolvePartyCharacters(campaign.partyMembers).resolved.map(m => m.character) : []
   const partyClasses = party.flatMap(c => c.characterClass ?? [])
-  const martial = source?.statBlock && MARTIAL_STAT_BLOCKS.has(source.statBlock)
+  const statClass = source?.statBlock ? STAT_BLOCK_CLASSES[source.statBlock] : undefined
   const options = rollBuildOptions(npc.name, {
-    // Avoiding every non-martial class leaves the martial ones; pickAvoiding falls back if all are taken.
-    classes: martial ? [...partyClasses, ...NON_MARTIAL_CLASSES] : partyClasses,
+    // Avoiding every other class leaves the stat block's own.
+    classes: statClass ? listClasses2024().filter(c => c !== statClass) : partyClasses,
     species: party.flatMap(c => c.race ?? []),
   }, rng)
   const named = source && speciesNamedIn(source.description)
@@ -268,22 +322,35 @@ export function generateCompanion(
       throw err
     }
   }
-  return { character, formerOccupation: npc.occupation }
+  // An NPC with a description already has a past: a rolled occupation would contradict it.
+  return { character, ...(source?.description ? {} : { formerOccupation: npc.occupation }) }
 }
 
-/** SRD stat blocks a seed companion might carry that read as a fighter, not a caster. */
-const MARTIAL_STAT_BLOCKS = new Set(["guard", "veteran", "thug", "berserker", "knight", "gladiator", "bandit-captain", "scout", "spy"])
-const NON_MARTIAL_CLASSES = ["Bard", "Cleric", "Druid", "Sorcerer", "Warlock", "Wizard"]
+/** The class an NPC's SRD stat block reads as; any other stat block (a commoner, a monster) leaves the class rolled. */
+const STAT_BLOCK_CLASSES: Record<string, string> = {
+  priest: "Cleric", acolyte: "Cleric", "cult-fanatic": "Warlock",
+  mage: "Wizard", archmage: "Wizard", druid: "Druid",
+  scout: "Ranger", spy: "Rogue", assassin: "Rogue", bandit: "Rogue",
+  guard: "Fighter", veteran: "Fighter", thug: "Fighter", knight: "Fighter", gladiator: "Fighter", "bandit-captain": "Fighter",
+  berserker: "Barbarian",
+}
 
-/**
- * A 2024 or homebrew species the text names as a whole word, longest name first ("Half-Elf" before "Elf").
- * shortcut: exact names only, so "elven" or "dwarves" don't count; add adjective forms if NPC prose needs them.
- */
+/** Adjective and plural forms NPC prose uses for a species ("a dwarven smith", "raised by elves"). */
+const SPECIES_FORMS: Record<string, string[]> = {
+  Dwarf: ["dwarven", "dwarvish", "dwarves"],
+  Elf: ["elven", "elvish", "elves"],
+  Gnome: ["gnomish"],
+  Orc: ["orcish"],
+  Halfling: ["halfling"],
+}
+
+/** A 2024 or homebrew species the text names as a whole word, by name, plural or adjective, longest form first ("Half-Elf" before "Elf"). */
 export function speciesNamedIn(text: string): string | undefined {
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  return listSpecies2024()
-    .sort((a, b) => b.length - a.length)
-    .find(s => new RegExp(`\\b${escape(s)}\\b`, "i").test(text))
+  const forms = listSpecies2024().flatMap(s => [s, `${s}s`, ...(SPECIES_FORMS[s] ?? [])].map(form => ({ form, species: s })))
+  return forms
+    .sort((a, b) => b.form.length - a.form.length)
+    .find(({ form }) => new RegExp(`\\b${escape(form)}\\b`, "i").test(text))?.species
 }
 
 /** The campaign NPC generate_companion's fromNpc names, by exact or fuzzy name; refuses a defeated, unfriendly or plotting one. */

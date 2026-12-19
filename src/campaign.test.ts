@@ -389,7 +389,7 @@ describe("session state: stakes, recap, secrets", () => {
     campaign.addSecret("The innkeeper is the cult's courier");
     const restored = Campaign.fromJSON(JSON.parse(JSON.stringify(campaign)));
     assert.equal(restored.stakes, "Grim; death is on the table");
-    assert.deepEqual(restored.linesAndVeils, { lines: ["harm to children"], veils: ["torture"] });
+    assert.deepEqual(restored.linesAndVeils, { lines: [], veils: [], lineTopics: ["harm-to-children"], veilTopics: ["torture"] });
     assert.equal(restored.lastSessionRecap, "The party reached the cairn.");
     assert.equal(restored.currentSummary, "At the cairn's door.");
     assert.match(restored.log.at(-1)!.text, /^Session recap: /);
@@ -549,5 +549,28 @@ describe("isDefeatedNPC / isFriendly", () => {
     assert.ok(!isFriendly("Guarded and suspicious of new faces, loyal to regulars"));
     assert.ok(!isFriendly("No friend of the crown"));
     assert.ok(!isFriendly("Gruff; respects a hard bargain over a friendly one"));
+  });
+});
+
+describe("the brief's NPCs and quest links", () => {
+  test("at most 12 living NPCs, quest-tied first then newest, with the rest counted; partOf shown", () => {
+    const npcs = Array.from({ length: 16 }, (_, i) => ({ name: `Villager ${i}`, description: "d", disposition: "wary" }));
+    npcs.push({ name: "Old Dead", description: "d", disposition: "slain" });
+    const campaign = new Campaign({
+      name: "Crowded",
+      npcs,
+      quests: [
+        { name: "Main", status: "active", notes: "Villager 2 knows the way." },
+        { name: "Side", status: "active", notes: "n", partOf: "Main" },
+      ],
+    });
+    const brief = campaignBrief(campaign, []);
+    assert.equal(brief.npcs.length, 12);
+    assert.equal(brief.npcs[0].name, "Villager 2");
+    assert.equal(brief.npcs[1].name, "Villager 15");
+    assert.equal(brief.npcsOmitted, 4);
+    assert.ok(!brief.npcs.some(n => n.name === "Old Dead"));
+    assert.equal(brief.activeQuests.find(q => q.name === "Side")!.partOf, "Main");
+    assert.equal(campaignBrief(new Campaign({ name: "Few", npcs: npcs.slice(0, 3) }), []).npcsOmitted, undefined);
   });
 });

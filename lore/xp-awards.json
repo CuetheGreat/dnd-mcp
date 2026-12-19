@@ -1,0 +1,10 @@
+{
+  "_note": "What the server pays the party when upsert_quest records a result (party.ts questXP): each character gets their own level's XP threshold for an encounter of this difficulty, as award_xp's difficulty does. Placeholders until scripts/simulatePacing.ts tunes them (reports/Narrative cohesion plan.md, steps 5-6).",
+  "completion": {
+    "plain": "medium",
+    "mcguffin": "hard",
+    "aftermath": "hard",
+    "villain": "deadly"
+  },
+  "stagePushedBack": "easy"
+}

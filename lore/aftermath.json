@@ -3,6 +3,7 @@
     {
       "name": "The Empty Seat",
       "mood": "grim",
+      "topics": [],
       "description": "With {villain} gone, the power they held is up for grabs, and three would-be heirs are already sharpening knives.",
       "escalation": [
         "Rival claimants start buying swords and favors; small violence breaks out at markets and crossroads.",
@@ -14,6 +15,7 @@
     {
       "name": "What Was Kept Locked Away",
       "mood": "eerie",
+      "topics": [],
       "description": "{villain} was keeping something worse sealed up for their own use. Without them, the seals are failing.",
       "escalation": [
         "Animals flee the old stronghold, wells near it turn bitter, and dreams of a locked door spread through nearby towns.",
@@ -25,6 +27,9 @@
     {
       "name": "The Unpaid Debt",
       "mood": "bittersweet",
+      "topics": [
+        "gore"
+      ],
       "description": "{villain} owed a great deal to someone powerful, and that creditor now expects the people who ended them to settle it.",
       "escalation": [
         "A polite emissary arrives with a ledger and a smile, asking who will be honoring {villain}'s obligations.",
@@ -36,6 +41,7 @@
     {
       "name": "The Faithful Remnant",
       "mood": "grim",
+      "topics": [],
       "description": "Not everyone who followed {villain} did it for coin. The true believers survived, and they have made the fallen a martyr.",
       "escalation": [
         "Graffiti, shrines and whispered names appear where {villain} once ruled; sympathizers turn up in unexpected places.",
@@ -47,6 +53,9 @@
     {
       "name": "The Hungry Neighbor",
       "mood": "grim",
+      "topics": [
+        "slavery"
+      ],
       "description": "{villain} was the only thing keeping a stronger outside power from marching in. That deterrent is gone.",
       "escalation": [
         "Scouts and 'traders' from beyond the border start mapping roads, fords and garrisons.",
@@ -58,6 +67,7 @@
     {
       "name": "The Broken Bargain",
       "mood": "eerie",
+      "topics": [],
       "description": "{villain} held a pact with a patron from beyond, and the patron considers the contract transferred to whoever ended it.",
       "escalation": [
         "Omens shadow the party: mirrors show the wrong faces, and animals will not look at them.",
@@ -69,6 +79,7 @@
     {
       "name": "The Price of Victory",
       "mood": "bittersweet",
+      "topics": [],
       "description": "The fight against {villain} broke something: a dam, a ward, a trade route, a harvest. The damage is still spreading.",
       "escalation": [
         "Shortages begin; prices rise, and tempers with them.",
@@ -80,6 +91,7 @@
     {
       "name": "The Spoils War",
       "mood": "funny",
+      "topics": [],
       "description": "{villain}'s hoard, lands and secrets are unguarded, and every scavenger, guild and adventuring company is racing to claim them.",
       "escalation": [
         "Rival treasure-seekers arrive in numbers and start following the party's trail.",
@@ -91,6 +103,7 @@
     {
       "name": "The Loosened Wonders",
       "mood": "wondrous",
+      "topics": [],
       "description": "With {villain} gone, the magic they kept bottled up spills out across the land, and not all of it is bad.",
       "escalation": [
         "Odd blessings turn up near {villain}'s old seat: a well that sings, an orchard that fruits twice, a hen that lays silver-shelled eggs.",
@@ -104,6 +117,9 @@
     {
       "name": "The New Order",
       "mood": "grim",
+      "topics": [
+        "torture"
+      ],
       "description": "{villain} got what they wanted, and now they rule openly; the old law is gone and the new one is enforced by people who used to be neighbors.",
       "escalation": [
         "Edicts in {villain}'s name go up on every door; anyone who resisted is listed by name and told to come forward.",
@@ -115,6 +131,9 @@
     {
       "name": "The Price of Defeat",
       "mood": "grim",
+      "topics": [
+        "slavery"
+      ],
       "description": "{villain} won, and the bill comes due: tribute, hostages and labor taken from everyone who stood in the way.",
       "escalation": [
         "Tax collectors with {villain}'s mark arrive to count every household, every animal and every able back.",
@@ -126,6 +145,7 @@
     {
       "name": "Embers of Resistance",
       "mood": "bittersweet",
+      "topics": [],
       "description": "{villain} holds the field, but scattered survivors refuse to kneel and are trying to find each other before they are hunted down.",
       "escalation": [
         "Rumors spread of a hidden camp in the hills, and of people who slipped away the night {villain} won.",
@@ -137,6 +157,7 @@
     {
       "name": "What They Woke",
       "mood": "eerie",
+      "topics": [],
       "description": "Whatever {villain} meant to unleash is loose now, and it answers to them less every day.",
       "escalation": [
         "Strange weather, sick animals and dreams shared by strangers spread outward from the place where {villain} won.",
@@ -148,6 +169,7 @@
     {
       "name": "The Victory Parade",
       "mood": "funny",
+      "topics": [],
       "description": "{villain} won, and now insists on being celebrated: festivals, statues and compulsory cheering, with fines for anyone who looks bored.",
       "escalation": [
         "Heralds announce a week of festivities in {villain}'s honor; every household must send a dish, a song or a dancer.",
@@ -159,6 +181,7 @@
     {
       "name": "The Kept Promise",
       "mood": "bittersweet",
+      "topics": [],
       "description": "{villain} won, and kept every promise made to their followers; the people who backed them are better off, and everyone else pays for it.",
       "escalation": [
         "{villain}'s followers get land, work and pardons, all taken from the families who stood against them.",

@@ -6,6 +6,7 @@ import { campaignBrief, type Campaign } from "./campaign.js"
 import { characterSummary, type Character } from "./character.js"
 import type { Encounter } from "./encounter.js"
 import { resolvePartyCharacters } from "./party.js"
+import { waitsForLevel } from "./threats.js"
 
 /** A character's stored sheet plus the status computed from it. */
 export function characterView(character: Character) {
@@ -33,7 +34,8 @@ export function encounterView(encounter: Encounter) {
 /** The party's live status, plus any partyMembers name that didn't resolve to a saved character. */
 export function partyView(campaign: Campaign) {
   const { resolved, skipped } = resolvePartyCharacters(campaign.partyMembers)
-  return { roster: resolved.map(({ character }) => characterSummary(character)), skipped }
+  const levels = resolved.map(({ character }) => character.level ?? 1)
+  return { roster: resolved.map(({ character }) => characterSummary(character)), skipped, topLevel: levels.length ? Math.max(...levels) : undefined }
 }
 
 /**
@@ -46,7 +48,7 @@ export function campaignView(
   options: { detail?: "brief" | "full"; limit?: number; fullLog?: boolean; withSecrets?: boolean } = {},
 ) {
   const { detail = "brief", limit = 20, fullLog = false, withSecrets = true } = options
-  const { roster, skipped } = partyView(campaign)
+  const { roster, skipped, topLevel } = partyView(campaign)
   const partySkipped = skipped.length > 0 ? { partySkipped: skipped } : {}
   // Strip secrets from a copy rather than rebuilding, so the default views keep their key order.
   const hide = <T extends object>(view: T, key: string) => {
@@ -54,7 +56,7 @@ export function campaignView(
     const { [key]: _hidden, ...rest } = view as Record<string, unknown>
     return rest
   }
-  if (detail === "brief") return hide({ ...campaignBrief(campaign, roster), ...partySkipped }, "unrevealedSecrets")
+  if (detail === "brief") return hide({ ...campaignBrief(campaign, roster, 5, topLevel === undefined ? undefined : q => waitsForLevel(q, topLevel)), ...partySkipped }, "unrevealedSecrets")
   const fullJSON = campaign.toJSON()
   return hide(
     {

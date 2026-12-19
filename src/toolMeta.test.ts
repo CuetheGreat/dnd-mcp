@@ -13,7 +13,7 @@ describe("toolAnnotations", () => {
   });
 
   test("deletes and removals are destructive", () => {
-    for (const name of ["delete_character", "delete_campaign", "remove_party_member", "remove_homebrew", "trim_log", "discard_encounter", "character_remove_item", "character_remove_trait", "sell_item", "homebrew_add_weapon"]) {
+    for (const name of ["delete_character", "delete_campaign", "party_member", "remove_homebrew", "trim_log", "discard_encounter", "character_item", "character_trait", "character_spell", "character_proficiency", "sell_item", "homebrew_add"]) {
       assert.equal(toolAnnotations(name).destructiveHint, true, name);
     }
     assert.equal(toolAnnotations("remove_condition").destructiveHint, false);
@@ -26,12 +26,11 @@ describe("toolAnnotations", () => {
     for (const name of ["upsert_quest", "upsert_npc", "upsert_location"]) {
       assert.deepEqual(toolAnnotations(name), { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, name);
     }
-    assert.equal(toolAnnotations("update_campaign_summary").idempotentHint, true);
     assert.equal(toolAnnotations("encounter_set_zone").idempotentHint, true);
-    assert.deepEqual(toolAnnotations("set_campaign_chaos"), { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    assert.deepEqual(toolAnnotations("set_campaign"), { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
   });
 
   test("the always-load set names per-turn tools", () => {
-    for (const name of ["get_campaign", "next_turn", "encounter_check", "oracle", "character_ability_check"]) assert.ok(ALWAYS_LOAD.has(name), name);
+    for (const name of ["get_campaign", "next_turn", "encounter_check", "oracle", "character_ability_check", "start_encounter", "apply_damage", "cast_spell", "upsert_npc", "add_log_entry"]) assert.ok(ALWAYS_LOAD.has(name), name);
   });
 });

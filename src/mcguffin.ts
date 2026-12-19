@@ -8,10 +8,13 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { isDefeatedNPC, isFriendly, type Campaign, type CampaignArc, type NPC, type Quest } from "./campaign.js"
+import { DEFAULT_MCGUFFIN_CHANCE, isDefeatedNPC, isFriendly, type Campaign, type CampaignArc, type NPC, type Quest } from "./campaign.js"
+import type { Pick as RecentPick } from "./recentPicks.js"
 import type { CampaignTone } from "./campaignTone.js"
 import { pickDistinct, rollNotation, uniformPick, weightedPick, type Rng } from "./dice.js"
 import { listBBEGs } from "./lore.js"
+import { listMagicItems2024 } from "./srd2024.js"
+import { withinLimits } from "./topics.js"
 
 export const STRENGTHS = ["minor", "major", "legendary", "mythic"] as const
 export type Strength = (typeof STRENGTHS)[number]
@@ -146,6 +149,8 @@ export interface McGuffinOptions {
   recent?: RecentPicks
   /** The campaign's NPC names: a seeker row of one of them is not rolled while others are left. */
   npcNames?: string[]
+  /** The campaign's line topics: a row tagged with one is never rolled. */
+  lineTopics?: string[]
 }
 
 /** Rows whose key isn't recent, or all of them if every one is. */
@@ -246,7 +251,11 @@ export function generateMcGuffin(partyLevel: number, options: McGuffinOptions = 
   const t = mcguffinTables()
   const tier = tierFor(partyLevel)
   const moods = options.tone ? new Set(t.moodsByTone[options.tone]) : undefined
-  const fitting = <T extends { mood: Mood }>(rows: T[]) => (moods ? rows.filter(r => moods.has(r.mood)) : rows)
+  // shortcut: lines only; a veiled MacGuffin row isn't marked offscreen (the composite has no per-row flag) -- the reply's constraints carry the veils.
+  const fitting = <T extends { mood: Mood; topics?: string[] }>(rows: T[]) => {
+    const allowed = withinLimits(rows, { lineTopics: options.lineTopics })
+    return moods ? allowed.filter(r => moods.has(r.mood)) : allowed
+  }
   const roll = (notation: string) => rollNotation(notation, rng).total
 
   const artifacts = options.artifacts ?? []
@@ -420,7 +429,7 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
       villain: m.seekers[0].name,
       kind: "mcguffin",
       // Stage k+1 opens at min + k * span / stages, so starting one level below the roll lets stage 2 open now.
-      levelRange: [m.partyLevel - 1, Math.min(20, m.partyLevel + 3)],
+      levelRange: [Math.max(1, m.partyLevel - 1), Math.min(20, m.partyLevel + 3)],
       progress: { marked: 0, needed: t.progressNeededByTier[m.tier - 1] },
       ...(pullOf(m) && { pull: pullOf(m) }),
       escalationStage: 1,
@@ -443,6 +452,40 @@ export function mcguffinArc(m: McGuffin, questName: string): CampaignArc {
  * Rolls a MacGuffin into a campaign: names it uniquely, casts known NPCs as seekers (each gains the want in its
  * motive), ties the quest to a villain's when the villain or a lieutenant is cast, adds the arc and logs it.
  */
+/** The player's homebrew artifacts, which a MacGuffin is 1 time in 6. */
+export const homebrewArtifacts = () => listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
+
+/** This MacGuffin's one-use picks as recentPicks.ts entries (tables "mcguffin.forms", ...), the same memory recordPicks keeps. */
+export function mcguffinPicks(m: McGuffin): RecentPick[] {
+  const keep = mcguffinTables().recentMemory
+  const recorded = recordPicks({}, m)
+  return ONE_USE_COLUMNS.flatMap(c => (recorded[c] ?? []).map(value => ({ table: `mcguffin.${c}`, value, keep })))
+}
+
+/**
+ * A new arc's MacGuffin roll (start_campaign, and each successor threat): with no MacGuffin quest still active, the campaign's
+ * mcguffinChance decides whether the arc gets one; if so it is generated and added in the same write, partOf the arc's quest.
+ * One roll per arc, never a reroll. `recent` is the "mcguffin" section of recentPicks; `picks` are for the caller to remember once saved.
+ */
+export function rollArcMcGuffin(
+  campaign: Campaign,
+  arcQuest: string,
+  partyLevel: number,
+  options: { recent?: RecentPicks } = {},
+  rng: Rng = Math.random,
+): { chance: number; rolled: boolean; open?: string; quest?: string; line?: string; picks: RecentPick[] } {
+  const chance = campaign.mcguffinChance ?? DEFAULT_MCGUFFIN_CHANCE
+  const open = campaign.quests.find(q => q.kind === "mcguffin" && q.status === "active")
+  if (open) return { chance, rolled: false, open: open.name, picks: [] }
+  if (!(rng() < chance)) return { chance, rolled: false, picks: [] }
+  const rolled = generateMcGuffin(Math.min(20, Math.max(1, Math.round(partyLevel))), {
+    tone: campaign.tone, artifacts: homebrewArtifacts(), recent: options.recent, npcNames: campaign.npcs.map(n => n.name), lineTopics: campaign.linesAndVeils?.lineTopics,
+  }, rng)
+  const { mcguffin, quest } = addMcGuffinToCampaign(campaign, rolled, rng)
+  campaign.updateQuest(quest, { partOf: arcQuest })
+  return { chance, rolled: true, quest, line: mcguffinLine(mcguffin), picks: mcguffinPicks(mcguffin) }
+}
+
 export function addMcGuffinToCampaign(campaign: Campaign, m: McGuffin, rng: Rng = Math.random): { mcguffin: McGuffin; quest: string } {
   const cast = castExistingSeekers(m, campaign.npcs, campaign.quests, rng)
   const base = mcguffinName(cast)

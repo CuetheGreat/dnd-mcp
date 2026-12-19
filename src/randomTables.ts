@@ -6,6 +6,7 @@ import { readJson } from "./atomicWrite.js"
 import { uniformPick, weightedPick, type Rng } from "./dice.js"
 import { suggestEncounterDifficulty, type EncounterDifficulty, type EncounterDifficultyResult } from "./encounter.js"
 import { listMonsterXP } from "./srd.js"
+import { keepFor, type Pick as RecentPick } from "./recentPicks.js"
 
 interface NpcTables {
   firstNames: string[]
@@ -55,22 +56,37 @@ export interface RolledNPC {
   mood: string
 }
 
-export function rollNPC(rng: Rng = Math.random): RolledNPC {
+/** Wants, moods and quirks picked lately in any campaign (recentPicks.ts tables npcWants/npcMoods/npcQuirks), skipped while others are left. */
+export function rollNPC(rng: Rng = Math.random, recent: Partial<Record<"npcWants" | "npcMoods" | "npcQuirks", string[]>> = {}): RolledNPC {
   const t = npcTables()
+  const fresh = (rows: string[], skip: string[] = []) => {
+    const left = rows.filter(r => !skip.includes(r))
+    return uniformPick(left.length ? left : rows, rng)
+  }
   return {
     name: `${uniformPick(t.firstNames, rng)} ${uniformPick(t.surnames, rng)}`,
     occupation: uniformPick(t.occupations, rng),
-    wants: uniformPick(t.wants, rng),
+    wants: fresh(t.wants, recent.npcWants),
     manner: uniformPick(t.manners, rng),
-    quirk: uniformPick(t.quirks, rng),
+    quirk: fresh(t.quirks, recent.npcQuirks),
     virtue: uniformPick(t.virtues, rng),
     flaw: uniformPick(t.flaws, rng),
     temperament: uniformPick(t.temperaments, rng),
     look: uniformPick(t.looks, rng),
     drive: uniformPick(t.drives, rng),
     reactions: Object.fromEntries(PRESSURE_SITUATIONS.map(s => [s, uniformPick(t.reactions[s], rng)])) as Record<PressureSituation, string>,
-    mood: uniformPick(t.moods, rng),
+    mood: fresh(t.moods, recent.npcMoods),
   }
+}
+
+/** What a rolled NPC took from the tables that repeat most noticeably, for recentPicks.ts to remember. */
+export function npcPicks(npc: Pick<RolledNPC, "wants" | "mood" | "quirk">): RecentPick[] {
+  const t = npcTables()
+  return [
+    { table: "npcWants", value: npc.wants, keep: keepFor(t.wants.length) },
+    { table: "npcMoods", value: npc.mood, keep: keepFor(t.moods.length) },
+    { table: "npcQuirks", value: npc.quirk, keep: keepFor(t.quirks.length) },
+  ]
 }
 
 export type RollableDifficulty = Exclude<EncounterDifficulty, "trivial">
@@ -103,13 +119,16 @@ export function rollEncounter(
     capDeadly?: boolean
     /** Monster types to skip when another type also fits (recently seen ones). */
     avoidTypes?: string[]
+    /** What wanders here (types, or "monster:<name>"), used when no type is given; anything, if none of them fits. */
+    wanderers?: string[]
   } = {},
   rng: Rng = Math.random,
 ): RolledEncounter {
   const weights = options.weights ?? DIFFICULTY_WEIGHTS
   const difficulties = Object.keys(weights) as RollableDifficulty[]
   const type = options.type?.trim().toLowerCase()
-  const pool = listMonsterXP().filter(m => m.xp > 0 && (!type || m.type.toLowerCase() === type))
+  const wanderers = !type && options.wanderers?.length ? options.wanderers : undefined
+  const pool = listMonsterXP().filter(m => m.xp > 0 && (type ? m.type.toLowerCase() === type : !wanderers || fitsWanderers(m, wanderers)))
   const avoid = new Set((options.avoidTypes ?? []).map(t => t.toLowerCase()))
   const fitsFor = (monsters: typeof pool, difficulty: RollableDifficulty) => {
     const fits = new Map<number, typeof pool>()
@@ -137,6 +156,8 @@ export function rollEncounter(
       fits = fitsAt(difficulty)
     }
   }
+  // The place's creatures can't make any fight for this party (too weak or too strong): roll from anything instead.
+  if (fits.size === 0 && wanderers) return rollEncounter(partyLevels, { ...options, wanderers: undefined }, rng)
   if (fits.size === 0) {
     throw new Error(`No ${type ? `${type} ` : ""}monster group of 1-${MAX_COUNT} makes a ${difficulty} fight for party levels [${partyLevels.join(", ")}].`)
   }
@@ -148,5 +169,25 @@ export function rollEncounter(
     count,
     difficultyRolled: !options.difficulty,
     ...suggestEncounterDifficulty(partyLevels, Array(count).fill(monster.xp)),
+  }
+}
+
+const PINNED = "monster:"
+
+/** Whether a monster is one of these wanderers: its type is listed, or its exact name is pinned ("monster:Troll"). */
+export function fitsWanderers(monster: { name: string; type: string }, wanderers: string[]): boolean {
+  return wanderers.some(w => {
+    const entry = w.trim().toLowerCase()
+    return entry.startsWith(PINNED) ? entry.slice(PINNED.length).trim() === monster.name.toLowerCase() : entry === monster.type.toLowerCase()
+  })
+}
+
+/** Throws on a wanderers entry naming no SRD (or homebrew) monster type or exact monster name, so a typo can't widen every roll. */
+export function assertWanderers(wanderers: string[]): void {
+  const monsters = listMonsterXP()
+  const bad = wanderers.filter(w => !monsters.some(m => fitsWanderers(m, [w])))
+  if (bad.length > 0) {
+    const types = [...new Set(monsters.map(m => m.type.toLowerCase()))].sort()
+    throw new Error(`Unknown wanderers ${bad.map(b => `"${b}"`).join(", ")}: use a monster type (${types.join(", ")}) or "monster:<exact monster name>".`)
   }
 }

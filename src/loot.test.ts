@@ -1,7 +1,7 @@
 import "./testDataDir.js";
 import { describe, test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { canUse, generateHoard, generateMagicItemLoot, generateEquipmentLoot, HOARD_SIZES, inventoryName, lootCreature, lootTables, scrollSpellLevel, useProfile } from "./loot.js";
+import { canUse, generateHoard, generateMagicItemLoot, generateEquipmentLoot, HOARD_SIZES, inventoryName, lootCreature, lootTables, scrollSpellLevel, trinketPicks, useProfile, valuablePicks } from "./loot.js";
 import type { Character } from "./character.js";
 import { averagePartyLevel, campaignParty } from "./party.js";
 import { parseNotation } from "./dice.js";
@@ -442,5 +442,24 @@ describe("magic items lean toward what the party can use", () => {
     assert.equal(averagePartyLevel([{ level: 5 }, {}] as Character[]), 3);
     assert.deepEqual(campaignParty(null), []);
     assert.throws(() => averagePartyLevel([]), /pass partyLevel/);
+  });
+});
+
+describe("loot picks for recentPicks", () => {
+  test("a hoard skips recently picked valuables while others are left, and reports bare descriptions", () => {
+    const first = generateHoard(5, { size: "legendary" }, () => 0.3);
+    const recent = valuablePicks(first).map(p => p.value);
+    assert.ok(recent.length > 0 && recent.every(v => !/\(\d+ gp\)$/.test(v)));
+    const second = generateHoard(5, { size: "legendary", recent }, () => 0.3);
+    const names = valuablePicks(second).map(p => p.value);
+    second.valuables.forEach((v, i) => {
+      // A recent one only when its value's every description is recent or already in this pile.
+      const group = lootTables().hoard.valuables[v.gp];
+      assert.ok(!recent.includes(names[i]) || group.every(d => recent.includes(d) || names.includes(d)), names[i]);
+    });
+  });
+
+  test("only trinkets are remembered from a search", () => {
+    assert.deepEqual(trinketPicks([{ name: "Longsword" }, { name: "a bent spoon", trinket: true }]).map(p => p.value), ["a bent spoon"]);
   });
 });

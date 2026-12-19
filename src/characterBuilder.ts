@@ -1050,6 +1050,54 @@ export function resolveLevelUp(
   return { ...summary, newLevelFeatures, classFeatureProgressions }
 }
 
+/** One feat level's choice for levelUpTo, as level_up_character takes it. */
+export interface FeatLevelChoice {
+  level: number
+  featChoice: string
+  abilityScoreIncrease?: Partial<Record<Ability, number>>
+  featAbilityChoice?: Ability
+}
+
+/**
+ * create_character_from_srd's `level`: levels a fresh sheet up to `targetLevel` through resolveLevelUp, as level_up_character
+ * would (average hit points), with the subclass and each feat level's choice taken from the caller. Never guesses a choice:
+ * before changing anything it throws, listing every choice the levels need and weren't given (and any given that no level takes).
+ */
+export function levelUpTo(
+  character: Character,
+  targetLevel: number,
+  choices: { subclass?: string; feats?: FeatLevelChoice[] } = {},
+): LevelUpResult[] {
+  if (!character.characterClass) throw new Error(`"${character.name}" has no class to level in.`)
+  if (!Number.isInteger(targetLevel) || targetLevel < 1 || targetLevel > 20) throw new Error(`level must be a whole number from 1 to 20, got ${targetLevel}.`)
+  const classData = findClass2024(character.characterClass) as Open5eClass
+  const from = (character.level ?? 1) + 1
+  const grant = subclassGrantLevel(classData)
+  const feats = choices.feats ?? []
+  const featLevels = Array.from({ length: Math.max(0, targetLevel - from + 1) }, (_, i) => from + i).filter(l => featGrantedAtLevel(classData, l))
+  const problems: string[] = []
+  if (choices.subclass && targetLevel < grant) problems.push(`subclass: ${classData.name} takes one at level ${grant}, above level ${targetLevel}`)
+  if (!choices.subclass && !character.subclass && targetLevel >= grant && grant >= from) {
+    const options = listSubclasses2024().filter(name => (findSubclass2024(name) as Open5eSubclass).subclass_of.name === classData.name)
+    problems.push(`subclass (level ${grant}): one of ${options.join(", ")}`)
+  }
+  for (const level of featLevels) {
+    if (!feats.some(f => f.level === level)) problems.push(`feats: a featChoice for level ${level} (e.g. "Ability Score Improvement" with abilityScoreIncrease)`)
+  }
+  for (const f of feats) {
+    if (!featLevels.includes(f.level)) problems.push(`feats: level ${f.level} grants no feat choice between levels ${from} and ${targetLevel} (feat levels: ${featLevels.join(", ") || "none"})`)
+    else if (feats.filter(o => o.level === f.level).length > 1) problems.push(`feats: level ${f.level} is listed more than once`)
+  }
+  if (problems.length > 0) throw new Error(`Leveling to ${targetLevel} needs these choices settled: ${[...new Set(problems)].join("; ")}.`)
+
+  const results: LevelUpResult[] = []
+  for (let level = from; level <= targetLevel; level++) {
+    const { level: _level, ...feat } = feats.find(f => f.level === level) ?? { level }
+    results.push(resolveLevelUp(character, { roll: false, ...(level === grant ? { subclass: choices.subclass } : {}), ...feat }))
+  }
+  return results
+}
+
 /**
  * Levels a freshly built companion up to `targetLevel` the way a player might: hit points rolled,
  * a random subclass of its class at the grant level, and an Ability Score Improvement at each feat
