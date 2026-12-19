@@ -87,12 +87,13 @@ describe("lore content", () => {
 })
 
 describe("content topics on rolled rows", () => {
-  test("any topics a row carries are ids from lore/content-topics.json (rows may still be untagged until they're reviewed)", () => {
+  test("every mood-tagged row carries topics (an empty list means reviewed, nothing applies), all ids from lore/content-topics.json", () => {
     const known = new Set((lore("content-topics.json") as { id: string }[]).map(t => t.id))
     const bad: string[] = []
     const walk = (node: unknown, where: string) => {
       if (Array.isArray(node)) node.forEach((n, i) => walk(n, `${where}[${i}]`))
       else if (node && typeof node === "object") {
+        if ("mood" in node && !Array.isArray((node as { topics?: unknown }).topics)) bad.push(`${where}: no topics`)
         for (const [k, v] of Object.entries(node)) {
           if (k === "topics") (Array.isArray(v) ? v : [v]).filter(t => !known.has(t as string)).forEach(t => bad.push(`${where}: ${t}`))
           else walk(v, `${where}.${k}`)
