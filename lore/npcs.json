@@ -862,132 +862,202 @@
     "name": "Wisp",
     "description": "A sprite who has taken up residence in a garden hedge maze, delighting in leading visitors gently astray.",
     "disposition": "Impish and quick to laugh, harmless but relentlessly mischievous.",
+    "motive": "To lead one more visitor happily lost in the maze.",
+    "mood": "funny",
+    "topics": [],
     "statBlock": "sprite"
   },
   {
     "name": "Elenwe",
     "description": "A dryad bound to an ancient oak at the heart of a nearby wood, fiercely protective of the tree's wellbeing.",
     "disposition": "Serene until her tree is threatened, then swiftly and coldly furious.",
+    "motive": "To keep her oak alive and unharmed.",
+    "mood": "wondrous",
+    "topics": [],
     "statBlock": "dryad"
   },
   {
     "name": "Morvath the Collector",
     "description": "A night hag who trades in nightmares and bargains struck in dreams, rarely seen but often felt.",
     "disposition": "Patient and predatory, always three steps ahead in any deal.",
+    "motive": "To strike one more bargain in someone's dreams.",
+    "mood": "eerie",
+    "topics": [],
     "statBlock": "night-hag"
   },
   {
     "name": "\"Whoever You Need\"",
     "description": "A doppelganger who has spent years quietly living as half a dozen different townsfolk, never staying in one shape too long.",
     "disposition": "Adaptive and unreadable; true motives known only to itself.",
+    "motive": "To keep living as whoever it likes without being found out.",
+    "mood": "eerie",
+    "topics": [],
     "statBlock": "doppelganger"
   },
   {
     "name": "Grizelda of the Fen",
     "description": "A green hag who has lived in the marshes for longer than anyone in town can remember, occasionally trading favors for children's teeth.",
     "disposition": "Cackling and cruel, oddly willing to keep her word once a bargain is struck.",
+    "motive": "To collect children's teeth in trade for her favors.",
+    "mood": "eerie",
+    "topics": [
+      "harm-to-children"
+    ],
     "statBlock": "green-hag"
   },
   {
     "name": "Ashkar Vell",
     "description": "A wealthy merchant lord admired across the region for his generosity -- in truth, a rakshasa feeding on the town's trust.",
     "disposition": "Charismatic and magnanimous in public, coldly predatory beneath the illusion.",
+    "motive": "To keep the town's trust and feed on it.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "rakshasa"
   },
   {
     "name": "Prelate Ashur Vane",
     "description": "A high priest excommunicated generations ago for heresy, preserved by his own final rite rather than killed by it.",
     "disposition": "Serene and unhurried, speaks as though centuries are a minor inconvenience.",
+    "motive": "To see his heresy proven right, however long it takes.",
+    "mood": "eerie",
+    "topics": [],
     "statBlock": "mummy-lord"
   },
   {
     "name": "Corvane Ashlight",
     "description": "A thief famous in the right circles for taking jobs no one else would touch. Recently vanished from view along with the region's most closely guarded royal heirloom.",
     "disposition": "Charming and unbothered in negotiation, ruthless the moment a job goes sideways.",
+    "motive": "To sell the royal heirloom before anyone finds him.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "assassin"
   },
   {
     "name": "Ashcaller",
     "description": "A green dragon who has claimed the forest bordering Wolfden as her territory, and would rather talk the town into leaving than burn it down -- for now.",
     "disposition": "Coolly courteous, genuinely willing to negotiate, and utterly certain she'll get what she wants either way.",
+    "motive": "To have the town leave her forest, by talk if possible.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "adult-green-dragon"
   },
   {
     "name": "High Regent Corvin Ashe",
     "description": "Rules the town with a firm hand he insists is necessary for order. Increasingly unpopular, increasingly convinced that's someone else's fault.",
     "disposition": "Controlled and imperious in public, quick to see conspiracy in any dissent.",
+    "motive": "To keep order in the town and root out whoever he blames for dissent.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "noble"
   },
   {
     "name": "The Lady in the Glass",
     "description": "The restless spirit of a noblewoman who died under the keep's fallen banners generations ago, remembered by history as a footnote to the siege that killed her.",
     "disposition": "Sorrowful more than malicious -- but increasingly willing to make herself heard, whatever that takes.",
+    "motive": "To have her death remembered as more than a footnote.",
+    "mood": "bittersweet",
+    "topics": [],
     "statBlock": "ghost"
   },
   {
     "name": "Ashgrave, Warden of the Threshold",
     "description": "A serpentine guardian of the passage between life and death, said to have watched over the region's dead for longer than any local record can confirm.",
     "disposition": "Formal and ancient, speaks of mortal urgency the way most speak of weather.",
+    "motive": "To keep the passage between life and death in order.",
+    "mood": "eerie",
+    "topics": [],
     "statBlock": "spirit-naga"
   },
   {
     "name": "Captain Ysolt Windrazor",
     "description": "A sky-pirate captain who's spent years raiding merchant airships along the trade routes, now offering to \"save\" the very city she's been quietly sabotaging.",
     "disposition": "Bold, likable, and utterly willing to let a city fall if it means she's the only one who can catch it.",
+    "motive": "To be the only one who can save the city she's been sabotaging.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "bandit-captain"
   },
   {
     "name": "Magus Corvindale Ashthorn",
     "description": "A tournament competitor with a reputation for winning cleanly -- and a private history of ensuring his toughest opponents don't make it to the final round at all.",
     "disposition": "Charismatic and gracious in public, coldly calculating about anyone standing between him and the prize.",
+    "motive": "To win the tournament, whatever happens to his rivals.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "mage"
   },
   {
     "name": "Sultan Kharzul of the Ember Court",
     "description": "Rules a court within the Elemental Plane of Fire and has taken a proprietary interest in Threshold ever since its gate was stabilized generations ago.",
     "disposition": "Grandiose and imperious, treats every request as a favor being granted rather than asked for.",
+    "motive": "To claim Threshold's gate as part of his court.",
+    "mood": "wondrous",
+    "topics": [],
     "statBlock": "efreeti"
   },
   {
     "name": "Archivist Nyx Temperance",
     "description": "A reclusive scholar of forbidden chronomancy who died once, briefly, and has been quietly unwilling to let it happen again.",
     "disposition": "Anxious and secretive, apologetic even while doing something unforgivable.",
+    "motive": "To never die again, whatever that costs.",
+    "mood": "eerie",
+    "topics": [],
     "statBlock": "mage"
   },
   {
     "name": "General Kest Duvalier, the Unmade",
     "description": "A general who commanded a battle history insists never took place -- and who has kept fighting it anyway, unaware or unwilling to accept that he no longer officially exists.",
     "disposition": "Grimly dutiful, treats every encounter as another skirmish in a war only he still remembers.",
+    "motive": "To win a war no one else remembers.",
+    "mood": "bittersweet",
+    "topics": [],
     "statBlock": "wraith"
   },
   {
     "name": "Ringmaster Cragspittle",
     "description": "A goblin showman who runs a small traveling carnival of rigged games, dubious wonders, and a genuinely impressive fire-breathing act, funded almost entirely by his crew's light fingers.",
     "disposition": "Loud, theatrical, and shameless -- treats getting caught as part of the show.",
+    "motive": "To keep the carnival running on his crew's light fingers.",
+    "mood": "funny",
+    "topics": [],
     "statBlock": "goblin"
   },
   {
     "name": "Lord Kuroga, the Iron Oni",
     "description": "A demon of immense strength who has spent centuries disguised as a disgraced but honorable lord, quietly advising the monastery's leadership toward decisions that erode its own code.",
     "disposition": "Courtly and patient in disguise; monstrous and direct once the mask comes off.",
+    "motive": "To steer the monastery away from its own code.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "oni"
   },
   {
     "name": "Skarde Frostreaver",
     "description": "A frost giant chieftain who has united several raiding clans under a single banner, driven by an old prophecy that most dismissed as myth.",
     "disposition": "Grim and unshakeable, speaks of the coming cold the way others speak of an approaching storm they can see with their own eyes.",
+    "motive": "To lead the united clans south before the prophesied cold.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "frost-giant"
   },
   {
     "name": "Pharaoh Sethrenkhar, the Undying Sovereign",
     "description": "A god-king of a civilization no living scholar can fully name, entombed for millennia and woken by careless grave-robbers disturbing his rest.",
     "disposition": "Regal and utterly certain of his own divinity; treats the current age as an inconvenient interruption to his reign.",
+    "motive": "To take back the reign he thinks was only interrupted.",
+    "mood": "grim",
+    "topics": [],
     "statBlock": "mummy-lord"
   },
   {
     "name": "Xaphrenne the Six-Bladed",
     "description": "A demon of the Abyss known for testing the mortals unlucky enough to fall through to her domain, less out of cruelty than professional curiosity about what breaks them.",
     "disposition": "Coldly amused, treats mortal desperation as a puzzle to be solved rather than suffering to be caused.",
+    "motive": "To learn what it takes to break a mortal.",
+    "mood": "eerie",
+    "topics": [
+      "torture"
+    ],
     "statBlock": "marilith"
   }
 ]
