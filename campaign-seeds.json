@@ -7,9 +7,17 @@
       "Three Rivers Ford"
     ],
     "bbeg": "Lord Varnas Kell",
+    "fixedVillain": true,
     "tone": "gothic-horror",
-    "pcHook": "Your sibling, a courier, was the third traveler to vanish; their last letter, posted from the ford, said they had been offered a night's lodging by someone generous. Or: the toll-keeper's guild has hired you to find out why trade is drying up.",
-    "incitingIncident": "At dusk a ferryman pulls a traveler's pack from the river: dry inside, wrapped in oilcloth, holding a dinner invitation on heavy paper with no name on it. The ferryman wants to burn it before anyone asks questions.",
+    "pcHooks": [
+      "Perhaps your sibling, a courier, was the third traveler to vanish, and their last letter, posted from the ford, said someone generous had offered them a night's lodging.",
+      "Perhaps the toll-keepers' guild has hired you to find out why trade on the river road is drying up.",
+      "What if you were the traveler who should have vanished? Perhaps you turned down a stranger's kind offer of lodging on the last mile, and only now does it seem strange."
+    ],
+    "incitingIncidents": [
+      "At dusk a ferryman pulls a traveler's pack from the river: dry inside, wrapped in oilcloth, holding a dinner invitation on heavy paper with no name on it. The ferryman wants to burn it before anyone asks questions.",
+      "A closed coach without lamps passes on the last mile of road after dark, slows beside a lone walker ahead, and a gloved hand opens the door. The walker climbs in, and the coach turns up the hill road."
+    ],
     "settingSecrets": [
       {
         "text": "Every missing traveler was alone, from out of town, and had no one waiting for them at the ford.",
@@ -73,9 +81,17 @@
       "The Rusty Anchor"
     ],
     "bbeg": "Ashkar Vell",
+    "fixedVillain": true,
     "tone": "mystery",
-    "pcHook": "Your mentor took one of the lord's forgiven loans, then stopped writing to you; when you arrive, they greet you warmly and don't remember your name. Or: you owe a debt of your own, and the lord has just offered to forgive it.",
-    "incitingIncident": "At the Rusty Anchor, a drunk debtor stands on a table to toast the lord, weeps, and begs anyone listening to take the gift back from him. His friends drag him outside before he can finish.",
+    "pcHooks": [
+      "Perhaps your mentor took one of the lord's forgiven loans and then stopped writing to you; when you arrive, they greet you warmly and don't remember your name.",
+      "Perhaps you owe a debt of your own, and the lord has just offered to forgive it.",
+      "Perhaps the old moneylenders' guild, now out of business, has paid you to find out who bought up the town's debts and why."
+    ],
+    "incitingIncidents": [
+      "At the Rusty Anchor, a drunk debtor stands on a table to toast the lord, weeps, and begs anyone listening to take the gift back from him. His friends drag him outside before he can finish.",
+      "A festival paid for by the lord fills the square, and in the middle of a dance a woman who refused his gift last month is turned away from every stall in turn, until she sits down in the road and the music goes on around her."
+    ],
     "settingSecrets": [
       {
         "text": "Most of the town's debts were bought from the old moneylenders a year before anyone was forgiven, so forgiving them cost the buyer next to nothing.",
@@ -132,9 +148,17 @@
       "Hollowmere Catacombs"
     ],
     "bbeg": "Thalos Grimm",
+    "fixedVillain": true,
     "tone": "gothic-horror",
-    "pcHook": "Your grandmother is buried in the catacombs, and her grave was one of those reopened. Or: the historian himself wrote to you, asking for a capable assistant to help with 'a delicate survey'.",
-    "incitingIncident": "The sexton catches you at your grandmother's grave and shows you what he found inside a resealed coffin: the bones laid out in a pattern, with chalk marks on the coffin lid in a script he can't read.",
+    "pcHooks": [
+      "Perhaps your grandmother is buried in the catacombs, and her grave was one of those reopened.",
+      "Perhaps the historian himself wrote to you, asking for a capable assistant to help with 'a delicate survey'.",
+      "Perhaps the sexton, an old friend of your family, has written begging for help because the council won't listen to him."
+    ],
+    "incitingIncidents": [
+      "The sexton catches you among the graves and shows you what he found inside a resealed coffin: the bones laid out in a pattern, with chalk marks on the coffin lid in a script he can't read. If a relative of the PC lies in the catacombs, offer it as their coffin.",
+      "At the historian's public lecture on the catacombs, a lantern gutters out, and in the dark someone presses a cold key into your hand and whispers that the bottom level is open again."
+    ],
     "settingSecrets": [
       {
         "text": "Every disturbed grave belongs to someone who lived past ninety.",
@@ -191,9 +215,21 @@
       "Grayport"
     ],
     "bbeg": "The Whisper",
+    "villainPool": [
+      "Magistrate Elric Vance",
+      "\"Whoever You Need\"",
+      "Corvane Ashlight"
+    ],
     "tone": "mystery",
-    "pcHook": "A gang boss you once worked with sent for you, then turned up dead in the harbor the morning you arrived. Or: the harbormaster's daughter hired you, quietly, because she thinks her father is being blackmailed.",
-    "incitingIncident": "Your contact's body is pulled from the water with a single silver coin in its mouth, and three gang members who should be rivals stand side by side at the dock to watch, saying nothing.",
+    "pcHooks": [
+      "Perhaps a gang boss you once worked with sent for you, then turned up dead in the harbor the morning you arrived.",
+      "Perhaps the harbormaster's daughter has hired you, quietly, because she thinks her father is being blackmailed.",
+      "Perhaps a merchant ship's captain has hired you to find out why her cargo now pays a tithe to someone she has never met."
+    ],
+    "incitingIncidents": [
+      "A gang boss's body is pulled from the water with a single silver coin in its mouth, and three gang members who should be rivals stand side by side at the dock to watch, saying nothing.",
+      "In a dockside tavern, a pickpocket lifts a purse, finds a numbered silver coin inside, and goes pale; within the hour he puts the purse back on its owner's table himself, coin and all, and leaves town."
+    ],
     "settingSecrets": [
       {
         "text": "The silver coin is the tithe token: everyone in the network carries one, and each is stamped with a number.",
@@ -223,7 +259,7 @@
     "openingLeads": [
       "The harbormaster's daughter, who has copied the papers her father signed.",
       "A fence at the fish market who launders the tithe coins.",
-      "Your dead contact's room, which someone has already searched, though not well."
+      "The dead gang boss's room, which someone has already searched, though not well."
     ],
     "levelRange": [
       2,
@@ -242,9 +278,17 @@
       "Northwatch"
     ],
     "bbeg": "Grash Ironjaw",
+    "fixedVillain": true,
     "tone": "war-epic",
-    "pcHook": "You served at Northwatch once and still owe the commander your life. Or: your family's caravan was one of the three hit, and your cousin is among the captives.",
-    "incitingIncident": "A burning supply wagon rolls into Northwatch's gate with no driver, and nailed to its side is a message in clean Common: the garrison may leave the frontier in peace before the first snow.",
+    "pcHooks": [
+      "Perhaps you served at Northwatch once and still owe the commander your life.",
+      "Perhaps your family's caravan was one of the three hit, and your cousin is among the captives.",
+      "Perhaps a frontier trader has hired you to ride with the next supply run, because the garrison can't spare anyone."
+    ],
+    "incitingIncidents": [
+      "A burning supply wagon rolls into Northwatch's gate with no driver, and nailed to its side is a message in clean Common: the garrison may leave the frontier in peace before the first snow.",
+      "Three signal fires flare on three different hills at the same moment after dark, and the garrison commander counts aloud how many riders she has left to send."
+    ],
     "settingSecrets": [
       {
         "text": "One of the garrison's own quartermasters has been selling route schedules to a trader who works both sides.",
@@ -308,9 +352,17 @@
       "The Cracked Spire"
     ],
     "bbeg": "Archmage Voltaire Sennes",
+    "fixedVillain": true,
     "tone": "cosmic-horror",
-    "pcHook": "You studied briefly under a wizard who once worked at the Spire, and your old teacher has sent you to see whether the rumors are true. Or: the farmhouse that vanished belongs to your aunt.",
-    "incitingIncident": "The stranger from the hayloft wakes, speaks a language nobody knows, and draws a perfect map of the Spire as it stood before it fell, with one extra room at the top.",
+    "pcHooks": [
+      "Perhaps you studied briefly under a wizard who once worked at the Spire, and your old teacher has sent you to see whether the rumors are true.",
+      "Perhaps the farmhouse that vanished belongs to your aunt.",
+      "Perhaps a reagent merchant has hired you to find out who keeps ordering rare stock to an abandoned mill, and paying in coins that are warm to the touch."
+    ],
+    "incitingIncidents": [
+      "The stranger from the hayloft wakes, speaks a language nobody knows, and draws a perfect map of the Spire as it stood before it fell, with one extra room at the top.",
+      "Rain falls upward for a full minute over the road to the Spire, and when it stops, a milestone you passed a moment ago now stands a mile further on."
+    ],
     "settingSecrets": [
       {
         "text": "The mishaps follow a spiral centered on the Spire, and each lap of the spiral is wider than the last.",
@@ -347,7 +399,7 @@
     ],
     "openingLeads": [
       "The stranger from the hayloft and their map of the extra room.",
-      "Your aunt's neighbors, who have been charting the mishaps on a barn door.",
+      "The vanished farmhouse's neighbors, who have been charting the mishaps on a barn door.",
       "The abandoned mill, where the reagent deliveries go."
     ],
     "levelRange": [
@@ -368,9 +420,17 @@
       "Gallowmere Fen"
     ],
     "bbeg": "Grizelda of the Fen",
+    "fixedVillain": true,
     "tone": "gothic-horror",
-    "pcHook": "Your grandfather went into the fen once to ask for something, and came back with it; his name is the next on a list nailed to a farm gate. Or: a farmer has offered you a year's harvest to end the killings.",
-    "incitingIncident": "You find the next farm on the pattern's route before the slaughter happens, and an old woman is waiting there with a lantern, polite, asking if you've come to pay what's owed.",
+    "pcHooks": [
+      "Perhaps your grandfather went into the fen once to ask for something, and came back with it; his name is the next on a list nailed to a farm gate.",
+      "Perhaps a farmer has offered you a year's harvest to end the killings.",
+      "Perhaps you are a hunter the farmers sent for, and the tracks you've been shown make no sense."
+    ],
+    "incitingIncidents": [
+      "You find the next farm on the pattern's route before the slaughter happens, and an old woman is waiting there with a lantern, polite, asking if you've come to pay what's owed.",
+      "A farmer's best ox is found standing in his yard at dawn, unharmed, with a neat tally of notches cut into its horn and a sprig of bog myrtle tied to its halter."
+    ],
     "settingSecrets": [
       {
         "text": "Every family being hit has an ancestor who made a bargain in the fen, and each bargain was worded so payment could fall due on descendants.",
@@ -429,9 +489,17 @@
       "Duskstone Hollow"
     ],
     "bbeg": "The Withering",
+    "fixedVillain": true,
     "tone": "cosmic-horror",
-    "pcHook": "Your family were the last wardens of the vault before the guild dissolved, and you were taught a few words of a rite you never thought you'd use. Or: the town's reeve has offered a reward to anyone who'll go down and look.",
-    "incitingIncident": "A goat wanders onto the black ground and dissolves while you watch, and a crack in the earth beside the mine exhales a breath of cold air that smells of old coins.",
+    "pcHooks": [
+      "Perhaps your family were the last wardens of the vault before the guild dissolved, and you were taught a few words of a rite you never thought you'd use.",
+      "Perhaps the town's reeve has offered a reward to anyone who'll go down and look.",
+      "Perhaps the chapel's priest has asked you to find out why the graveyard grass beside the oldest graves has started to grey."
+    ],
+    "incitingIncidents": [
+      "A goat wanders onto the black ground and dissolves while you watch, and a crack in the earth beside the mine exhales a breath of cold air that smells of old coins.",
+      "The town's well water comes up grey one morning, and the reeve, standing over the bucket, quietly orders the well sealed before anyone else sees."
+    ],
     "settingSecrets": [
       {
         "text": "The vault's wards were renewed every seven years, and the last renewal was missed eleven years ago.",
@@ -467,7 +535,7 @@
       }
     ],
     "openingLeads": [
-      "Your family's old warden's journal, which mentions a second vault.",
+      "The last ward-keeper's journal, kept by a wardens' family in town, which mentions a second vault.",
       "The thief who chiseled the door, now an old man living above the tavern.",
       "The mine itself, where the crack is widening."
     ],
@@ -494,8 +562,15 @@
       "The Star-Fallen Mind"
     ],
     "tone": "cosmic-horror",
-    "pcHook": "You carry a dwarven warden's token passed down in your family, and the dwarves who sent you think it may still open the ward-halls. Or: the mining company has hired you to find out what happened to its crew.",
-    "incitingIncident": "The camp is empty when you arrive except for one prospector, sitting at the mouth of the main shaft, humming a tune she says the mountain taught her last night.",
+    "pcHooks": [
+      "Perhaps you carry a dwarven warden's token passed down in your family, and the dwarves who sent you think it may still open the ward-halls.",
+      "Perhaps the mining company has hired you to find out what happened to its crew.",
+      "Perhaps a dwarven scholar has paid you to escort her to the ruins' sealed archive before the prospectors loot it."
+    ],
+    "incitingIncidents": [
+      "The camp is empty when you arrive except for one prospector, sitting at the mouth of the main shaft, humming a tune she says the mountain taught her last night.",
+      "A tremor shakes the valley as you arrive, and down the main shaft every lantern the prospectors left burning goes out at once, in order, from the deepest up."
+    ],
     "settingSecrets": [
       {
         "text": "Karth Molun did not fall to an army: its halls hold tools, not weapons.",
@@ -560,9 +635,17 @@
       "Sunspire Cathedral"
     ],
     "bbeg": "Prelate Ashur Vane",
+    "fixedVillain": true,
     "tone": "gothic-horror",
-    "pcHook": "You were raised an orphan by the cathedral's sisters, and one of them has asked you, privately, to look into the missing money. Or: an acolyte you knew from childhood has vanished from the novices' hall.",
-    "incitingIncident": "During the evening bells, the light through the cathedral's great window turns the color of ash for a full minute, and only you and one frightened novice seem to notice.",
+    "pcHooks": [
+      "Perhaps you were raised an orphan by the cathedral's sisters, and one of them has asked you, privately, to look into the missing money.",
+      "Perhaps an acolyte you knew from childhood has vanished from the novices' hall.",
+      "Perhaps a pilgrim's family has hired you to find out why their son's letters from the cathedral stopped."
+    ],
+    "incitingIncidents": [
+      "During the evening bells, the light through the cathedral's great window turns the color of ash for a full minute, and only you and one frightened novice seem to notice.",
+      "At the Cracked Altar outside the walls, the morning's offerings are gone again, and in their place lies a novice's prayer cord, knotted in a pattern the church stopped teaching three centuries ago."
+    ],
     "settingSecrets": [
       {
         "text": "The great fire three centuries ago started inside the cathedral, not from lightning as the histories say.",
@@ -626,8 +709,15 @@
       "\"Whoever You Need\""
     ],
     "tone": "mystery",
-    "pcHook": "The royal courier is your former partner, and you're the only person they trust not to keep the crown. Or: you were framed for the theft and have a week to prove otherwise.",
-    "incitingIncident": "A bounty hunter at the next table is stabbed with a poisoned needle while reaching for a wanted poster, and the poster has your face drawn on it.",
+    "pcHooks": [
+      "Perhaps the royal courier is your former partner, and you're the only person they trust not to keep the crown.",
+      "Perhaps you were framed for the theft and have a week to prove otherwise.",
+      "Perhaps you are a bounty hunter yourself, and someone at the inn has already paid you half up front to bring the crown to them instead."
+    ],
+    "incitingIncidents": [
+      "A bounty hunter at the next table is stabbed with a poisoned needle while reaching for a wanted poster, and the poster has a face drawn on it the PC may know.",
+      "The royal courier stands on a bench and doubles the reward for the crown, and in the silence after, every bounty hunter in the room looks at everyone else."
+    ],
     "settingSecrets": [
       {
         "text": "The crown's long life carries a price, written down only in an old treatise that a scholar on Arcanum Row was recently paid to translate.",
@@ -684,9 +774,17 @@
       "Wolfden"
     ],
     "bbeg": "Ashcaller",
+    "fixedVillain": true,
     "tone": "high-fantasy-adventure",
-    "pcHook": "One of the missing loggers is your brother, and you have a seat at the council meeting because of it. Or: the council has chosen you to carry its answer to the dragon, because nobody else will.",
-    "incitingIncident": "At the emergency council meeting, the mill-owner moves to accept the dragon's terms before anyone else can speak, and half the room agrees with him.",
+    "pcHooks": [
+      "Perhaps one of the missing loggers is your brother, and you have a seat at the council meeting because of it.",
+      "Perhaps the council has chosen you to carry its answer to the dragon, because nobody else will.",
+      "Perhaps the timber merchants who buy Wolfden's wood have hired you to make sure the forest stays open, whatever the town decides."
+    ],
+    "incitingIncidents": [
+      "At the emergency council meeting, the mill-owner moves to accept the dragon's terms before anyone else can speak, and half the room agrees with him.",
+      "A second letter arrives during the morning market, in the same elegant hand, thanking the town in advance for its sensible answer, and the crowd around the notice board falls quiet."
+    ],
     "settingSecrets": [
       {
         "text": "The missing crews are alive, held in a ruined hunting lodge in the northern woods, and well fed.",
@@ -748,8 +846,15 @@
       "Duchess Isolde Marrow"
     ],
     "tone": "political-intrigue",
-    "pcHook": "The king knighted you years ago for a service no one else knows about, and he once told you where he would go if he ever had to disappear. Or: the queen's handmaid has hired you because she trusts no one in the palace.",
-    "incitingIncident": "As the council votes, a guard slips you a folded note in the king's handwriting: three words, a place, and a date that is tomorrow.",
+    "pcHooks": [
+      "Perhaps the king knighted you years ago for a service no one else knows about, and he once told you where he would go if he ever had to disappear.",
+      "Perhaps the queen's handmaid has hired you because she trusts no one in the palace.",
+      "Perhaps the starving border province has sent you to find the king and ask why the help he promised never came."
+    ],
+    "incitingIncidents": [
+      "As the council votes, a guard slips you a folded note in the king's handwriting: three words, a place, and a date that is tomorrow.",
+      "The palace guard closes the city gates at noon without explanation, and a herald reads a proclamation in the chancellor's name that leaves the king's title out."
+    ],
     "settingSecrets": [
       {
         "text": "The king left the palace willingly, the night after a furious argument about a war he refused to fight.",
@@ -805,9 +910,17 @@
       "Windmere"
     ],
     "bbeg": "Baroness Vesper Thorne",
+    "fixedVillain": true,
     "tone": "political-intrigue",
-    "pcHook": "You were betrothed to the Lisle heir as a child, an arrangement both families have since forgotten, until the heir sends for you. Or: the town reeve has deputized you because no one local is neutral.",
-    "incitingIncident": "At the burned miller's funeral, the dead man's widow points at the Thorne family pew and screams that they will hang for it, and a Lisle cousin draws a knife.",
+    "pcHooks": [
+      "Perhaps you were betrothed to the Lisle heir as a child, an arrangement both families have since forgotten, until the heir sends for you.",
+      "Perhaps the town reeve has deputized you because no one local is neutral.",
+      "Perhaps the bakers' guild has hired you to keep the grain moving, because neither house's mill will grind for the other's customers."
+    ],
+    "incitingIncidents": [
+      "At the burned miller's funeral, the dead man's widow points at the Thorne family pew and screams that they will hang for it, and a Lisle cousin draws a knife.",
+      "Overnight, every Lisle sail on the ridge is slashed except one, which has a lantern hung on it as if to say someone is still watching from inside."
+    ],
     "settingSecrets": [
       {
         "text": "The lamp oil that started the fire was bought in the next town by a servant who has since been given a cottage on a quiet estate far from Windmere.",
@@ -869,8 +982,15 @@
       "Duchess Isolde Marrow"
     ],
     "tone": "political-intrigue",
-    "pcHook": "Your father is one of the guard officers meeting in secret, and he has asked you to carry a message he can't risk sending himself. Or: the regent's office has hired you as an informant, with a full water ration as pay.",
-    "incitingIncident": "In the ration queue, a child is caught carrying a forged water token, and the guard who catches her lets her go, then looks straight at you to see if you'll report it.",
+    "pcHooks": [
+      "Perhaps your father is one of the guard officers meeting in secret, and he has asked you to carry a message he can't risk sending himself.",
+      "Perhaps the regent's office has hired you as an informant, with a full water ration as pay.",
+      "Perhaps a neighboring city's water buyer has sent you to find out why its deliveries have started arriving short."
+    ],
+    "incitingIncidents": [
+      "In the ration queue, a child is caught carrying a forged water token, and the guard who catches her lets her go, then looks straight at you to see if you'll report it.",
+      "A hanging in the cistern square is called off at the last moment when the rope is found cut, and the guards on duty all swear they saw nothing."
+    ],
     "settingSecrets": [
       {
         "text": "The cistern holds far more water than the rationing suggests, and the regent's clerk has been selling the surplus to a neighboring city and doctoring the gauges to hide it.",
@@ -927,9 +1047,17 @@
       "Millbrook Crossing"
     ],
     "bbeg": "Morvath the Collector",
+    "fixedVillain": true,
     "tone": "gothic-horror",
-    "pcHook": "Your oldest friend married into Willow's Bend last spring, and in last night's dream they looked straight at you and said your name. Or: the river trade guild has hired you because its warehouses were in Willow's Bend.",
-    "incitingIncident": "The morning after your first night in Millbrook Crossing, a pebble from Willow's Bend's well lies beside your pillow, though it wasn't there when you lay down. The whole town woke from the same dream; offer it to the PC too.",
+    "pcHooks": [
+      "Perhaps your oldest friend married into Willow's Bend last spring, and in last night's dream they looked straight at you and said your name.",
+      "Perhaps the river trade guild has hired you because its warehouses were in Willow's Bend.",
+      "Perhaps you are a traveling healer, and Millbrook's headman has begged you to find out why the whole town wakes exhausted."
+    ],
+    "incitingIncidents": [
+      "The morning after your first night in Millbrook Crossing, a pebble from Willow's Bend's well lies beside your pillow, though it wasn't there when you lay down. The whole town woke from the same dream; offer it to the PC too.",
+      "At the empty field across the river, a child from Millbrook stands at the edge of the lowered ground, talking to someone nobody else can see, and asks you whether you're coming in too."
+    ],
     "settingSecrets": [
       {
         "text": "A peddler sold charms in Willow's Bend the week before it vanished, and every house bought one.",
@@ -986,9 +1114,17 @@
       "Stormwatch Keep"
     ],
     "bbeg": "The Lady in the Glass",
+    "fixedVillain": true,
     "tone": "gothic-horror",
-    "pcHook": "Last night she called your name from the walls, and your family has lived on this coast for as long as anyone can remember. Or: the town council has hired you to find out why the lighthouse-keeper walked into Wraithhold and didn't come out.",
-    "incitingIncident": "A girl comes running into town at dusk, soaked and terrified, saying the woman on the walls asked her whether the relief ships have come yet, and that her little brother went inside to answer.",
+    "pcHooks": [
+      "Perhaps last night she called your name from the walls, and your family has lived on this coast for as long as anyone can remember.",
+      "Perhaps the town council has hired you to find out why the lighthouse-keeper walked into Wraithhold and didn't come out.",
+      "Perhaps a historian has paid you to recover the old commander's sealed orders before the chapel crypt is flooded by the winter tides."
+    ],
+    "incitingIncidents": [
+      "A girl comes running into town at dusk, soaked and terrified, saying the woman on the walls asked her whether the relief ships have come yet, and that her little brother went inside to answer.",
+      "The watchtower's night bell rings on its own at midnight, three times, and from the walls of Wraithhold up the coast a single answering lantern is raised."
+    ],
     "settingSecrets": [
       {
         "text": "The siege was lifted by a relief fleet that arrived three days too late for Wraithhold's defenders.",
@@ -1050,8 +1186,15 @@
       "\"Whoever You Need\""
     ],
     "tone": "mystery",
-    "pcHook": "The merchant was your employer, and you were supposed to meet him an hour after he died. Or: the magistrate has arrested your friend for the murder and given you until the hanging to prove it wasn't them.",
-    "incitingIncident": "Clearing out the merchant's stall, you find a ledger page sewn into the lining of his coat, listing payments from the treasury to a name you don't recognize, and someone is watching you from across the square.",
+    "pcHooks": [
+      "Perhaps the merchant was your employer, and you were supposed to meet him an hour after he died.",
+      "Perhaps the magistrate has arrested your friend for the murder and given you until the hanging to prove it wasn't them.",
+      "Perhaps the merchant's daughter has hired you, because the magistrate's men keep visiting her house when she's out."
+    ],
+    "incitingIncidents": [
+      "Clearing out the merchant's stall, you find a ledger page sewn into the lining of his coat, listing payments from the treasury to a name you don't recognize, and someone is watching you from across the square.",
+      "The magistrate announces an arrest at noon in the same market where the merchant died, and the accused, a street performer, shouts that he was paid to juggle, not to kill."
+    ],
     "settingSecrets": [
       {
         "text": "The merchant hid a second copy of his evidence with his daughter, who doesn't know what she's holding.",
@@ -1107,9 +1250,17 @@
       "Ember Hollow"
     ],
     "bbeg": "The Rot That Walks",
+    "fixedVillain": true,
     "tone": "grimdark",
-    "pcHook": "Your mother is the village healer, and she stayed behind to tend the sick. Or: the mining company has offered a fortune to anyone who'll recover its payroll strongbox from the village.",
-    "incitingIncident": "A cart comes down the road with a dying woman at the reins, who begs you to go back for her children, hiding in the chapel bell tower, before she dies and starts to move again.",
+    "pcHooks": [
+      "Perhaps your mother is the village healer, and she stayed behind to tend the sick.",
+      "Perhaps the mining company has offered a fortune to anyone who'll recover its payroll strongbox from the village.",
+      "Perhaps you are the only one in the next village willing to go and see why the miners' bell has been ringing for two days."
+    ],
+    "incitingIncidents": [
+      "A cart comes down the road with a dying woman at the reins, who begs you to go back for her children, hiding in the chapel bell tower, before she dies and starts to move again.",
+      "On the road to Ember Hollow you pass a fresh grave by the verge, its soil already pushed up from below, and hear the mill bell in the village ring out three times and stop."
+    ],
     "settingSecrets": [
       {
         "text": "A cave-in flooded the lower mine three days before the first grave opened, and the company foreman told nobody how many miners were still down there.",
@@ -1172,9 +1323,17 @@
       "Greenspire"
     ],
     "bbeg": "The Rootbound One",
+    "fixedVillain": true,
     "tone": "grimdark",
-    "pcHook": "You were born in Greenspire's lower boughs, and your family's home is now on the wrong side of the seal. Or: an elder has hired you because outsiders aren't bound by the oath of silence that holds the city's own people.",
-    "incitingIncident": "A patrol returns from below with one member missing, and the others swear she was dragged under by roots that grew around her in a heartbeat, leaving her bow standing upright in the soil.",
+    "pcHooks": [
+      "Perhaps you were born in Greenspire's lower boughs, and your family's home is now on the wrong side of the seal.",
+      "Perhaps an elder has hired you because outsiders aren't bound by the oath of silence that holds the city's own people.",
+      "Perhaps a river trader has paid you to find out why Greenspire has stopped buying from anyone downstream."
+    ],
+    "incitingIncidents": [
+      "A patrol returns from below with one member missing, and the others swear she was dragged under by roots that grew around her in a heartbeat, leaving her bow standing upright in the soil.",
+      "At dawn the city wakes to find a sapling grown overnight through the floor of the council hall, its roots black with old ash."
+    ],
     "settingSecrets": [
       {
         "text": "Generations ago the elves burned part of the forest to stop a plague, and the burned grove was never replanted.",
@@ -1232,9 +1391,17 @@
       "The Rift of Aeth"
     ],
     "bbeg": "Xaphrenne the Six-Bladed",
+    "fixedVillain": true,
     "tone": "high-fantasy-adventure",
-    "pcHook": "Your sister was one of the three pulled through, and she has not come back. Or: the planar scholars studying the rift have hired you to go through and bring back a measurement.",
-    "incitingIncident": "The rift flares while you stand at its edge, and a hand reaches out of it holding a plain silver ring, then pulls back. If someone the PC knows went through, offer it as their ring.",
+    "pcHooks": [
+      "Perhaps your sister was one of the three pulled through, and she has not come back.",
+      "Perhaps the planar scholars studying the rift have hired you to go through and bring back a measurement.",
+      "Perhaps the returned traveler has asked for you by name, though you have never met her."
+    ],
+    "incitingIncidents": [
+      "The rift flares while you stand at its edge, and a hand reaches out of it holding a plain silver ring, then pulls back. If someone the PC knows went through, offer it as their ring.",
+      "The returned traveler walks to the edge of the rift at noon, holds up a slate covered in words she won't say aloud, and turns it so that only you can read it."
+    ],
     "settingSecrets": [
       {
         "text": "The returned traveler was let go on purpose, to carry a message to the town that she is too frightened to deliver.",
@@ -1284,8 +1451,15 @@
     ],
     "bbeg": "The Sleepless Warden",
     "tone": "high-fantasy-adventure",
-    "pcHook": "The dying glassrunner was your mentor; she found the map hidden inside an old wall of her house during repairs, and left it to you in her will. Or: one of the rival expeditions has hired you as its guide.",
-    "incitingIncident": "The night you inherit the map, someone breaks into your room to steal it, and in the scuffle you see they carry a mark you've only seen on the map's border.",
+    "pcHooks": [
+      "Perhaps the dying glassrunner was your mentor; she found the map hidden inside an old wall of her house during repairs, and left it to you in her will.",
+      "Perhaps one of the rival expeditions has hired you as its guide.",
+      "Perhaps you are a cartographer, and the map that has everyone excited is a copy of one you drew yourself years ago."
+    ],
+    "incitingIncidents": [
+      "The night the map changes hands, someone breaks in to steal it, and in the scuffle you see they carry a mark you've only seen on the map's border.",
+      "A sandstorm drives every expedition into the same caravanserai for a night, and by morning one expedition's leader is gone, leaving behind a copy of the map with every route scratched out but one."
+    ],
     "settingSecrets": [
       {
         "text": "Every map sold in Sandhaven was copied from a single original, and the copyist's errors were deliberate: each one leads to a trap.",
@@ -1344,9 +1518,17 @@
       "Amberfall"
     ],
     "bbeg": "Ashgrave, Warden of the Threshold",
+    "fixedVillain": true,
     "tone": "mystery",
-    "pcHook": "You are descended from one of the town's founders, and your family name is carved on the cemetery gate beside the date of the bargain. Or: the priest has hired you because the church's own people are too frightened to go near the cemetery after dark.",
-    "incitingIncident": "The night you arrive, the hymn stops halfway through, and in the silence a voice from the cemetery reads out a list of names. Yours is the third.",
+    "pcHooks": [
+      "Perhaps you are descended from one of the town's founders, and your family name is carved on the cemetery gate beside the date of the bargain.",
+      "Perhaps the priest has hired you because the church's own people are too frightened to go near the cemetery after dark.",
+      "Perhaps a family in Amberfall has paid you to find out why their newly buried grandfather is still heard singing."
+    ],
+    "incitingIncidents": [
+      "The night you arrive, the hymn stops halfway through, and in the silence a voice from the cemetery reads out a list of names. Offer the PC's name among them if their hook ties them to the town.",
+      "At dawn the cemetery gate stands open, and a line of footprints leads from the oldest grave to the chapel door and stops there, as if whoever made them is waiting to be let in."
+    ],
     "settingSecrets": [
       {
         "text": "The original bargain is written on a stone tablet buried under the cemetery chapel's floor.",
@@ -1403,9 +1585,17 @@
       "Skyreach Bazaar"
     ],
     "bbeg": "Captain Ysolt Windrazor",
+    "fixedVillain": true,
     "tone": "high-fantasy-adventure",
-    "pcHook": "Your family's workshop sits on the platform above the failing ring, and it is the first thing that will fall. Or: the council has hired you to find out whether the captain can be trusted.",
-    "incitingIncident": "The failing ring lurches during the council announcement, and a market platform tilts, sending stalls and people sliding toward the edge.",
+    "pcHooks": [
+      "Perhaps your family's workshop sits on the platform above the failing ring, and it is the first thing that will fall.",
+      "Perhaps the council has hired you to find out whether the captain can be trusted.",
+      "Perhaps the captain herself has offered you a berth on her ship, and you want to know why she chose you."
+    ],
+    "incitingIncidents": [
+      "The failing ring lurches during the council announcement, and a market platform tilts, sending stalls and people sliding toward the edge.",
+      "At the docks, the captain's ship lowers a gangplank to anyone who wants to look aboard, and in her hold you see crates of storm-crystal marked with the city's own seal."
+    ],
     "settingSecrets": [
       {
         "text": "The levitation rings' original makers left maintenance instructions in a sealed vault beneath the council chamber.",
@@ -1469,8 +1659,15 @@
       "Archivist Nyx Temperance"
     ],
     "tone": "mystery",
-    "pcHook": "The vanished student is your cousin, and you've entered the tournament under a false name to find out what happened. Or: the academy's dean has hired you as a 'bodyguard' for a nervous competitor.",
-    "incitingIncident": "At the bracket announcement, your name is read out against a competitor who collapses in their seat before the match is called, foaming at the mouth.",
+    "pcHooks": [
+      "Perhaps the vanished student is your cousin, and you've entered the tournament under a false name to find out what happened.",
+      "Perhaps the academy's dean has hired you as a 'bodyguard' for a nervous competitor.",
+      "Perhaps you are a former student, invited back as a judge, and you remember the prize case lock being different."
+    ],
+    "incitingIncidents": [
+      "At the bracket announcement, a competitor collapses in their seat before their match is called, foaming at the mouth, and the faculty clear the hall faster than they should.",
+      "During a practice bout, a focus crystal shatters in a student's hand, and the faculty member watching pockets the largest shard before anyone else picks it up."
+    ],
     "settingSecrets": [
       {
         "text": "The lock on the prize case was changed the night the first student vanished, and only three faculty members hold the new key.",
@@ -1528,9 +1725,17 @@
       "Silverleaf Vale"
     ],
     "bbeg": "Fenwick",
+    "fixedVillain": true,
     "tone": "whimsical",
-    "pcHook": "The missing child is your niece, and she left a crayon drawing of a dancing goat-man on her pillow. Or: the village has hired you because you are the only one who has ever been to the fey woods and come back.",
-    "incitingIncident": "On the first night of your search, you hear a reed pipe playing in the woods, and the tune tugs at anyone who hears it, as if it wants them to follow.",
+    "pcHooks": [
+      "Perhaps the missing child is your niece, and she left a crayon drawing of a dancing goat-man on her pillow.",
+      "Perhaps the village has hired you because you are the only one who has ever been to the fey woods and come back.",
+      "Perhaps the child's grandmother, who once danced in the revel herself, has asked you to go where she can't."
+    ],
+    "incitingIncidents": [
+      "On the first night of the search, you hear a reed pipe playing in the woods, and the tune tugs at anyone who hears it, as if it wants them to follow.",
+      "At dawn a ring of mushrooms has grown overnight around the missing child's house, and the village's dogs refuse to cross it."
+    ],
     "settingSecrets": [
       {
         "text": "Bells rung at the mushroom ring at dawn open the revel's door for exactly as long as they keep ringing.",
@@ -1567,7 +1772,7 @@
     ],
     "openingLeads": [
       "The grandmother who danced in the revel and came back.",
-      "Your niece's drawing, which shows a path past a ring of mushrooms.",
+      "A crayon drawing on the missing child's pillow, which shows a path past a ring of mushrooms.",
       "The valley's oldest silver tree, at the edge of the woods."
     ],
     "levelRange": [
@@ -1588,9 +1793,17 @@
       "Threshold"
     ],
     "bbeg": "Sultan Kharzul of the Ember Court",
+    "fixedVillain": true,
     "tone": "high-fantasy-adventure",
-    "pcHook": "You hold a minor diplomatic seal from a previous posting, which makes you the only person in Threshold the ambassador is obliged to receive. Or: the gate-keepers' guild has hired you because one of their own vanished through the gate.",
-    "incitingIncident": "The new ambassador arrives with a gift for the council: a brazier that will burn forever, which, when lit, shows a map of Threshold with every building outlined in flame.",
+    "pcHooks": [
+      "Perhaps you hold a minor diplomatic seal from a previous posting, which makes you the only person in Threshold the ambassador is obliged to receive.",
+      "Perhaps the gate-keepers' guild has hired you because one of their own vanished through the gate.",
+      "Perhaps the town council has asked you to stand in its third and last refusal, because no one local will."
+    ],
+    "incitingIncidents": [
+      "The new ambassador arrives with a gift for the council: a brazier that will burn forever, which, when lit, shows a map of Threshold with every building outlined in flame.",
+      "The gate flickers wide at midday, and through it the whole town glimpses a brass city's balconies crowded with onlookers, all watching Threshold."
+    ],
     "settingSecrets": [
       {
         "text": "The gate's instability is natural, but someone on the far side is making it worse.",
@@ -1646,9 +1859,17 @@
       "Suncrest Vale"
     ],
     "bbeg": "Archivist Nyx Temperance",
+    "fixedVillain": true,
     "tone": "mystery",
-    "pcHook": "You came to the valley for a harvest wedding, and you have now attended the same wedding four times. Or: a vintner hired you to find who's been stealing from her cellar, and the thief keeps stealing the same barrel.",
-    "incitingIncident": "At the wedding feast a guest you've never met embraces you, thanks you for 'last time', and slips you a key before the week resets around you both.",
+    "pcHooks": [
+      "Perhaps you came to the valley for a harvest wedding, and you have now attended the same wedding four times.",
+      "Perhaps a vintner hired you to find who's been stealing from her cellar, and the thief keeps stealing the same barrel.",
+      "Perhaps you are a courier carrying a letter into the valley, and every week the letter in your bag is addressed a little differently."
+    ],
+    "incitingIncidents": [
+      "At the wedding feast a guest you've never met embraces you, thanks you for 'last time', and slips you a key before the week resets around you both.",
+      "In the village square, a clock tower strikes thirteen, and the people around you pause in the middle of what they're saying, then start their sentences again from the beginning."
+    ],
     "settingSecrets": [
       {
         "text": "The reset always comes at the same hour on the last day of the week, whatever anyone does.",
@@ -1710,8 +1931,15 @@
       "The Whisper"
     ],
     "tone": "mystery",
-    "pcHook": "The local seen twice is your closest friend, and both versions of them have asked you, separately, to meet them tonight. Or: the salt guild has hired you to quietly find out who has been signing guild contracts in the master's name.",
-    "incitingIncident": "You meet your friend at the docks, and halfway through the conversation they mention something only you and they could know, then refer to a shared memory that never happened.",
+    "pcHooks": [
+      "Perhaps the local seen twice is your closest friend, and both versions of them have asked you, separately, to meet them tonight.",
+      "Perhaps the salt guild has hired you to quietly find out who has been signing guild contracts in the master's name.",
+      "Perhaps you saw yourself, last night, walking out of the doubled woods."
+    ],
+    "incitingIncidents": [
+      "At the docks, the well-liked local stops to talk, mentions something only someone close to the PC could know, then refers to a shared memory that never happened.",
+      "At low tide the salt pans reflect two moons, and a harvester who leans too close to look comes up dripping, calling everyone by names that are almost right."
+    ],
     "settingSecrets": [
       {
         "text": "Deep in the doubled woods the ground belongs to two worlds at once, and far enough in, the trees, the sky and the paths are the other world's.",
@@ -1747,7 +1975,7 @@
       }
     ],
     "openingLeads": [
-      "Your friend, and the false memory they mentioned.",
+      "The well-liked local, and the false memory they mentioned.",
       "The guild contracts signed in the master's name.",
       "The doubled woods, where the mirrors show the other world."
     ],
@@ -1769,9 +1997,17 @@
       "The Sundered Bridge"
     ],
     "bbeg": "General Kest Duvalier, the Unmade",
+    "fixedVillain": true,
     "tone": "war-epic",
-    "pcHook": "The shepherd who was taken is your father, and he marched in step with them without looking back. Or: a historian has hired you to find out why the town's records skip a whole year.",
-    "incitingIncident": "Standing at the broken end of the bridge at midnight, you watch the column march past in the air, and a soldier turns to you and asks why you're out of uniform.",
+    "pcHooks": [
+      "Perhaps the shepherd who was taken is your father, and he marched in step with them without looking back.",
+      "Perhaps a historian has hired you to find out why the town's records skip a whole year.",
+      "Perhaps the town council has paid you to stand watch on the bridge at night, because no one local will."
+    ],
+    "incitingIncidents": [
+      "Standing at the broken end of the bridge at midnight, you watch the column march past in the air, and a soldier turns to you and asks why you're out of uniform.",
+      "At dawn the town crier reads out a notice nobody wrote: a call to arms for a siege, dated with a year missing from the town's records."
+    ],
     "settingSecrets": [
       {
         "text": "The year missing from the town records was not lost but cut out, and the cut pages still exist.",
@@ -1828,9 +2064,17 @@
       "The Astral Wreck"
     ],
     "bbeg": "Captain Blackmoor Reyes",
+    "fixedVillain": true,
     "tone": "high-fantasy-adventure",
-    "pcHook": "Your grandfather was the wreck's last surviving crew member, and he left you a key fragment he swore would open the hold. Or: the noble house has hired you to guard the wreck until the wards can be renewed.",
-    "incitingIncident": "The night you arrive, the pirates and the noble house's guards meet at the wreck's gate, and both sides turn to you, the newcomer, to decide who goes first.",
+    "pcHooks": [
+      "Perhaps your grandfather was the wreck's last surviving crew member, and he left you a key fragment he swore would open the hold.",
+      "Perhaps the noble house has hired you to guard the wreck until the wards can be renewed.",
+      "Perhaps the pirate captain has offered you a share of the hold if you can get the village on her side."
+    ],
+    "incitingIncidents": [
+      "The night you arrive, the pirates and the noble house's guards meet at the wreck's gate, and both sides turn to you, the newcomer, to decide who goes first.",
+      "A ward on the wreck's hull flickers out with a sound like a held breath let go, and from inside the hold something knocks, three times, slowly."
+    ],
     "settingSecrets": [
       {
         "text": "The hold contains a fortune the noble house hid there generations ago to avoid a royal audit.",
@@ -1888,9 +2132,17 @@
       "The Clockwork Undercity"
     ],
     "bbeg": "The Undercity's Warden",
+    "fixedVillain": true,
     "tone": "mystery",
-    "pcHook": "One of the missing engineers is the gnome who raised you after your parents died. Or: the city's guild of engineers has hired you because constructs ignore anyone who isn't a gnome.",
-    "incitingIncident": "As you reach the dark district's gate, a construct politely asks for your work order, and when you can't produce one, it starts sealing the gate behind you.",
+    "pcHooks": [
+      "Perhaps one of the missing engineers is the gnome who raised you after your parents died.",
+      "Perhaps the city's guild of engineers has hired you because constructs ignore anyone who isn't a gnome.",
+      "Perhaps a merchant whose goods are stuck in the dark district has paid you to get them out before they rust."
+    ],
+    "incitingIncidents": [
+      "As you reach the dark district's gate, a construct politely asks for your work order, and when you can't produce one, it starts sealing the gate behind you.",
+      "Every pump in the city falters for a breath at the same moment, and in the silence a work bell rings in the dark district, calling a shift that doesn't exist."
+    ],
     "settingSecrets": [
       {
         "text": "The dark district was the first one built, and its machinery still drives the pumps that keep the rest of the city from flooding.",
@@ -1947,9 +2199,17 @@
       "Starwatch Temple"
     ],
     "bbeg": "The Star-Fallen Mind",
+    "fixedVillain": true,
     "tone": "cosmic-horror",
-    "pcHook": "Your brother is one of the temple's astronomers, and his last letter said he had seen the star move. Or: a crater village has sent you, its best hunter, to find out what's wrong with your neighbors.",
-    "incitingIncident": "At the temple observatory, the astronomer on duty looks through the great lens, turns to you, and speaks in another man's voice, though that man is three days away. If the PC has kin among the astronomers, offer it as his voice.",
+    "pcHooks": [
+      "Perhaps your brother is one of the temple's astronomers, and his last letter said he had seen the star move.",
+      "Perhaps a crater village has sent you, its best hunter, to find out what's wrong with your neighbors.",
+      "Perhaps the temple has hired you to escort a healer to the crater villages, because its own priests are afraid to go."
+    ],
+    "incitingIncidents": [
+      "At the temple observatory, the astronomer on duty looks through the great lens, turns to you, and speaks in another man's voice, though that man is three days away. If the PC has kin among the astronomers, offer it as his voice.",
+      "On the road to the crater, a farmer standing in his field at noon turns his face up to the empty sky, and the whole flock of sheep around him does the same."
+    ],
     "settingSecrets": [
       {
         "text": "Those affected for less than a week can be brought back, and after that very little of them is left.",
@@ -1978,7 +2238,7 @@
     ],
     "openingLeads": [
       "The temple's founding records, kept in a locked archive.",
-      "Your brother, if he can be found.",
+      "The astronomer who first saw the star move, if he can be found.",
       "The crater itself, where the affected gather at night."
     ],
     "levelRange": [
@@ -1999,9 +2259,17 @@
       "Thornwick"
     ],
     "bbeg": "Ringmaster Cragspittle",
+    "fixedVillain": true,
     "tone": "whimsical",
-    "pcHook": "Your grandmother's lucky coin purse, an heirloom, was stolen at the carnival on the first night. Or: the halfling council has hired you to 'gently' find out whether the carnival is honest.",
-    "incitingIncident": "At the ring-toss stall, you win a prize, and the goblin running it pays you with an embroidered coin purse, an heirloom stolen on the carnival's first night.",
+    "pcHooks": [
+      "Perhaps your grandmother's lucky coin purse, an heirloom, was stolen at the carnival on the first night.",
+      "Perhaps the halfling council has hired you to 'gently' find out whether the carnival is honest.",
+      "Perhaps the carnival's ringmaster has offered you a job, and you want to know what it really pays."
+    ],
+    "incitingIncidents": [
+      "At the ring-toss stall, you win a prize, and the goblin running it pays you with an embroidered coin purse, an heirloom stolen on the carnival's first night.",
+      "The strongman lifts a cart full of halflings to cheers, sets it down, and in the noise whispers to you that he needs help leaving before the carnival does."
+    ],
     "settingSecrets": [
       {
         "text": "Most of the stolen purses are hidden, unopened, inside the carnival's stuffed prize animals.",
@@ -2058,9 +2326,17 @@
       "The Glassforge"
     ],
     "bbeg": "\"Two-Coin\" Nadia",
+    "fixedVillain": true,
     "tone": "whimsical",
-    "pcHook": "The lens was stolen from your family a generation ago, and you want it back. Or: a fence you owe money has offered to clear your debt if you deliver the lens.",
-    "incitingIncident": "While you're casing the Glassforge disguised as a delivery hand, you bump into another delivery hand who is clearly doing exactly the same thing, and she winks at you.",
+    "pcHooks": [
+      "Perhaps the lens was stolen from your family a generation ago, and you want it back.",
+      "Perhaps a fence you owe money has offered to clear your debt if you deliver the lens.",
+      "Perhaps the patron has quietly hired you to steal the lens first, before anyone else can."
+    ],
+    "incitingIncidents": [
+      "While you're casing the Glassforge disguised as a delivery hand, you bump into another delivery hand who is clearly doing exactly the same thing, and she winks at you.",
+      "A forged invitation to the gala, made out in a name you've used before, is slipped under your door with a note: 'You'll want to be there. So will I.'"
+    ],
     "settingSecrets": [
       {
         "text": "The lens on display is a forgery, and the real one is in the patron's private study.",
@@ -2110,8 +2386,15 @@
     ],
     "bbeg": "Wisp",
     "tone": "whimsical",
-    "pcHook": "Your workshop was the first thing pranked, and your invention for the festival competition was turned invisible two hours before judging. Or: the festival committee has hired you to find the prankster before the closing parade.",
-    "incitingIncident": "In the middle of the market, your hat floats off your head, spins in the air, and lands on the mayor's statue, followed by a tiny giggle and the sound of very small wings.",
+    "pcHooks": [
+      "Perhaps your workshop was the first thing pranked, and your invention for the festival competition was turned invisible two hours before judging.",
+      "Perhaps the festival committee has hired you to find the prankster before the closing parade.",
+      "Perhaps you are a visiting tinker, and the backward waterwheels look to you like a sign of something much worse than a prank."
+    ],
+    "incitingIncidents": [
+      "In the middle of the market, a hat floats off a head, spins in the air, and lands on the mayor's statue, followed by a tiny giggle and the sound of very small wings.",
+      "A steam vent in the square whistles the festival's opening rhyme backward, and every stall within earshot swaps places with the one beside it."
+    ],
     "settingSecrets": [
       {
         "text": "A merchant cheated at last year's festival games and was never caught, and the pranks started at his stall.",
@@ -2169,9 +2452,17 @@
       "Highspire Monastery"
     ],
     "bbeg": "Lord Kuroga, the Iron Oni",
+    "fixedVillain": true,
     "tone": "high-fantasy-adventure",
-    "pcHook": "You trained at Highspire as a child and left before taking your vows, so you are one of the few people allowed to cross the bridge a second time. Or: a merchant who supplies the monastery has hired you to find out why his payment hasn't been collected.",
-    "incitingIncident": "Halfway across the bridge, you meet a monk coming the other way, who tells you he has broken his oath by leaving and asks you to judge whether it was right.",
+    "pcHooks": [
+      "Perhaps you trained at Highspire as a child and left before taking your vows, so you are one of the few people allowed to cross the bridge a second time.",
+      "Perhaps a merchant who supplies the monastery has hired you to find out why his payment hasn't been collected.",
+      "Perhaps the monk who left to get help found you first, and has asked you to go back with him."
+    ],
+    "incitingIncidents": [
+      "Halfway across the bridge, you meet a monk coming the other way, who tells you he has broken his oath by leaving and asks you to judge whether it was right.",
+      "At the foot of the bridge you find the monastery's signal-fire wood stacked and dry, untouched, and a single sandal print in the frost pointing back up toward the gate."
+    ],
     "settingSecrets": [
       {
         "text": "The monastery's founding scroll describes a renewal rite for the blade bindings that hasn't been performed in a century.",
@@ -2229,9 +2520,17 @@
       "Frostmere Reach"
     ],
     "bbeg": "Skarde Frostreaver",
+    "fixedVillain": true,
     "tone": "war-epic",
-    "pcHook": "Your clan was one of the first to join the banner, and your sister is now one of the frost giant's lieutenants. Or: the settlement's elders have hired you to find out whether the prophecy is true.",
-    "incitingIncident": "A clan raiding party arrives at Frostmere Reach, not to raid but to offer the settlement a place under the banner, and they give the elders until the first snow to answer.",
+    "pcHooks": [
+      "Perhaps your clan was one of the first to join the banner, and your sister is now one of the frost giant's lieutenants.",
+      "Perhaps the settlement's elders have hired you to find out whether the prophecy is true.",
+      "Perhaps one of the clans forced into the gathering has sent you, secretly, to find a way out for them."
+    ],
+    "incitingIncidents": [
+      "A clan raiding party arrives at Frostmere Reach, not to raid but to offer the settlement a place under the banner, and they give the elders until the first snow to answer.",
+      "The glacier groans in the night, and by morning a second frozen house has come out of the ice, its door open and a fire laid in the hearth, ready to be lit."
+    ],
     "settingSecrets": [
       {
         "text": "The frozen village was destroyed by a winter that came without warning, and the signs of that winter are appearing again.",
@@ -2269,7 +2568,7 @@
     "openingLeads": [
       "The frozen village, where the signs of the winter can be read.",
       "The elders' records of the last great winter.",
-      "Your sister, who might be persuaded to meet in secret."
+      "A lieutenant under the banner who might be persuaded to meet in secret."
     ],
     "levelRange": [
       3,
@@ -2295,9 +2594,17 @@
       "Ashen Steppe"
     ],
     "bbeg": "Pharaoh Sethrenkhar, the Undying Sovereign",
+    "fixedVillain": true,
     "tone": "high-fantasy-adventure",
-    "pcHook": "A nomad clan elder who once saved your life has asked you to help her people, who are being blamed for the deaths. Or: a museum has hired you to recover a funerary mask before it reaches its next buyer.",
-    "incitingIncident": "In a market stall you see a gold scepter for sale, and as you watch, the ash on the stall's awning begins to pour down in the shape of a hand reaching for it.",
+    "pcHooks": [
+      "Perhaps a nomad clan elder who once saved your life has asked you to help her people, who are being blamed for the deaths.",
+      "Perhaps a museum has hired you to recover a funerary mask before it reaches its next buyer.",
+      "Perhaps you bought a small gold ring in the market last week, and your fingers have started to turn grey."
+    ],
+    "incitingIncidents": [
+      "In a market stall you see a gold scepter for sale, and as you watch, the ash on the stall's awning begins to pour down in the shape of a hand reaching for it.",
+      "A buyer of the regalia collapses in the street, grey dust spilling from his sleeves, and the crowd backs away from the gold bracelet still on his wrist."
+    ],
     "settingSecrets": [
       {
         "text": "The nomads have guarded the tomb for generations and know a way in that the grave-robbers didn't use.",
