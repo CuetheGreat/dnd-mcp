@@ -7,8 +7,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { CompanionDispatchSession } from "./companionDispatch.js"
 import { conversationOptionsSchema, sceneBlockSchema } from "./conversation.js"
-import { type Campaign } from "./campaign.js"
-import { randomCampaignSeeds, seedPicks, type SeedPreview } from "./campaignSeed.js"
+import { type Campaign, wanderersFor } from "./campaign.js"
+import { findSeedPreview, randomCampaignSeeds, seedPicks, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
   load as loadCampaign,
@@ -24,7 +24,7 @@ import {
 import { Character, characterSummary, hasSkill, validateExpertise } from "./character.js"
 import { addSheetSpell, syncSpellSlots } from "./spellcasting.js"
 import { buyItem, sellItem } from "./shop.js"
-import { addItemFromCatalog, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, resolveLevelUp, resolveHitDieSize, setWeaponMasteries } from "./characterBuilder.js"
+import { addItemFromCatalog, withArmorRefresh, buildCharacterFromSRD, classFeatureProgressionsAtLevel, levelUpTo, resolveLevelUp, resolveHitDieSize, setWeaponMasteries } from "./characterBuilder.js"
 import { exists, loadOrThrow, save, deleteCharacter, listCharacters } from "./characterStore.js"
 import {
   roll4d6DropLowest,
@@ -84,6 +84,7 @@ import {
   generateCompanion,
   resolvePartyLevels,
   awardXP,
+  payQuestXP,
 } from "./party.js"
 import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
 import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine, recordPicks } from "./mcguffin.js"
@@ -99,7 +100,7 @@ import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
 import { HOMEBREW_KINDS, type HomebrewKind, addHomebrew, armorInput, backgroundInput, isCharacterKind, itemInput, monsterInput, removeHomebrew, speciesInput, subclassInput, weaponInput } from "./homebrew.js"
 import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hoardLine, hpText, lootAllLine, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
-import { rollEncounter, rollNPC } from "./randomTables.js"
+import { assertWanderers, rollEncounter, rollNPC } from "./randomTables.js"
 import { TEMPOS, afterFight, encounterClockView, newClock } from "./encounterClock.js"
 import { encounterCheckPicks, runEncounterCheck } from "./threats.js"
 
@@ -176,7 +177,7 @@ const server = new McpServer(
         "weren't fights (a bypassed fight, a milestone, a hard social win). apply_damage, heal, add_condition and remove_condition take a combatant or a saved character, in a fight or not. Characters -- character_* " +
         "for checks, saves, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
         "upsert_quest, upsert_npc (give NPCs a motive) and upsert_location (remove: true deletes); add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
-        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them; generate_companion makes a party companion (fromNpc for a campaign NPC joining); encounter_check (always pass type for the place) at each travel watch, exploration turn or rest decides whether a wandering encounter happens: a thread of kind signs is foreshadowing that changed nothing. A yes/no " +
+        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them; generate_companion makes a party companion (fromNpc for a campaign NPC joining); encounter_check (pass type or location only when the place calls for something other than the campaign's wanderers) at each travel watch, exploration turn or rest decides whether a wandering encounter happens: a thread of kind signs is foreshadowing that changed nothing. A yes/no " +
         "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
         "party lost control, -1 if they held it; chaos affects only the oracle).",
       "",
@@ -661,6 +662,10 @@ server.registerTool(
   },
 )
 
+const abilitySchema = z
+  .enum(["str", "dex", "con", "int", "wis", "cha"])
+  .describe("Which ability score to use")
+
 const abilityIncreaseSchema = z
   .object({
     str: z.number().int().optional(),
@@ -679,7 +684,9 @@ server.registerTool(
   {
     title: "Create a character from SRD 2024 data",
     description:
-      "Create a new level-1 character from real 2024 SRD species/class/background data -- ability score increase, hit points, and armor class are derived rather than freeform.",
+      "Create a new character from real 2024 SRD species/class/background data -- ability score increase, hit points, and armor class are derived rather than freeform. " +
+      "level (default 1) starts them higher, e.g. at a campaign seed's levelRange: each level is applied as level_up_character would (average hit points), with subclass and feats chosen here. " +
+      "Nothing is guessed: if a level needs a choice that wasn't given, the call fails listing every open choice -- ask the player, then call again.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       species: z.string().describe('SRD species name, e.g. "Elf"'),
@@ -720,6 +727,17 @@ server.registerTool(
         .boolean()
         .default(false)
         .describe("True for the human player's own character, false for a companion/NPC-turned-character."),
+      level: z.number().int().min(1).max(20).optional().describe("Starting level (default 1)"),
+      subclass: z.string().optional().describe("Needed when level reaches the class's subclass level (3): exact SRD 2024 subclass name"),
+      feats: z
+        .array(z.object({
+          level: z.number().int().describe("A level the class grants a feat choice at (4/8/12/16, plus 6/14 for Fighter; 19)"),
+          featChoice: z.string().describe('SRD 2024 feat name, e.g. "Ability Score Improvement"'),
+          abilityScoreIncrease: abilityIncreaseSchema.optional().describe("Only for Ability Score Improvement: one ability +2, or two +1"),
+          featAbilityChoice: abilitySchema.optional().describe("Which ability a half-feat's +1 goes to, when it offers a choice"),
+        }).strict())
+        .optional()
+        .describe("One entry per feat level up to level"),
     }).strict(),
   },
   async ({
@@ -738,6 +756,9 @@ server.registerTool(
     classEquipmentChoice,
     backgroundEquipmentChoice,
     isPlayerCharacter,
+    level,
+    subclass,
+    feats,
   }) => {
     if (exists(name)) {
       throw new Error(`Character "${name}" already exists. Use a different name.`)
@@ -759,10 +780,13 @@ server.registerTool(
       backgroundEquipmentChoice,
     })
     const character = new Character({ ...built, isPlayerCharacter })
+    const levelUps = level && level > 1 ? levelUpTo(character, level, { subclass, feats }) : []
+    if (levelUps.length === 0 && (subclass || feats?.length)) throw new Error("subclass and feats need a level above 1.")
     syncSpellSlots(character)
     saveAndSync(character)
-    const classFeatureProgressions = classFeatureProgressionsAtLevel(characterClass, 1)
-    return json({ ...character.toJSON(), classFeatureProgressions })
+    const classFeatureProgressions = classFeatureProgressionsAtLevel(character.characterClass!, character.level ?? 1, character.subclass)
+    const featuresGained = levelUps.flatMap(r => r.newLevelFeatures)
+    return json({ ...character.toJSON(), classFeatureProgressions, ...(featuresGained.length ? { featuresGained } : {}) })
   },
 )
 
@@ -862,10 +886,6 @@ server.registerTool(
     return json({ name, expertise: character.expertise })
   },
 )
-
-const abilitySchema = z
-  .enum(["str", "dex", "con", "int", "wis", "cha"])
-  .describe("Which ability score to use")
 
 
 server.registerTool(
@@ -2401,15 +2421,20 @@ server.registerTool(
   {
     title: "Roll a random encounter",
     description:
-      "Roll a fight instead of choosing one: the dice pick the difficulty (unless you pass one), the group size and a monster type that lands exactly on that difficulty for the party (2014 DMG XP math, same as suggest_encounter_difficulty); a deadly group stays under 1.5x the party's deadly threshold. Pass type (an SRD monster type such as undead, beast, humanoid, fiend) to keep it fitting the place. Only suggests -- start_encounter runs it. Omit partyLevels to use the active campaign's party.",
+      "Roll a fight instead of choosing one: the dice pick the difficulty (unless you pass one), the group size and a monster that lands exactly on that difficulty for the party (2014 DMG XP math, same as suggest_encounter_difficulty); a deadly group stays under 1.5x the party's deadly threshold. " +
+      "Without type it draws from what wanders there: the location's wanderers, else the active campaign's (anything, if none fits the party). Pass type (an SRD monster type such as undead, beast, humanoid, fiend) only when the place calls for something else. Only suggests -- start_encounter runs it. Omit partyLevels to use the active campaign's party.",
     inputSchema: z.object({
       partyLevels: z.array(z.number().int()).min(1).optional().describe("Each party member's level. Omit to derive from the active campaign's partyMembers."),
       difficulty: z.enum(["easy", "medium", "hard", "deadly"]).optional().describe("Omit to let the dice decide"),
-      type: z.string().optional().describe("SRD monster type to draw from, e.g. undead"),
+      type: z.string().optional().describe("SRD monster type to draw from, e.g. undead; overrides the wanderers"),
+      location: z.string().optional().describe("Campaign location the party is in, to use its wanderers"),
     }).strict(),
   },
-  async ({ partyLevels, difficulty, type }) => {
-    const result = rollEncounter(partyLevels ?? resolvePartyLevels(loadCampaign()), { difficulty, type, capDeadly: true })
+  async ({ partyLevels, difficulty, type, location }) => {
+    const campaign = campaignExists() ? loadCampaign() : null
+    if (location !== undefined && !campaign) throw new Error("location needs an active campaign.")
+    const wanderers = campaign ? wanderersFor(campaign, location) : undefined
+    const result = rollEncounter(partyLevels ?? resolvePartyLevels(loadCampaign()), { difficulty, type, wanderers, capDeadly: true })
     return reply(`Encounter (${result.difficultyRolled ? "rolled: " : ""}${result.difficulty}): ${result.count} × ${result.monster}`, result)
   },
 )
@@ -2422,20 +2447,21 @@ server.registerTool(
       "Roll what the road (or dungeon, or rest) brings, instead of deciding. Call it at fixed moments only -- each travel watch, each dungeon exploration turn, " +
       "a rest, or right after a loud or reckless action -- never in combat or mid-conversation, and never because the player asks for a fight. " +
       "A d20 against the campaign's encounter clock (tempo: set_campaign_tempo) decides whether it's a fight: the chance rises with each quiet check and drops after a fight. " +
-      "On a fight it rolls a lighter-than-planned group (pass type, an SRD monster type, to fit the place), a 2d6 reaction and a distance: play the reaction, " +
-      "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. Always pass type for the place. " +
+      "On a fight it rolls a lighter-than-planned group from what wanders there (the location's wanderers, else the campaign's, else anything), a 2d6 reaction and a distance: play the reaction, " +
+      "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. Pass type only when the place calls for something else. " +
       "Otherwise a d8 picks what turns up: quiet, signs (traces of signsOf -- the next fight is those creatures), a hazard or a discovery (build the scene from prompt; " +
       "a discovery's treasure comes from generate_hoard only when searched), a stranger (voice them; upsert_npc if they matter), or a story thread: an active threat " +
       "escalates a stage, reaches its climax, or -- when none is left -- a successor threat is added to the campaign; a threat still waiting for the party's level gives signs (at most twice per stage), and after that, or once every threat has climaxed, the thread is quiet. Play every result; none is filler. " +
       "Wanderers carry only what loot_creature finds on the bodies; if the party sneaks or talks past one, award_xp. Every call changes the campaign, so never reroll.",
     inputSchema: z.object({
       partyLevels: z.array(z.number().int()).min(1).optional().describe("Each party member's level. Omit to derive from the active campaign's partyMembers."),
-      type: z.string().optional().describe("SRD monster type that fits the place, e.g. beast in a forest, undead in a crypt"),
+      type: z.string().optional().describe("SRD monster type, only when the place calls for something other than its wanderers, e.g. undead in a crypt"),
+      location: z.string().optional().describe("Campaign location the party is in, to use its wanderers"),
     }).strict(),
   },
-  async ({ partyLevels, type }) => {
+  async ({ partyLevels, type, location }) => {
     const recent = loadRecentPicks()
-    const result = withCampaign(campaign => runEncounterCheck(campaign, partyLevels ?? resolvePartyLevels(campaign), { type, recent }))
+    const result = withCampaign(campaign => runEncounterCheck(campaign, partyLevels ?? resolvePartyLevels(campaign), { type, location, recent }))
     // Remembered only once the campaign has saved, so a failed check doesn't use up a row.
     rememberPicks(encounterCheckPicks(result))
     return reply(encounterCheckLine(result), result)
@@ -2615,11 +2641,11 @@ server.registerTool(
     }
     const picked = await askSeedChoice(choices)
     if (picked) {
-      return json({ asked: true, seedId: picked.id, teaser: picked.teaser, next: "Call start_campaign with this seedId and a campaign name." })
+      return json({ asked: true, seedId: picked.id, teaser: picked.teaser, levelRange: picked.levelRange, next: "Call start_campaign with this seedId and a campaign name." })
     }
     return json({
       asked: false,
-      choices: choices.map(({ id, teaser, tone }) => ({ id, teaser, tone })),
+      choices: choices.map(({ id, teaser, tone, levelRange }) => ({ id, teaser, tone, levelRange })),
       next: "Read the player these teasers (only the teasers) and ask which one they want, then call start_campaign with its id as seedId. Call lore_seed_choices again if they want different options.",
     })
   },
@@ -2651,7 +2677,8 @@ server.registerTool(
     assertNoEncounterForCampaignChange()
     const { campaign, bbeg, complications, picks } = startCampaign(name, seedId, bbegOverride, Math.random, loadRecentPicks())
     if (seedId) rememberPicks([...seedPicks([seedId]), ...picks])
-    return json({ ...campaign.toJSON(), ...(bbeg ? { bbeg, complications } : {}) })
+    // levelRange: the levels the seed is written for; create_character_from_srd's level starts the hero there.
+    return json({ ...campaign.toJSON(), ...(seedId ? { levelRange: findSeedPreview(seedId).levelRange } : {}), ...(bbeg ? { bbeg, complications } : {}) })
   },
 )
 
@@ -2758,8 +2785,15 @@ server.registerTool(
   },
   async ({ recap, summary }) => {
     return withCampaign(campaign => {
+      const xpAwardsThisSession = campaign.xpAwardsThisSession()
       const entry = campaign.closeSession(recap, summary)
-      return json({ lastSessionRecap: campaign.lastSessionRecap, summaryReplaced: summary !== undefined, logged: entry })
+      return json({
+        lastSessionRecap: campaign.lastSessionRecap,
+        summaryReplaced: summary !== undefined,
+        xpAwardsThisSession,
+        ...(xpAwardsThisSession === 0 ? { note: "No XP was awarded this session. If the party got past a real obstacle without a fight, award_xp it now." } : {}),
+        logged: entry,
+      })
     })
   },
 )
@@ -2866,6 +2900,7 @@ server.registerTool(
       "Write a quest in the campaign's live record. A name not yet tracked creates the quest (notes required; status defaults to active; escalationStages optional, for a quest that escalates if left unchecked). " +
       "An existing name updates only the fields given. `escalationStage` (1-indexed into the quest's own `escalationStages`, e.g. auto-populated from a BBEG's escalation list by start_campaign) advances how far the campaign has actually progressed through that arc -- throws if the quest has no escalation stages or the value is out of range. " +
       "A quest with a progress track (a MacGuffin's) can't be completed or failed until its milestones are all marked: pass milestone: true when the party makes real headway (finds a piece, learns a truth, beats a seeker to it). " +
+      "The server pays the party XP for what it records: status completed (once, by the quest's kind) and each escalationStage the party pushes a threat back below its lowest yet -- never also award_xp for these. When the party fails or ignores a hook, move the threat on with escalationStage yourself. " +
       "remove: true deletes the quest (name only).",
     inputSchema: z.object({
       name: z.string().describe("Name of the quest"),
@@ -2892,10 +2927,16 @@ server.registerTool(
       withCampaign(campaign => campaign.removeQuest(name))
       return json({ name, removed: true })
     }
-    return json(withCampaign(campaign => {
+    const { line, data } = withCampaign(campaign => {
+      // Keyed by the quest object, which updateQuest changes in place, so its state before this call is known whatever the name's spelling.
+      const before = new Map(campaign.quests.map(q => [q, { status: q.status, escalationStage: q.escalationStage }]))
       const { created, quest } = campaign.upsertQuest(name, fields)
-      return { created, ...quest }
-    }))
+      const was = before.get(quest)
+      const xp = was ? payQuestXP(campaign, quest, was) : { paid: [] }
+      const line = xp.paid.flatMap(p => p.awards.map(a => `${a.name} +${a.xpGained} XP (${p.reason})${a.readyToLevel ? ", ready to level up" : ""}`)).join("; ")
+      return { line, data: { created, ...quest, ...(xp.paid.length || xp.skipped ? { xp } : {}) } }
+    })
+    return line ? reply(line, data) : json(data)
   },
 )
 
@@ -3025,11 +3066,13 @@ server.registerTool(
   {
     title: "Add, update or remove a location",
     description:
-      "Write a location in the campaign's live record. A name not yet tracked creates it (description required); an existing name updates only the fields given. remove: true deletes it (name only).",
+      "Write a location in the campaign's live record. A name not yet tracked creates it (description required); an existing name updates only the fields given. " +
+      "wanderers sets what encounter_check and roll_encounter draw from there (given location) instead of the campaign's. remove: true deletes it (name only).",
     inputSchema: z.object({
       name: z.string().describe("Name of the location"),
       description: z.string().optional().describe("What it's like. Required to create one."),
       notes: z.string().optional().describe("Anything worth remembering about it"),
+      wanderers: z.array(z.string()).optional().describe('What wanders here: SRD monster types (e.g. "undead", "beast"), or "monster:<exact SRD name>" for one story creature'),
       remove: z.literal(true).optional().describe("Remove the location instead"),
     }).strict(),
   },
@@ -3039,6 +3082,7 @@ server.registerTool(
       withCampaign(campaign => campaign.removeLocation(name))
       return json({ name, removed: true })
     }
+    if (fields.wanderers) assertWanderers(fields.wanderers)
     return json(withCampaign(campaign => {
       const { created, location } = campaign.upsertLocation(name, fields)
       return { created, ...location }

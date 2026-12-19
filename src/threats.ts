@@ -10,7 +10,7 @@
 import path from "path"
 import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
-import { type Campaign, type CampaignArc, type Quest, isActiveThreat, isDefeatedNPC, questPull } from "./campaign.js"
+import { type Campaign, type CampaignArc, type Quest, isActiveThreat, isDefeatedNPC, questPull, wanderersFor } from "./campaign.js"
 import { levelRangeForCR, villainArc } from "./campaignSeed.js"
 import { uniformPick, weightedPick, type Rng } from "./dice.js"
 import { byMood, checkForEncounter, encounterTableSize, newClock, type EncounterCheck } from "./encounterClock.js"
@@ -20,8 +20,8 @@ import { mcguffinTables } from "./mcguffin.js"
 import { keepFor, type Pick, type RecentPicks } from "./recentPicks.js"
 
 export type ThreadResult =
-  | { kind: "escalation"; quest: string; stage: number; stages: number; text: string; guidance: string }
-  | { kind: "signs"; quest: string; text: string; waitsForLevel: number; guidance: string }
+  | { kind: "escalation"; quest: string; stage: number; stages: number; text: string; waitsForLevel?: number; guidance: string }
+  | { kind: "signs"; quest: string; text: string; waitsForLevel?: number; guidance: string }
   | { kind: "climax"; quest: string; text: string; guidance: string }
   | { kind: "new_threat"; source: "lieutenant" | "villain" | "aftermath" | "villain_won"; quest: string; villain?: string; text: string; guidance: string }
 
@@ -74,6 +74,27 @@ export function isGated(quest: Quest, topLevel: number): boolean {
   return !!quest.escalationStages?.length && !atLast(quest) && (gateLevel(quest) ?? 0) > topLevel
 }
 
+/** The top party level the quest's next stage waits for, or undefined when it isn't gated for `topLevel`. */
+export function waitsForLevel(quest: Quest, topLevel: number): number | undefined {
+  return isGated(quest, topLevel) ? Math.ceil(gateLevel(quest)!) : undefined
+}
+
+/** The three things that hold a threat back; all on in play, switchable for scripts/simulatePacing.ts. Not a user setting. */
+export interface ThreatBrakes {
+  /** A stage waits for the party's level (levelRange). */
+  gate: boolean
+  /** A threat's moves are spaced by encounter checks. */
+  spacing: boolean
+  /** A threat moves at most one stage per session. */
+  sessionCap: boolean
+}
+export const ALL_BRAKES: ThreatBrakes = { gate: true, spacing: true, sessionCap: true }
+
+/** Encounter checks that must pass between two moves of one threat: more early on, fewer once its next move is the last stage or the climax. */
+export const SPACING_EARLY = 2
+export const SPACING_LATE = 1
+const spacingFor = (q: Quest) => ((q.escalationStage ?? 1) >= q.escalationStages!.length - 1 ? SPACING_LATE : SPACING_EARLY)
+
 /**
  * A story-thread result. Threats take turns: the one that moved least recently goes (a quest and its partOf
  * children share a turn), moving a stage on once the party's level opens the next stage's gate, or coming to a
@@ -81,7 +102,13 @@ export function isGated(quest: Quest, topLevel: number): boolean {
  * changes), at most twice per stage. With no threat active, a successor joins the campaign; with every active threat
  * past its climax or out of signs, undefined (nothing to tell). Every change is logged.
  */
-export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: Rng = Math.random, recent: RecentPicks = {}): ThreadResult | undefined {
+export function advanceThreats(
+  campaign: Campaign,
+  partyLevels: number[],
+  rng: Rng = Math.random,
+  recent: RecentPicks = {},
+  brakes: ThreatBrakes = ALL_BRAKES,
+): ThreadResult | undefined {
   const active = campaign.quests.filter(isActiveThreat)
   if (active.length === 0) return rollSuccessor(campaign, partyLevels, rng, recent)
   const topLevel = Math.max(...partyLevels)
@@ -93,15 +120,21 @@ export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: R
   const next = (qs: Quest[]) => qs.reduce((a, b) => (slotMoved(b) < slotMoved(a) || (slotMoved(b) === slotMoved(a) && moved(b) < moved(a)) ? b : a))
   const waiting = active.filter(q => !q.climaxed)
   if (waiting.length === 0) return undefined
-  const ready = waiting.filter(q => !isGated(q, topLevel))
+  const now = campaign.encounterClock?.checks ?? 0
+  const held = (q: Quest) =>
+    (brakes.gate && isGated(q, topLevel)) ||
+    (brakes.spacing && q.movedAtCheck !== undefined && now - q.movedAtCheck <= spacingFor(q)) ||
+    (brakes.sessionCap && !!q.movedThisSession)
+  const ready = waiting.filter(q => !held(q))
   if (ready.length === 0) {
     const shown = (q: Quest) => q.signsShown ?? 0
     const fewest = Math.min(...waiting.map(shown))
     const quest = next(waiting.filter(q => shown(q) === fewest))
     if (fewest >= 2) return undefined
     campaign.updateQuest(quest.name, { signsShown: fewest + 1 })
+    const waits = brakes.gate ? waitsForLevel(quest, topLevel) : undefined
     return {
-      kind: "signs", quest: quest.name, text: quest.escalationStages![quest.escalationStage ?? 1], waitsForLevel: Math.ceil(gateLevel(quest)!),
+      kind: "signs", quest: quest.name, text: quest.escalationStages![quest.escalationStage ?? 1], ...(waits ? { waitsForLevel: waits } : {}),
       guidance: "This hasn't happened yet: the threat is gathering. Foreshadow it -- a rumor, an omen, a sign on the road -- without moving it on.",
     }
   }
@@ -110,16 +143,17 @@ export function advanceThreats(campaign: Campaign, partyLevels: number[], rng: R
   const stages = quest.escalationStages!.length
   if (atLast(quest)) {
     const text = quest.escalationStages!.at(-1)!
-    campaign.updateQuest(quest.name, { climaxed: true, lastAdvanced })
+    campaign.updateQuest(quest.name, { climaxed: true, lastAdvanced, movedAtCheck: now, movedThisSession: true })
     campaign.addLogEntry(`Threat came to a head: ${quest.name}: ${text}`)
     return { kind: "climax", quest: quest.name, text, guidance: "The threat has run its course and acts now. Bring it to the party's door this session. When the party settles it, set it with upsert_quest status: completed (or failed); the next story thread brings what follows." }
   }
   const stage = (quest.escalationStage ?? 1) + 1
   const text = quest.escalationStages![stage - 1]
-  campaign.updateQuest(quest.name, { escalationStage: stage, lastAdvanced })
+  campaign.updateQuest(quest.name, { escalationStage: stage, lastAdvanced, movedAtCheck: now, movedThisSession: true })
   campaign.addLogEntry(`Threat advanced: ${quest.name} ${stage}/${stages}: ${text}`)
+  const waits = brakes.gate ? waitsForLevel(quest, topLevel) : undefined
   return {
-    kind: "escalation", quest: quest.name, stage, stages, text,
+    kind: "escalation", quest: quest.name, stage, stages, text, ...(waits ? { waitsForLevel: waits } : {}),
     guidance: "This has now happened off-screen. Let the party feel it soon -- news, refugees, a changed place, a nervous NPC -- not as a lecture.",
   }
 }
@@ -255,14 +289,15 @@ interface CampaignEncounterCheck extends EncounterCheck {
 export function runEncounterCheck(
   campaign: Campaign,
   partyLevels: number[],
-  options: { type?: string; recent?: RecentPicks } = {},
+  options: { type?: string; location?: string; recent?: RecentPicks; brakes?: ThreatBrakes } = {},
   rng: Rng = Math.random,
 ): CampaignEncounterCheck {
-  const { type, recent = {} } = options
-  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { type, pull: questPull(campaign), moods: toneMoods(campaign), recent }, rng)
+  const { type, location, recent = {}, brakes } = options
+  const wanderers = wanderersFor(campaign, location)
+  const check = checkForEncounter(campaign.encounterClock ?? newClock(), partyLevels, { type, wanderers, pull: questPull(campaign), moods: toneMoods(campaign), recent }, rng)
   campaign.encounterClock = check.clock
   if (check.outcome !== "thread") return check
-  const thread = advanceThreats(campaign, partyLevels, rng, recent)
+  const thread = advanceThreats(campaign, partyLevels, rng, recent, brakes)
   // Every threat has had its climax or its signs: nothing stirs.
   return thread ? { ...check, thread } : { ...check, outcome: "quiet" }
 }

@@ -16,11 +16,13 @@ import {
   seedComplications,
   seedVillains,
   findSeed,
+  findSeedPreview,
   levelRangeForCR,
   villainArc,
   CAMPAIGN_TONES,
 } from "./campaignSeed.js";
 import { loreFind } from "./catalog.js";
+import { assertWanderers } from "./randomTables.js";
 import { mcguffinTables } from "./mcguffin.js";
 import { findBBEG, findQuestHook, listBBEGs, listLocations, listNPCs, listQuestHooks } from "./lore.js";
 
@@ -464,4 +466,17 @@ test("findSeed tolerates typos and partial ids, as lore_find promises", () => {
   assert.equal(findSeed("generous-lord").id, "the-generous-lord");
   assert.equal(findSeed("blackthorns-secrte").id, "blackthorns-secret");
   assert.throws(() => findSeed("zzzzzzzz"), /not found/);
+});
+
+describe("seed wanderers", () => {
+  test("every seed lists real SRD monster types to wander, and its campaign carries them plus the villain circle's", () => {
+    for (const { id } of listCampaignSeeds()) {
+      const seed = findSeedPreview(id);
+      assert.ok(seed.wanderTypes?.length, `${id}: wanderTypes`);
+      assertWanderers(seed.wanderTypes!);
+      const wanderers = loadCampaignSeed(id).wanderers!;
+      for (const type of seed.wanderTypes!) assert.ok(wanderers.includes(type), `${id}: ${type}`);
+      assertWanderers(wanderers);
+    }
+  });
 });

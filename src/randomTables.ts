@@ -103,13 +103,16 @@ export function rollEncounter(
     capDeadly?: boolean
     /** Monster types to skip when another type also fits (recently seen ones). */
     avoidTypes?: string[]
+    /** What wanders here (types, or "monster:<name>"), used when no type is given; anything, if none of them fits. */
+    wanderers?: string[]
   } = {},
   rng: Rng = Math.random,
 ): RolledEncounter {
   const weights = options.weights ?? DIFFICULTY_WEIGHTS
   const difficulties = Object.keys(weights) as RollableDifficulty[]
   const type = options.type?.trim().toLowerCase()
-  const pool = listMonsterXP().filter(m => m.xp > 0 && (!type || m.type.toLowerCase() === type))
+  const wanderers = !type && options.wanderers?.length ? options.wanderers : undefined
+  const pool = listMonsterXP().filter(m => m.xp > 0 && (type ? m.type.toLowerCase() === type : !wanderers || fitsWanderers(m, wanderers)))
   const avoid = new Set((options.avoidTypes ?? []).map(t => t.toLowerCase()))
   const fitsFor = (monsters: typeof pool, difficulty: RollableDifficulty) => {
     const fits = new Map<number, typeof pool>()
@@ -137,6 +140,8 @@ export function rollEncounter(
       fits = fitsAt(difficulty)
     }
   }
+  // The place's creatures can't make any fight for this party (too weak or too strong): roll from anything instead.
+  if (fits.size === 0 && wanderers) return rollEncounter(partyLevels, { ...options, wanderers: undefined }, rng)
   if (fits.size === 0) {
     throw new Error(`No ${type ? `${type} ` : ""}monster group of 1-${MAX_COUNT} makes a ${difficulty} fight for party levels [${partyLevels.join(", ")}].`)
   }
@@ -148,5 +153,25 @@ export function rollEncounter(
     count,
     difficultyRolled: !options.difficulty,
     ...suggestEncounterDifficulty(partyLevels, Array(count).fill(monster.xp)),
+  }
+}
+
+const PINNED = "monster:"
+
+/** Whether a monster is one of these wanderers: its type is listed, or its exact name is pinned ("monster:Troll"). */
+export function fitsWanderers(monster: { name: string; type: string }, wanderers: string[]): boolean {
+  return wanderers.some(w => {
+    const entry = w.trim().toLowerCase()
+    return entry.startsWith(PINNED) ? entry.slice(PINNED.length).trim() === monster.name.toLowerCase() : entry === monster.type.toLowerCase()
+  })
+}
+
+/** Throws on a wanderers entry naming no SRD (or homebrew) monster type or exact monster name, so a typo can't widen every roll. */
+export function assertWanderers(wanderers: string[]): void {
+  const monsters = listMonsterXP()
+  const bad = wanderers.filter(w => !monsters.some(m => fitsWanderers(m, [w])))
+  if (bad.length > 0) {
+    const types = [...new Set(monsters.map(m => m.type.toLowerCase()))].sort()
+    throw new Error(`Unknown wanderers ${bad.map(b => `"${b}"`).join(", ")}: use a monster type (${types.join(", ")}) or "monster:<exact monster name>".`)
   }
 }

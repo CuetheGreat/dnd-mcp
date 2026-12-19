@@ -43,6 +43,8 @@ interface CampaignSeed {
   openingLeads: string[]
   /** Suggested character levels for one PC, start to finish. Goes into the quest notes. */
   levelRange: [number, number]
+  /** SRD monster types that wander the setting: with the villain's and lieutenants' own types, the campaign's wanderers. */
+  wanderTypes?: string[]
   /** An optional ally the DM can field beside a solo PC; seeded as a friendly NPC. statBlock is an SRD monster index. */
   companion?: { name: string; description: string; statBlock: string; motive: string }
 }
@@ -228,8 +230,19 @@ export function loadCampaignSeed(
     ...(complications.length ? [`Complications: ${complicationText}`] : []),
   ].join("\n")
 
+  // The villain's circle walks these lands too; a lore statBlock naming no SRD monster adds nothing.
+  const circleTypes = arc.npcs.flatMap(n => {
+    try {
+      return n.statBlock ? [(findMonster(n.statBlock) as { type: string }).type.toLowerCase()] : []
+    } catch {
+      return []
+    }
+  })
+  const wanderers = [...new Set([...(seed.wanderTypes ?? []), ...circleTypes])]
+
   return {
     currentSummary: seed.currentSummary,
+    ...(wanderers.length ? { wanderers } : {}),
     quests: [quest],
     npcs: dedupeByName([...arc.npcs, ...companionNPCs]),
     locations,

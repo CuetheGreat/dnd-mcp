@@ -11,7 +11,7 @@ import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { uniformPick, type Rng } from "./dice.js"
 import { suggestEncounterDifficulty } from "./encounter.js"
-import { rollEncounter, rollNPC, type RollableDifficulty, type RolledEncounter, type RolledNPC } from "./randomTables.js"
+import { fitsWanderers, rollEncounter, rollNPC, type RollableDifficulty, type RolledEncounter, type RolledNPC } from "./randomTables.js"
 
 export const TEMPOS = ["steady", "gentle", "swingy"] as const
 export type Tempo = (typeof TEMPOS)[number]
@@ -60,10 +60,12 @@ export interface EncounterClock {
   recentTypes: string[]
   /** The last few hazards and discoveries, skipped on the next picks. */
   recentEntries: string[]
+  /** Checks rolled so far in this campaign (threats.ts spaces a threat's moves by it). */
+  checks: number
 }
 
 export function newClock(tempo: Tempo = DEFAULT_TEMPO): EncounterClock {
-  return { tempo, quietChecks: 0, lull: 0, recentTypes: [], recentEntries: [] }
+  return { tempo, quietChecks: 0, lull: 0, recentTypes: [], recentEntries: [], checks: 0 }
 }
 
 const strings = (xs: unknown, keep: number) => (Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string").slice(-keep) : [])
@@ -84,6 +86,7 @@ export function normalizeClock(raw: Partial<EncounterClock> | undefined): Encoun
       : {}),
     recentTypes: strings(raw.recentTypes, RECENT_TYPES),
     recentEntries: strings(raw.recentEntries, RECENT_ENTRIES),
+    checks: count(raw.checks),
   }
 }
 
@@ -183,6 +186,8 @@ export function checkForEncounter(
   partyLevels: number[],
   options: {
     type?: string
+    /** What wanders here, used when no type is given (see rollEncounter). */
+    wanderers?: string[]
     pull?: number
     /** The campaign tone's moods: hazards and discoveries of these moods come first (all of them, if none fit). */
     moods?: string[]
@@ -191,13 +196,17 @@ export function checkForEncounter(
   } = {},
   rng: Rng = Math.random,
 ): EncounterCheck {
+  clock = { ...clock, checks: (clock.checks ?? 0) + 1 }
   const die = (sides: number) => Math.floor(rng() * sides) + 1
   const preset = TEMPO_PRESETS[clock.tempo]
-  const rollGroup = () => rollEncounter(partyLevels, { type: options.type, weights: preset.weights, capDeadly: true, avoidTypes: clock.recentTypes }, rng)
-  // Foreshadowed creatures come back only while they still fit: the same difficulty for today's party, and the place's type.
+  const { type, wanderers } = options
+  const rollGroup = () => rollEncounter(partyLevels, { type, wanderers, weights: preset.weights, capDeadly: true, avoidTypes: clock.recentTypes }, rng)
+  // Foreshadowed creatures come back only while they still fit: the same difficulty for today's party, and the place's type or wanderers.
   const f = clock.foreshadowed
+  const fitsPlace = (g: RolledEncounter) =>
+    type ? g.type.toLowerCase() === type.trim().toLowerCase() : !wanderers?.length || fitsWanderers({ name: g.monster, type: g.type }, wanderers)
   const foreshadowed =
-    f && (!options.type || f.type.toLowerCase() === options.type.trim().toLowerCase()) &&
+    f && fitsPlace(f) &&
     suggestEncounterDifficulty(partyLevels, Array(f.count).fill(f.totalMonsterXP / f.count)).difficulty === f.difficulty
       ? f
       : undefined

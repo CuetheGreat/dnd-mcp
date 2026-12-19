@@ -5,7 +5,10 @@
  * No MCP/transport imports.
  */
 
-import { isDefeatedNPC, isFriendly, type Campaign, type NPC } from "./campaign.js"
+import path from "path"
+import { fileURLToPath } from "url"
+import { readJson } from "./atomicWrite.js"
+import { XP_AWARD_PREFIX, isDefeatedNPC, isFriendly, type Campaign, type NPC, type Quest } from "./campaign.js"
 import { save as saveCampaign } from "./campaignStore.js"
 import { Character, xpThresholdForLevel, type Resource } from "./character.js"
 import { buildCharacterFromSRD, rollBuildOptions, rollLevelUps, rollWeaponMasteries, setWeaponMasteries } from "./characterBuilder.js"
@@ -200,10 +203,61 @@ export function awardXP(
   characters.forEach(persist)
 
   const logEntry = campaign
-    ? `XP award (${difficulty ?? "fixed"}): ${awards.map(a => `${a.name} +${a.xpGained}`).join(", ")} -- ${reason}`
+    ? `${XP_AWARD_PREFIX}${difficulty ?? "fixed"}): ${awards.map(a => `${a.name} +${a.xpGained}`).join(", ")} -- ${reason}`
     : undefined
   if (campaign && logEntry) campaign.addLogEntry(logEntry)
   return { awards, ...(logEntry ? { logEntry } : {}) }
+}
+
+type QuestKind = NonNullable<Quest["kind"]> | "plain"
+
+let xpAwards: { completion: Record<QuestKind, XPAwardDifficulty>; stagePushedBack: XPAwardDifficulty } | undefined
+/** lore/xp-awards.json: the difficulty a completed quest pays by kind, and a stage pushed back. */
+export function xpAwardsTable() {
+  xpAwards ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/xp-awards.json"))
+  return xpAwards!
+}
+
+/**
+ * The XP a recorded quest change earns, by lore/xp-awards.json: completing it (from active) pays once by its kind, and pushing
+ * its threat back pays per stage below the lowest stage already paid, so raising and lowering it again pays nothing.
+ * A stage that advances, or a failed quest, pays nothing. Marks the quest so it never pays twice.
+ */
+export function questXP(
+  campaign: Campaign,
+  quest: Quest,
+  before: Pick<Quest, "status" | "escalationStage">,
+): { difficulty: XPAwardDifficulty; reason: string }[] {
+  if (before.status !== "active") return []
+  const table = xpAwardsTable()
+  const pay: { difficulty: XPAwardDifficulty; reason: string }[] = []
+  if (quest.status === "completed" && !quest.xpPaid) {
+    pay.push({ difficulty: table.completion[quest.kind ?? "plain"], reason: `completed "${quest.name}"` })
+    campaign.updateQuest(quest.name, { xpPaid: true })
+  }
+  const stage = quest.escalationStage
+  const floor = Math.min(before.escalationStage ?? 0, quest.lowestStagePaid ?? Infinity)
+  if (stage !== undefined && stage < floor) {
+    for (let s = floor - 1; s >= stage; s--) pay.push({ difficulty: table.stagePushedBack, reason: `pushed "${quest.name}" back to stage ${s}` })
+    campaign.updateQuest(quest.name, { lowestStagePaid: stage })
+  }
+  return pay
+}
+
+/** upsert_quest's pay: questXP's awards paid to the living campaign party through awardXP (each logged), or why nobody was paid. */
+export function payQuestXP(
+  campaign: Campaign,
+  quest: Quest,
+  before: Pick<Quest, "status" | "escalationStage">,
+  load: (name: string) => Character = loadOrThrow,
+  persist: (character: Character) => void = save,
+): { paid: { reason: string; difficulty: XPAwardDifficulty; awards: XPAward[] }[]; skipped?: string } {
+  const due = questXP(campaign, quest, before)
+  if (due.length === 0) return { paid: [] }
+  if (!resolvePartyCharacters(campaign.partyMembers).resolved.some(({ character }) => !character.isDead())) {
+    return { paid: [], skipped: "The campaign's party is empty or all dead: no XP paid." }
+  }
+  return { paid: due.map(({ difficulty, reason }) => ({ reason, difficulty, awards: awardXP(campaign, { difficulty, reason }, load, persist).awards })) }
 }
 
 /**

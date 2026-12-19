@@ -53,6 +53,11 @@
       4,
       9
     ],
+    "wanderTypes": [
+      "undead",
+      "beast",
+      "humanoid"
+    ],
     "companion": {
       "name": "Brannoc Teal",
       "description": "A broad, quiet ferryman in his fifties who has started sleeping with a lantern lit.",
@@ -113,6 +118,10 @@
     "levelRange": [
       3,
       8
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "beast"
     ]
   },
   {
@@ -168,6 +177,10 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "undead",
+      "humanoid"
     ]
   },
   {
@@ -215,6 +228,10 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "swarm of Tiny beasts"
     ]
   },
   {
@@ -270,6 +287,11 @@
     "levelRange": [
       1,
       5
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "giant",
+      "beast"
     ],
     "companion": {
       "name": "Sergeant Ilse Varrow",
@@ -331,6 +353,11 @@
     "levelRange": [
       4,
       9
+    ],
+    "wanderTypes": [
+      "elemental",
+      "aberration",
+      "construct"
     ]
   },
   {
@@ -386,6 +413,12 @@
     "levelRange": [
       1,
       4
+    ],
+    "wanderTypes": [
+      "beast",
+      "plant",
+      "fey",
+      "swarm of Tiny beasts"
     ]
   },
   {
@@ -441,6 +474,11 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "aberration",
+      "ooze",
+      "undead"
     ]
   },
   {
@@ -500,6 +538,12 @@
     "levelRange": [
       5,
       12
+    ],
+    "wanderTypes": [
+      "aberration",
+      "construct",
+      "ooze",
+      "monstrosity"
     ],
     "companion": {
       "name": "Durra Coalhand",
@@ -561,6 +605,11 @@
     "levelRange": [
       5,
       11
+    ],
+    "wanderTypes": [
+      "undead",
+      "celestial",
+      "humanoid"
     ]
   },
   {
@@ -621,6 +670,10 @@
     "levelRange": [
       3,
       7
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "beast"
     ]
   },
   {
@@ -676,6 +729,11 @@
     "levelRange": [
       3,
       10
+    ],
+    "wanderTypes": [
+      "beast",
+      "dragon",
+      "monstrosity"
     ]
   },
   {
@@ -734,6 +792,9 @@
     "levelRange": [
       1,
       5
+    ],
+    "wanderTypes": [
+      "humanoid"
     ]
   },
   {
@@ -789,6 +850,10 @@
     "levelRange": [
       1,
       5
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "beast"
     ]
   },
   {
@@ -848,6 +913,10 @@
     "levelRange": [
       1,
       5
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "swarm of Tiny beasts"
     ]
   },
   {
@@ -903,6 +972,10 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "undead",
+      "fey"
     ]
   },
   {
@@ -958,6 +1031,10 @@
     "levelRange": [
       1,
       4
+    ],
+    "wanderTypes": [
+      "undead",
+      "beast"
     ]
   },
   {
@@ -1017,6 +1094,9 @@
     "levelRange": [
       1,
       4
+    ],
+    "wanderTypes": [
+      "humanoid"
     ]
   },
   {
@@ -1072,6 +1152,10 @@
     "levelRange": [
       1,
       5
+    ],
+    "wanderTypes": [
+      "undead",
+      "beast"
     ],
     "companion": {
       "name": "Tamsin Holt",
@@ -1133,6 +1217,11 @@
     "levelRange": [
       3,
       7
+    ],
+    "wanderTypes": [
+      "plant",
+      "beast",
+      "fey"
     ]
   },
   {
@@ -1180,6 +1269,10 @@
     "levelRange": [
       6,
       12
+    ],
+    "wanderTypes": [
+      "fiend",
+      "aberration"
     ]
   },
   {
@@ -1235,6 +1328,12 @@
     "levelRange": [
       4,
       9
+    ],
+    "wanderTypes": [
+      "monstrosity",
+      "beast",
+      "undead",
+      "construct"
     ]
   },
   {
@@ -1290,6 +1389,10 @@
     "levelRange": [
       3,
       7
+    ],
+    "wanderTypes": [
+      "undead",
+      "fiend"
     ]
   },
   {
@@ -1345,6 +1448,11 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "elemental",
+      "beast"
     ]
   },
   {
@@ -1405,6 +1513,11 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "construct",
+      "elemental",
+      "humanoid"
     ]
   },
   {
@@ -1460,6 +1573,11 @@
     "levelRange": [
       1,
       3
+    ],
+    "wanderTypes": [
+      "fey",
+      "beast",
+      "plant"
     ]
   },
   {
@@ -1515,6 +1633,9 @@
     "levelRange": [
       5,
       10
+    ],
+    "wanderTypes": [
+      "elemental"
     ]
   },
   {
@@ -1570,6 +1691,11 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "construct",
+      "aberration",
+      "humanoid"
     ]
   },
   {
@@ -1628,6 +1754,11 @@
     "levelRange": [
       1,
       5
+    ],
+    "wanderTypes": [
+      "fey",
+      "monstrosity",
+      "humanoid"
     ]
   },
   {
@@ -1683,6 +1814,10 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "undead",
+      "humanoid"
     ]
   },
   {
@@ -1738,6 +1873,11 @@
     "levelRange": [
       2,
       6
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "aberration",
+      "construct"
     ]
   },
   {
@@ -1793,6 +1933,10 @@
     "levelRange": [
       5,
       11
+    ],
+    "wanderTypes": [
+      "construct",
+      "ooze"
     ]
   },
   {
@@ -1840,6 +1984,11 @@
     "levelRange": [
       4,
       10
+    ],
+    "wanderTypes": [
+      "aberration",
+      "humanoid",
+      "swarm of Tiny beasts"
     ]
   },
   {
@@ -1895,6 +2044,10 @@
     "levelRange": [
       1,
       3
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "beast"
     ]
   },
   {
@@ -1942,6 +2095,10 @@
     "levelRange": [
       1,
       4
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "construct"
     ]
   },
   {
@@ -1997,6 +2154,11 @@
     "levelRange": [
       1,
       3
+    ],
+    "wanderTypes": [
+      "humanoid",
+      "construct",
+      "fey"
     ]
   },
   {
@@ -2052,6 +2214,11 @@
     "levelRange": [
       3,
       8
+    ],
+    "wanderTypes": [
+      "fiend",
+      "humanoid",
+      "giant"
     ]
   },
   {
@@ -2108,6 +2275,11 @@
       3,
       8
     ],
+    "wanderTypes": [
+      "humanoid",
+      "giant",
+      "beast"
+    ],
     "companion": {
       "name": "Hrafa Stonebreath",
       "description": "A blunt, broad-shouldered clan berserker who left the banner after refusing to burn a village.",
@@ -2160,6 +2332,11 @@
     "levelRange": [
       5,
       11
+    ],
+    "wanderTypes": [
+      "undead",
+      "construct",
+      "monstrosity"
     ]
   }
 ]
