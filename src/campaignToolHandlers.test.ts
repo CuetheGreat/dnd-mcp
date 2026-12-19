@@ -99,7 +99,7 @@ describe("start_campaign rolled seed", () => {
       assert.ok(campaign.log[0].text.includes(`Complications: `) && campaign.log[0].text.includes(c.text), c.name);
       assert.ok(campaign.quests[0].notes.includes(c.text), c.name);
     }
-    assert.deepEqual(picks.map(p => p.table), ["villains", ...complications!.map(() => "complications"), "pcHooks", "openings"]);
+    assert.deepEqual(picks.map(p => p.table).filter(t => !t.startsWith("mcguffin.")), ["villains", ...complications!.map(() => "complications"), "pcHooks", "openings"]);
   });
 
   test("recent villains and complications are skipped while others fit", () => {

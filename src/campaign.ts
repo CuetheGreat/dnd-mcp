@@ -5,6 +5,7 @@ import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
 import { type EncounterClock, type Tempo, encounterClockView, newClock, normalizeClock } from "./encounterClock.js"
 import { fuzzyMatch } from "./fuzzyMatch.js"
 import { slugifyName } from "./slug.js"
+import { splitTopics } from "./topics.js"
 
 export interface Quest {
   name: string
@@ -86,10 +87,14 @@ export interface Secret {
 
 /** Session-zero answers: how dark and lethal the game runs, plus hard limits. */
 export interface LinesAndVeils {
-  /** Content that never appears. */
+  /** Content that never appears, in the player's words (anything not on the topic list). */
   lines: string[]
-  /** Content that can happen, but off-screen. */
+  /** Content that can happen, but off-screen, in the player's words. */
   veils: string[]
+  /** Lines from lore/content-topics.json: rows tagged with one are never rolled (topics.ts). */
+  lineTopics?: string[]
+  /** Veils from the topic list: rows tagged with one are rolled offscreen. */
+  veilTopics?: string[]
 }
 
 export interface CampaignOptions {
@@ -117,6 +122,8 @@ export interface CampaignOptions {
   tone?: CampaignTone
   /** What wanders the campaign's lands when neither a type nor the location says otherwise (see Location.wanderers). */
   wanderers?: string[]
+  /** The chance (0-1) a new arc gets a MacGuffin (mcguffin.ts's rollArcMcGuffin). Unset means DEFAULT_MCGUFFIN_CHANCE. */
+  mcguffinChance?: number
 }
 
 /** A threat's pieces as they join a campaign: its villain and allies, places, quest (with escalation stages) and secrets. */
@@ -159,6 +166,7 @@ export class Campaign {
   encounterClock?: EncounterClock
   tone?: CampaignTone
   wanderers?: string[]
+  mcguffinChance?: number
 
   constructor(options: CampaignOptions) {
     if (options.name.trim() === "") {
@@ -182,6 +190,14 @@ export class Campaign {
     this.encounterClock = normalizeClock(options.encounterClock)
     this.tone = options.tone ?? toneFromPremise(this.log)
     if (options.wanderers !== undefined) this.wanderers = wandererList(options.wanderers)
+    // Clamp rather than throw, so a hand-edited save still loads.
+    if (typeof options.mcguffinChance === "number" && Number.isFinite(options.mcguffinChance)) this.mcguffinChance = Math.min(1, Math.max(0, options.mcguffinChance))
+  }
+
+  /** Sets the chance a new arc gets a MacGuffin, 0 to 1. */
+  setMcGuffinChance(chance: number): void {
+    if (!Number.isFinite(chance) || chance < 0 || chance > 1) throw new Error(`mcguffinChance must be from 0 to 1, got ${chance}.`)
+    this.mcguffinChance = chance
   }
 
   /** Adds a new threat mid-campaign; an NPC or location already in the record is kept as it is. */
@@ -209,14 +225,18 @@ export class Campaign {
     this.chaos = chaos
   }
 
-  /** Records session-zero answers; omitted parts keep their current value. */
+  /** Records session-zero answers; omitted parts keep their current value. Entries naming a content topic (id or label) are kept as topics. */
   setStakes(updates: { stakes?: string; lines?: string[]; veils?: string[] }): void {
     if (updates.stakes !== undefined) this.stakes = updates.stakes
-    if (updates.lines !== undefined || updates.veils !== undefined) {
-      this.linesAndVeils = {
-        lines: updates.lines ?? this.linesAndVeils?.lines ?? [],
-        veils: updates.veils ?? this.linesAndVeils?.veils ?? [],
-      }
+    if (updates.lines === undefined && updates.veils === undefined) return
+    const current = this.linesAndVeils ?? { lines: [], veils: [] }
+    const lines = updates.lines ? splitTopics(updates.lines) : { free: current.lines, topics: current.lineTopics ?? [] }
+    const veils = updates.veils ? splitTopics(updates.veils) : { free: current.veils, topics: current.veilTopics ?? [] }
+    this.linesAndVeils = {
+      lines: lines.free,
+      veils: veils.free,
+      ...(lines.topics.length ? { lineTopics: lines.topics } : {}),
+      ...(veils.topics.length ? { veilTopics: veils.topics } : {}),
     }
   }
 
@@ -512,6 +532,7 @@ export class Campaign {
       encounterClock: this.encounterClock,
       tone: this.tone,
       wanderers: this.wanderers,
+      mcguffinChance: this.mcguffinChance,
     }
   }
 }
@@ -523,6 +544,15 @@ export class Campaign {
  */
 /** Prefix of a log entry recording a DM ruling: something granted or allowed outside the rules (campaignStore's logRuling). */
 export const RULING_PREFIX = "DM ruling: "
+
+/** The campaign's lines and veils, when any are set: replies that roll content carry them, as the oracle's do. */
+export function campaignConstraints(campaign: Pick<Campaign, "linesAndVeils">): LinesAndVeils | undefined {
+  const l = campaign.linesAndVeils
+  return l && (l.lines.length || l.veils.length || l.lineTopics?.length || l.veilTopics?.length) ? l : undefined
+}
+
+/** A new arc's chance of a MacGuffin when the campaign sets none: 1 in 2 (to revisit after a few campaigns). */
+export const DEFAULT_MCGUFFIN_CHANCE = 0.5
 
 /** Prefix of party.ts's awardXP log entries, counted by close_session. */
 export const XP_AWARD_PREFIX = "XP award ("
@@ -578,6 +608,21 @@ export function isFriendly(disposition: string): boolean {
 }
 
 /** `nextStageLevel` (threats.ts's waitsForLevel, for the party's top level) adds "(next stage at level N)" to a gated threat. */
+/** The brief's NPCs: the living ones, at most BRIEF_NPCS, those tied to an active quest first, then the newest; the rest only counted. */
+const BRIEF_NPCS = 12
+function briefNPCs(campaign: Campaign) {
+  const active = campaign.quests.filter(q => q.status === "active")
+  const tied = (n: NPC) => active.some(q => q.villain === n.name || [q.notes, ...(q.escalationStages ?? [])].some(t => t.includes(n.name)))
+  const living = campaign.npcs.filter(n => !isDefeatedNPC(n))
+  // Newest first: the record appends new NPCs, and upsert_npc keeps an NPC in place, so a later index is a later arrival.
+  const ranked = [...living.filter(tied), ...living.filter(n => !tied(n)).reverse()]
+  const shown = ranked.slice(0, BRIEF_NPCS)
+  return {
+    npcs: shown.map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}), ...(n.lastSeen ? { lastSeen: n.lastSeen } : {}) })),
+    ...(ranked.length > shown.length ? { npcsOmitted: ranked.length - shown.length } : {}),
+  }
+}
+
 const escalationLine = (q: Quest, waitsFor: number | undefined) =>
   `${q.escalationStage}/${q.escalationStages!.length}: ${q.escalationStages![q.escalationStage! - 1]}${waitsFor ? ` (next stage at level ${waitsFor})` : ""}`
 
@@ -598,10 +643,11 @@ export function campaignBrief<R>(campaign: Campaign, partyRoster: R[], recentLog
         name: q.name,
         ...(q.escalationStages && q.escalationStage ? { escalation: escalationLine(q, nextStageLevel?.(q)) } : {}),
         ...(q.progress ? { progress: q.progress } : {}),
+        ...(q.partOf ? { partOf: q.partOf } : {}),
         // Only the first line: seed notes split paragraphs with blank lines, MacGuffin notes with single newlines. get_campaign quest: has the rest.
         notes: q.notes.split("\n")[0],
       })),
-    npcs: campaign.npcs.filter(n => !isDefeatedNPC(n)).map(n => ({ name: n.name, disposition: n.disposition, ...(n.motive ? { motive: n.motive } : {}), ...(n.lastSeen ? { lastSeen: n.lastSeen } : {}) })),
+    ...briefNPCs(campaign),
     locations: campaign.locations.map(l => l.name),
     // The clue list stays in detail "full"; the brief only needs the truth itself.
     unrevealedSecrets: campaign.secrets.filter(s => !s.revealed).map(s => s.text.replace(/ Clues: .*$/s, "")),

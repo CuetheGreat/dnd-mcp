@@ -1,6 +1,6 @@
 /**
  * The wandering-encounter clock behind encounter_check: whether a random fight fires on this check, by
- * tempo preset, and what an empty check turns up instead (signs, a hazard, a discovery, a stranger, or a
+ * tempo preset, and what an empty check turns up instead (tracks, a hazard, a discovery, a stranger, or a
  * story thread for threats.ts). Its memory (danger counter, post-fight lull, foreshadowed group, recent
  * picks) is kept on the campaign so a skipped log line can't reset it. Pure: no campaign or storage.
  * Parameters come from reports/Random encounter design decisions.md (a simulation, not playtested).
@@ -11,6 +11,7 @@ import { fileURLToPath } from "url"
 import { readJson } from "./atomicWrite.js"
 import { uniformPick, type Rng } from "./dice.js"
 import { suggestEncounterDifficulty } from "./encounter.js"
+import { withinLimits, type TopicLimits } from "./topics.js"
 import { fitsWanderers, rollEncounter, rollNPC, type RollableDifficulty, type RolledEncounter, type RolledNPC } from "./randomTables.js"
 
 export const TEMPOS = ["steady", "gentle", "swingy"] as const
@@ -52,7 +53,7 @@ export interface EncounterClock {
   lull: number
   /** Swingy chain: the next check is a follow-up fight. */
   chainNext?: boolean
-  /** A group whose signs the party has seen: the next fight is these creatures. */
+  /** A group whose tracks the party has found: the next fight is these creatures. */
   foreshadowed?: RolledEncounter
   /** The last check's fight group, until start_encounter fromCheck uses it or the next check replaces it. */
   lastFight?: { monster: string; count: number }
@@ -132,15 +133,16 @@ export function byMood<T extends { mood: string }>(rows: T[], moods: string[] | 
 /** How many rows each hazard/discovery table has (for how many recent picks to remember). */
 export const encounterTableSize = (table: "hazards" | "discoveries") => encounterTables()[table].length
 
-let tables: { hazards: { text: string; mood: string }[]; discoveries: { text: string; mood: string }[] } | undefined
+type EncounterRow = { text: string; mood: string; topics?: string[] }
+let tables: { hazards: EncounterRow[]; discoveries: EncounterRow[] } | undefined
 function encounterTables() {
   tables ??= readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore/encounter-tables.json"))
   return tables!
 }
 
 /** What an empty check turns up, on a d8. Chaos plays no part: it is the oracle's setting only. */
-type EmptyCheckOutcome = "quiet" | "signs" | "hazard" | "discovery" | "stranger" | "thread"
-const D8: EmptyCheckOutcome[] = ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]
+type EmptyCheckOutcome = "quiet" | "tracks" | "hazard" | "discovery" | "stranger" | "thread"
+const D8: EmptyCheckOutcome[] = ["quiet", "tracks", "hazard", "discovery", "stranger", "thread", "thread", "thread"]
 
 export function emptyCheckOutcome(d8: number): EmptyCheckOutcome {
   return D8[d8 - 1]
@@ -167,10 +169,12 @@ export interface EncounterCheck {
   /** This fight is a Swingy follow-up to the last one. */
   chained: boolean
   encounter?: WanderingEncounter
-  /** On signs: the creatures whose traces the party finds -- the next fight is them. */
-  signsOf?: RolledEncounter
+  /** On tracks: the creatures whose traces the party finds -- the next fight is them. */
+  tracksOf?: RolledEncounter
   /** On a hazard or discovery: the prompt to build the scene from. */
   prompt?: string
+  /** The prompt touches one of the campaign's veils: it happens off-screen. */
+  offscreen?: true
   stranger?: RolledNPC
   /** The clock after this check, to save on the campaign. */
   clock: EncounterClock
@@ -191,8 +195,10 @@ export function checkForEncounter(
     pull?: number
     /** The campaign tone's moods: hazards and discoveries of these moods come first (all of them, if none fit). */
     moods?: string[]
-    /** Hazards and discoveries picked recently in any campaign, skipped while others are left. */
-    recent?: { hazards?: string[]; discoveries?: string[] }
+    /** The campaign's line and veil topics: hazards and discoveries touching a line are never rolled, a veil's come back offscreen. */
+    limits?: TopicLimits
+    /** Hazards, discoveries and stranger traits picked recently in any campaign, skipped while others are left. */
+    recent?: Partial<Record<"hazards" | "discoveries" | "npcWants" | "npcMoods" | "npcQuirks", string[]>>
   } = {},
   rng: Rng = Math.random,
 ): EncounterCheck {
@@ -237,20 +243,23 @@ export function checkForEncounter(
   const d8 = die(8)
   const outcome = emptyCheckOutcome(d8)
   const result = { ...base, d8, outcome }
-  if (outcome === "signs") {
+  if (outcome === "tracks") {
     // Signs of the same creatures again mean they're closer, not a second group.
-    const signsOf = foreshadowed ?? rollGroup()
-    return { ...result, signsOf, clock: { ...next, foreshadowed: signsOf } }
+    const tracksOf = foreshadowed ?? rollGroup()
+    return { ...result, tracksOf, clock: { ...next, foreshadowed: tracksOf } }
   }
   if (outcome === "hazard" || outcome === "discovery") {
     const table = outcome === "hazard" ? "hazards" : "discoveries"
-    const fitting = byMood(encounterTables()[table], options.moods).map(e => e.text)
-    const unseen = (skip: string[]) => fitting.filter(e => !skip.includes(e))
+    const rows = withinLimits(encounterTables()[table], options.limits)
+    // Every row is a line: nothing turns up.
+    if (rows.length === 0) return { ...result, outcome: "quiet", clock: next }
+    const fitting = byMood(rows, options.moods)
+    const unseen = (skip: string[]) => fitting.filter(e => !skip.includes(e.text))
     // Skip this campaign's recent entries and other campaigns' recent picks; then only this campaign's; then none.
     const pool = [unseen([...clock.recentEntries, ...(options.recent?.[table] ?? [])]), unseen(clock.recentEntries), fitting].find(p => p.length)!
-    const prompt = uniformPick(pool, rng)
-    return { ...result, prompt, clock: { ...next, recentEntries: [...next.recentEntries, prompt].slice(-RECENT_ENTRIES) } }
+    const { text: prompt, offscreen } = uniformPick(pool, rng)
+    return { ...result, prompt, ...(offscreen ? { offscreen } : {}), clock: { ...next, recentEntries: [...next.recentEntries, prompt].slice(-RECENT_ENTRIES) } }
   }
-  if (outcome === "stranger") return { ...result, stranger: rollNPC(rng), clock: next }
+  if (outcome === "stranger") return { ...result, stranger: rollNPC(rng, options.recent), clock: next }
   return { ...result, clock: next }
 }

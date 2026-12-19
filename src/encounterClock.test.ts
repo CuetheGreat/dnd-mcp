@@ -54,17 +54,17 @@ describe("checkForEncounter", () => {
   });
 
   test("an empty check's d8 picks what turns up", () => {
-    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(emptyCheckOutcome), ["quiet", "signs", "hazard", "discovery", "stranger", "thread", "thread", "thread"]);
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(emptyCheckOutcome), ["quiet", "tracks", "hazard", "discovery", "stranger", "thread", "thread", "thread"]);
   });
 
   test("signs foreshadow the next fight, which is those same creatures", () => {
     // d20 1 (no fight), d8 2 (signs); the group roll takes the rest.
     const seq = [0, 0.15];
     const signs = checkForEncounter(clock({ quietChecks: 1 }), party, {}, () => seq.shift() ?? 0.4);
-    assert.equal(signs.outcome, "signs");
-    assert.deepEqual(signs.clock.foreshadowed, signs.signsOf);
+    assert.equal(signs.outcome, "tracks");
+    assert.deepEqual(signs.clock.foreshadowed, signs.tracksOf);
     const fight = checkForEncounter({ ...signs.clock, quietChecks: 9 }, party, {}, () => 0.99);
-    assert.equal(fight.encounter!.monster, signs.signsOf!.monster);
+    assert.equal(fight.encounter!.monster, signs.tracksOf!.monster);
     assert.equal(fight.encounter!.signsFirst, false);
     assert.equal(fight.clock.foreshadowed, undefined);
   });
@@ -73,7 +73,7 @@ describe("checkForEncounter", () => {
     const seq = [0, 0.15];
     const signs = checkForEncounter(clock({ quietChecks: 1 }), [1], {}, () => seq.shift() ?? 0.4);
     const later = checkForEncounter({ ...signs.clock, quietChecks: 9 }, [12, 12, 12, 12], {}, () => 0.99);
-    assert.notEqual(later.encounter!.monster, signs.signsOf!.monster);
+    assert.notEqual(later.encounter!.monster, signs.tracksOf!.monster);
     assert.equal(later.clock.foreshadowed, undefined);
   });
 

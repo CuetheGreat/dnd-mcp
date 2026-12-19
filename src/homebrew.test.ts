@@ -369,7 +369,7 @@ describe("homebrew armor", () => {
     assert.equal(srd2024.wornArmor("Wax Mail"), undefined)
     assert.equal(srd2024.wornArmor("Wax Mail", "Splint Armor")?.ac_display, "17")
     assert.throws(() => addHomebrew("item", { name: "Wax Mail" }, true), /already a homebrew armor/)
-    assert.throws(() => addHomebrew("item", { name: "Wax Ring", base_armor: "Chain Mail" }), /base_armor: use homebrew_add_armor/)
+    assert.throws(() => addHomebrew("item", { name: "Wax Ring", base_armor: "Chain Mail" }), /base_armor: use kind: armor/)
     removeHomebrew("armor", "Wax Mail") // kindOf still reads it as armor
   })
 
@@ -460,7 +460,7 @@ describe("per-kind homebrew tools", () => {
   })
 
   test("an item can't be a weapon or armor; those have their own tools", () => {
-    assert.throws(() => addHomebrew("item", { name: "Wax Club", equipment_category: { name: "weapon" } }), /use homebrew_add_weapon/)
+    assert.throws(() => addHomebrew("item", { name: "Wax Club", equipment_category: { name: "weapon" } }), /use kind: weapon/)
   })
 
   test("an SRD name is refused for each kind", () => {
@@ -507,10 +507,10 @@ describe("per-kind homebrew tools", () => {
   })
 
   test("an item can't carry weapon damage or armor_class, nor armor weapon damage", () => {
-    assert.throws(() => addHomebrew("item", { name: "Fire Stone", damage: "2d6 fire" }), /damage: use homebrew_add_weapon/)
-    assert.throws(() => addHomebrew("item", { name: "Fire Stone", extra_damage: [] }), /extra_damage: use homebrew_add_weapon/)
-    assert.throws(() => addHomebrew("item", { name: "Stone Skin", armor_class: 15 }), /armor_class: use homebrew_add_armor/)
-    assert.throws(() => addHomebrew("armor", { name: "Spiked Wax", armor_class: { base: 13, dex_bonus: true }, damage: { damage_dice: "1d4", damage_type: { name: "Piercing" } } }), /damage: use homebrew_add_weapon/)
+    assert.throws(() => addHomebrew("item", { name: "Fire Stone", damage: "2d6 fire" }), /damage: use kind: weapon/)
+    assert.throws(() => addHomebrew("item", { name: "Fire Stone", extra_damage: [] }), /extra_damage: use kind: weapon/)
+    assert.throws(() => addHomebrew("item", { name: "Stone Skin", armor_class: 15 }), /armor_class: use kind: armor/)
+    assert.throws(() => addHomebrew("armor", { name: "Spiked Wax", armor_class: { base: 13, dex_bonus: true }, damage: { damage_dice: "1d4", damage_type: { name: "Piercing" } } }), /damage: use kind: weapon/)
   })
 
   test("replace can't change an entry's kind", () => {

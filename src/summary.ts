@@ -133,7 +133,7 @@ export function oracleLine(question: string, result: OracleAnswerResult): string
 
 const EMPTY_CHECK: Record<string, string> = {
   quiet: "quiet",
-  signs: "signs of something nearby",
+  tracks: "tracks of something nearby",
   hazard: "a hazard",
   discovery: "a discovery",
   stranger: "a stranger crosses your path",
@@ -146,6 +146,6 @@ export function encounterCheckLine(check: EncounterCheck & { thread?: ThreadResu
   if (e) return `${head} encounter, ${e.difficulty}${e.signsFirst ? ", signs first" : ""}; reaction 2d6 ${e.reaction.roll} ${e.reaction.attitude}, ${e.distanceFeet} ft`
   const lull = check.chance === 0 ? " (lull)" : ""
   const t = check.thread
-  const what = !t ? EMPTY_CHECK[check.outcome] : t.kind === "escalation" ? `a threat grows (${t.stage}/${t.stages})` : t.kind === "climax" ? "a threat comes to a head" : t.kind === "signs" ? "signs of a gathering threat" : "a new threat stirs"
+  const what = !t ? EMPTY_CHECK[check.outcome] : t.kind === "escalation" ? `a threat grows (${t.stage}/${t.stages})` : t.kind === "climax" ? "a threat comes to a head" : t.kind === "gathering" ? "signs of a gathering threat" : "a new threat stirs"
   return `${head} no fight${lull}; d8 ${check.d8}: ${what}`
 }

@@ -5,7 +5,7 @@
  * its own active campaign in memory, so two sessions sharing data/ never swap campaigns; the pointer
  * file (data/active-campaign.json) only tells a newly started process where the last session left
  * off. save(campaign) sets the
- * saved campaign active (unless passed activate: false, as set_campaign_stakes does after its form), since every existing call site round-trips a campaign it just loaded
+ * saved campaign active (unless passed activate: false, as set_campaign does after its form), since every existing call site round-trips a campaign it just loaded
  * (same name in, same name out); only start_campaign (new campaign) and switch_campaign (explicit
  * switch) have a visible effect on which campaign that is.
  *
@@ -24,9 +24,10 @@ import { isDeepStrictEqual } from "util"
 import { slugifyName } from "./slug.js"
 import { atomicWriteFileSync, readAllJson, readJson } from "./atomicWrite.js"
 import { Campaign, RULING_PREFIX, type CampaignOptions } from "./campaign.js"
-import { rollCampaignSeed, type SeedComplication } from "./campaignSeed.js"
+import { findSeed, rollCampaignSeed, type SeedComplication } from "./campaignSeed.js"
+import { rollArcMcGuffin } from "./mcguffin.js"
 import type { Rng } from "./dice.js"
-import type { Pick, RecentPicks } from "./recentPicks.js"
+import { section, type Pick, type RecentPicks } from "./recentPicks.js"
 
 import { dataDir } from "./paths.js"
 
@@ -218,7 +219,11 @@ export function startCampaign(
   bbegOverride?: string,
   rng?: Rng,
   recent?: RecentPicks,
-): { campaign: Campaign; bbeg?: string; complications?: SeedComplication[]; picks: Pick[] } {
+  /** Session zero, when it comes first: applied before anything is rolled, so the seed's rolls respect the lines. */
+  stakes?: { stakes?: string; lines?: string[]; veils?: string[] },
+  /** The chance a new arc gets a MacGuffin (default DEFAULT_MCGUFFIN_CHANCE); the seed's arc rolls it here. */
+  mcguffinChance?: number,
+): { campaign: Campaign; bbeg?: string; complications?: SeedComplication[]; mcguffin?: Omit<ReturnType<typeof rollArcMcGuffin>, "picks">; picks: Pick[] } {
   if (existsNamed(name)) {
     throw new Error(`A campaign named "${name}" already exists.`)
   }
@@ -227,15 +232,23 @@ export function startCampaign(
       "bbegOverride requires seedId -- pass a seedId from lore_list (kind campaign_seed), or omit bbegOverride to start blank.",
     )
   }
+  const withStakes = (campaign: Campaign) => {
+    if (stakes) campaign.setStakes(stakes)
+    if (mcguffinChance !== undefined) campaign.setMcGuffinChance(mcguffinChance)
+    return campaign
+  }
   if (!seedId) {
-    const campaign = new Campaign({ name })
+    const campaign = withStakes(new Campaign({ name }))
     save(campaign)
     return { campaign, picks: [] }
   }
-  const { options, bbeg, complications, picks } = rollCampaignSeed(seedId, bbegOverride, rng, recent)
-  const campaign = new Campaign({ name, ...options })
+  const limits = withStakes(new Campaign({ name })).linesAndVeils
+  const { options, bbeg, complications, picks } = rollCampaignSeed(seedId, bbegOverride, rng, recent, limits)
+  const campaign = withStakes(new Campaign({ name, ...options }))
+  // The seed's arc rolls for a MacGuffin in the same write, at the level the seed starts the hero.
+  const { picks: mcguffinPicks, ...mcguffin } = rollArcMcGuffin(campaign, campaign.quests[0].name, findSeed(seedId).levelRange[0], { recent: section(recent ?? {}, "mcguffin") }, rng)
   save(campaign)
-  return { campaign, bbeg, complications, picks }
+  return { campaign, bbeg, complications, mcguffin, picks: [...picks, ...mcguffinPicks] }
 }
 
 /** switch_campaign: makes a saved campaign active (by its stored name) and returns it. Throws if no campaign has that name. */

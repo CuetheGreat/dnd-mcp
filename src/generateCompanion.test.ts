@@ -9,7 +9,7 @@ import { save as saveCampaign } from "./campaignStore.js"
 import { buildCharacterFromSRD } from "./characterBuilder.js"
 import { Character } from "./character.js"
 import { exists, listCharacters, save } from "./characterStore.js"
-import { generateCompanion } from "./party.js"
+import { generateCompanion, speciesNamedIn } from "./party.js"
 import { loadCampaignSeed } from "./campaignSeed.js"
 
 describe("generateCompanion", () => {
@@ -78,6 +78,23 @@ describe("generateCompanion", () => {
     // Now a saved character, so it can't be made twice.
     campaign.addNPC({ name: "Sergeant Ilse Varrow", description: "x", disposition: "friendly" })
     assert.throws(() => generateCompanion(campaign, 1, Math.random, { fromNpc: "Sergeant Ilse Varrow" }), /already saved as a character/)
+  })
+
+  test("fromNpc keeps the NPC: Durra Coalhand becomes a Dwarf Cleric with no rolled past", () => {
+    const campaign = new Campaign({ name: "Karth Molun", ...loadCampaignSeed("silence-from-karth-molun") })
+    saveCampaign(campaign)
+    const { character, formerOccupation } = generateCompanion(campaign, 1, Math.random, { fromNpc: "Durra Coalhand" })
+    assert.equal(character.race, "Dwarf")
+    assert.equal(character.characterClass, "Cleric")
+    assert.equal(formerOccupation, undefined)
+  })
+
+  test("speciesNamedIn reads names, plurals and adjectives", () => {
+    assert.equal(speciesNamedIn("A stern dwarven ward-keeper"), "Dwarf")
+    assert.equal(speciesNamedIn("raised by elves in the north"), "Elf")
+    assert.equal(speciesNamedIn("a gnomish tinker"), "Gnome")
+    assert.equal(speciesNamedIn("two goliaths at the gate"), "Goliath")
+    assert.equal(speciesNamedIn("a broad, quiet ferryman"), undefined)
   })
 
   test("fromNpc refuses with no campaign, an unknown NPC, or a defeated one", () => {

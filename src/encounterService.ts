@@ -266,7 +266,7 @@ export interface FightSpoils {
  * totalXPEarned counts them) picks a size from lootTables().spoilsByDifficulty, rolled at the party's rounded average level,
  * its magic items leaning toward what those characters can use.
  */
-export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], load: (name: string) => Character = loadOrThrow): FightSpoils {
+export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], load: (name: string) => Character = loadOrThrow, recentValuables: string[] = []): FightSpoils {
   const isParty = partyCombatantFilter(encounter, partyMembers)
   const isEnemy = encounter.enemyFilter(isParty)
   const fighters = encounter.combatants.filter(isParty).map(c => load(c.name))
@@ -278,7 +278,7 @@ export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], l
   const size = lootTables().spoilsByDifficulty[difficulty]
   if (!size) return { difficulty, size, reason: `a ${difficulty} fight leaves no treasure` }
   const partyLevel = Math.round(levels.reduce((sum, l) => sum + l, 0) / levels.length)
-  return { difficulty, size, hoard: generateHoard(partyLevel, { size, party: fighters }) }
+  return { difficulty, size, hoard: generateHoard(partyLevel, { size, party: fighters, recent: recentValuables }) }
 }
 
 /**
@@ -288,12 +288,12 @@ export function rollFightSpoils(encounter: Encounter, partyMembers?: string[], l
  */
 export function endEncounterRewards(
   encounter: Encounter,
-  options: { partyMembers?: string[]; beforeSave?: () => void; spoils?: boolean; spoilsTo?: string } = {},
+  options: { partyMembers?: string[]; beforeSave?: () => void; spoils?: boolean; spoilsTo?: string; recentValuables?: string[] } = {},
 ): ReturnType<typeof awardEncounterXP> & { partyDefeated: boolean; spoils?: FightSpoils } {
   if (options.spoilsTo && !options.spoils) throw new Error("spoilsTo needs spoils: true.")
   if (options.spoilsTo) loadOrThrow(options.spoilsTo)
   const partyDefeated = isPartyDefeated(encounter, partyCombatantFilter(encounter, options.partyMembers))
-  const spoils = options.spoils ? rollFightSpoils(encounter, options.partyMembers) : undefined
+  const spoils = options.spoils ? rollFightSpoils(encounter, options.partyMembers, loadOrThrow, options.recentValuables) : undefined
   const xp = awardEncounterXP(encounter, undefined, undefined, options)
   if (spoils?.hoard && options.spoilsTo) depositHoard(spoils.hoard, loadOrThrow(options.spoilsTo), null)
   return { ...xp, partyDefeated, ...(spoils ? { spoils } : {}) }
@@ -471,33 +471,6 @@ export interface EncounterAttackOutcome {
   target: Combatant
   combatOver: boolean
   version: number
-}
-
-/**
- * check_damage_type: which of a combatant's SRD resistance/vulnerability/immunity entries mention
- * `damageType` (substring match; a conditional entry still shows in *Detail). A saved character
- * answers from its equipped items and traits instead: resistance only, the detail naming the source.
- */
-export function damageTypeCheck(encounter: Encounter, targetName: string, damageType: string) {
-  const combatant = encounter.combatantNamed(targetName)
-  if (combatant.isPersistedCharacter) {
-    const source = loadOrThrow(combatant.name).resistanceSource(damageType)
-    const resistantDetail = source ? `${damageType.trim().toLowerCase()} (${source})` : null
-    return { resistant: source !== undefined, resistantDetail, vulnerable: false, vulnerableDetail: null, immune: false, immuneDetail: null }
-  }
-  const block = statBlockFor(combatant)
-  const match = (entries: string[] = []) => entries.find(e => e.toLowerCase().includes(damageType.toLowerCase())) ?? null
-  const resistantDetail = match(block?.resistances)
-  const vulnerableDetail = match(block?.vulnerabilities)
-  const immuneDetail = match(block?.immunities)
-  return {
-    resistant: resistantDetail !== null,
-    resistantDetail,
-    vulnerable: vulnerableDetail !== null,
-    vulnerableDetail,
-    immune: immuneDetail !== null,
-    immuneDetail,
-  }
 }
 
 /** A target combatant's creature type ("dragon", "humanoid (any race)") from its stat block; undefined for saved characters and ad-hoc combatants. */
@@ -996,7 +969,7 @@ export function castSpell(encounter: Encounter | null, input: CastSpellInput): {
   if (input.freeCast && input.slotLevel) throw new Error("A free cast uses the spell's own level: leave out slotLevel.")
   const spell = prepareSpell(caster, input.spell, input.freeCast ? undefined : (input.slotLevel ?? pactLevel), input.damageType)
   const free = input.freeCast && spell.level > 0
-  if (free && !spell.sheet?.free) throw new Error(`${caster.name} has no free casts of ${spell.name}: add them with character_add_spell freeUses.`)
+  if (free && !spell.sheet?.free) throw new Error(`${caster.name} has no free casts of ${spell.name}: add them with character_spell freeUses.`)
   if (spell.offList && !input.dmOverride) {
     throw new Error(`${spell.name} isn't on the ${caster.characterClass} spell list. Pass dmOverride with the reason if a feature grants it (e.g. "Life Domain spell").`)
   }
@@ -1302,11 +1275,11 @@ export function changeCondition(
 }
 
 /** loot_creature target "all": searches every downed, unsearched non-character combatant, in turn order. Throws when there is none. */
-export function lootAllCombatants(encounter: Encounter, lootedBy?: string): (CreatureLoot & { note?: string })[] {
+export function lootAllCombatants(encounter: Encounter, lootedBy?: string, recentTrinkets: string[] = []): (CreatureLoot & { note?: string })[] {
   if (lootedBy) loadOrThrow(lootedBy)
   const bodies = encounter.combatants.filter(c => !c.isPersistedCharacter && c.hp <= 0 && !c.looted)
   if (bodies.length === 0) throw new Error("No downed, unsearched creature is left in this fight.")
-  return bodies.map(c => lootCombatant(encounter, c.name, lootedBy))
+  return bodies.map(c => lootCombatant(encounter, c.name, lootedBy, recentTrinkets))
 }
 
 /**
@@ -1333,13 +1306,13 @@ export function endEncounterNotes(campaign: Campaign, options: { chaosDelta?: nu
  * loot_creature in a fight: marks the downed combatant searched (once only), rolls what it carried
  * from its SRD monster, and with lootedBy puts the items and coins on that character's sheet.
  */
-export function lootCombatant(encounter: Encounter, name: string, lootedBy?: string): CreatureLoot & { note?: string } {
+export function lootCombatant(encounter: Encounter, name: string, lootedBy?: string, recentTrinkets: string[] = []): CreatureLoot & { note?: string } {
   // Load the looter before marking the body searched, so a misspelled name doesn't lose the loot.
   const looter = lootedBy ? loadOrThrow(lootedBy) : undefined
   const combatant = encounter.markLooted(name)
   const loot: CreatureLoot & { note?: string } = combatant.monsterName
-    ? { ...lootCreature(findMonsterExact(combatant.monsterName)), creature: combatant.name }
-    : { creature: combatant.name, items: [], gp: 0, note: "Not an SRD monster: hand out whatever it carried with character_add_item." }
+    ? { ...lootCreature(findMonsterExact(combatant.monsterName), recentTrinkets), creature: combatant.name }
+    : { creature: combatant.name, items: [], gp: 0, note: "Not an SRD monster: hand out whatever it carried with character_item." }
   if (looter) depositLoot(loot, looter, encounter)
   return loot
 }

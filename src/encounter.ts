@@ -347,7 +347,7 @@ export class Encounter {
   markLooted(name: string): Combatant {
     const combatant = this.combatantNamed(name)
     if (combatant.isPersistedCharacter) {
-      throw new Error(`${combatant.name} is a saved character; trade with character_remove_item/character_add_item instead.`)
+      throw new Error(`${combatant.name} is a saved character; trade with character_item instead.`)
     }
     if (combatant.hp > 0) {
       throw new Error(`${combatant.name} is still standing. Lifting something from a living creature is a Sleight of Hand check.`)

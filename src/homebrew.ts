@@ -260,7 +260,7 @@ const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx:
     }
   },
   armor: (e, ctx) => {
-    rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon")
+    rejectKeys(e, ctx, ["damage", "extra_damage"], "kind: weapon")
     if (e.base_armor === undefined) return
     if (e.armor_class) ctx.addIssue({ code: "custom", path: ["base_armor"], message: "give armor_class or base_armor, not both" })
     try {
@@ -319,11 +319,11 @@ const REFINE: Partial<Record<HomebrewKind, (entry: Record<string, unknown>, ctx:
     check("equipment", parseEquipmentChoice)
   },
   item: (e, ctx) => {
-    rejectKeys(e, ctx, ["damage", "extra_damage"], "homebrew_add_weapon")
-    rejectKeys(e, ctx, ["armor_class", "base_armor"], "homebrew_add_armor")
+    rejectKeys(e, ctx, ["damage", "extra_damage"], "kind: weapon")
+    rejectKeys(e, ctx, ["armor_class", "base_armor"], "kind: armor")
     const category = (e.equipment_category as { name: string } | undefined)?.name.toLowerCase()
     if (category === "weapon" || category === "armor") {
-      ctx.addIssue({ code: "custom", path: ["equipment_category"], message: `use homebrew_add_${category} for a ${category}` })
+      ctx.addIssue({ code: "custom", path: ["equipment_category"], message: `use kind: ${category} for a ${category}` })
     }
   },
 }

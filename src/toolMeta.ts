@@ -8,11 +8,15 @@
 const READ_ONLY = [
   /^(get|list|srd|lore)_/,
   /^roll/,
-  /^(oracle|suggest_encounter_difficulty|check_damage_type|ability_score_generator|character_ability_check)$/,
+  /^(oracle|suggest_encounter_difficulty|ability_score_generator|character_ability_check)$/,
 ]
 // a removed condition is trivially re-added, so remove_condition stays non-destructive
-// homebrew_add_* can overwrite a saved entry with replace.
-const DESTRUCTIVE = [/(^|_)(delete|remove)_(?!condition$)/, /^homebrew_add_/, /^(trim_log|discard_encounter|sell_item)$/]
+// homebrew_add can overwrite a saved entry with replace; the merged character and party writers take remove: true.
+const DESTRUCTIVE = [
+  /(^|_)(delete|remove)_(?!condition$)/,
+  /^(homebrew_add|trim_log|discard_encounter|sell_item|party_member)$/,
+  /^character_(item|trait|spell|proficiency)$/,
+]
 // upsert_* writes the same record however often it's repeated (remove: true included), and isn't marked
 // destructive, so the campaign-memory calls the DM makes every scene don't each raise a warning.
 const IDEMPOTENT = [/^(update|set|upsert)_/, /_set_/, /^switch_campaign$/]
@@ -21,6 +25,7 @@ const IDEMPOTENT = [/^(update|set|upsert)_/, /_set_/, /^switch_campaign$/]
 export const ALWAYS_LOAD = new Set([
   "get_campaign", "get_encounter", "encounter_attack", "roll_check", "next_turn",
   "encounter_check", "oracle", "character_ability_check",
+  "start_encounter", "apply_damage", "cast_spell", "upsert_npc", "add_log_entry",
 ])
 
 export interface ToolAnnotations {

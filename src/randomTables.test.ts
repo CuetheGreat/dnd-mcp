@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { rollEncounter, rollNPC } from "./randomTables.js";
+import { npcPicks, rollEncounter, rollNPC } from "./randomTables.js";
 
 /** An rng that returns these values in order, then 0. */
 const seq = (...xs: number[]) => () => xs.shift() ?? 0;
@@ -51,5 +51,22 @@ describe("rollEncounter", () => {
 
   test("an impossible filter says why instead of returning nothing", () => {
     assert.throws(() => rollEncounter([1], { type: "not-a-type" }), /No not-a-type monster group/);
+  });
+});
+
+describe("rollNPC remembers its noticeable picks", () => {
+  test("rolled to a table's size with the picks remembered, no want, mood or quirk repeats within keepFor", () => {
+    const recent: Record<string, string[]> = {};
+    const seen: Record<string, string[]> = { npcWants: [], npcMoods: [], npcQuirks: [] };
+    let seed = 1;
+    const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 60; i++) {
+      const npc = rollNPC(rng, recent);
+      for (const { table, value, keep } of npcPicks(npc)) {
+        assert.ok(!(recent[table] ?? []).includes(value), `${table} repeated "${value}" within ${keep}`);
+        recent[table] = [...(recent[table] ?? []), value].slice(-keep);
+        seen[table].push(value);
+      }
+    }
   });
 });

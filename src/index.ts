@@ -7,7 +7,11 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod"
 import { CompanionDispatchSession } from "./companionDispatch.js"
 import { conversationOptionsSchema, sceneBlockSchema } from "./conversation.js"
-import { type Campaign, wanderersFor } from "./campaign.js"
+import { type Campaign, DEFAULT_MCGUFFIN_CHANCE, campaignConstraints, wanderersFor } from "./campaign.js"
+import { contentTopics } from "./topics.js"
+
+/** The content topic ids, for the session-zero tool descriptions. */
+const TOPIC_IDS = contentTopics().map(t => t.id).join(", ")
 import { findSeedPreview, randomCampaignSeeds, seedPicks, type SeedPreview } from "./campaignSeed.js"
 import {
   exists as campaignExists,
@@ -56,7 +60,6 @@ import {
   lootCombatant,
   toggleConditionInEncounter,
   assertNotInEncounter,
-  damageTypeCheck,
   assertMonsterNotInEncounter,
   depositHoard,
   endEncounterRewards,
@@ -86,10 +89,9 @@ import {
   awardXP,
   payQuestXP,
 } from "./party.js"
-import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, type CreatureLoot } from "./loot.js"
-import { addMcGuffinToCampaign, generateMcGuffin, mcguffinLine, recordPicks } from "./mcguffin.js"
+import { generateEquipmentLoot, generateHoard, generateMagicItemLoot, HOARD_SIZES, inventoryName, lootCreature, trinketPicks, valuablePicks, type CreatureLoot } from "./loot.js"
+import { addMcGuffinToCampaign, generateMcGuffin, homebrewArtifacts, mcguffinLine, recordPicks } from "./mcguffin.js"
 import { loadRecentPicks, rememberPicks, saveRecentPicks, section, withSection } from "./recentPicks.js"
-import { listMagicItems2024 } from "./srd2024.js"
 import { CAMPAIGN_TONES } from "./campaignTone.js"
 import {
   findCondition,
@@ -100,9 +102,9 @@ import { ALWAYS_LOAD, toolAnnotations } from "./toolMeta.js"
 import { LORE_KINDS, SRD_CATEGORIES, loreFind, loreList, srdList, srdLookup } from "./catalog.js"
 import { HOMEBREW_KINDS, type HomebrewKind, addHomebrew, armorInput, backgroundInput, isCharacterKind, itemInput, monsterInput, removeHomebrew, speciesInput, subclassInput, weaponInput } from "./homebrew.js"
 import { attackLine, checkLine, conditionsText, d20Text, damageText, deathSaveLine, encounterCheckLine, hoardLine, hpText, lootAllLine, lootLine, oracleLine, rollText, turnLine } from "./summary.js"
-import { assertWanderers, rollEncounter, rollNPC } from "./randomTables.js"
+import { assertWanderers, npcPicks, rollEncounter, rollNPC } from "./randomTables.js"
 import { TEMPOS, afterFight, encounterClockView, newClock } from "./encounterClock.js"
-import { encounterCheckPicks, runEncounterCheck } from "./threats.js"
+import { encounterCheckPicks, runEncounterCheck, withoutPicks } from "./threats.js"
 
 /** The standard tool result: one text block holding the value as JSON. */
 function json(value: unknown) {
@@ -161,7 +163,7 @@ const server = new McpServer(
       "You are the Dungeon Master of a live D&D 5e campaign for a human player, using these tools for every mechanic and every fact about the campaign.",
       "",
       "SESSION START: before anything else -- narrating, answering, any other tool -- call get_campaign. If stakes is null, run session zero " +
-        "first: set_campaign_stakes (it asks the player directly where the client supports it). If lastSessionRecap is set, open with a short " +
+        "first: set_campaign (it asks the player directly where the client supports it). If lastSessionRecap is set, open with a short " +
         "\"previously on\" from it. For the full DM persona and style guide, use the dm prompt (the /dm skill in Claude Code).",
       "",
       "PACING: this is a turn-based conversation, not a story written in one pass. After narrating a scene, an NPC's lines, or the outcome of " +
@@ -173,12 +175,12 @@ const server = new McpServer(
         "(\"d20 14 + 5 = 19 vs AC 15 → hit, 7 damage\"): show that line to the player, then narrate it.",
       "",
       "TOOLS: Combat -- start_encounter (fromCheck: true runs the last encounter_check fight), then encounter_attack for each attack (it reads AC, rolls, and applies damage), cast_spell for a character's spell (slots, concentration, saves), next_turn to " +
-        "advance, get_encounter for state; a downed hero's turn is character_death_save; loot_creature target: \"all\" searches the bodies; end_encounter awards XP (its chaosDelta and logText replace set_campaign_chaos and add_log_entry calls). award_xp pays XP for wins that " +
+        "advance, get_encounter for state; a downed hero's turn is character_death_save; loot_creature target: \"all\" searches the bodies; end_encounter awards XP (its chaosDelta and logText replace set_campaign chaos and add_log_entry calls). award_xp pays XP for wins that " +
         "weren't fights (a bypassed fight, a milestone, a hard social win). apply_damage, heal, add_condition and remove_condition take a combatant or a saved character, in a fight or not. Characters -- character_* " +
         "for checks, saves, rests, items; level_up_character when a reply says readyToLevel. Campaign memory -- " +
         "upsert_quest, upsert_npc (give NPCs a motive) and upsert_location (remove: true deletes); add_log_entry; add_secret/reveal_secret for truths the party hasn't " +
-        "found; close_session when the player stops for the day. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them; generate_companion makes a party companion (fromNpc for a campaign NPC joining); encounter_check (pass type or location only when the place calls for something other than the campaign's wanderers) at each travel watch, exploration turn or rest decides whether a wandering encounter happens: a thread of kind signs is foreshadowing that changed nothing. A yes/no " +
-        "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign_chaos at scene ends (+1 if the " +
+        "found; close_session when the player stops for the day (its summary replaces the current one); set_campaign for session zero (stakes, lines, veils) and pacing. Rules -- srd_lookup/srd_list. Story material -- lore_list/lore_find; roll_npc for a stranger and roll_encounter for a fight, instead of inventing them; generate_companion makes a party companion (fromNpc for a campaign NPC joining); encounter_check (pass type or location only when the place calls for something other than the campaign's wanderers) at each travel watch, exploration turn or rest decides whether a wandering encounter happens. A yes/no " +
+        "question about the world that no rule answers -- oracle, instead of choosing yourself; set_campaign chaos at scene ends (+1 if the " +
         "party lost control, -1 if they held it; chaos affects only the oracle).",
       "",
       "STYLE: write dialogue the way people actually talk: short, practical, saying less than they know. State the point directly, and never " +
@@ -205,7 +207,7 @@ const server = new McpServer(
 // (even one that threw part-way, so a partial change isn't lost on restart).
 const registerToolRaw = server.registerTool.bind(server)
 /** Tools that hold an elicitation form open for minutes and never touch the encounter: queuing them would block every other call meanwhile. */
-const NO_ENCOUNTER_QUEUE = new Set(["set_campaign_stakes", "lore_seed_choices"])
+const NO_ENCOUNTER_QUEUE = new Set(["set_campaign", "lore_seed_choices"])
 server.registerTool = ((name: string, config: Record<string, unknown>, handler: (...args: unknown[]) => unknown) =>
   registerToolRaw(
     name,
@@ -407,8 +409,8 @@ async function askStakes(): Promise<{ stakes?: string; lines?: string[]; veils?:
             title: "Darkness and lethality",
             description: "Can characters die? How graphic should violence get? E.g. \"heroic, death is rare\" or \"grim, death is on the table\"",
           },
-          lines: { type: "string", title: "Lines", description: "Content that must never appear (comma-separated)" },
-          veils: { type: "string", title: "Veils", description: "Content that can happen, but off-screen (comma-separated)" },
+          lines: { type: "string", title: "Lines", description: `Content that must never appear (comma-separated). Common ones: ${contentTopics().map(t => t.label).join(", ")}` },
+          veils: { type: "string", title: "Veils", description: "Content that can happen, but off-screen (comma-separated), from the same list or your own words" },
         },
         required: ["stakes"],
       },
@@ -588,7 +590,7 @@ server.registerTool(
         "when the fiction clearly favors one side, or a fixed likelihood only when something established settles it. Phrase the question so yes is the interesting answer. " +
       "Six answers: \"yes, and\" (better than hoped), yes, \"yes, but\" (yes, at a cost or with a catch), \"no, but\" (a consolation), " +
       "no, \"no, and\" (worse than feared -- it comes with a price; use the most obvious consequence first). Sometimes (chaos% of rolls, " +
-      "see set_campaign_chaos) a random event fires too: it names a real NPC, quest, location or secret from the campaign plus a two-word " +
+      "see set_campaign chaos) a random event fires too: it names a real NPC, quest, location or secret from the campaign plus a two-word " +
       "spark -- follow its guidance, read the spark loosely, only hint at a secret, and never close a quest because of it. The oracle never " +
       "changes the campaign: once an event is canon, pass its logLine to add_log_entry. Never reroll a result you dislike -- ask a narrower " +
       "follow-up instead. Don't use it for anything a character's own roll decides.",
@@ -607,14 +609,14 @@ server.registerTool(
 server.registerTool(
   "ability_score_generator",
   {
-    title: "Roll one ability score",
+    title: "Roll a set of ability scores",
     description:
-      "Roll a single ability score for a D&D character using the standard method (4d6 drop lowest). Call this once per ability score -- six times total for STR/DEX/CON/INT/WIS/CHA.",
+      "Roll six ability scores for a D&D character the standard way (4d6 drop lowest, each), in rolled order, for the player to assign to STR/DEX/CON/INT/WIS/CHA.",
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const result = roll4d6DropLowest()
-    return json(result)
+    const rolls = Array.from({ length: 6 }, () => roll4d6DropLowest())
+    return reply(`Ability scores (4d6 drop lowest): ${rolls.map(r => r.total).join(", ")}`, { scores: rolls.map(r => r.total), rolls })
   },
 )
 
@@ -795,7 +797,7 @@ server.registerTool(
   {
     title: "Generate a random companion",
     description:
-      "Roll a whole companion instead of designing one, at the party's level unless `level` says otherwise (hit points, a random subclass and Ability Score Improvements rolled on the way up): species and class (preferring ones the party doesn't have yet), any background (homebrew included), 4d6-drop-lowest scores rerolled if weak (the highest in the class's primary ability, Con kept at 10+ when it can be, the rest in rolled order), the background's +2 in that ability when allowed, skills, a real starting kit (never the gold-only option), a caster's cantrips and prepared spells from its class list (not its subclass's always-prepared ones), weapon masteries, and a persona from the NPC tables (name, voice, want, motivation with its drive, and in quirks: a quirk, temperament, virtue, flaw, look and reactions to pressure). Saves it with that persona and, when a campaign is active, adds it to the party. Play the result as rolled -- an odd combination is the point, don't reroll toward something typical. Call once per companion. With `fromNpc`, an existing campaign NPC (such as the seed's companion) becomes the companion instead: same rolled build, but its name, its motive as the motivation, its description as the look and the species that description names, and the NPC entry is removed once it joins the party. It refuses a defeated or unfriendly NPC, and one of an active villain's circle until play has turned them (their disposition leads with a friendly word).",
+      "Roll a whole companion instead of designing one, at the party's level unless `level` says otherwise (hit points, a random subclass and Ability Score Improvements rolled on the way up): species and class (preferring ones the party doesn't have yet), any background (homebrew included), 4d6-drop-lowest scores rerolled if weak (the highest in the class's primary ability, Con kept at 10+ when it can be, the rest in rolled order), the background's +2 in that ability when allowed, skills, a real starting kit (never the gold-only option), a caster's cantrips and prepared spells from its class list (not its subclass's always-prepared ones), weapon masteries, and a persona from the NPC tables (name, voice, want, motivation with its drive, and in quirks: a quirk, temperament, virtue, flaw, look and reactions to pressure). Saves it with that persona and, when a campaign is active, adds it to the party. Play the result as rolled -- an odd combination is the point, don't reroll toward something typical. Call once per companion. With `fromNpc`, an existing campaign NPC (such as the seed's companion) becomes the companion instead: same rolled build, but its name, its motive as the motivation, its description as the look (and its past: no rolled former occupation), the species that description names (dwarven counts as Dwarf), the class its stat block reads as (priest: Cleric, mage: Wizard, scout: Ranger, ...), and the NPC entry is removed once it joins the party. It refuses a defeated or unfriendly NPC, and one of an active villain's circle until play has turned them (their disposition leads with a friendly word).",
     inputSchema: z.object({
       level: z.number().int().min(1).max(20).optional()
         .describe("Level to build them at. Omit to match the party's highest level (1 with no party)."),
@@ -807,7 +809,7 @@ server.registerTool(
     const campaign = campaignExists() ? loadCampaign() : null
     const { character, formerOccupation } = generateCompanion(campaign, level, undefined, { fromNpc })
     return reply(
-      `${character.name}: ${character.race} ${character.characterClass} (${character.background}), once a ${formerOccupation}`,
+      `${character.name}: ${character.race} ${character.characterClass} (${character.background})${formerOccupation ? `, once a ${formerOccupation}` : ""}`,
       { ...character.toJSON(), formerOccupation, ...(campaign ? { partyMembers: campaign.partyMembers } : {}) },
     )
   },
@@ -818,7 +820,7 @@ server.registerTool(
   {
     title: "Set a character's companion persona",
     description:
-      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character (isPlayerCharacter: true, see character_set_player_character), which typically has no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created. A companion is only voiced in play (dm-persona.md's subagent-dispatch rule) once they're both in the active campaign's party (add_party_member) AND have a persona -- if this is called before add_party_member, the response includes a warning note rather than failing, since a persona is sometimes legitimately set on a non-party NPC.",
+      "Load a saved character, merge the given fields into its persona (creating one if absent), and save. Descriptive only, like race/background -- never read by any mechanic. Use this to give a party companion a distinct voice the DM can voice consistently (and dispatch a subagent to roleplay), separate from the human player's own character (isPlayerCharacter: true, see character_set_player_character), which typically has no persona set. Fields omitted here are left untouched on an existing persona; `voice` should be supplied the first time a persona is created. A companion is only voiced in play (dm-persona.md's subagent-dispatch rule) once they're both in the active campaign's party (party_member) AND have a persona -- if this is called before party_member, the response includes a warning note rather than failing, since a persona is sometimes legitimately set on a non-party NPC.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       voice: z.string().optional().describe("How they talk -- cadence, vocabulary, verbal tics"),
@@ -838,7 +840,7 @@ server.registerTool(
         warning =
           `'${name}' is not currently in this campaign's party (partyMembers). dm-persona.md's companion-voicing ` +
           "rules (dispatching a subagent for their dialogue/reactions) only apply to party members with a persona -- " +
-          "without add_party_member, this character won't be treated as a companion in play. Call add_party_member " +
+          "without party_member, this character won't be treated as a companion in play. Call party_member " +
           "if that's the intent."
       }
     }
@@ -1406,45 +1408,31 @@ const rechargeSchema = z
   .describe("When this resource pool recharges")
 
 server.registerTool(
-  "character_add_resource",
+  "character_resource",
   {
-    title: "Add or update a character's resource pool",
+    title: "Set up or spend a character's resource pool",
     description:
-      "Load a saved character, add a named limited-use resource pool (e.g. \"Rage\", \"Ki\") at full, or update an existing one's max/recharge, and save.",
+      "A saved character's named limited-use pool (e.g. \"Rage\", \"Ki\"). With max and recharge it's added at full, or an existing one's max/recharge updated. With use, that many uses are spent (saved on success); success: false, with nothing changed, if the pool doesn't exist or doesn't have enough.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       resourceName: z.string().describe('Resource name, e.g. "Rage"'),
-      max: z.number().int().min(1).max(20).describe("Maximum uses"),
-      recharge: rechargeSchema,
+      max: z.number().int().min(1).max(20).optional().describe("Maximum uses, to add or update the pool"),
+      recharge: rechargeSchema.optional(),
+      use: z.number().int().min(1).max(20).optional().describe("Uses to spend instead"),
     }).strict(),
   },
-  async ({ name, resourceName, max, recharge }) => {
+  async ({ name, resourceName, max, recharge, use }) => {
     const character = loadOrThrow(name)
+    if (use !== undefined) {
+      if (max !== undefined || recharge !== undefined) throw new Error("Pass use to spend, or max and recharge to set up the pool -- not both.")
+      const success = character.useResource(resourceName, use)
+      if (success) saveAndSync(character)
+      return json({ name, success, resource: character.getResource(resourceName) })
+    }
+    if (max === undefined || recharge === undefined) throw new Error("Setting up a pool needs max and recharge; to spend from it, pass use.")
     character.addResource(resourceName, max, recharge)
     saveAndSync(character)
     return json({ name, resources: character.resources })
-  },
-)
-
-server.registerTool(
-  "character_use_resource",
-  {
-    title: "Spend from a character's resource pool",
-    description:
-      "Load a saved character and spend amount (default 1) from a named resource pool, saving on success. Returns success: false without mutating state if the pool doesn't exist or doesn't have enough remaining.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-      resourceName: z.string().describe('Resource name, e.g. "Rage"'),
-      amount: z.number().int().min(1).max(20).default(1).describe("Amount to spend"),
-    }).strict(),
-  },
-  async ({ name, resourceName, amount }) => {
-    const character = loadOrThrow(name)
-    const success = character.useResource(resourceName, amount)
-    if (success) {
-      saveAndSync(character)
-    }
-    return json({ name, success, resource: character.getResource(resourceName) })
   },
 )
 
@@ -1499,97 +1487,42 @@ const inventoryItemBonusSchema = {
 }
 
 server.registerTool(
-  "character_add_item",
+  "character_item",
   {
-    title: "Add an item to a character's inventory",
+    title: "Add, equip, unequip or remove an inventory item",
     description:
-      "Load a saved character, add a named item to their inventory, and save. A catalog item (SRD magic item, magic-item-mechanics.json, or homebrew with mechanics; exact name) brings its own slot, bonuses, ability scores, resistances and charges (a long-rest resource named after the item), so don't type known bonuses by hand: anything you pass wins, and fromCatalog lists what the catalog filled in. A weapon's +N stays with the weapon (read at attack time). For an item the catalog doesn't know, or one whose bonus varies per copy (e.g. 2014 \"Armor, +1, +2, or +3\"), pass the bonuses yourself; srd_lookup shows the item's text.",
+      "Change one item on a saved character's inventory. remove: true takes it out entirely (dropped, sold, consumed). For an item already carried, equipped alone equips it (auto-unequipping the oldest-equipped item in a capped slot) or unequips it. Otherwise it's added (equipped: true to start equipped). " +
+      "A catalog item (SRD magic item, magic-item-mechanics.json, or homebrew with mechanics; exact name) brings its own slot, bonuses, ability scores, resistances and charges (a long-rest resource named after the item), so don't type known bonuses by hand: anything you pass wins, and fromCatalog lists what the catalog filled in. A weapon's +N stays with the weapon (read at attack time). For an item the catalog doesn't know, or one whose bonus varies per copy (e.g. 2014 \"Armor, +1, +2, or +3\"), pass the bonuses yourself; srd_lookup shows the item's text.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       itemName: z.string().describe('Name of the item, e.g. "Ring of Protection"'),
-      equipped: z.boolean().default(false).describe("Whether the item starts equipped"),
+      equipped: z.boolean().optional().describe("Equip (true) or unequip (false) a carried item; with an added item, whether it starts equipped"),
+      remove: z.literal(true).optional().describe("Remove the item instead"),
       baseWeapon: z.string().optional().describe('The weapon a magic weapon is built on, for "any sword" items, e.g. "Longsword"'),
       baseArmor: z.string().optional().describe('The armor an "any armor" magic item is built on, e.g. "Plate Armor" for Armor of Resistance: its AC is what wearing it computes from'),
       ...inventoryItemBonusSchema,
     }).strict(),
   },
-  async ({ name, itemName, equipped, baseWeapon, baseArmor, slot, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances }) => {
+  async ({ name, itemName, equipped, remove, ...added }) => {
     const character = loadOrThrow(name)
-    const result = withArmorRefresh(character, itemName, () =>
-      addItemFromCatalog(character, {
-        name: itemName,
-        baseWeapon,
-        baseArmor,
-        slot,
-        acBonus,
-        attackBonus,
-        damageBonus,
-        savingThrowBonus,
-        abilityCheckBonus,
-        abilityScores,
-        resistances,
-        equipped,
-      }),
-    )
+    if (remove) {
+      assertRemoveOnly({ equipped, ...added })
+      withArmorRefresh(character, itemName, () => character.removeItem(itemName))
+      saveAndSync(character)
+      return json({ name, removed: itemName, inventory: character.inventory })
+    }
+    const carried = character.inventory.some(i => i.name.toLowerCase() === itemName.toLowerCase())
+    const adding = !carried || Object.values(added).some(v => v !== undefined)
+    if (!adding) {
+      if (equipped === undefined) throw new Error(`${character.name} already carries ${itemName}: pass equipped to equip or unequip it, remove: true to drop it, or bonuses to add another.`)
+      const result = withArmorRefresh(character, itemName, () => (equipped ? character.equipItem(itemName) : character.unequipItem(itemName)))
+      saveAndSync(character)
+      return json({ name, inventory: character.inventory, ...(result ?? {}) })
+    }
+    const result = withArmorRefresh(character, itemName, () => addItemFromCatalog(character, { name: itemName, ...added, equipped: equipped ?? false }))
     saveAndSync(character)
-    logRuling(`${character.name} was given ${itemName} (character_add_item)`)
+    logRuling(`${character.name} was given ${itemName} (character_item)`)
     return json({ name, inventory: character.inventory, ...result })
-  },
-)
-
-server.registerTool(
-  "character_equip_item",
-  {
-    title: "Equip an item in a character's inventory",
-    description:
-      "Load a saved character, mark a named inventory item as equipped (auto-unequipping the oldest-equipped item(s) in the same capped slot, if any), and save. Throws if no item with that name exists.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-      itemName: z.string().describe("Name of the item to equip"),
-    }).strict(),
-  },
-  async ({ name, itemName }) => {
-    const character = loadOrThrow(name)
-    const result = withArmorRefresh(character, itemName, () => character.equipItem(itemName))
-    saveAndSync(character)
-    return json({ name, inventory: character.inventory, ...result })
-  },
-)
-
-server.registerTool(
-  "character_unequip_item",
-  {
-    title: "Unequip an item in a character's inventory",
-    description: "Load a saved character, mark a named inventory item as not equipped, and save. Throws if no item with that name exists.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-      itemName: z.string().describe("Name of the item to unequip"),
-    }).strict(),
-  },
-  async ({ name, itemName }) => {
-    const character = loadOrThrow(name)
-    withArmorRefresh(character, itemName, () => character.unequipItem(itemName))
-    saveAndSync(character)
-    return json({ name, inventory: character.inventory })
-  },
-)
-
-server.registerTool(
-  "character_remove_item",
-  {
-    title: "Remove an item from a character's inventory",
-    description:
-      "Load a saved character, remove a named item from their inventory entirely (dropped, sold, consumed, ...), and save. Throws if no item with that name exists.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-      itemName: z.string().describe("Name of the item to remove"),
-    }).strict(),
-  },
-  async ({ name, itemName }) => {
-    const character = loadOrThrow(name)
-    withArmorRefresh(character, itemName, () => character.removeItem(itemName))
-    saveAndSync(character)
-    return json({ name, inventory: character.inventory })
   },
 )
 
@@ -1605,14 +1538,15 @@ const traitBonusSchema = {
 }
 
 server.registerTool(
-  "character_add_trait",
+  "character_trait",
   {
-    title: "Add a permanent trait bonus to a character",
+    title: "Add or remove a permanent trait bonus",
     description:
-      "Load a saved character, add a permanent trait-based bonus (from a species trait, class feature, feat, or background -- e.g. the Defense fighting style's +1 AC), and save. Unlike inventory items, a trait is always active once granted -- no equip/slot concept. Bonuses are caller-supplied: this tool doesn't parse SRD trait/feat text, since most trait/feat effects (Rage, Sneak Attack, Fire's Burn, ...) are conditional or resource-gated rather than a flat always-on number -- only add one here for a genuinely unconditional bonus. Use character_add_item instead for anything equippable.",
+      "Add a permanent trait-based bonus to a saved character (from a species trait, class feature, feat, or background -- e.g. the Defense fighting style's +1 AC), or with remove: true take a trait away (a feat retrained, a curse lifted). Unlike inventory items, a trait is always active once granted -- no equip/slot concept. Bonuses are caller-supplied: this tool doesn't parse SRD trait/feat text, since most trait/feat effects (Rage, Sneak Attack, Fire's Burn, ...) are conditional or resource-gated rather than a flat always-on number -- only add one here for a genuinely unconditional bonus. Use character_item instead for anything equippable.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       traitName: z.string().describe('Name of the trait, e.g. "Fighting Style: Defense"'),
+      remove: z.literal(true).optional().describe("Remove the trait instead (name only)"),
       source: z
         .enum(["species", "class", "subclass", "background", "feat"])
         .optional()
@@ -1620,32 +1554,17 @@ server.registerTool(
       ...traitBonusSchema,
     }).strict(),
   },
-  async ({ name, traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances, appliesTo }) => {
+  async ({ name, traitName, remove, ...trait }) => {
     const character = loadOrThrow(name)
-    withArmorRefresh(character, traitName, () =>
-      character.addTrait({ name: traitName, source, acBonus, attackBonus, damageBonus, savingThrowBonus, abilityCheckBonus, abilityScores, resistances, appliesTo }),
-    )
+    if (remove) {
+      assertRemoveOnly(trait)
+      withArmorRefresh(character, traitName, () => character.removeTrait(traitName))
+      saveAndSync(character)
+      return json({ name, removed: traitName, traits: character.traits })
+    }
+    withArmorRefresh(character, traitName, () => character.addTrait({ name: traitName, ...trait }))
     saveAndSync(character)
-    logRuling(`${character.name} was granted the trait ${traitName} (character_add_trait)`)
-    return json({ name, traits: character.traits })
-  },
-)
-
-server.registerTool(
-  "character_remove_trait",
-  {
-    title: "Remove a trait bonus from a character",
-    description:
-      "Load a saved character, remove a named trait entirely (e.g. a feat retrained away, a curse lifted), and save. Throws if no trait with that name exists.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-      traitName: z.string().describe("Name of the trait to remove"),
-    }).strict(),
-  },
-  async ({ name, traitName }) => {
-    const character = loadOrThrow(name)
-    withArmorRefresh(character, traitName, () => character.removeTrait(traitName))
-    saveAndSync(character)
+    logRuling(`${character.name} was granted the trait ${traitName} (character_trait)`)
     return json({ name, traits: character.traits })
   },
 )
@@ -1655,7 +1574,7 @@ server.registerTool(
   {
     title: "Generate random loot",
     description:
-      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. With a campaign active, magic items lean toward what its party can use (weapons and armor they are trained with, items their classes attune to) and partyLevel defaults to its average level. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); a spell scroll comes with its spell rolled (spell, and its inventory name is "Spell Scroll: <spell>"); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_add_item does; character_equip_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing. Rarely the right tool for treasure: a won fight\'s comes from end_encounter spoils: true, and a lair, chest or quest reward from generate_hoard; use this for one stray item.',
+      'Rolls a random item for a given party level: a magic item weighted by rarity (higher rarities only become eligible at higher levels), or a piece of mundane equipment. With a campaign active, magic items lean toward what its party can use (weapons and armor they are trained with, items their classes attune to) and partyLevel defaults to its average level. Magic items blend the SRD with the homebrew: when both have one of the rolled rarity, about three in four come from homebrew (marked homebrew: true). Draws from the cached 2024 SRD data by default (its Common magic items include Potion of Healing and Spell Scroll); a spell scroll comes with its spell rolled (spell, and its inventory name is "Spell Scroll: <spell>"); pass ruleset: "2014" to draw from the 2014 SRD cache instead -- applies to both kinds. By default just returns the roll for the DM to narrate/hand out; pass characterName to also deposit it straight into that character\'s inventory (unequipped, with its catalog mechanics filled in as character_item does; character_item to wear it). A deposited item\'s ruleset is preserved on the inventory entry, so a later srd_lookup call on it can pass the matching ruleset instead of guessing. Rarely the right tool for treasure: a won fight\'s comes from end_encounter spoils: true, and a lair, chest or quest reward from generate_hoard; use this for one stray item.',
     inputSchema: z.object({
       partyLevel: z.number().int().min(1).max(20).optional().describe("Party level (1-20) -- narrows which rarities can be rolled; defaults to the campaign party's average level"),
       kind: z.enum(["magic-item", "equipment"]).default("magic-item").describe("Roll a rarity-weighted magic item, or a piece of mundane equipment"),
@@ -1697,8 +1616,9 @@ server.registerTool(
   async ({ partyLevel, size, ruleset, characterName }) => {
     const character = characterName ? loadOrThrow(characterName) : undefined
     const party = campaignParty(campaignExists() ? loadCampaign() : null)
-    const hoard = generateHoard(partyLevel ?? averagePartyLevel(party), { size, ruleset, party })
+    const hoard = generateHoard(partyLevel ?? averagePartyLevel(party), { size, ruleset, party, recent: loadRecentPicks().valuables })
     if (character) depositHoard(hoard, character, currentEncounter)
+    rememberPicks(valuablePicks(hoard))
     return reply(hoardLine(hoard, characterName), { ...hoard, ...(characterName ? { characterName } : {}) })
   },
 )
@@ -1724,8 +1644,7 @@ server.registerTool(
   async ({ partyLevel, tone }) => {
     const recent = section(loadRecentPicks(), "mcguffin")
     const { mcguffin, quest } = withCampaign(campaign => {
-      const artifacts = listMagicItems2024().filter(i => i.homebrew && i.rarity === "Artifact").map(i => i.name)
-      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts, recent, npcNames: campaign.npcs.map(n => n.name) })
+      const rolled = generateMcGuffin(partyLevel ?? averagePartyLevel(campaignParty(campaign)), { tone: tone ?? campaign.tone, artifacts: homebrewArtifacts(), recent, npcNames: campaign.npcs.map(n => n.name), lineTopics: campaign.linesAndVeils?.lineTopics })
       return addMcGuffinToCampaign(campaign, rolled)
     })
     // Recorded only once the campaign has saved it, so a failed call doesn't use up a row.
@@ -1752,54 +1671,44 @@ server.registerTool(
   async ({ target, lootedBy }) => {
     if (target === "all") {
       assertEncounterActive(currentEncounter)
-      const bodies = lootAllCombatants(currentEncounter, lootedBy)
+      const bodies = lootAllCombatants(currentEncounter, lootedBy, loadRecentPicks().trinkets)
+      rememberPicks(trinketPicks(bodies.flatMap(b => b.items)))
       return reply(lootAllLine(bodies, lootedBy), { bodies, ...(lootedBy ? { lootedBy } : {}) })
     }
     let loot: CreatureLoot & { note?: string }
+    const recentTrinkets = loadRecentPicks().trinkets
     if (currentEncounter) {
-      loot = lootCombatant(currentEncounter, target, lootedBy)
+      loot = lootCombatant(currentEncounter, target, lootedBy, recentTrinkets)
     } else {
-      loot = lootCreature(findMonsterExact(target))
+      loot = lootCreature(findMonsterExact(target), recentTrinkets)
       if (lootedBy) depositLoot(loot, loadOrThrow(lootedBy), null)
     }
+    rememberPicks(trinketPicks(loot.items))
     return reply(lootLine(loot, lootedBy), { ...loot, ...(lootedBy ? { lootedBy } : {}) })
   },
 )
 
 server.registerTool(
-  "character_grant_inspiration",
+  "character_inspiration",
   {
-    title: "Grant Heroic Inspiration to a character",
-    description: "Load a saved character, set Heroic Inspiration, and save.",
+    title: "Grant or spend Heroic Inspiration",
+    description:
+      "Grant a saved character Heroic Inspiration, or with use: true spend it if they have it (saving on success). Per the 2024 rules spending it is a reroll, not advantage: a success: true result means re-invoke whichever roll was just made and keep the new result, discarding the first.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
+      use: z.literal(true).optional().describe("Spend it instead of granting it"),
     }).strict(),
   },
-  async ({ name }) => {
+  async ({ name, use }) => {
     const character = loadOrThrow(name)
+    if (use) {
+      const success = character.useInspiration()
+      if (success) saveAndSync(character)
+      return json({ name, success })
+    }
     character.grantInspiration()
     saveAndSync(character)
     return json({ name, hasInspiration: character.hasInspiration })
-  },
-)
-
-server.registerTool(
-  "character_use_inspiration",
-  {
-    title: "Spend a character's Heroic Inspiration",
-    description:
-      "Load a saved character and spend Heroic Inspiration if available, saving on success. Per the 2024 rules this is a reroll, not advantage: a success: true result means the caller should re-invoke whichever roll it just made a second time and keep the new result, discarding the first.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    const character = loadOrThrow(name)
-    const success = character.useInspiration()
-    if (success) {
-      saveAndSync(character)
-    }
-    return json({ name, success })
   },
 )
 
@@ -2038,7 +1947,7 @@ server.registerTool(
       targets: z.array(z.string()).max(20).optional().describe("Combatants it affects: every creature in an area, or the one it targets. A spell with several darts or rays (Magic Missile, Scorching Ray) lists a target once per dart or ray, including the extra ones an upcast slot adds"),
       asReaction: z.boolean().optional().describe("Cast as the caster's reaction, off its turn (e.g. Shield)"),
       dmOverride: z.string().trim().min(3).optional().describe('Skip the class-list and turn checks for a reason the rules allow (e.g. "Life Domain spell", "readied action"); logged as a DM ruling'),
-      freeCast: z.boolean().optional().describe("Spend one of the spell's free casts (from character_add_spell freeUses: Hellish Rebuke, a Magic Initiate spell, Hunter's Mark) instead of a slot, at the spell's own level"),
+      freeCast: z.boolean().optional().describe("Spend one of the spell's free casts (from character_spell freeUses: Hellish Rebuke, a Magic Initiate spell, Hunter's Mark) instead of a slot, at the spell's own level"),
     }).strict(),
   },
   async input => {
@@ -2048,24 +1957,32 @@ server.registerTool(
 )
 
 server.registerTool(
-  "character_add_spell",
+  "character_spell",
   {
-    title: "Record a spell on a character's sheet",
+    title: "Record or remove a spell on a character's sheet",
     description:
-      "Record a spell a character knows or has prepared, or one a species, feat or subclass grants (exact SRD 2024 name). A spell on the sheet casts with cast_spell without dmOverride. " +
+      "Record a spell a character knows or has prepared, or one a species, feat or subclass grants (exact SRD 2024 name); remove: true takes it (and its free casts) off the sheet, e.g. a prepared spell swapped out. A spell on the sheet casts with cast_spell without dmOverride. " +
       "Give ability when it isn't the class's (a Tiefling's Fire Bolt with \"cha\", a Magic Initiate spell): a character with no class spellcasting needs it. " +
       "freeUses adds that many free casts (resource \"Free cast: <spell>\", restored on recharge) spent with cast_spell freeCast. Re-adding a spell replaces its entry.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       spell: z.string().describe('Exact SRD 2024 spell name, e.g. "Hellish Rebuke"'),
+      remove: z.literal(true).optional().describe("Remove the spell instead (name only)"),
       ability: abilitySchema.optional().describe("Casting ability for this spell when it isn't the class's"),
       source: z.enum(["species", "class", "subclass", "background", "feat"]).optional().describe("Where the spell came from"),
       freeUses: z.number().int().min(1).max(10).optional().describe("Free casts without a slot, e.g. 1 for Hellish Rebuke"),
       recharge: rechargeSchema.optional().describe("When free casts come back; defaults to longRest"),
     }).strict(),
   },
-  async ({ name, ...input }) => {
+  async ({ name, remove, ...input }) => {
     const character = loadOrThrow(name)
+    if (remove) {
+      const { spell, ...rest } = input
+      assertRemoveOnly(rest)
+      character.removeSpell(spell)
+      saveAndSync(character)
+      return json({ name: character.name, removed: spell, spells: character.spells })
+    }
     const added = addSheetSpell(character, input)
     saveAndSync(character)
     return json({ name: character.name, added, spells: character.spells })
@@ -2115,58 +2032,28 @@ server.registerTool(
 )
 
 server.registerTool(
-  "character_add_proficiency",
+  "character_proficiency",
   {
-    title: "Add a proficiency to a character",
+    title: "Add or remove a proficiency",
     description:
-      "Add a skill, tool, weapon or language proficiency a feature grants after creation (e.g. Survival from Survivalist, \"Weaver's Tools\", \"Language: Sylvan\"). " +
-      "Use the skill's own name for a skill, so character_ability_check and character_set_expertise find it.",
+      "Add a skill, tool, weapon or language proficiency a feature grants after creation (e.g. Survival from Survivalist, \"Weaver's Tools\", \"Language: Sylvan\"); use the skill's own name for a skill, so character_ability_check and character_set_expertise find it. " +
+      "remove: true removes a proficiency line as it appears on the sheet (and its Expertise), e.g. a placeholder like \"Choose one kind of Gaming Set\" or one granted by mistake.",
     inputSchema: z.object({
       name: z.string().describe("Name of the character"),
       proficiency: z.string().trim().min(1).describe('e.g. "Survival", "Weaver\'s Tools", "Language: Sylvan"'),
+      remove: z.literal(true).optional().describe("Remove it instead"),
     }).strict(),
   },
-  async ({ name, proficiency }) => {
+  async ({ name, proficiency, remove }) => {
     const character = loadOrThrow(name)
+    if (remove) {
+      character.removeProficiency(proficiency)
+      saveAndSync(character)
+      return json({ name: character.name, removed: proficiency, proficiencies: character.proficiencies, expertise: character.expertise ?? [] })
+    }
     const added = character.addProficiency(proficiency)
     saveAndSync(character)
     return json({ name: character.name, added, proficiencies: character.proficiencies })
-  },
-)
-
-server.registerTool(
-  "character_remove_proficiency",
-  {
-    title: "Remove a proficiency from a character",
-    description: "Remove a proficiency line (and its Expertise, if any), e.g. a placeholder like \"Choose one kind of Gaming Set\" or a proficiency granted by mistake.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-      proficiency: z.string().trim().min(1).describe("The proficiency line as it appears on the sheet"),
-    }).strict(),
-  },
-  async ({ name, proficiency }) => {
-    const character = loadOrThrow(name)
-    character.removeProficiency(proficiency)
-    saveAndSync(character)
-    return json({ name: character.name, removed: proficiency, proficiencies: character.proficiencies, expertise: character.expertise ?? [] })
-  },
-)
-
-server.registerTool(
-  "character_remove_spell",
-  {
-    title: "Remove a spell from a character's sheet",
-    description: "Remove a recorded spell (and its free casts) from a character's sheet, e.g. a prepared spell swapped out.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character"),
-      spell: z.string().describe("The spell's name as recorded"),
-    }).strict(),
-  },
-  async ({ name, spell }) => {
-    const character = loadOrThrow(name)
-    character.removeSpell(spell)
-    saveAndSync(character)
-    return json({ name: character.name, removed: spell, spells: character.spells })
   },
 )
 
@@ -2272,28 +2159,11 @@ server.registerTool(
 )
 
 server.registerTool(
-  "check_damage_type",
-  {
-    title: "Check a target's resistance to a damage type",
-    description:
-      "Look up whether a combatant in the current encounter is resistant/vulnerable/immune to a damage type, derived from its linked SRD monster (if any), or for a saved character from its equipped items and traits (resistance only; resistantDetail names the source). encounter_attack and apply_damage (with damageType) already apply both kinds themselves -- a monster's exact-type entries, never a conditional one -- so don't adjust their damage again. The booleans here are a best-effort substring match and can be wrong when an SRD entry is conditional (e.g. \"bludgeoning, piercing, and slashing from nonmagical weapons\") -- the matching *Detail fields carry the actual SRD text. Use this outside those tools, e.g. to set character_attack's vulnerable/resistant/immune flags; it only reports.",
-    inputSchema: z.object({
-      targetName: z.string().describe("Name of the combatant to check"),
-      damageType: z.string().min(3).describe('Damage type, e.g. "fire"'),
-    }).strict(),
-  },
-  async ({ targetName, damageType }) => {
-    assertEncounterActive(currentEncounter)
-    return json(damageTypeCheck(currentEncounter, targetName, damageType))
-  },
-)
-
-server.registerTool(
   "end_encounter",
   {
     title: "End the current encounter",
     description:
-      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters (down ones, at 0 HP but alive, included). partyDefeated: true means every party member is down: follow its guidance. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer upsert_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. chaosDelta (+1 if the fight went badly for the party, -1 if they controlled it) and logText (how the fight actually went) save the set_campaign_chaos and add_log_entry calls. " +
+      "End the current encounter, awarding XP from defeated combatants, split evenly (rounded down) among surviving persisted characters (down ones, at 0 HP but alive, included). partyDefeated: true means every party member is down: follow its guidance. If a campaign is active: also sets lastSeen on any campaign NPC that fell in the fight (hp <= 0, matched by combatant name -- a baseline fate note, not a substitute for a richer upsert_npc call), and appends a baseline log entry naming XP earned, survivors, any fallen party members, and defeated enemies -- also not a substitute for a richer add_log_entry call describing how the fight actually went. chaosDelta (+1 if the fight went badly for the party, -1 if they controlled it) and logText (how the fight actually went) save the set_campaign chaos and add_log_entry calls. " +
       "spoils: true rolls the fight's treasure from its difficulty (medium a pocket, hard a stash, deadly a hoard; easier fights leave none) and " +
       "returns a line to show the player; don't also call generate_hoard for the same fight.",
     inputSchema: z.object({
@@ -2315,7 +2185,9 @@ server.registerTool(
       beforeSave: () => (currentEncounter = null),
       spoils: rollSpoils,
       spoilsTo,
+      recentValuables: rollSpoils ? loadRecentPicks().valuables : undefined,
     })
+    if (spoils?.hoard) rememberPicks(valuablePicks(spoils.hoard))
 
     let defeatedNPCs: string[] = []
     let notes = {}
@@ -2446,12 +2318,12 @@ server.registerTool(
     description:
       "Roll what the road (or dungeon, or rest) brings, instead of deciding. Call it at fixed moments only -- each travel watch, each dungeon exploration turn, " +
       "a rest, or right after a loud or reckless action -- never in combat or mid-conversation, and never because the player asks for a fight. " +
-      "A d20 against the campaign's encounter clock (tempo: set_campaign_tempo) decides whether it's a fight: the chance rises with each quiet check and drops after a fight. " +
+      "A d20 against the campaign's encounter clock (tempo: set_campaign tempo) decides whether it's a fight: the chance rises with each quiet check and drops after a fight. " +
       "On a fight it rolls a lighter-than-planned group from what wanders there (the location's wanderers, else the campaign's, else anything), a 2d6 reaction and a distance: play the reaction, " +
       "and when signsFirst is true narrate tracks, a sound or a distant sighting before the creatures are in reach, so the party can choose. Run the fight with start_encounter. Pass type only when the place calls for something else. " +
-      "Otherwise a d8 picks what turns up: quiet, signs (traces of signsOf -- the next fight is those creatures), a hazard or a discovery (build the scene from prompt; " +
+      "Otherwise a d8 picks what turns up: quiet, tracks (traces of tracksOf -- the next fight is those creatures), a hazard or a discovery (build the scene from prompt; " +
       "a discovery's treasure comes from generate_hoard only when searched), a stranger (voice them; upsert_npc if they matter), or a story thread: an active threat " +
-      "escalates a stage, reaches its climax, or -- when none is left -- a successor threat is added to the campaign; a threat still waiting for the party's level gives signs (at most twice per stage), and after that, or once every threat has climaxed, the thread is quiet. Play every result; none is filler. " +
+      "escalates a stage, reaches its climax, or -- when none is left -- a successor threat is added to the campaign; a threat held back (waiting for the party's level, or moved recently) gives a gathering thread instead (at most twice per stage), and after that, or once every threat has climaxed, the thread is quiet. Play every result; none is filler. " +
       "Wanderers carry only what loot_creature finds on the bodies; if the party sneaks or talks past one, award_xp. Every call changes the campaign, so never reroll.",
     inputSchema: z.object({
       partyLevels: z.array(z.number().int()).min(1).optional().describe("Each party member's level. Omit to derive from the active campaign's partyMembers."),
@@ -2464,28 +2336,58 @@ server.registerTool(
     const result = withCampaign(campaign => runEncounterCheck(campaign, partyLevels ?? resolvePartyLevels(campaign), { type, location, recent }))
     // Remembered only once the campaign has saved, so a failed check doesn't use up a row.
     rememberPicks(encounterCheckPicks(result))
-    return reply(encounterCheckLine(result), result)
+    return reply(encounterCheckLine(result), withoutPicks(result))
   },
 )
 
 server.registerTool(
-  "set_campaign_tempo",
+  "set_campaign",
   {
-    title: "Set the encounter tempo",
+    title: "Set the campaign's session-zero answers and pacing",
     description:
-      "Set how encounter_check paces wandering fights. Ask the player at session zero; change it only when the player asks, never on your own " +
-      "(you may suggest a change at close_session). steady (default): rarely long gaps, never back-to-back. gentle: fewer fights, longer breathers. " +
-      "swingy: same average as steady but streaky -- long lulls, follow-up fights, harder mixes. Tempo changes only how often fights come: the other checks still turn up signs, " +
-      "hazards, discoveries, strangers and story threads, so a gentler tempo brings more of those between fights (a threat's stages still wait for the party's level). " +
-      "The danger counter carries over; the change is logged.",
+      "Change the active campaign's settings; omitted ones keep their value, and the reply shows them all. " +
+      "stakes, lines, veils: session zero -- how dark and lethal it runs (in the player's words), lines (never appear) and veils (happen off-screen). " +
+      `An entry naming a content topic (${TOPIC_IDS}) is kept as that topic, which the generators obey (a line's rows are never rolled, a veil's come back offscreen: true); anything else is free text for you to honor. ` +
+      "Called with no arguments at all, it asks the player for stakes, lines and veils through a form where the client supports that; otherwise it says to ask in chat. " +
+      "tempo: how encounter_check paces wandering fights -- steady (default; rarely long gaps, never back-to-back), gentle (fewer fights, longer breathers), swingy (same average, streaky). Ask at session zero; change it only when the player asks. The danger counter carries over; the change is logged. " +
+      "chaos, 1-9 (default 5): the percent chance an oracle roll also triggers a random event; at the end of a scene or fight raise it by 1 if things slipped out of the party's control, lower it by 1 if they held it. It affects only the oracle. " +
+      "mcguffinChance, 0-1 (default 0.5): the chance each new arc gets a MacGuffin.",
     inputSchema: z.object({
-      tempo: z.enum(TEMPOS).describe("steady, gentle or swingy"),
+      stakes: z.string().optional().describe('The player\'s answer on darkness and lethality, e.g. "gritty; character death is on the table"'),
+      lines: z.array(z.string()).optional().describe("Content that must never appear: content topics or free text"),
+      veils: z.array(z.string()).optional().describe("Content that may happen, but off-screen: content topics or free text"),
+      tempo: z.enum(TEMPOS).optional().describe("steady, gentle or swingy"),
+      chaos: z.number().int().min(1).max(9).optional().describe("New chaos (absolute): 1 calm, 5 default, 9 spiralling"),
+      mcguffinChance: z.number().min(0).max(1).optional().describe("Chance a new arc gets a MacGuffin"),
     }).strict(),
   },
-  async ({ tempo }) => {
-    return withCampaign(campaign => {
-      const previous = campaign.setTempo(tempo)
-      return json({ tempo, previous, encounterClock: encounterClockView(campaign.encounterClock!) })
+  async ({ stakes, lines, veils, tempo, chaos, mcguffinChance }) => {
+    let campaign = loadCampaign()
+    let answers: { stakes?: string; lines?: string[]; veils?: string[] } = { stakes, lines, veils }
+    if ([stakes, lines, veils, tempo, chaos, mcguffinChance].every(v => v === undefined)) {
+      const asked = await askStakes()
+      if (!asked) {
+        return json({
+          asked: false,
+          next: "Ask the player in chat how dark and lethal they want the campaign (is character death on the table? how graphic?) and for any lines/veils, then call set_campaign again with their answers.",
+        })
+      }
+      answers = asked
+      // The form can stay open a while; reload so changes made meanwhile aren't overwritten.
+      // By name: switch_campaign may have run meanwhile, since this tool skips the call queue.
+      campaign = loadCampaignNamed(campaign.name)
+    }
+    campaign.setStakes(answers)
+    if (tempo !== undefined) campaign.setTempo(tempo)
+    if (chaos !== undefined) campaign.setChaos(chaos)
+    if (mcguffinChance !== undefined) campaign.setMcGuffinChance(mcguffinChance)
+    saveCampaign(campaign, false)
+    return json({
+      stakes: campaign.stakes,
+      linesAndVeils: campaign.linesAndVeils,
+      encounterClock: encounterClockView(campaign.encounterClock ?? newClock()),
+      chaos: campaign.chaos ?? DEFAULT_CHAOS,
+      mcguffinChance: campaign.mcguffinChance ?? DEFAULT_MCGUFFIN_CHANCE,
     })
   },
 )
@@ -2499,7 +2401,9 @@ server.registerTool(
     inputSchema: z.object({}).strict(),
   },
   async () => {
-    const npc = rollNPC()
+    const npc = rollNPC(Math.random, loadRecentPicks())
+    // Only the variety store: the NPC itself is a suggestion, saved nowhere.
+    rememberPicks(npcPicks(npc))
     return reply(`${npc.name}, ${npc.occupation}`, npc)
   },
 )
@@ -2511,7 +2415,7 @@ server.registerTool(
   {
     title: "Look up an SRD rules entry",
     description:
-      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated); homebrew (added with the homebrew_add_* tools) is included, marked homebrew: true, and always comes back in the raw 2014 shape. Categories: monster and condition (2014 data); " +
+      "Look up a D&D 5e SRD entry by name (typos and partial names are tolerated); homebrew (added with homebrew_add) is included, marked homebrew: true, and always comes back in the raw 2014 shape. Categories: monster and condition (2014 data); " +
       "class, subclass, species, background, feat, weapon (with damage dice), armor, spell (2024 data); equipment and magic_item (both -- " +
       "2024 by default; 2024 equipment is general gear such as tools and packs, while 2014 equipment also covers weapons and armor). " +
       "A monster comes back as a compact stat block (AC, HP, speed, ability scores, attacks with to-hit/damage/save DC); pass " +
@@ -2542,43 +2446,46 @@ server.registerTool(
   async ({ category, ruleset, limit, offset }) => json(srdList(category, ruleset, limit, offset)),
 )
 
-const HOMEBREW_TOOLS: Array<{ kind: HomebrewKind; schema: z.AnyZodObject; title: string; unlocks: string }> = [
-  { kind: "monster", schema: monsterInput, title: "Add a homebrew monster", unlocks: "start_encounter, encounter_attack (its attacks and save actions), loot_creature, roll_encounter, suggest_encounter_difficulty, srd_lookup and srd_list all use it" },
-  { kind: "weapon", schema: weaponInput, title: "Add a homebrew weapon", unlocks: "character_attack and encounter_attack with weapon roll its damage and extra_damage, and it shows up in lookups, shops and loot; with a rarity it's a magic weapon" },
-  { kind: "armor", schema: armorInput, title: "Add a homebrew armor", unlocks: "srd_lookup armor finds it when it has armor_class (on a base_armor or picked per copy, it is found like SRD magic armor: srd_lookup magic_item, or equipment without a rarity); equipping it sets AC from its armor_class, its base_armor's AC, or (with neither) the baseArmor picked per copy in character_add_item; with a rarity it's magic armor, and a magic +N goes in mechanics.acBonus" },
-  { kind: "item", schema: itemInput, title: "Add a homebrew item", unlocks: "with a rarity it's a magic item (generate_loot, srd_lookup magic_item); without one it's mundane gear (shops, sell_item, srd_lookup equipment). Weapons and armor have their own tools" },
-  { kind: "subclass", schema: subclassInput, title: "Add a homebrew subclass", unlocks: "level_up_character takes it as subclass at the class's subclass level and lists its features in newLevelFeatures at each level they're gained; srd_lookup/srd_list subclass show it (2024 rules only). Features stay text: record them with character_add_trait, and track uses with character_add_resource" },
-  { kind: "species", schema: speciesInput, title: "Add a homebrew species", unlocks: "create_character_from_srd takes it as species (speed from its Speed trait, HP from a \"Hit Point maximum increases by\" trait, its other traits listed on the sheet), level_up_character adds its per-level HP, start_encounter reads its size; srd_lookup/srd_list species show it (2024 rules only). Other traits stay text for the DM" },
-  { kind: "background", schema: backgroundInput, title: "Add a homebrew background", unlocks: "create_character_from_srd takes it as background (its ability score choices, skills, tool, origin feat and A/B equipment, like an SRD background); srd_lookup/srd_list background show it (2024 rules only). A feat the SRD doesn't have is recorded by name only: add its effects with character_add_trait" },
+const HOMEBREW_TOOLS: Array<{ kind: HomebrewKind; schema: z.AnyZodObject; unlocks: string }> = [
+  { kind: "monster", schema: monsterInput, unlocks: "start_encounter, encounter_attack (its attacks and save actions), loot_creature, roll_encounter, suggest_encounter_difficulty, srd_lookup and srd_list all use it" },
+  { kind: "weapon", schema: weaponInput, unlocks: "character_attack and encounter_attack with weapon roll its damage and extra_damage, and it shows up in lookups, shops and loot; with a rarity it's a magic weapon" },
+  { kind: "armor", schema: armorInput, unlocks: "srd_lookup armor finds it when it has armor_class (on a base_armor or picked per copy, it is found like SRD magic armor: srd_lookup magic_item, or equipment without a rarity); equipping it sets AC from its armor_class, its base_armor's AC, or (with neither) the baseArmor picked per copy in character_item; with a rarity it's magic armor, and a magic +N goes in mechanics.acBonus" },
+  { kind: "item", schema: itemInput, unlocks: "with a rarity it's a magic item (generate_loot, srd_lookup magic_item); without one it's mundane gear (shops, sell_item, srd_lookup equipment). Weapons and armor have their own tools" },
+  { kind: "subclass", schema: subclassInput, unlocks: "level_up_character takes it as subclass at the class's subclass level and lists its features in newLevelFeatures at each level they're gained; srd_lookup/srd_list subclass show it (2024 rules only). Features stay text: record them with character_trait, and track uses with character_resource" },
+  { kind: "species", schema: speciesInput, unlocks: "create_character_from_srd takes it as species (speed from its Speed trait, HP from a \"Hit Point maximum increases by\" trait, its other traits listed on the sheet), level_up_character adds its per-level HP, start_encounter reads its size; srd_lookup/srd_list species show it (2024 rules only). Other traits stay text for the DM" },
+  { kind: "background", schema: backgroundInput, unlocks: "create_character_from_srd takes it as background (its ability score choices, skills, tool, origin feat and A/B equipment, like an SRD background); srd_lookup/srd_list background show it (2024 rules only). A feat the SRD doesn't have is recorded by name only: add its effects with character_trait" },
 ]
 
-for (const { kind, schema, title, unlocks } of HOMEBREW_TOOLS) {
-  server.registerTool(
-    `homebrew_add_${kind}`,
-    {
-      title,
-      description:
-        `Save a homebrew ${kind} the player shared (an image, pasted text or a page) so it plays like SRD content${isCharacterKind(kind) ? "" : " under both rulesets"}: ${unlocks}. ` +
-        `Transcribe it into these fields (${isCharacterKind(kind) ? `the 2024 SRD ${kind} shape` : "the raw 2014 SRD shape"}; srd_lookup with detail "full" on a similar SRD entry shows one), SHOW the ` +
-        "transcription to the player, and call this only after they approve it. Special traits stay text: apply them by hand in play. " +
-        "An SRD name is refused; an existing homebrew name needs replace.",
-      inputSchema: schema.extend({ replace: z.boolean().default(false).describe("Overwrite an existing homebrew entry with the same name") }),
-    },
-    async ({ replace, ...entry }) => {
-      if (replace && kind === "monster") assertMonsterNotInEncounter(currentEncounter, String(entry.name))
-      const { entry: saved, replaced } = addHomebrew(kind, entry, replace === true)
-      const e = saved as { name: string; challenge_rating?: number; armor_class?: Array<{ value: number }>; hit_points?: number; rarity?: { name: string }; subclass_of?: { name: string } }
-      const detail = kind === "monster" ? ` (CR ${e.challenge_rating}, AC ${e.armor_class?.[0]?.value}, ${e.hit_points} HP)` : e.subclass_of ? ` (${e.subclass_of.name})` : e.rarity ? ` (${e.rarity.name})` : ""
-      return reply(`${replaced ? "Replaced" : "Saved"} homebrew ${kind}: ${e.name}${detail}`, { name: e.name, index: saved.index, replaced })
-    },
-  )
-}
+server.registerTool(
+  "homebrew_add",
+  {
+    title: "Add a homebrew monster, weapon, armor, item, subclass, species or background",
+    description:
+      "Save a homebrew entry the player shared (an image, pasted text or a page) so it plays like SRD content. Transcribe it into entry " +
+      "(monster, weapon, armor and item in the raw 2014 SRD shape and usable under both rulesets; subclass, species and background in the 2024 SRD shape; " +
+      'srd_lookup with detail "full" on a similar SRD entry shows one), SHOW the transcription to the player, and call this only after they approve it. ' +
+      "Every field is checked for its kind, and a bad one is named in the error. Special traits stay text: apply them by hand in play. An SRD name is refused; an existing homebrew name needs replace. What each kind unlocks: " +
+      HOMEBREW_TOOLS.map(t => `${t.kind} -- ${t.unlocks} (fields: ${Object.keys(t.schema.shape).join(", ")})`).join(". "),
+    inputSchema: z.object({
+      kind: z.enum(HOMEBREW_KINDS).describe("monster, weapon, armor, item, subclass, species or background"),
+      entry: z.record(z.string(), z.unknown()).describe("The transcribed entry, in its kind's SRD shape"),
+      replace: z.boolean().default(false).describe("Overwrite an existing homebrew entry with the same name"),
+    }).strict(),
+  },
+  async ({ kind, entry, replace }) => {
+    if (replace && kind === "monster") assertMonsterNotInEncounter(currentEncounter, String(entry.name))
+    const { entry: saved, replaced } = addHomebrew(kind, entry, replace === true)
+    const e = saved as { name: string; challenge_rating?: number; armor_class?: Array<{ value: number }>; hit_points?: number; rarity?: { name: string }; subclass_of?: { name: string } }
+    const detail = kind === "monster" ? ` (CR ${e.challenge_rating}, AC ${e.armor_class?.[0]?.value}, ${e.hit_points} HP)` : e.subclass_of ? ` (${e.subclass_of.name})` : e.rarity ? ` (${e.rarity.name})` : ""
+    return reply(`${replaced ? "Replaced" : "Saved"} homebrew ${kind}: ${e.name}${detail}`, { name: e.name, index: saved.index, replaced })
+  },
+)
 
 server.registerTool(
   "remove_homebrew",
   {
     title: "Remove a homebrew entry",
-    description: "Delete a homebrew monster, weapon, armor, item, subclass, species or background added with a homebrew_add_* tool. Refused for a monster that's in the active encounter, or a subclass, species or background a saved character has.",
+    description: "Delete a homebrew monster, weapon, armor, item, subclass, species or background added with homebrew_add. Refused for a monster that's in the active encounter, or a subclass, species or background a saved character has.",
     inputSchema: z.object({
       kind: z.enum(HOMEBREW_KINDS).describe("monster, weapon, armor, item, subclass, species or background"),
       name: z.string().describe("Name of the homebrew entry"),
@@ -2660,7 +2567,7 @@ server.registerTool(
   {
     title: "Start a campaign",
     description:
-      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it; omit seedId to start blank. A seed is a setting: the villain is rolled from the seed's pool (its usual villain, plus the alternates it lists or, if it lists none, every villain of its tone that fits its level range; a seed written around its villain keeps only that one; recent ones skipped), the PC's hook and the opening scene are each rolled from the seed's few, and one or two complications are rolled into the first log entry and the quest notes. Pass bbegOverride (a name from lore_list kind bbeg, any tone) to choose the villain instead. The reply's bbeg field names the villain and complications lists the twists -- keep the villain from the player.",
+      "Start a new campaign and make it active. Refuses only if a campaign with this name already exists (case/whitespace-insensitive, like character names) -- other saved campaigns are unaffected (see list_campaigns/switch_campaign for working with more than one). Call lore_seed_choices first to offer the player random premises (or lore_list kind campaign_seed to browse them all), then pass the chosen id as seedId to seed the campaign from it; omit seedId to start blank. A seed is a setting: the villain is rolled from the seed's pool (its usual villain, plus the alternates it lists or, if it lists none, every villain of its tone that fits its level range; a seed written around its villain keeps only that one; recent ones skipped), the PC's hook and the opening scene are each rolled from the seed's few, and one or two complications are rolled into the first log entry and the quest notes. Pass bbegOverride (a name from lore_list kind bbeg, any tone) to choose the villain instead. The seed's arc also rolls mcguffinChance (default 1 in 2) for a MacGuffin, added in the same write (mcguffin.line is the player's line; generate_mcguffin isn't needed); each later arc rolls again once no MacGuffin is open. Pass stakes, lines and veils from session zero so nothing rolled crosses a line. The reply's bbeg field names the villain and complications lists the twists -- keep the villain from the player.",
     inputSchema: z.object({
       name: z.string().describe("Title of this campaign/playthrough"),
       seedId: z
@@ -2671,14 +2578,20 @@ server.registerTool(
         .string()
         .optional()
         .describe("Name of a BBEG from lore_list (kind bbeg) to use instead of a rolled one. Omit to roll."),
+      stakes: z.string().optional().describe("Session zero's answer on darkness and lethality, as set_campaign takes it"),
+      lines: z.array(z.string()).optional().describe(`Content that must never appear: content topics (${TOPIC_IDS}) or free text`),
+      veils: z.array(z.string()).optional().describe("Content that may happen, but off-screen: content topics or free text"),
+      mcguffinChance: z.number().min(0).max(1).optional().describe("Chance (0-1) that each new arc, this seed's included, gets a MacGuffin. Default 0.5"),
     }).strict(),
   },
-  async ({ name, seedId, bbegOverride }) => {
+  async ({ name, seedId, bbegOverride, stakes, lines, veils, mcguffinChance }) => {
     assertNoEncounterForCampaignChange()
-    const { campaign, bbeg, complications, picks } = startCampaign(name, seedId, bbegOverride, Math.random, loadRecentPicks())
+    const sessionZero = stakes !== undefined || lines !== undefined || veils !== undefined ? { stakes, lines, veils } : undefined
+    const { campaign, bbeg, complications, mcguffin, picks } = startCampaign(name, seedId, bbegOverride, Math.random, loadRecentPicks(), sessionZero, mcguffinChance)
     if (seedId) rememberPicks([...seedPicks([seedId]), ...picks])
     // levelRange: the levels the seed is written for; create_character_from_srd's level starts the hero there.
-    return json({ ...campaign.toJSON(), ...(seedId ? { levelRange: findSeedPreview(seedId).levelRange } : {}), ...(bbeg ? { bbeg, complications } : {}) })
+    const constraints = campaignConstraints(campaign)
+    return json({ ...campaign.toJSON(), ...(seedId ? { levelRange: findSeedPreview(seedId).levelRange } : {}), ...(bbeg ? { bbeg, complications } : {}), ...(mcguffin ? { mcguffin } : {}), ...(constraints ? { constraints } : {}) })
   },
 )
 
@@ -2718,8 +2631,8 @@ server.registerTool(
     description:
       "Call this at the start of every session, before anything else, to pick up where the story left off. The default brief view has " +
       "what a session needs: stakes and lines/veils (null means session zero hasn't happened -- run it), the current summary, the last " +
-      "session's recap, active quests (name, escalation stage, progress, first line of notes), NPCs still standing with disposition and " +
-      "motive, location names, unrevealed secrets (clues left out), the party's live status (partyRoster), and the 5 most recent log " +
+      "session's recap, active quests (name, escalation stage with the level a gated next stage waits for, progress, partOf, first line of notes), up to 12 NPCs still standing with disposition and " +
+      "motive (those tied to an active quest first, then the newest; npcsOmitted counts the rest), location names, unrevealed secrets (clues left out), the party's live status (partyRoster), and the 5 most recent log " +
       "entries. quest: <name> returns that one quest in full (its whole notes). detail \"full\" returns the whole record (every quest, NPC " +
       "and location in full, secrets with their clues, and the log paginated by limit/fullLog).",
     inputSchema: z.object({
@@ -2734,50 +2647,13 @@ server.registerTool(
 )
 
 server.registerTool(
-  "set_campaign_stakes",
-  {
-    title: "Record session-zero stakes and limits",
-    description:
-      "Record the player's session-zero answers: how dark and lethal the campaign runs (stakes, in their words) and hard limits -- lines " +
-      "(never appears) and veils (happens off-screen). Stored on the campaign and shown by get_campaign, so they never need copying into " +
-      "the summary. Omitted fields keep their value. Called with no arguments, it asks the player directly with a form where the client " +
-      "supports that; otherwise it says to ask in chat and call again with the answers.",
-    inputSchema: z.object({
-      stakes: z.string().optional().describe('The player\'s answer on darkness and lethality, e.g. "gritty; character death is on the table"'),
-      lines: z.array(z.string()).optional().describe("Content that must never appear"),
-      veils: z.array(z.string()).optional().describe("Content that may happen, but off-screen"),
-    }).strict(),
-  },
-  async ({ stakes, lines, veils }) => {
-    let campaign = loadCampaign()
-    let answers: { stakes?: string; lines?: string[]; veils?: string[] } = { stakes, lines, veils }
-    if (stakes === undefined && lines === undefined && veils === undefined) {
-      const asked = await askStakes()
-      if (!asked) {
-        return json({
-          asked: false,
-          next: "Ask the player in chat how dark and lethal they want the campaign (is character death on the table? how graphic?) and for any lines/veils, then call set_campaign_stakes again with their answers.",
-        })
-      }
-      answers = asked
-      // The form can stay open a while; reload so changes made meanwhile aren't overwritten.
-      // By name: switch_campaign may have run meanwhile, since this tool skips the call queue.
-      campaign = loadCampaignNamed(campaign.name)
-    }
-    campaign.setStakes(answers)
-    saveCampaign(campaign, false)
-    return json({ stakes: campaign.stakes, linesAndVeils: campaign.linesAndVeils })
-  },
-)
-
-server.registerTool(
   "close_session",
   {
     title: "Close the session with a recap",
     description:
       "End a play session in one step: stores a short recap (shown as lastSessionRecap by the next get_campaign, for a \"previously on\" " +
       "opener), optionally replaces the current summary, and logs the recap. Call it when the player stops for the day. Consider " +
-      "set_campaign_chaos too: +1 if the party ended the session out of control, -1 if they held it.",
+      "set_campaign chaos too: +1 if the party ended the session out of control, -1 if they held it.",
     inputSchema: z.object({
       recap: z.string().describe("What happened this session, in a few sentences -- decisions made, threads opened, where things stand"),
       summary: z.string().optional().describe("A new current summary: pass it whenever the situation changed, so the next session's brief isn't stale"),
@@ -2794,27 +2670,6 @@ server.registerTool(
         ...(xpAwardsThisSession === 0 ? { note: "No XP was awarded this session. If the party got past a real obstacle without a fight, award_xp it now." } : {}),
         logged: entry,
       })
-    })
-  },
-)
-
-server.registerTool(
-  "set_campaign_chaos",
-  {
-    title: "Set the oracle's chaos",
-    description:
-      "Set the campaign's chaos, 1-9 (default 5): the percent chance each oracle roll also triggers a random event. Mythic-style pacing: " +
-      "at the end of a scene or fight, raise it by 1 if things slipped out of the party's control, lower it by 1 if they held control. " +
-      "It affects only the oracle: encounter_check and threat pacing ignore it. Takes the new absolute value, not a change. Shown as chaos in get_campaign.",
-    inputSchema: z.object({
-      chaos: z.number().int().min(1).max(9).describe("New chaos: 1 calm, 5 default, 9 spiralling"),
-    }).strict(),
-  },
-  async ({ chaos }) => {
-    return withCampaign(campaign => {
-      const previous = campaign.chaos ?? DEFAULT_CHAOS
-      campaign.setChaos(chaos)
-      return json({ chaos, previous })
     })
   },
 )
@@ -2846,24 +2701,6 @@ server.registerTool(
 )
 
 server.registerTool(
-  "update_campaign_summary",
-  {
-    title: "Update the campaign summary",
-    description:
-      "Overwrite the campaign's current \"where we are\" summary. Call this after anything narratively significant happens.",
-    inputSchema: z.object({
-      summary: z.string().describe("The new current-state summary"),
-    }).strict(),
-  },
-  async ({ summary }) => {
-    return withCampaign(campaign => {
-      campaign.setSummary(summary)
-      return json({ currentSummary: campaign.currentSummary })
-    })
-  },
-)
-
-server.registerTool(
   "add_log_entry",
   {
     title: "Add a campaign log entry",
@@ -2882,7 +2719,7 @@ server.registerTool(
   {
     title: "Trim the campaign's log",
     description:
-      "Discards all but the most recent keepLastN log entries. This is never automatic -- call update_campaign_summary (or close_session with summary) first to capture what matters about the entries you're about to discard, since trim_log's removal is permanent. Rarely needed: the brief already shows only the most recent entries, so trim only a log grown too large to save or read.",
+      "Discards all but the most recent keepLastN log entries. This is never automatic -- call close_session with summary first to capture what matters about the entries you're about to discard, since trim_log's removal is permanent. Rarely needed: the brief already shows only the most recent entries, so trim only a log grown too large to save or read.",
     inputSchema: z.object({
       keepLastN: z.number().int().min(0).describe("Number of most-recent log entries to keep"),
     }).strict(),
@@ -2987,38 +2824,21 @@ server.registerTool(
 )
 
 server.registerTool(
-  "add_party_member",
+  "party_member",
   {
-    title: "Add a character to the party",
+    title: "Add a character to the party, or remove one",
     description:
-      "Add a saved character (by name) to the campaign's traveling party. The character must already exist (see create_character/create_character_from_srd). Throws if already in the party.",
+      "Add a saved character (by name) to the campaign's traveling party, or with remove: true take them out of it. Adding needs the character to exist (create_character_from_srd, generate_companion) and not be in the party already.",
     inputSchema: z.object({
-      name: z.string().describe("Name of the character to add to the party"),
+      name: z.string().describe("Name of the character"),
+      remove: z.literal(true).optional().describe("Remove them from the party instead"),
     }).strict(),
   },
-  async ({ name }) => {
-    if (!exists(name)) {
-      throw new Error(`Character "${name}" does not exist. Create it first.`)
-    }
+  async ({ name, remove }) => {
+    if (!remove && !exists(name)) throw new Error(`Character "${name}" does not exist. Create it first.`)
     return withCampaign(campaign => {
-      campaign.addPartyMember(name)
-      return json({ partyMembers: campaign.partyMembers })
-    })
-  },
-)
-
-server.registerTool(
-  "remove_party_member",
-  {
-    title: "Remove a character from the party",
-    description: "Remove a character (by name) from the campaign's traveling party. Throws if not currently listed.",
-    inputSchema: z.object({
-      name: z.string().describe("Name of the character to remove from the party"),
-    }).strict(),
-  },
-  async ({ name }) => {
-    return withCampaign(campaign => {
-      campaign.removePartyMember(name)
+      if (remove) campaign.removePartyMember(name)
+      else campaign.addPartyMember(name)
       return json({ partyMembers: campaign.partyMembers })
     })
   },
@@ -3154,7 +2974,7 @@ server.registerPrompt(
       `Help me create a new character${concept ? ` based on this idea: ${concept}` : ""}. Go one step at a time and wait for my answer at each: ` +
         "species, class, background (use srd_list/srd_lookup to show real options), ability scores (standard array, point buy, or rolled " +
         "with ability_score_generator), skills, and equipment choices. Then create them with create_character_from_srd, add them to the " +
-        "party with add_party_member, and show me the finished sheet.",
+        "party with party_member, and show me the finished sheet.",
     ),
 )
 

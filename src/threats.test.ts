@@ -66,8 +66,8 @@ describe("advanceThreats", () => {
     const quest = campaign.quests[0];
     const before = structuredClone(campaign.toJSON());
     const result = advanceThreats(campaign, [1], () => 0);
-    assert.equal(result!.kind, "signs");
-    assert.equal(result!.kind === "signs" && result!.waitsForLevel, 2);
+    assert.equal(result!.kind, "gathering");
+    assert.equal(result!.kind === "gathering" && result!.waitsForLevel, 2);
     assert.equal(result!.text, quest.escalationStages![1]);
     assert.equal(quest.signsShown, 1);
     before.quests[0].signsShown = 1;
@@ -79,13 +79,13 @@ describe("advanceThreats", () => {
   test("a shut gate gives at most 2 signs per stage, then the thread is quiet", () => {
     const campaign = new Campaign({ name: "Gated", quests: [threat("Villain", { levelRange: [1, 5] })] });
     const results = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0));
-    assert.equal(results.filter(r => r?.kind === "signs").length, 2);
+    assert.equal(results.filter(r => r?.kind === "gathering").length, 2);
     assert.ok(results.slice(2).every(r => r === undefined));
   });
 
   test("a linked MacGuffin is foreshadowed too, not only its villain", () => {
     const campaign = new Campaign({ name: "Linked", quests: [threat("Villain", { levelRange: [1, 5] }), threat("The Box", { levelRange: [1, 5], partOf: "Villain" })] });
-    const signs = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0)).filter(r => r?.kind === "signs").map(r => r!.quest);
+    const signs = Array.from({ length: 40 }, () => advanceThreats(campaign, [1], () => 0)).filter(r => r?.kind === "gathering").map(r => r!.quest);
     assert.deepEqual(signs, ["Villain", "The Box", "Villain", "The Box"]);
   });
 
@@ -103,7 +103,7 @@ describe("advanceThreats", () => {
     const campaign = new Campaign({ name: "Box", quests: [threat("The Box", { progress: { marked: 0, needed: 4 }, villain: "A seeker", escalationStages: ["a", "b", "c", "d", "e"] })] });
     assert.equal(campaign.quests[0].kind, "mcguffin");
     const result = advanceThreats(campaign, [5], () => 0);
-    assert.equal(result!.kind === "signs" && result!.waitsForLevel, 6);
+    assert.equal(result!.kind === "gathering" && result!.waitsForLevel, 6);
     assert.equal(advanceThreats(campaign, [6], () => 0)!.kind, "escalation");
   });
 
@@ -115,6 +115,7 @@ describe("advanceThreats", () => {
 
   test("with the villain beaten, a successor threat joins the campaign", () => {
     const campaign = seeded();
+    campaign.setMcGuffinChance(0);
     campaign.updateQuest(campaign.quests[0].name, { status: "completed" });
     assert.equal(campaignBrief(campaign, []).activeThreats, 0);
     const result = advanceThreats(campaign, party, () => 0.3);
@@ -343,7 +344,7 @@ describe("pacing: the gate shows, and threats are spaced and capped per session"
     const off = { gate: true, spacing: false, sessionCap: false };
     assert.equal(advanceThreats(campaign, [20], () => 0, {}, off)!.kind, "escalation");
     assert.equal(advanceThreats(campaign, [20], () => 0, {}, off)!.kind, "escalation");
-    assert.equal(advanceThreats(campaign, [20], () => 0)!.kind, "signs");
+    assert.equal(advanceThreats(campaign, [20], () => 0)!.kind, "gathering");
   });
 });
 
@@ -396,5 +397,14 @@ describe("wanderers", () => {
     assert.equal(wanderersFor(campaign), undefined);
     const types = new Set(Array.from({ length: 60 }, (_, i) => rollEncounter([5], {}, seededRng(i)).type));
     assert.ok(types.size > 3);
+  });
+});
+
+describe("lines and veils on encounter checks", () => {
+  test("every check of a campaign with limits carries them as constraints; one without, none", () => {
+    const campaign = seeded();
+    assert.equal(runEncounterCheck(campaign, [5], {}, seededRng(1)).constraints, undefined);
+    campaign.setStakes({ lines: ["spiders"], veils: ["no talking animals"] });
+    for (let i = 0; i < 10; i++) assert.deepEqual(runEncounterCheck(campaign, [5], {}, seededRng(i)).constraints, campaign.linesAndVeils);
   });
 });

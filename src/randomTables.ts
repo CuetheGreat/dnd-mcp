@@ -6,6 +6,7 @@ import { readJson } from "./atomicWrite.js"
 import { uniformPick, weightedPick, type Rng } from "./dice.js"
 import { suggestEncounterDifficulty, type EncounterDifficulty, type EncounterDifficultyResult } from "./encounter.js"
 import { listMonsterXP } from "./srd.js"
+import { keepFor, type Pick as RecentPick } from "./recentPicks.js"
 
 interface NpcTables {
   firstNames: string[]
@@ -55,22 +56,37 @@ export interface RolledNPC {
   mood: string
 }
 
-export function rollNPC(rng: Rng = Math.random): RolledNPC {
+/** Wants, moods and quirks picked lately in any campaign (recentPicks.ts tables npcWants/npcMoods/npcQuirks), skipped while others are left. */
+export function rollNPC(rng: Rng = Math.random, recent: Partial<Record<"npcWants" | "npcMoods" | "npcQuirks", string[]>> = {}): RolledNPC {
   const t = npcTables()
+  const fresh = (rows: string[], skip: string[] = []) => {
+    const left = rows.filter(r => !skip.includes(r))
+    return uniformPick(left.length ? left : rows, rng)
+  }
   return {
     name: `${uniformPick(t.firstNames, rng)} ${uniformPick(t.surnames, rng)}`,
     occupation: uniformPick(t.occupations, rng),
-    wants: uniformPick(t.wants, rng),
+    wants: fresh(t.wants, recent.npcWants),
     manner: uniformPick(t.manners, rng),
-    quirk: uniformPick(t.quirks, rng),
+    quirk: fresh(t.quirks, recent.npcQuirks),
     virtue: uniformPick(t.virtues, rng),
     flaw: uniformPick(t.flaws, rng),
     temperament: uniformPick(t.temperaments, rng),
     look: uniformPick(t.looks, rng),
     drive: uniformPick(t.drives, rng),
     reactions: Object.fromEntries(PRESSURE_SITUATIONS.map(s => [s, uniformPick(t.reactions[s], rng)])) as Record<PressureSituation, string>,
-    mood: uniformPick(t.moods, rng),
+    mood: fresh(t.moods, recent.npcMoods),
   }
+}
+
+/** What a rolled NPC took from the tables that repeat most noticeably, for recentPicks.ts to remember. */
+export function npcPicks(npc: Pick<RolledNPC, "wants" | "mood" | "quirk">): RecentPick[] {
+  const t = npcTables()
+  return [
+    { table: "npcWants", value: npc.wants, keep: keepFor(t.wants.length) },
+    { table: "npcMoods", value: npc.mood, keep: keepFor(t.moods.length) },
+    { table: "npcQuirks", value: npc.quirk, keep: keepFor(t.quirks.length) },
+  ]
 }
 
 export type RollableDifficulty = Exclude<EncounterDifficulty, "trivial">

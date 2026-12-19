@@ -1,7 +1,7 @@
 import "./testDataDir.js"
 import { describe, test } from "node:test"
 import assert from "node:assert/strict"
-import { addMcGuffinToCampaign, generateMcGuffin, mcguffinArc, mcguffinLine, mcguffinTables, recordPicks, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
+import { addMcGuffinToCampaign, generateMcGuffin, mcguffinArc, mcguffinLine, mcguffinTables, recordPicks, rollArcMcGuffin, rollStrength, STRENGTHS, type McGuffin } from "./mcguffin.js"
 import { Campaign, campaignBrief, isActiveThreat, questPull } from "./campaign.js"
 import { advanceThreats } from "./threats.js"
 import { fightChance, newClock } from "./encounterClock.js"
@@ -219,6 +219,7 @@ describe("putting a MacGuffin into a campaign", () => {
     assert.ok(stages.at(-1)!.includes(`The thing is exalted: ${m.growth.exalted.gains} New curse: ${m.growth.exalted.costs.name}`), stages.at(-1))
     for (const s of [stages[0], stages[1], ...stages.slice(3, -1)]) assert.doesNotMatch(s, /awakens|exalted/)
     assert.equal(mcguffinArc(generateMcGuffin(2, {}, seeded(1)), "X").quest.levelRange!.join("-"), "1-5")
+    assert.equal(mcguffinArc(generateMcGuffin(1, {}, seeded(1)), "X").quest.levelRange!.join("-"), "1-4", "never below level 1")
     assert.equal(mcguffinArc(generateMcGuffin(18, {}, seeded(1)), "X").quest.levelRange!.join("-"), "17-20")
   })
 
@@ -397,5 +398,37 @@ describe("seekers the campaign already knows", () => {
     }
     // Fewer new rows than seekers: every row is fair game again, so the count holds.
     assert.ok(generateMcGuffin(5, { npcNames: all.slice(1) }, seeded(1)).seekers.length >= 3)
+  })
+})
+
+describe("a MacGuffin rolled when an arc is created", () => {
+  test("seeded starts get one at about the campaign's chance, partOf the villain's quest, in the same write", async () => {
+    const { startCampaign } = await import("./campaignStore.js")
+    let got = 0
+    for (let i = 0; i < 40; i++) {
+      const { campaign, mcguffin, picks } = startCampaign(`Arc ${i}`, "blackthorns-secret", undefined, seeded(100 + i), {}, undefined, 0.5)
+      assert.equal(mcguffin!.chance, 0.5)
+      if (!mcguffin!.rolled) continue
+      got++
+      const quest = campaign.quests.find(q => q.name === mcguffin!.quest)!
+      assert.equal(quest.kind, "mcguffin")
+      assert.equal(quest.partOf, campaign.quests[0].name)
+      assert.ok(picks.some(p => p.table.startsWith("mcguffin.")))
+    }
+    assert.ok(got >= 10 && got <= 30, `${got} of 40`)
+    assert.equal(startCampaign("Never", "blackthorns-secret", undefined, seeded(1), {}, undefined, 0).mcguffin!.rolled, false)
+  })
+
+  test("an arc while a MacGuffin is still open rolls nothing, so it is never a reroll", () => {
+    const campaign = new Campaign({ name: "Open One", mcguffinChance: 1 })
+    campaign.addQuest({ name: "Villain", status: "active", notes: "n" })
+    const first = rollArcMcGuffin(campaign, "Villain", 3, {}, seeded(2))
+    assert.equal(first.rolled, true)
+    const second = rollArcMcGuffin(campaign, "Villain", 3, {}, seeded(3))
+    assert.deepEqual([second.rolled, second.open], [false, first.quest])
+    const open = campaign.quests.find(q => q.name === first.quest)!
+    while (open.progress!.marked < open.progress!.needed) campaign.markMilestone(open.name)
+    campaign.updateQuest(open.name, { status: "failed" })
+    assert.equal(rollArcMcGuffin(campaign, "Villain", 3, {}, seeded(4)).rolled, true)
   })
 })

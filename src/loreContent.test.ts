@@ -7,7 +7,7 @@ import { isDefeatedNPC } from "./campaign.js"
 
 /** Content lint for the lore tables the random generators roll on: motives, table sizes and mood tags. */
 const lore = (file: string) => JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../lore", file), "utf-8"))
-const bbegs: { name: string; description: string; disposition: string; motive?: string; trueGoal: string; minions: string[] }[] = lore("bbegs.json")
+const bbegs: { name: string; archetype?: string; description: string; disposition: string; motive?: string; trueGoal: string; minions: string[] }[] = lore("bbegs.json")
 const npcs: { name: string; description: string; disposition: string; motive?: string }[] = lore("npcs.json")
 const npcTables = lore("npc-tables.json")
 const encounterTables: Record<"hazards" | "discoveries", { text: string; mood: string }[]> = lore("encounter-tables.json")
@@ -21,6 +21,14 @@ const unique = (items: string[], label: string) => assert.equal(new Set(items).s
 describe("lore content", () => {
   test("no villain or NPC reads as defeated when it enters a campaign", () => {
     for (const n of [...bbegs, ...npcs]) assert.ok(!isDefeatedNPC(n), `${n.name} reads as defeated: "${n.disposition}"`)
+  })
+
+  test("a disposition is an attitude: short, never an explanation (a calamity's is one word; why it can't bargain goes in its description)", () => {
+    for (const n of [...bbegs, ...npcs]) {
+      assert.ok(!/^N\/A\b/.test(n.disposition), `${n.name}: "${n.disposition}"`)
+      assert.ok(n.disposition.length <= 130, `${n.name}'s disposition is over 130 characters`)
+    }
+    for (const b of bbegs.filter(b => b.archetype === "calamity")) assert.match(b.disposition, /^[a-z-]+$/, b.name)
   })
 
   test("every BBEG has a short public motive that isn't its true goal", () => {
@@ -75,5 +83,35 @@ describe("lore content", () => {
     const banned = ["Weave", "Nine Hells", "Feywild", "Shadowfell", "Astral Sea", "Faerûn", "Faerun", "Sigil", "Avernus", "Baator", "Spelljammer", "Ravenloft", "Eberron"]
     const text = JSON.stringify([bbegs.map(b => b.motive), npcs.map(n => n.motive), npcTables, encounterTables, aftermath])
     for (const name of banned) assert.ok(!text.includes(name), `lore mentions ${name}`)
+  })
+})
+
+describe("content topics on rolled rows", () => {
+  test("any topics a row carries are ids from lore/content-topics.json (rows may still be untagged until they're reviewed)", () => {
+    const known = new Set((lore("content-topics.json") as { id: string }[]).map(t => t.id))
+    const bad: string[] = []
+    const walk = (node: unknown, where: string) => {
+      if (Array.isArray(node)) node.forEach((n, i) => walk(n, `${where}[${i}]`))
+      else if (node && typeof node === "object") {
+        for (const [k, v] of Object.entries(node)) {
+          if (k === "topics") (Array.isArray(v) ? v : [v]).filter(t => !known.has(t as string)).forEach(t => bad.push(`${where}: ${t}`))
+          else walk(v, `${where}.${k}`)
+        }
+      }
+    }
+    for (const file of ["seed-complications.json", "encounter-tables.json", "aftermath.json", "mcguffin-tables.json"]) walk(lore(file), file)
+    assert.deepEqual(bad, [])
+  })
+})
+
+describe("DM guidance", () => {
+  test("every story tool is named in the DM persona, so no generator goes unused", () => {
+    const persona = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../dm-persona.md"), "utf-8")
+    const STORY_TOOLS = [
+      "oracle", "encounter_check", "roll_encounter", "roll_npc", "suggest_encounter_difficulty", "generate_loot", "generate_hoard", "generate_mcguffin",
+      "generate_companion", "loot_creature", "upsert_quest", "upsert_npc", "upsert_location", "add_secret", "reveal_secret", "close_session", "set_campaign",
+      "award_xp", "lore_seed_choices", "start_campaign", "end_encounter", "add_log_entry", "level_up_character", "create_character_from_srd",
+    ]
+    assert.deepEqual(STORY_TOOLS.filter(t => !persona.includes(`\`${t}`)), [])
   })
 })

@@ -13,6 +13,7 @@ import { CAMPAIGN_TONES, type CampaignTone } from "./campaignTone.js"
 import { keepFor, type Pick, type RecentPicks } from "./recentPicks.js"
 import { mcguffinTables } from "./mcguffin.js"
 import { byMood } from "./encounterClock.js"
+import { withinLimits, type TopicLimits } from "./topics.js"
 
 export { CAMPAIGN_TONES, type CampaignTone }
 
@@ -152,6 +153,10 @@ export interface SeedComplication {
   text: string
   /** One of the MacGuffin tables' moods, filtered by the seed's tone through moodsByTone. */
   mood: string
+  /** lore/content-topics.json ids this row touches, for lines and veils (topics.ts). */
+  topics?: string[]
+  /** Rolled though it touches a veil: narrate around it. */
+  offscreen?: true
 }
 
 let complicationRows: SeedComplication[] | undefined
@@ -160,9 +165,9 @@ export function seedComplications(): SeedComplication[] {
   return complicationRows
 }
 
-/** One or two complications in the tone's moods, skipping recent ones while others remain. */
-export function rollComplications(tone: CampaignTone | undefined, rng: Rng = Math.random, recent: string[] = []): SeedComplication[] {
-  const fitting = byMood(seedComplications(), tone ? mcguffinTables().moodsByTone[tone] : undefined)
+/** One or two complications in the tone's moods, none touching a line, skipping recent ones while others remain. */
+export function rollComplications(tone: CampaignTone | undefined, rng: Rng = Math.random, recent: string[] = [], limits?: TopicLimits): SeedComplication[] {
+  const fitting = byMood(withinLimits(seedComplications(), limits), tone ? mcguffinTables().moodsByTone[tone] : undefined)
   return pickDistinct(notRecent(fitting, c => c.name, recent), rng() < 0.5 ? 1 : 2, rng)
 }
 
@@ -175,11 +180,12 @@ export function rollCampaignSeed(
   bbegOverride?: string,
   rng: Rng = Math.random,
   recent: RecentPicks = {},
+  limits?: TopicLimits,
 ): { options: Omit<CampaignOptions, "name">; bbeg: string; complications: SeedComplication[]; picks: Pick[] } {
   const named = bbegOverride && bbegOverride.trim().toLowerCase() !== "random" ? findBBEG(bbegOverride).name : undefined
   const bbeg = named ?? rollBBEGForSeed(id, rng, recent.villains)
   const seed = findSeed(id)
-  const complications = rollComplications(seed.tone, rng, recent.complications)
+  const complications = rollComplications(seed.tone, rng, recent.complications, limits)
   const opening = {
     pcHook: uniformPick(notRecent(seed.pcHooks, h => h, recent.pcHooks), rng),
     incitingIncident: uniformPick(notRecent(seed.incitingIncidents, i => i, recent.openings), rng),
@@ -205,7 +211,7 @@ export const secretText = (s: LoreSecret) => `${s.text} Clues: ${s.clues.join(";
  * (clues appended), any rolled complications, a quest carrying the hook, the
  * PC's way in, the opening leads, level range and escalation stages, and a
  * first log entry with the premise, pitch, tone and opening scene, so they
- * survive the first update_campaign_summary.
+ * survive the first close_session summary.
  */
 export function loadCampaignSeed(
   id: string,

@@ -8,7 +8,7 @@ import { Character } from "./character.js";
 import { setWeaponMasteries } from "./characterBuilder.js";
 import { save, slugify } from "./characterStore.js";
 import { Encounter, type Combatant } from "./encounter.js";
-import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, isPartyDefeated, PARTY_DEFEATED_GUIDANCE, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, damageTypeCheck, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, lootAllCombatants, applyDamage, healTarget, changeCondition, checkFightCombatants, endEncounterNotes, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
+import { attackOnTurn, endTurn, attacksPerAction, checkTurnCost, addDamageModifier, applyEncounterDamage, defenseAgainst, depositLoot, endEncounterRewards, isPartyDefeated, PARTY_DEFEATED_GUIDANCE, rollFightSpoils, partyCombatantFilter, assertNotInEncounter, awardEncounterXP, endEncounterLogText, markDefeatedNPCs, resolveCombatant, encounterAttack, weaponAttack, extrasFor, targetCreatureType, encounterSnapshotFile, loadEncounterSnapshot, saveEncounterSnapshot, withSavedEncounter, adjustHpInEncounter, lootCombatant, lootAllCombatants, applyDamage, healTarget, changeCondition, checkFightCombatants, endEncounterNotes, initiativeModifier, startEncounter, toggleConditionInEncounter } from "./encounterService.js";
 import { load } from "./characterStore.js";
 import { generateHoard, inventoryName } from "./loot.js";
 import os from "os";
@@ -677,12 +677,6 @@ describe("audit fixes", () => {
     assert.equal(tired.save?.success, false); // 20 - 4 = 16 vs DC 21: a nat 20 is not an automatic save
   });
 
-  test("damageTypeCheck reads the target's stat block", () => {
-    const encounter = new Encounter([combatant({ name: "Bones", monsterName: "Skeleton", ac: 13, hp: 13, maxHp: 13 }), goblin()]);
-    assert.equal(damageTypeCheck(encounter, "Bones", "bludgeoning").vulnerable, true);
-    assert.equal(damageTypeCheck(encounter, "Goblin", "fire").resistant, false);
-  });
-
   test("start_encounter refuses one saved character listed twice in different case", () => {
     persisted("AF Grog");
     assert.throws(() => startEncounter(null, [{ name: "AF Grog", modifier: 0 }, { name: "af grog", modifier: 0 }]), /listed twice/);
@@ -753,14 +747,10 @@ describe("a saved character's own resistances", () => {
     assert.equal(encounterAttack(encounter, { attacker: "Goblin", target: c.name, action: "Scimitar" }).damageTotal, 14);
   });
 
-  test("apply_damage's damageType and check_damage_type read the character's resistances", () => {
+  test("apply_damage's damageType reads the character's resistances", () => {
     const c = resistant("Res Apply", ["fire"]);
     const encounter = new Encounter([goblinCombatant(), hero(c)]);
     assert.equal(applyEncounterDamage(encounter, c.name, 11, { damageType: "fire" }).hp, 95);
-    assert.deepEqual(damageTypeCheck(encounter, c.name, "Fire"), {
-      resistant: true, resistantDetail: "fire (Warded)", vulnerable: false, vulnerableDetail: null, immune: false, immuneDetail: null,
-    });
-    assert.equal(damageTypeCheck(encounter, c.name, "cold").resistant, false);
   });
 });
 
